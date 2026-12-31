@@ -1,0 +1,5 @@
+[kinds.player]
+most_letters = 12
+
+[kinds.force]
+most_letters = 20

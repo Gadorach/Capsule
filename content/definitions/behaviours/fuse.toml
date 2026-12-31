@@ -1,0 +1,36 @@
+# What makes a unit go off once it touches something: it stays on it, strikes all the time, and its unit is lost with it.
+# `extra` gives what it leaves, and what else it goes off at: another unit against its own one, the ground, what carries
+# its unit, or a wall between it and a place `ahead` of it. A fuse that `waits` does nothing while its unit is safe.
+sees_units = true
+first = "waits"
+
+[phases.waits]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.waits.enter]
+is_still = "true"
+
+[phases.waits.tick]
+position = "projectile.at_home(vector(0, 0, 0))"
+
+[phases.waits.transitions.goes_off]
+to = "goes_off"
+when = """
+let owner = projectile.owner;
+let rule = projectile.extra;
+let ahead = projectile.position + projectile.along_home(vector(0, 0, 1)).normalized * rule.ahead;
+owner.is_fighting && !(rule.waits && owner.is_safe) && (projectile.has_struck || rule.at_units && owner.is_crowded
+    || rule.at_ground && owner.grounded || rule.at_carriers && owner.stands_on_unit
+    || rule.ahead > 0.0 && stage.crossing(ahead, owner.position) != ())
+"""
+
+[phases.goes_off]
+
+[phases.goes_off.enter]
+leaves = "[projectile.extra.blast]"
+"unit.health" = "0"
+"memory.defeat_delay" = "1"
+
+[phases.goes_off.transitions.now]
+to = "end"
+when = "true"

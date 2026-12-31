@@ -1,0 +1,36 @@
+# The unit slides to where it is asked to go while it gets up, without turning.
+stance = "down"
+
+[enter]
+"memory.side" = "((angle_between(unit.facing, input.heading) / 90.0).round().to_int() + 4) % 4"
+"memory.roll" = "memory.side + if memory.lies_on_front { 4 } else { 0 }"
+"memory.roll_speed" = """
+[20.0, 16.15, 29.6, 16.15, 29.6, 16.15, 32.0, 16.15][memory.roll] * borg.resilience.roll_pace
+"""
+"memory.is_held" = "true"
+sequence = "\"downed_\" + (8 + memory.roll)"
+heading = "input.heading"
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+speech = "\"recovery\""
+
+# It stops where it is once it is no longer asked to go on.
+[tick]
+"memory.is_held" = "memory.is_held && input.moves && !(input.jump || input.attack || input.special)"
+speed = "if memory.is_held && unit.link == 2 { memory.roll_speed } else { 0.0 }"
+
+# Once on its feet, it can be hit again.
+[leave]
+safe_ticks = "0"
+
+[transitions.end]
+to = "idle"
+when = "unit.sequence_finished"
+priority = 10
+
+[transitions.slip]
+to = "slip"
+when = "!unit.grounded"
+priority = 100

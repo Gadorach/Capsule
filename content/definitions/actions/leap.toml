@@ -1,0 +1,7 @@
+# A jump that cuts a strike short: it goes twice as high.
+based_on = "jump"
+
+[enter]
+effect = "\"landing_dust\""
+gravity = "2.0 * borg.movement.gravity.rising"
+vertical_speed = "2.0 * borg.movement.jump.speed - unit.gravity * memory.length"

@@ -1,0 +1,7 @@
+# The unit cuts a strike short to fly, twice as fast as usual at first.
+based_on = "jetpack"
+limited_after = 10
+
+[enter]
+effect = "\"landing_dust\""
+vertical_speed = "2.0 * borg.movement.jump.speed"

@@ -1,0 +1,7 @@
+# What the battles that the editor starts have besides what is tried.
+stage = "st00"
+commander = "commander_01"
+# How well the other side plays, from 0 to 15.
+skill = 5
+# The force of the player as long as the player has none.
+squad = [{ borg = "pl0615", colour = "normal", level = 0 }]

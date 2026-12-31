@@ -1,0 +1,49 @@
+# Battles drawn at random, a reward after each one, and a boss every ten battles. The borgs that fall are lost.
+
+name = { en = "Evolving survival", fr = "Survie évolutive", de = "Überleben", ja = "サバイバル" }
+menu = "challenge"
+play = 2
+counts = "battles"
+rules = "mode_growth"
+# Whether the borgs that are defeated come back for the next battle.
+comes_back = false
+
+[story]
+en = """
+A fallen borg is lost, a victory gives
+a reward. A boss every 10 battles."""
+fr = """
+Un borg détruit est perdu, une victoire donne
+une récompense. Un boss tous les 10 combats."""
+de = """
+Besiegte Borgs sind verloren, Siege werden
+belohnt. Alle 10 Kämpfe kommt ein Boss."""
+ja = """
+たおれたボーグは もう もどらない。
+１０バトルごとに ボスがくる。"""
+
+[force]
+energy = 1500
+
+# What a victory gives: a new borg, a level for the whole team, or the dearest borg that was lost.
+[reward]
+kinds = ["borg", "team", "lost"]
+words = { en = "CHOOSE A REWARD", fr = "CHOISIS UNE RÉCOMPENSE", de = "WÄHLE EINE BELOHNUNG", ja = "ごほうびをえらべ" }
+least = { from = 200, step = 15, most = 600 }
+dearest = { from = 500, step = 60, most = 2500 }
+level = { from = 0, step = 0.5, most = 99 }
+team = 1
+
+[rivals]
+commanders = { from = 1, step = 0.25, most = 3 }
+skill = { from = 2, step = 0.6, most = 15 }
+energy = { from = 700, step = 130, most = 9000 }
+dearest = { from = 400, step = 60, most = 3000 }
+level = { from = 0, step = 0.4, most = 99 }
+
+# The battles that a boss leads: how often, what it can cost, its levels above the others and the energy left to them.
+[rivals.boss]
+every = 10
+costs = [1500, 3000]
+level = 5
+share = 0.6

@@ -1,0 +1,59 @@
+# The borgs of the player between two battles of a mode, and what comes next.
+
+name = { en = "Modes: team", fr = "Modes : équipe", de = "Modi: Team", ja = "モードのチーム" }
+preview = { needs_game = true }
+uses = [
+    "mode_run",
+    "mode_plan",
+    "mode_waves",
+    "mode_team",
+    "mode_board",
+    "menu_words",
+    "accepting",
+    "battle_names",
+    "battle_starts",
+    "force_disk",
+    "force_signs",
+    "force_view",
+    "parts",
+    "pieces",
+]
+palette = "letters"
+
+[scenes]
+menu = { file = "vsel01_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+music = 21
+fade = 30
+sounds = { accept = 122, cancel = 123, move = 119 }
+
+[values.board]
+scene = "menu"
+field_of_view = 41
+back = { piece = 98, ticks = 120, look = 3.0 }
+hints = { rows = [0, 1], places = [-51.2569, 18.9526] }
+
+[values.heading]
+style = "menus"
+place = [0.0, 94.0, -300.0]
+size = 0.7
+most = 270.0
+
+# What is told of the next battle.
+[values.note]
+style = "mode_player"
+size = 0.95
+most = 270.0
+place = [0.0, 74.0, -300.0]
+
+[values.force]
+disk = { start = [610.0, -17.5026, -554.197], stay = [0.0, -17.5026, -554.197], out = [0.0, -387.503, -554.197], near = 5.0 }
+label = { start = [218.959, -114.557, -480.0], stay = [-71.0409, -114.557, -480.0], hold = [0.0, -1.0] }
+price = { start = [-136.994, -108.633, -242.0], stay = [-136.994, -108.633, -479.0], hold = [-1.0, -1.0] }
+share = 0.15
+fading = 0.1
+plate_opacity = 0.6

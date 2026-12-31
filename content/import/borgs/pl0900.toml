@@ -1,0 +1,477 @@
+# Her syringe goes from her hand to under her during her special attack.
+routines = ["passed_weapons"]
+
+# What it shows besides its body.
+[parts]
+syringe = { layout = "syringe", record = 0x0 }
+
+# Its actions, by role.
+[actions]
+shot = "planned_shot"
+shot_moving = "planned_upper_shot"
+shot_in_step = "planned_shot"
+shot_in_air = "planned_upper_shot"
+shot_behind_in_boost = "planned_shot"
+near = "planned_strike"
+near_in_step = "planned_strike"
+near_landing = "planned_strike"
+near_in_air = "planned_strike"
+near_in_boost = "planned_strike"
+special = "planned_strike"
+special_in_air = "planned_strike"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x18]] }
+
+# The whole unit turns to its target, then shoots once.
+[plans.shot]
+raises_dust = false
+
+[[plans.shot.stages]]
+sequence = "shot_0"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+damping = 0.965
+keeps_ground = true
+pace = { marked = 0.0 }
+exits = [{ aimed = true }, { ticks = 30 }]
+
+[[plans.shot.stages]]
+heading = "kept"
+damping = 0.965
+keeps_ground = true
+exits = [{ mark = 1, link = 1 }]
+
+[[plans.shot.stages]]
+heading = "kept"
+damping = 0.965
+keeps_ground = true
+start = { fires = "shot" }
+exits = [{ finished = true }]
+
+# Its dash goes on while it shoots.
+[plans.shot_in_step]
+like = "shot"
+keeps_speed = true
+
+# The upper body shoots while the legs go on.
+[plans.shot_moving]
+recovery = 0
+
+[[plans.shot_moving.stages]]
+sequence = "shot_3"
+turns = "always"
+turn_speed = "aim"
+pace = { marked = 0.0 }
+exits = [
+    { behind = true, over = "shot" },
+    { aimed = true, mark = 1, link = 1 },
+    { ticks = 20, mark = 1, link = 1 },
+]
+
+[[plans.shot_moving.stages]]
+start = { fires = "shot" }
+exits = [{ finished = true }]
+
+[plans.shot_in_air]
+recovery = 0
+
+[[plans.shot_in_air.stages]]
+sequence = "shot_3"
+turns = "always"
+turn_speed = "aim"
+exits = [
+    { behind = true, stances = ["airborne", "boosting"], over = "shot_behind_in_boost" },
+    { behind = true, over = "shot" },
+    { aimed = true, mark = 1, link = 1 },
+    { ticks = 20, mark = 1, link = 1 },
+]
+
+[[plans.shot_in_air.stages]]
+start = { fires = "shot" }
+exits = [{ finished = true }]
+
+# The whole unit turns in the air to a target that is behind, and falls once it has shot.
+[plans.shot_behind_in_boost]
+keeps_speed = true
+
+[[plans.shot_behind_in_boost.stages]]
+sequence = "shot_3"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+motion = "air"
+exits = [{ aimed = true, mark = 1, link = 1 }, { ticks = 20, mark = 1, link = 1 }]
+
+[[plans.shot_behind_in_boost.stages]]
+heading = "kept"
+motion = "air"
+start = { fires = "shot", falls = true }
+exits = [{ landed = true, over = "end", recovery = 15 }, { finished = true, over = "fall" }]
+
+# It slides to its target and strikes, twice when the button is pressed again in time.
+[plans.near]
+range = "near"
+
+[[plans.near.stages]]
+turns = "always"
+pace = { usual = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near.stages]]
+sequence = "near_2"
+turns = "always"
+start = { way_ticks = 30, way_share = 2 }
+damping = 0.95
+pace = { marked = 0.0 }
+exits = [{ ticks = 30 }, { reach = 150 }]
+
+[[plans.near.stages]]
+turns = "always"
+start = { speed_share = 0.5, acceleration = -0.5 }
+listens = true
+exits = [
+    { finished = true, over = "end" },
+    { pressed = true, link = 2, blind = true, to = ["blind_slash"], moves_at_once = true },
+    { pressed = true, link = 2, to = ["slash"], moves_at_once = true },
+    { link = 3, to = ["rest"] },
+]
+
+[[plans.near.stages]]
+name = "rest"
+turns = "always"
+exits = [{ finished = true, over = "end" }]
+
+[[plans.near.stages]]
+name = "blind_slash"
+sequence = "near_3"
+start = { acceleration = 0 }
+pace = { marked = 0.0 }
+exits = [{ ticks = 6, to = ["arrival"] }]
+
+[[plans.near.stages]]
+name = "slash"
+sequence = "near_3"
+turns = "always"
+start = { way_ticks = 10, acceleration = 0, is_quiet = true }
+pace = { marked = 0.0 }
+exits = [{ ticks = 30 }, { reach = 150 }]
+
+[[plans.near.stages]]
+name = "arrival"
+turns = "always"
+start = { speed_share = 0.3, acceleration = -0.5 }
+exits = [{ mark = 2, link = 4, moves_at_once = true }]
+
+[[plans.near.stages]]
+start = { speed = 15, acceleration = 0, loses_target = true, forgets_marks = true }
+exits = [{ mark = 2, link = 4, moves_at_once = true }]
+
+[[plans.near.stages]]
+start = { acceleration = -1 }
+exits = [{ finished = true }]
+
+[plans.near_landing]
+range = "near"
+like = "near"
+
+# It goes on with its dash, then flies past its target while it turns on itself.
+[plans.near_in_step]
+range = "near"
+keeps_speed = true
+
+[[plans.near_in_step.stages]]
+turns = "always"
+heading = "kept"
+damping = 0.99
+start = { speed_share = 0.99 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+sequence = "near_5"
+heading = "homing"
+loses_within = 300
+start = { way_ticks = 30, way = "farthest_gap", acceleration = 0 }
+exits = [{ mark = 2, link = 1 }]
+
+[[plans.near_in_step.stages]]
+heading = "homing"
+loses_within = 300
+free_spin = 29.53125
+start = { acceleration = -0.5 }
+pace = { usual = 0.0 }
+exits = [{ ticks = 36 }]
+
+[[plans.near_in_step.stages]]
+heading = "kept"
+straightens = 29.53125
+start = { loses_target = true }
+pace = { usual = 0.0 }
+exits = [{ straight = true }]
+
+[[plans.near_in_step.stages]]
+heading = "kept"
+exits = [{ finished = true }]
+
+# It turns in the air, then closes in on its target.
+[plans.near_in_air]
+range = "near_in_air"
+recovery = 30
+
+[[plans.near_in_air.stages]]
+sequence = "near_4"
+turns = "always"
+motion = "air"
+stands = true
+pace = { usual = 0.0 }
+exits = [{ blind = true, to = ["ahead"] }, { aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+motion = "air"
+seeks = { share = 0.125, above = 30, ahead = 0 }
+pace = { marked = 0.0 }
+exits = [
+    { ticks = 30, to = ["glide"] },
+    { reach = 60, to = ["glide"] },
+    { blocked = true, ticks = 4, to = ["glide"] },
+]
+
+[[plans.near_in_air.stages]]
+name = "ahead"
+motion = "air"
+start = { way_ticks = 30, way_share = 2, acceleration = 0, vertical_speed = 0, gravity = 0 }
+pace = { marked = 0.0 }
+exits = [{ ticks = 30, to = ["fall"] }, { blocked = true, ticks = 4, to = ["fall"] }]
+
+[[plans.near_in_air.stages]]
+name = "glide"
+heading = "kept"
+motion = "air"
+start = { slows_over = 32, gravity = 0 }
+exits = [{ finished = true, over = "end" }]
+
+[[plans.near_in_air.stages]]
+name = "fall"
+heading = "kept"
+motion = "air"
+start = { falls = true }
+exits = [{ finished = true, over = "end" }]
+
+# Its boost ends the same way.
+[plans.near_in_boost]
+range = "near_in_boost"
+recovery = 30
+
+[[plans.near_in_boost.stages]]
+sequence = "near_6"
+turns = "always"
+motion = "air"
+stands = true
+pace = { usual = 0.0 }
+exits = [{ blind = true, to = ["ahead"] }, { aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_boost.stages]]
+turns = "always"
+motion = "air"
+seeks = { share = 0.125, above = 30, ahead = 0 }
+pace = { marked = 0.0 }
+exits = [
+    { ticks = 30, to = ["glide"] },
+    { reach = 60, to = ["glide"] },
+    { blocked = true, ticks = 4, to = ["glide"] },
+]
+
+[[plans.near_in_boost.stages]]
+name = "ahead"
+motion = "air"
+start = { way_ticks = 30, way_share = 1.5, acceleration = 0, vertical_speed = 0, gravity = 0 }
+pace = { marked = 0.0 }
+exits = [{ ticks = 30, to = ["fall"] }, { blocked = true, ticks = 4, to = ["fall"] }]
+
+[[plans.near_in_boost.stages]]
+name = "glide"
+heading = "kept"
+motion = "air"
+start = { slows_over = 32, gravity = 0 }
+exits = [{ finished = true, over = "end" }]
+
+[[plans.near_in_boost.stages]]
+name = "fall"
+heading = "kept"
+motion = "air"
+start = { falls = true }
+exits = [{ finished = true, over = "end" }]
+
+# It turns to its target, then rides its syringe straight ahead, level, until it touches something.
+[plans.special]
+dash_effect = "none"
+raises_dust = false
+
+[[plans.special.stages]]
+sequence = "special_0"
+turns = "always"
+motion = "air"
+stands = true
+pace = { usual = 0.0 }
+exits = [
+    { ally = true, gap = 500, level = 93.69, airborne = true, lacks = "special", to = ["nears_ally_in_vain_in_air"] },
+    { ally = true, gap = 500, level = 93.69, airborne = true, to = ["nears_ally_in_air"] },
+    { ally = true, gap = 500, level = 93.69, lacks = "special", to = ["nears_ally_in_vain"] },
+    { ally = true, gap = 500, level = 93.69, to = ["nears_ally"] },
+    { lacks = "special", to = ["aims_in_vain"] },
+    {},
+]
+
+[[plans.special.stages]]
+turns = "always"
+motion = "air"
+stands = true
+pace = { usual = 0.0 }
+start = { spends = "special" }
+exits = [
+    { aimed = true, ally = true, to = ["follows_ally"] },
+    { ticks = 59, ally = true, to = ["follows_ally"] },
+    { aimed = true },
+    { ticks = 59 },
+]
+
+[[plans.special.stages]]
+flight = { speed = 30, gain = 1 }
+start = { loses_target = true, gravity = 0, first_frame = 0 }
+exits = [
+    { touched = true, to = ["bounces"] },
+    { mark = 3, link = 10, to = ["goes_on"] },
+    { mark = 3, link = 1 },
+]
+
+[[plans.special.stages]]
+name = "slides"
+flight = { speed = 30, gain = 1 }
+pace = { usual = 0.0 }
+held_sound = "held_28"
+exits = [{ touched = true, to = ["bounces"] }, { ticks = 30 }]
+
+[[plans.special.stages]]
+name = "passes"
+sequence = "special_1"
+heading = "kept"
+motion = "air"
+clip_stays = true
+start = { acceleration = -0.1 }
+exits = [{ finished_ticks = 1, over = "fall" }]
+
+[[plans.special.stages]]
+name = "bounces"
+sequence = "special_1"
+bounces = { speed = 8, rise = 0.7 }
+clip_stays = true
+exits = [{ finished_ticks = 1, over = "fall", recovery = 70 }]
+
+# It is heard as it goes.
+[[plans.special.stages]]
+name = "goes_on"
+flight = { speed = 30, gain = 1 }
+held_sound = "held_28"
+exits = [{ touched = true, to = ["bounces"] }, { mark = 3, link = 1, to = ["slides"] }]
+
+[[plans.special.stages]]
+name = "aims_in_vain"
+turns = "always"
+motion = "air"
+stands = true
+pace = { usual = 0.0 }
+exits = [{ aimed = true }, { ticks = 59 }]
+
+[[plans.special.stages]]
+motion = "air"
+stands = true
+start = { first_frame = 0 }
+exits = [{ mark = 3, link = 9, over = "fall", recovery = 30 }]
+
+# It steers to an ally, and slows down when it comes near.
+[[plans.special.stages]]
+name = "follows_ally"
+turns = "always"
+flight = { speed = 30, gain = 1, steers = 10, slows = { within = 300, loses = 4, least = 15 } }
+start = { gravity = 0, first_frame = 0 }
+exits = [{ touched = true, to = ["bounces"] }, { mark = 3, link = 1 }]
+
+[[plans.special.stages]]
+turns = "always"
+flight = { speed = 30, gain = 1, steers = 10, below = 93.69, slows = { within = 300, loses = 4, least = 15 } }
+pace = { usual = 0.0 }
+exits = [{ touched = true, to = ["bounces"] }, { ticks = 30, to = ["passes"] }]
+
+# It walks its syringe to an ally that is near, and gives it an injection.
+[[plans.special.stages]]
+name = "nears_ally"
+sequence = "special_2"
+turns = "always"
+motion = "air"
+stands = true
+pace = { usual = 0.0 }
+start = { spends = "special" }
+exits = [{ aimed = true, to = ["goes_to_ally"] }, { ticks = 59, to = ["goes_to_ally"] }]
+
+[[plans.special.stages]]
+name = "nears_ally_in_air"
+like = "nears_ally"
+sequence = "special_5"
+start = { spends = "special" }
+
+[[plans.special.stages]]
+name = "nears_ally_in_vain"
+sequence = "special_2"
+turns = "always"
+motion = "air"
+stands = true
+pace = { usual = 0.0 }
+exits = [{ aimed = true, over = "end" }, { ticks = 59, over = "end" }]
+
+[[plans.special.stages]]
+name = "nears_ally_in_vain_in_air"
+like = "nears_ally_in_vain"
+sequence = "special_5"
+
+[[plans.special.stages]]
+name = "goes_to_ally"
+turns = "always"
+motion = "air"
+start = { speed = 15, vertical_speed = 0, gravity = 0 }
+exits = [{ ticks = 30 }, { reach = 200 }]
+
+[[plans.special.stages]]
+sequence = "special_3"
+turns = "always"
+motion = "air"
+exits = [{ mark = 3, link = 6, touched = true }, { mark = 3, link = 6, to = ["misses_ally"] }]
+
+[[plans.special.stages]]
+motion = "air"
+start = { speed = 0 }
+exits = [{ mark = 3, link = 8, to = ["leaves_ally"] }]
+
+[[plans.special.stages]]
+name = "misses_ally"
+motion = "air"
+start = { speed = 0 }
+exits = [{ ticks = 20 }]
+
+[[plans.special.stages]]
+name = "leaves_ally"
+sequence = "special_4"
+motion = "air"
+exits = [{ finished = true, airborne = true, over = "fall" }, { finished = true, over = "end" }]
+
+[plans.special_in_air]
+dash_effect = "none"
+like = "special"
+
+[chains]
+skirt_1 = { kind = "skirt", table = "witch_skirts", first = 0, joints = 2, walls = { table = "witch_skirt_walls", record = 0 } }
+skirt_2 = { kind = "skirt", table = "witch_skirts", first = 2, joints = 2, walls = { table = "witch_skirt_walls", record = 1 } }
+skirt_3 = { kind = "skirt", table = "witch_skirts", first = 4, joints = 2, walls = { table = "witch_skirt_walls", record = 2 } }
+skirt_4 = { kind = "skirt", table = "witch_skirts", first = 6, joints = 2, walls = { table = "witch_skirt_walls", record = 3 } }

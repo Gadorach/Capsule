@@ -1,0 +1,35 @@
+# A light that grows at the muzzle of a great cannon until its unit goes beyond the first stage of its attack or leaves
+# it, which lets the beam leave.
+# `extra` gives the ticks it grows in, how thick it is every other tick, what rushes to it, and the beam.
+first = "grows"
+
+[phases.grows]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.grows.enter]
+is_still = "true"
+"own.size" = "0.0"
+stretch = "vector(0, 0, 0)"
+
+[phases.grows.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+effect = "projectile.extra.gathering"
+"own.size" = "min(projectile.phase_ticks.to_float() / projectile.extra.growth, 1.0)"
+stretch = """
+let size = own.size * if projectile.phase_ticks % 2 == 0 { 1.0 } else { projectile.extra.throb };
+vector(size, size, size)
+"""
+
+[phases.grows.transitions.fired]
+to = "fires"
+when = "unit.stance != \"attacking\" || memory.stage_number > 0"
+
+[phases.fires.enter]
+stretch = "vector(0, 0, 0)"
+leaves = "[#{ name: projectile.extra.beam, height: projectile.height }]"
+
+[phases.fires.transitions.now]
+to = "end"
+when = "true"

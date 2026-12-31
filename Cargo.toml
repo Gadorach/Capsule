@@ -1,0 +1,118 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+capsule_audio = { path = "crates/capsule_audio" }
+capsule_authoring = { path = "crates/capsule_authoring" }
+capsule_disc = { path = "crates/capsule_disc" }
+capsule_meeting = { path = "crates/capsule_meeting" }
+capsule_model = { path = "crates/capsule_model" }
+capsule_modelling = { path = "crates/capsule_modelling" }
+capsule_network = { path = "crates/capsule_network" }
+capsule_content = { path = "crates/capsule_content" }
+capsule_film = { path = "crates/capsule_film" }
+capsule_rehearsal = { path = "crates/capsule_rehearsal" }
+capsule_render = { path = "crates/capsule_render" }
+capsule_script = { path = "crates/capsule_script" }
+capsule_server = { path = "crates/capsule_server" }
+capsule_screen = { path = "crates/capsule_screen" }
+capsule_simulation = { path = "crates/capsule_simulation" }
+capsule_update = { path = "crates/capsule_update" }
+
+ab_glyph = "0.2.33"
+anyhow = "1.0.105"
+argon2 = { version = "0.6", default-features = false, features = ["alloc"] }
+bytemuck = { version = "1.25", features = ["derive"] }
+clap = { version = "4.6", features = ["derive", "env"] }
+clru = "0.6.3"
+cpal = "0.18.2"
+crc32fast = "1.5"
+directories = "6"
+discord-rich-presence = "1.2.0"
+earcut = "0.4.12"
+ed25519-dalek = "3"
+egui = { version = "0.38.1", features = ["default_fonts"] }
+egui_system_font_provider = "0.38.1"
+egui-wgpu = "0.38.1"
+egui-winit = { version = "0.38.1", default-features = false }
+encoding_rs = "0.8"
+fbxcel = { version = "0.9.0", features = ["tree", "writer"] }
+fontique = "0.13"
+fastrand = { version = "2", default-features = false }
+gilrs = { version = "0.11.2", features = ["serde-serialize"] }
+gltf = { version = "1.4.1", default-features = false, features = ["import", "KHR_lights_punctual", "KHR_materials_unlit", "KHR_texture_transform", "names", "utils"] }
+glam = { version = "0.34", features = ["bytemuck", "libm", "serde"] }
+hound = "3.5.1"
+iroh = { version = "1.7", default-features = false, features = ["portmapper", "tls-ring"] }
+iroh-dns = { version = "1.7", default-features = false }
+iroh-relay = { version = "1.7", default-features = false, features = ["server", "tls-ring"] }
+jiff = { version = "1.1", default-features = false, features = ["perf-inline", "serde", "std", "tzdb-bundle-always"] }
+libm = "0.2"
+miniz_oxide = { version = "0.9.1", features = ["std"] }
+image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "tga"] }
+naga = { version = "30.0.2", features = ["wgsl-in"] }
+nusb = "0.2.10"
+palette = { version = "0.7.7", default-features = false, features = ["std"] }
+parry3d = { version = "0.31.1", default-features = false, features = ["required-features", "std"] }
+pollster = "0.4"
+postcard = { version = "1.1", default-features = false, features = ["alloc"] }
+rayon = "1.12"
+redb = "5.0"
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+rhai = { version = "1.27", features = ["sync", "f32_float", "serde", "internals", "metadata"] }
+ruzstd = "0.9.1"
+safetensors = "0.8"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_path_to_error = "0.1"
+sha2 = { version = "0.11", default-features = false }
+similar = { version = "3.3", default-features = false, features = ["std", "text"] }
+slotmap = "1.1.1"
+symphonia = { version = "0.6.1", default-features = false, features = ["flac", "id3v1", "id3v2", "mp3", "ogg", "pcm", "vorbis", "wav"] }
+sys-locale = "0.3.2"
+thiserror = "2.0.21"
+tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time"] }
+toml = { version = "1.2", features = ["preserve_order"] }
+toml_edit = { version = "0.25", features = ["serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+ufbx = "0.11.8"
+unicode-normalization = "0.1"
+url = "2"
+urlencoding = "2.1"
+walkdir = "2.5"
+wana_kana = { version = "5.0", default-features = false }
+wgpu = "30.0.2"
+winit = { version = "0.30.13", features = ["serde"] }
+windows-registry = "0.101.0"
+winresource = "0.1.34"
+winsafe = { version = "0.0.29", features = ["user"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+# It takes five times as long to compile when it is optimised, and it only reads the disc once.
+[profile.dev.package.capsule_content]
+opt-level = 0
+
+# It is by far the longest to compile, and all it does is read the disc once, before the game starts.
+[profile.release.package.capsule_content]
+opt-level = 1

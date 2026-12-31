@@ -1,0 +1,55 @@
+# Weapons that turn around one of their axes while the borg holds them, by the numbers of the equipment.
+# `whirl` of a part gives the axis, and a row of two numbers for each number of the equipment.
+# Up to `last_speed` the row is the speed it reaches and what this speed gains in a tick, in degrees.
+# After it the row is the angle it goes to and how much it turns by in a tick.
+# Without equipment it lies as its place says.
+
+[start]
+"memory.whirls" = "#{}"
+
+[tick]
+"memory.whirls" = """
+let whirls = memory.whirls;
+let number = unit.equipment;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("whirl") || !(unit.weapon in part.drawn.weapons) {
+        continue;
+    }
+    let rule = part.extra.whirl;
+    let first = number * 2;
+    if first >= rule.rows.len() {
+        continue;
+    }
+    let lying = #{ turned: part.rotation[rule.axis], angle: 0.0, speed: 0.0 };
+    let whirl = if number > 0 && name in whirls { whirls[name] } else { lying };
+    let goal = rule.rows[first];
+    let step = rule.rows[first + 1] * unit.tempo;
+    if number > rule.last_speed {
+        whirl.angle += max(min(goal - whirl.angle, step), -step);
+        whirl.turned = whirl.angle;
+        whirl.speed = 0.0;
+    } else if number > 0 {
+        whirl.speed += max(min(goal - whirl.speed, step), -step);
+        whirl.turned = (whirl.turned + whirl.speed * unit.tempo) % 360.0;
+        whirl.angle = 0.0;
+    }
+    whirls[name] = whirl;
+}
+whirls
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.parts.keys() {
+    if !(name in memory.whirls) {
+        continue;
+    }
+    let part = borg.parts[name];
+    let rotation = part.rotation;
+    rotation[part.extra.whirl.axis] = memory.whirls[name].turned;
+    let change = if name in changes { changes[name] } else { #{} };
+    change.rotation = rotation;
+    changes[name] = change;
+}
+changes
+"""

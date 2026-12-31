@@ -1,0 +1,17 @@
+# Parts that nothing links to the body, and that come where their joints hold them little by little.
+# A part gives in `loose` the share of its last place that it keeps in each tick, unless the equipment holds it.
+
+[start]
+part_changes = "#{}"
+
+[tick]
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if part.contains("extra") && part.extra.contains("loose") {
+        changes[name] = #{ lag: if unit.equipment == 0 { part.extra.loose } else { 0.0 } };
+    }
+}
+changes
+"""

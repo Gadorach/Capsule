@@ -1,0 +1,11 @@
+# A recording that a sound plays.
+fields = [
+    { at = "file", file = { sort = "sound" }, without = ["bank"] },
+    { at = "volume", range = [0.0, 1.0] },
+    { at = "pan", range = [-1.0, 1.0] },
+    { at = "release", range = [0.0, 10.0] },
+    { at = "channel", range = [0, 63] },
+    { at = "is_exclusive" },
+    { at = "priority", range = [0, 255] },
+]
+shows = ["file"]

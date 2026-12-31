@@ -1,0 +1,125 @@
+# What Discord shows under the name of the game: the first wording of a line whose words are all known.
+# `{borg}` is the borg of the player, `{stage}` the identifier of the arena, `{opponents}` and `{ally}` the commanders of the machine.
+# `{mission}` is the title of a mission that has one in letters, `{mode}` and `{step}` a mode and where the player is in it.
+# The pictures are those of the application on Discord, under these names: an arena that is not in the list shows the next picture.
+application = "1586691276647043185"
+pictures = [
+    "capsule", "challenge", "collection", "garage", "story", "trade", "versus", "arena_bathroom",
+    "arena_st00", "arena_st01", "arena_st02", "arena_st03", "arena_st04", "arena_st05", "arena_st06",
+    "arena_st07", "arena_st08", "arena_st09", "arena_st0a", "arena_st0b", "arena_st0c", "arena_st0d",
+    "arena_st0e", "arena_st0f", "arena_st10", "arena_st20", "arena_st21", "arena_st22", "arena_st23",
+    "arena_st24", "arena_st25", "arena_st29", "arena_st2a", "arena_st2b", "arena_st2c", "arena_st2e",
+    "arena_st40", "arena_st41", "arena_st42", "arena_st43", "arena_st44", "arena_st45", "arena_st49",
+    "arena_st4a", "arena_st4b", "arena_st4c", "arena_st4e", "arena_stff",
+]
+badge = { name = "capsule" }
+
+[elsewhere]
+first = [{ en = "In the menus", fr = "Dans les menus", de = "In den Menüs" }]
+pictures = [{ name = "capsule" }]
+
+[screens.borg_sheet]
+first = [{ en = "Looks at a borg", fr = "Regarde un borg", de = "Sieht sich einen Borg an" }]
+pictures = [{ name = "collection", text = { en = "Looks at a borg", fr = "Regarde un borg", de = "Sieht sich einen Borg an" } }]
+
+[screens.campaign]
+first = [{ en = "Campaign", fr = "Campagne", de = "Kampagne" }]
+second = [{ en = "On the map of the city", fr = "Sur la carte de la ville", de = "Auf der Stadtkarte" }]
+pictures = [{ name = "story", text = { en = "Campaign", fr = "Campagne", de = "Kampagne" } }]
+
+[screens.campaign_battle]
+first = [
+    { en = "{mission}" },
+    { en = "With {ally} against {opponents}", fr = "Avec {ally} contre {opponents}", de = "Mit {ally} gegen {opponents}" },
+    { en = "Against {opponents}", fr = "Contre {opponents}", de = "Gegen {opponents}" },
+    { en = "Teams up with {ally}", fr = "Coopère avec {ally}", de = "Kämpft mit {ally}" },
+    { en = "Campaign", fr = "Campagne", de = "Kampagne" },
+]
+second = [{ en = "Plays {borg}", fr = "Joue {borg}", de = "Spielt {borg}" }]
+pictures = [{ name = "arena_{stage}" }, { name = "story", text = { en = "Campaign", fr = "Campagne", de = "Kampagne" } }]
+badge = { name = "story", text = { en = "Campaign", fr = "Campagne", de = "Kampagne" } }
+
+[screens.campaign_records]
+first = [{ en = "Campaign", fr = "Campagne", de = "Kampagne" }]
+pictures = [{ name = "story", text = { en = "Campaign", fr = "Campagne", de = "Kampagne" } }]
+
+[screens.campaign_rewards]
+first = [{ en = "Campaign", fr = "Campagne", de = "Kampagne" }]
+pictures = [{ name = "story", text = { en = "Campaign", fr = "Campagne", de = "Kampagne" } }]
+
+[screens.campaign_versus]
+first = [{ en = "Campaign", fr = "Campagne", de = "Kampagne" }]
+pictures = [{ name = "story", text = { en = "Campaign", fr = "Campagne", de = "Kampagne" } }]
+
+[screens.challenge]
+first = [{ en = "Challenge", fr = "Défi", de = "Herausforderung" }]
+pictures = [{ name = "challenge", text = { en = "Challenge", fr = "Défi", de = "Herausforderung" } }]
+
+[screens.challenge_battle]
+first = [{ en = "Challenge", fr = "Défi", de = "Herausforderung" }]
+second = [{ en = "Plays {borg}", fr = "Joue {borg}", de = "Spielt {borg}" }]
+pictures = [{ name = "arena_{stage}" }, { name = "challenge", text = { en = "Challenge", fr = "Défi", de = "Herausforderung" } }]
+badge = { name = "challenge", text = { en = "Challenge", fr = "Défi", de = "Herausforderung" } }
+
+[screens.challenge_end]
+first = [{ en = "Challenge", fr = "Défi", de = "Herausforderung" }]
+pictures = [{ name = "challenge", text = { en = "Challenge", fr = "Défi", de = "Herausforderung" } }]
+
+[screens.chosen_battle]
+first = [{ en = "Free battle", fr = "Combat libre", de = "Freier Kampf" }]
+second = [{ en = "Plays {borg}", fr = "Joue {borg}", de = "Spielt {borg}" }]
+pictures = [{ name = "arena_{stage}" }, { name = "versus", text = { en = "Free battle", fr = "Combat libre", de = "Freier Kampf" } }]
+badge = { name = "versus", text = { en = "Free battle", fr = "Combat libre", de = "Freier Kampf" } }
+
+[screens.collection]
+first = [{ en = "Looks at the collection", fr = "Regarde sa collection", de = "Sieht sich die Sammlung an" }]
+pictures = [{ name = "collection", text = { en = "Looks at the collection", fr = "Regarde sa collection", de = "Sieht sich die Sammlung an" } }]
+
+[screens.ending]
+first = [{ en = "Campaign", fr = "Campagne", de = "Kampagne" }]
+pictures = [{ name = "story", text = { en = "Campaign", fr = "Campagne", de = "Kampagne" } }]
+
+[screens.force_choice]
+first = [{ en = "Campaign", fr = "Campagne", de = "Kampagne" }]
+second = [{ en = "Chooses a force", fr = "Choisit sa force", de = "Wählt eine Truppe" }]
+pictures = [{ name = "story", text = { en = "Campaign", fr = "Campagne", de = "Kampagne" } }]
+
+[screens.garage]
+first = [{ en = "In the garage", fr = "Dans le garage", de = "In der Garage" }]
+pictures = [{ name = "garage", text = { en = "In the garage", fr = "Dans le garage", de = "In der Garage" } }]
+
+[screens.prologue]
+first = [{ en = "Campaign", fr = "Campagne", de = "Kampagne" }]
+pictures = [{ name = "story", text = { en = "Campaign", fr = "Campagne", de = "Kampagne" } }]
+
+[screens.story]
+first = [{ en = "Campaign", fr = "Campagne", de = "Kampagne" }]
+pictures = [{ name = "story", text = { en = "Campaign", fr = "Campagne", de = "Kampagne" } }]
+
+[screens.trade]
+first = [{ en = "Trades borgs", fr = "Échange des borgs", de = "Tauscht Borgs" }]
+pictures = [{ name = "trade", text = { en = "Trades borgs", fr = "Échange des borgs", de = "Tauscht Borgs" } }]
+
+[screens.versus]
+first = [{ en = "Versus battle", fr = "Combat en duel", de = "Duell" }]
+pictures = [{ name = "versus", text = { en = "Versus battle", fr = "Combat en duel", de = "Duell" } }]
+
+[screens.versus_battle]
+first = [{ en = "Versus battle", fr = "Combat en duel", de = "Duell" }]
+second = [{ en = "Plays {borg}", fr = "Joue {borg}", de = "Spielt {borg}" }]
+pictures = [{ name = "arena_{stage}" }, { name = "versus", text = { en = "Versus battle", fr = "Combat en duel", de = "Duell" } }]
+badge = { name = "versus", text = { en = "Versus battle", fr = "Combat en duel", de = "Duell" } }
+
+# The missions where friends train together.
+[[special]]
+missions = [
+    "mission_010", "mission_011", "mission_030", "mission_057", "mission_058", "mission_066", "mission_067",
+    "mission_068", "mission_069", "mission_085", "mission_139", "mission_165", "mission_166", "mission_167",
+    "mission_168", "mission_169", "mission_170", "mission_171", "mission_172",
+]
+first = [{ en = "Training with {opponents}", fr = "Entraînement avec {opponents}", de = "Training mit {opponents}" }]
+
+# Those where the ally is the one who trains the player.
+[[special]]
+missions = ["mission_080", "mission_082", "mission_083", "mission_084"]
+first = [{ en = "Training with {ally}", fr = "Entraînement avec {ally}", de = "Training mit {ally}" }]

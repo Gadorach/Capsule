@@ -1,0 +1,2 @@
+g_blue = 208
+rows = { add = [{ borg = "g_blue" }] }

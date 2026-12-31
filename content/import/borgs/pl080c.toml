@@ -1,0 +1,132 @@
+based_on = "pl0804"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x63, 0x64]] }
+
+# It goes straight to its target as it whirls.
+[plans.near_in_boost]
+range = "near_in_air"
+range_in_space = true
+follows_way = true
+
+[[plans.near_in_boost.stages]]
+name = "aim"
+sequence = "near_25"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+pace = { marked = 0.0 }
+exits = [{ aimed = true, to = ["ready"] }, { ticks = 60, to = ["ready"] }]
+
+[[plans.near_in_boost.stages]]
+name = "ready"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+pace = { marked = 0.0 }
+exits = [{ mark = "any" }]
+
+[[plans.near_in_boost.stages]]
+effects = ["small_blade_whirl"]
+held_sound = "held_22"
+turns = "always"
+pitches = "always"
+tilts = true
+flight = { speed = 40 }
+exits = [
+    { landed = true, mark = "negative", over = "land", recovery = 1 },
+    { ticks = 45, over = "fall" },
+    { finished = true, over = "fall" },
+]
+
+# It spins as it flies faster and faster to its target, pressing the buttons making it fly longer.
+[plans.near_landing]
+range = "near_in_air"
+
+[[plans.near_landing.stages]]
+sequence = "near_20"
+turns = "always"
+pitches = "always"
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_landing.stages]]
+turns = "always"
+pitches = "always"
+glide = 0.95
+exits = [{ finished = true }]
+
+[[plans.near_landing.stages]]
+turns = "always"
+pitches = "always"
+twirl = { joint = 1, turn = -45, during = "always", sound = { name = 9, ticks = 8 } }
+flight = { speed = 40, gain = 5 }
+touched_damping = 0.5
+mash = { gains = [1], most = 30 }
+exits = [{ ticks = 30 }]
+
+[[plans.near_landing.stages]]
+sequence = "near_21"
+start = { vertical_speed = 0, falls = true }
+exits = [{ landed = true, finished = true, over = "land", recovery = 8 }, { ticks = 120, over = "fall" }]
+
+# It flies to its target, then rushes at it, and again as long as it touches something and the button is pressed.
+[plans.near_in_step]
+range = "near_in_air"
+
+[[plans.near_in_step.stages]]
+sequence = "near_14"
+turns = "always"
+pitches = "always"
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+pitches = "always"
+flight = { speed = 40, gain = 5 }
+pace = { marked = 0.0 }
+exits = [{ ticks = 20 }, { gap = 200 }]
+
+[[plans.near_in_step.stages]]
+turns = "aims"
+pitches = "aims"
+start = { speed_share = 0.8, thrust = 40, driven = true }
+damping = 0.95
+falls_when_free = true
+listens = true
+exits = [
+    { pressed = true, touched = true, link = "negative" },
+    { landed = true, mark = "negative", over = "land", recovery = 1 },
+    { finished = true, over = "fall" },
+]
+
+[[plans.near_in_step.stages]]
+name = "second"
+sequence = "near_15"
+turns = "aims"
+pitches = "aims"
+start = { thrust = 40, driven = true }
+damping = 0.95
+falls_when_free = true
+listens = true
+exits = [
+    { pressed = true, touched = true, link = "negative" },
+    { landed = true, mark = "negative", over = "land", recovery = 1 },
+    { finished = true, over = "fall" },
+]
+
+[[plans.near_in_step.stages]]
+like = "second"
+sequence = "near_14"
+start = { thrust = 40, driven = true }
+exits = [
+    { pressed = true, touched = true, link = "negative", to = ["second"] },
+    { landed = true, mark = "negative", over = "land", recovery = 1 },
+    { finished = true, over = "fall" },
+]

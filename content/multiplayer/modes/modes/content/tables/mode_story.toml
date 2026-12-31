@@ -1,0 +1,19 @@
+# The story as the game has it, among the modes that change it.
+
+name = { en = "Classic", fr = "Classique", de = "Klassisch", ja = "ノーマル" }
+menu = "story"
+play = 1
+screen = "story"
+
+[story]
+en = """
+The story of the game,
+as you know it."""
+fr = """
+L'histoire du jeu,
+telle que tu la connais."""
+de = """
+Die Story des Spiels,
+wie du sie kennst."""
+ja = """
+いつもの ストーリー。"""

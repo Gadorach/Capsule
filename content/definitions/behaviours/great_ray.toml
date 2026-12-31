@@ -1,0 +1,36 @@
+# A ray that opens where its unit points when it leaves, stays there, and strikes along its way at every tick as it closes.
+# `extra` gives the ticks it opens and closes in, its sizes and its opacities meanwhile by tick, and what strikes along it.
+first = "opens"
+
+[phases.opens]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.opens.enter]
+is_still = "true"
+direction = "forward(unit.facing, unit.pitch + unit.tilt + unit.waist_pitch)"
+stretch = "track(projectile.extra.opening, 0)"
+
+[phases.opens.tick]
+stretch = "track(projectile.extra.opening, projectile.phase_ticks)"
+
+[phases.opens.transitions.open]
+to = "closes"
+when = "projectile.phase_ticks + 1 >= projectile.extra.opens"
+
+[phases.closes]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.closes.tick]
+stretch = "track(projectile.extra.closing, projectile.phase_ticks)"
+opacity = "track(projectile.extra.opacities, projectile.phase_ticks)"
+leaves = """
+if projectile.phase_ticks == 0 {
+    []
+} else {
+    [#{ name: projectile.extra.strike, direction: projectile.direction, size: projectile.stretch.z }]
+}
+"""
+
+[phases.closes.transitions.over]
+to = "end"
+when = "projectile.phase_ticks + 1 >= projectile.extra.ticks"

@@ -1,0 +1,55 @@
+# The whole body turns to its target and swings its weapon, which shoots; in the air, the unit rises a little and falls after.
+# The borg gives in `extra.swung_shot`: the speed of its `lift` in the air,
+# and the ticks of `recovery` when it has no ammunition left.
+stance = "shooting"
+motion = "air"
+
+[enter]
+"memory.is_high" = "!unit.grounded"
+sequence = "if memory.is_high { borg.attacks.shot_in_air } else { borg.attacks.shot }"
+# What it does before carries it on, less and less.
+glide = "0.95"
+speed = "0"
+acceleration = "0"
+gravity = "0"
+vertical_speed = "0"
+# A unit that stands does not leave the floor.
+flies = "memory.is_high"
+keeps_ground = "!memory.is_high"
+"memory.has_fired" = "false"
+"memory.is_empty" = "false"
+
+[tick]
+"memory.follows" = "unit.aims && unit.has_target"
+# It rises once what it did before has moved it a last time.
+vertical_speed = "if memory.is_high && unit.ticks == 1 { borg.extra.swung_shot.lift } else { unit.vertical_speed }"
+facing = "if memory.follows { approach(unit.facing, unit.target_heading, borg.aim.turn_rate) } else { unit.facing }"
+tilt = """
+if memory.follows && memory.is_high {
+    approach(unit.tilt, unit.target_tilt, borg.aim.turn_rate)
+} else if unit.mark < 0 {
+    unit.tilt * 0.9
+} else {
+    unit.tilt
+}
+"""
+gravity = "if unit.drive < 0.0 { borg.movement.gravity.falling } else { unit.gravity }"
+"memory.fires" = "unit.mark > 0 && !memory.has_fired"
+fire = "if memory.fires { \"shot\" } else { \"\" }"
+"memory.is_empty" = "memory.fires && unit.ammunition.shot == 0"
+"memory.has_fired" = "memory.has_fired || memory.fires"
+
+[leave]
+"memory.recovery" = "if memory.is_empty { borg.extra.swung_shot.recovery + 1 } else { memory.recovery }"
+
+[transitions.end]
+to = "idle"
+when = "!memory.is_high && (unit.sequence_over || memory.is_empty)"
+priority = 10
+is_end = true
+
+[transitions.fall]
+to = "fall"
+when = "unit.sequence_over || memory.is_empty"
+priority = 5
+is_end = true

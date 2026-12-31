@@ -1,0 +1,36 @@
+kind = "commanders"
+order = 2
+
+[start]
+named = "name"
+values = { squads = [["pl0100"]] }
+copy_values = { like = "{base}" }
+copy_without = ["number"]
+
+[trial]
+screen = "trial_battle"
+arguments = { commander = "{id}" }
+
+[preview]
+screen = "campaign"
+parts = ["squads"]
+arguments = { mode = "look", commander = "{id}", squad = "{item}" }
+
+[[pages]]
+name = "commander"
+fields = [
+    { at = "name" },
+    { at = "like", name = "looks_like", from = [{ definitions = "commanders" }], new = "commander_01" },
+    { at = "squads", items = ["squad"] },
+]
+
+# What is not told is what the one that this commander is like has.
+[[pages]]
+name = "pictures"
+fields = [
+    { at = "face", name = "in_bubbles", file = { sort = "picture", value = { scene = "story", piece = 124, picture = { scene = { file = "{file}" }, piece = 0 } } } },
+    { at = "portrait", name = "as_ally", file = { sort = "picture", value = { scene = "story", piece = 111, picture = { scene = { file = "{file}" }, piece = 0 } } } },
+    { at = "figure", name = "whole_figure", file = { sort = "picture", value = { scene = { file = "{file}" }, piece = 0 } } },
+    { at = "versus", file = { sort = "picture", value = { scene = { file = "{file}" }, piece = 0 } } },
+    { at = "speaking", name = "in_battles", file = { sort = "picture", value = { scene = "face_01", piece = 0, picture = { scene = { file = "{file}" }, piece = 0 } } } },
+]

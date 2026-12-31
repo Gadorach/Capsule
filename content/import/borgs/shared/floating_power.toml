@@ -1,0 +1,16 @@
+# A power that leaves while the unit floats.
+[plans.floating_power]
+
+[[plans.floating_power.stages]]
+sequence = "floating_power"
+turns = "aims"
+pitches = "aims"
+tilts = true
+marked_pitch_damping = 0.9
+glide = 0.95
+falls_when_free = true
+start = { fires = "special", vertical_speed = 4, gravity = 0 }
+exits = [
+    { mark = "positive", missed = true, over = "end", recovery = 30 },
+    { finished = true, over = "end" },
+]

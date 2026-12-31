@@ -1,0 +1,9 @@
+# What the player writes on the menus, as the words around the gears of the main menu.
+based_on = "titles"
+height = 24.0
+edge = 3.0
+colour = [252, 220, 32]
+edge_colour = [0, 0, 0]
+is_centred = true
+# Sharp in a large window.
+density = 4.0

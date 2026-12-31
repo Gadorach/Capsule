@@ -1,0 +1,7 @@
+# A dragon that waits stamps on the ground with a foot, the other one when its clip is mirrored.
+[projectiles]
+foot_ring = { table = "foot_ring", volleys = [[1]], is_free = true, mirrored = "other_foot_ring" }
+other_foot_ring = { table = "foot_ring", volleys = [[1]], is_free = true, changes = { joint = 0x1a } }
+
+[launches]
+foot_ring = { call = 1 }

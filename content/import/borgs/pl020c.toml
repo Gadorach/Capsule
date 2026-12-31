@@ -1,0 +1,75 @@
+# It never strikes with its mace.
+based_on = "mace_throw"
+
+# It hides its shield and its mace in some of its movements, and the mace spins as it throws it.
+# As it whirls, copies of the mace show all around it.
+routines = ["waved_weapons", "whirled_copies"]
+
+# What it shows besides its body.
+[parts]
+shield = { layout = "spiked_shield", record = 0x1 }
+mace = { layout = "spiked_mace", record = 0x1 }
+ball = { layout = "spiked_ball", record = 0x0 }
+back_of_ball = { layout = "back_of_spiked_ball", record = 0x0 }
+first_whirled_mace = { layout = "whirled_mace", record = 0x1, changes = { extra = { whirled = { turn = 90.0 } } } }
+second_whirled_mace = { layout = "whirled_mace", record = 0x1, changes = { extra = { whirled = { turn = 180.0 } } } }
+third_whirled_mace = { layout = "whirled_mace", record = 0x1, changes = { extra = { whirled = { turn = 270.0 } } } }
+
+# Its actions, by role.
+[actions]
+special = "planned_special"
+special_in_air = "planned_special"
+
+# What its sequences show, by the number they give for it.
+[sights]
+heavy_step_dust = { call = 2, value = 1 }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { volleys = [[1]] }
+
+# It whirls its mace all around itself as it flies to its target, longer when buttons are pressed, then leaps up.
+[plans.special]
+dash_effect = "none"
+range = "special"
+recovery = 4
+
+[[plans.special.stages]]
+sequence = "special_0"
+turns = "always"
+pitches = "always"
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special.stages]]
+turns = "always"
+pitches = "always"
+glide = 0.95
+twirl = { joint = 1, turn = -102.857, during = "always" }
+exits = [{ ticks = 1 }]
+
+[[plans.special.stages]]
+turns = "always"
+pitches = "always"
+twirl = { joint = 1, turn = -102.857, during = "always" }
+flight = { speed = 30, gain = 2 }
+mash = { gains = [7, 6, 5, 4, 3, 2, 1], most = 40, loop_parts = 8 }
+loop_sound = 10
+exits = [{ loops = 4 }]
+
+[[plans.special.stages]]
+sequence = "special_1"
+motion = "air"
+start = { speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ drive = "positive", moves_at_once = true }, { finished = true, over = "fall" }]
+
+[[plans.special.stages]]
+clip_stays = true
+start = { rise_ticks = 20 }
+exits = [{ finished = true, over = "fall" }]
+
+[plans.special_in_air]
+range = "special"
+recovery = 4
+like = "special"

@@ -1,0 +1,61 @@
+# Two beams that follow the target as long as the pose holds.
+[plans.held_beams]
+
+[[plans.held_beams.stages]]
+sequence = "special_1"
+turns = "always"
+pitches = "always"
+glide = 0.95
+keeps_ground = true
+exits = [
+    { mark = "positive", missed = true, over = "end", recovery = 16 },
+    { mark = "positive" },
+]
+
+[[plans.held_beams.stages]]
+turns = "always"
+pitches = "always"
+glide = 0.95
+falls_when_free = true
+keeps_ground = true
+start = { fires = "special" }
+exits = [{ mark = "negative" }]
+
+[[plans.held_beams.stages]]
+pitch_damping = 0.9
+start = { falls = true, lets_go = true }
+exits = [{ finished = true, over = "end" }]
+
+# In the air, the whole body tilts as it aims.
+[plans.held_beams_in_air]
+
+[[plans.held_beams_in_air.stages]]
+sequence = "special_2"
+turns = "always"
+pitches = "always"
+glide = 0.95
+tilts = true
+keeps_ground = true
+exits = [
+    { mark = "positive", missed = true, over = "end", recovery = 16 },
+    { mark = "positive" },
+]
+
+[[plans.held_beams_in_air.stages]]
+turns = "always"
+pitches = "always"
+glide = 0.95
+tilts = true
+falls_when_free = true
+keeps_ground = true
+start = { fires = "special" }
+exits = [{ mark = "negative" }]
+
+[[plans.held_beams_in_air.stages]]
+tilts = true
+pitch_damping = 0.9
+start = { falls = true, lets_go = true }
+exits = [
+    { landed = true, mark = "negative", over = "land", recovery = 8 },
+    { finished = true, over = "end" },
+]

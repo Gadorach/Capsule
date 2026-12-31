@@ -1,0 +1,78 @@
+# Look of what comes before the game. Its colours, its shapes and its lines are those of `window_look`, and its letters
+# are those of a lettering, larger or smaller by its size.
+# The sizes are in the units of a window that is at least this wide and this high, and is drawn larger when it can be.
+least = [400.0, 480.0]
+# Screen of the game that is behind the pages once a disc is read, and seconds it takes to come in place of the gears.
+room = "launcher_room"
+appearance = 0.5
+# Ticks the page takes to go away once the player has chosen to play, as long as the logo of the room, before the game comes.
+departure = 20
+
+# The name of the game while there is no room: the picture of the one that the room has, at the same place. It is told in
+# the units of the picture of the game, which is at least this wide and this high, and never larger than the window.
+[logo]
+picture = [640.0, 480.0]
+# Its corner and its width in a wide window.
+wide = { left = 24.2, top = 25.2, width = 341.6 }
+# Its width in a high one, where its middle is in shares of the height, and how much over it it is.
+high = { width = 538.0, middle = 0.26, over = 2.5 }
+# Room between it and the buttons.
+gap = 16.0
+
+# Under every page: on the first one, the disc on the left and the version on the right.
+[footer]
+height = 34.0
+margin = 17.0
+word = { style = "window_buttons", size = 0.85 }
+
+# The buttons of the first page, one under the other, the first one being larger. They are on the left of a wide window,
+# and at the bottom of a high one.
+[home]
+margin = 30.0
+width = 220.0
+gap = 13.0
+first = { height = 44.0, word = { style = "window_buttons", size = 1.9 } }
+other = { height = 28.0, word = { style = "window_buttons", size = 1.05 } }
+
+# What stands out of a button, and the line around it.
+[button]
+depth = 3.0
+outline = 2.5
+
+# Why a disc is refused, over the buttons.
+[refusal]
+gap = 14.0
+inside = 9.0
+round = 9.0
+depth = 2.0
+word = { style = "window_words", size = 0.9 }
+detail = { style = "window_words", size = 0.65 }
+rows = 2
+# Height of a line of the detail, as a share of the one of its letters.
+line = 1.7
+
+# The next version, under the buttons.
+[update]
+gap = 18.0
+height = 70.0
+inside = 11.0
+button = { height = 21.0, word = { style = "window_buttons", size = 0.8 } }
+word = { style = "window_words", size = 0.86 }
+note = { style = "window_words", size = 0.7 }
+bar = { height = 10.0 }
+
+# The mods, each one on a line, and seconds the gears take to come over the room for them.
+[mods]
+cover = 0.15
+title = { style = "window_titles", size = 0.92 }
+word = { style = "window_words", size = 1.0 }
+note = { style = "window_words", size = 0.62 }
+choice = { style = "window_words", size = 0.84 }
+button = { width = 150.0, height = 25.0, word = { style = "window_buttons", size = 0.9 } }
+
+# While the disc is read, once the player has asked for the game.
+[waiting]
+size = 62.0
+turn = 1.5
+gap = 26.0
+word = { style = "window_titles", size = 0.7 }

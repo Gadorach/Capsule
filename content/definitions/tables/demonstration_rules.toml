@@ -1,0 +1,10 @@
+# The battle the machines fight while nobody touches the title.
+
+# Units, one in each team in turn, and borgs of each of them.
+fighters = 4
+borgs = 8
+skill = 7
+# Times of the day a stage can have, one of which is drawn.
+times = 3
+# Family without any borg to draw.
+absent_family = 4

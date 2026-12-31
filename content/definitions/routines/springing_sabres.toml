@@ -1,0 +1,52 @@
+# Sabres that spring out of the hands while a weapon strikes, and shrink back into them.
+# `sabre` of a part gives this weapon and its `hand`, one of those the equipment names together,
+# beyond which size it aims until it is large, and the share of what is left it gains or loses in a tick.
+# The hand `long` of the equipment makes it longer along its third axis.
+
+[start]
+"memory.sabres" = "#{}"
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.parts.keys() {
+    if borg.parts[name].contains("extra") && borg.parts[name].extra.contains("sabre") {
+        changes[name] = #{ size: 0.0 };
+    }
+}
+changes
+"""
+
+[tick]
+"memory.sabres" = """
+let sabres = memory.sabres;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("sabre") {
+        continue;
+    }
+    let rule = part.extra.sabre;
+    let sabre = if name in sabres { sabres[name] } else { #{ size: 0.0, aim: 0.0, length: 1.0 } };
+    if !(unit.weapon in rule.unchanged_by) {
+        if unit.weapon != rule.weapon || (unit.equipment & rule.hand) == 0 {
+            sabre.aim = 0.0;
+        } else if sabre.size < 1.0 {
+            sabre.aim = rule.aim;
+        }
+    }
+    let is_long = rule.contains("long") && unit.weapon == rule.weapon && (unit.equipment & rule.long) != 0;
+    sabre.length = if is_long { rule.length } else { 1.0 };
+    sabre.size += (sabre.aim - sabre.size) * rule.share;
+    if sabre.size >= rule.large && sabre.aim > 1.0 {
+        sabre.aim = 1.0;
+    }
+    sabres[name] = sabre;
+}
+sabres
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in memory.sabres.keys() {
+    let sabre = memory.sabres[name];
+    changes[name] = #{ size: [sabre.size, sabre.size, sabre.size * sabre.length] };
+}
+changes
+"""

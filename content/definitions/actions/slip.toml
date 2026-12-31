@@ -1,0 +1,26 @@
+# The ground ends under a hurt unit, which falls until it lies down.
+stance = "hurt"
+motion = "air"
+
+[enter]
+"memory.lies_on_front" = "unit.mark == 1"
+sequence = "if memory.lies_on_front { \"knockdown_18\" } else { \"knockdown_17\" }"
+speed = "max(unit.speed, unit.clip_speed)"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "-1.2"
+
+[tick]
+speed = "unit.speed * 0.99"
+"memory.lies_on_front" = "unit.drive > 0.0"
+
+[transitions.downed]
+to = "downed"
+when = "unit.grounded"
+priority = 10
+
+# A jump in the fall puts the unit back on its feet.
+[transitions.recover]
+to = "recover_start"
+when = "input.jump_pressed && unit.ticks >= 30 && borg.resilience.reaction != \"floating\""
+priority = 20

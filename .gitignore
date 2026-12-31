@@ -1,0 +1,12 @@
+/target
+# Game data never belongs in this repository.
+*.iso
+*.gcm
+*.rvz
+*.dol
+*.afs
+*.pzz
+*.arc
+*.rar
+*.lnk
+main_menu_curtain.*

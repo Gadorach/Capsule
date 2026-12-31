@@ -1,0 +1,16 @@
+# Two copies of a light that swell as they fly, tilted on both sides by angles that follow each other, a tick each.
+# `extra` gives how large they start and end, for the size of the light, over how many ticks they swell, and the angles.
+first = "swells"
+
+[phases.swells.enter]
+"own.size" = "projectile.size"
+
+[phases.swells.tick]
+size = """
+let share = min(1.0 * projectile.ticks / projectile.extra.ticks, 1.0);
+own.size * (projectile.extra.first + (projectile.extra.last - projectile.extra.first) * share)
+"""
+pieces = """
+let tilt = projectile.extra.tilts[projectile.phase_ticks % projectile.extra.tilts.len];
+#{ piece: #{ turn: vector(0, 0, tilt) }, second: #{ turn: vector(0, 0, -tilt) } }
+"""

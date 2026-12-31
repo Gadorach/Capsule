@@ -1,0 +1,372 @@
+based_on = "pl0900"
+
+# Her speakers follow her and swell with each note, and a stand grows under her when she has won.
+routines = ["floating_speakers", "growing_stands"]
+
+# She holds no syringe.
+[parts]
+syringe = { remove = true }
+right_speaker = { layout = "floating_speaker", record = 0x0, changes = { extra = { floating = { way = -1.0, won = [-80.0, 36.0, -120.0] } } } }
+left_speaker = { layout = "floating_speaker", record = 0x1, changes = { extra = { floating = { way = 1.0, won = [80.0, 36.0, -120.0] } } } }
+stand = { layout = "clear_part", changes = { part = 25, joint = 0, extra = { growing = { weapons = [5, 6], gone_with = [0, 8], ticks = 15, turn = 2.8125, faster_ticks = 15, slower_ticks = 12 } } } }
+
+# Its actions, by role.
+[actions]
+shot_moving = "planned_shot"
+shot_in_air = "planned_shot"
+shot_in_boost = "planned_shot"
+shot_behind_in_boost = { remove = true }
+special = "planned_strike"
+special_in_air = "planned_strike"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x22]] }
+left_note = { table = "note", volleys = [[[0, 0]]], is_free = true }
+right_note = { table = "note", volleys = [[[0, 1]]], is_free = true }
+last_left_note = { table = "note", volleys = [[[1, 0]]], is_free = true }
+last_right_note = { table = "note", volleys = [[[1, 1]]], is_free = true }
+
+# The whole unit aims while it draws its bow, then shoots when the string is stretched.
+[plans.shot]
+raises_dust = false
+
+[[plans.shot.stages]]
+sequence = "shot_0"
+turns = "always"
+turn_speed = "aim"
+pitches = "always"
+tilts = true
+heading = "kept"
+braking = 0.98
+keeps_ground = true
+motion = "ground"
+exits = [{ finished = true, aimed = true }, { ticks = 60 }]
+
+[[plans.shot.stages]]
+sequence = "shot_1"
+tilts = true
+heading = "kept"
+braking = 0.98
+keeps_ground = true
+motion = "ground"
+exits = [{ finished = true }]
+
+[[plans.shot.stages]]
+sequence = "shot_2"
+pitch_damping = 0.8
+tilts = true
+heading = "kept"
+braking = 0.98
+keeps_ground = true
+motion = "ground"
+start = { fires = "shot" }
+exits = [{ mark = 1, link = 3 }]
+
+# The dust comes up a tick after it has let go.
+[[plans.shot.stages]]
+pitch_damping = 0.8
+tilts = true
+heading = "kept"
+braking = 0.98
+keeps_ground = true
+motion = "ground"
+exits = [{ ticks = 1 }]
+
+[[plans.shot.stages]]
+pitch_damping = 0.9
+tilts = true
+heading = "kept"
+braking = 0.98
+keeps_ground = true
+motion = "ground"
+start = { effects = ["landing_dust"] }
+exits = [{ finished = true }]
+
+# It goes on as fast as it ran.
+[plans.shot_moving]
+like = { remove = true }
+recovery = 0
+keeps_speed = true
+
+[[plans.shot_moving.stages]]
+sequence = "shot_0"
+turns = "always"
+turn_speed = "aim"
+pitches = "always"
+tilts = true
+heading = "kept"
+keeps_ground = true
+motion = "ground"
+exits = [{ finished = true, aimed = true }, { ticks = 60 }]
+
+[[plans.shot_moving.stages]]
+sequence = "shot_1"
+tilts = true
+heading = "kept"
+keeps_ground = true
+motion = "ground"
+exits = [{ finished = true }]
+
+[[plans.shot_moving.stages]]
+sequence = "shot_2"
+pitch_damping = 0.8
+tilts = true
+heading = "kept"
+keeps_ground = true
+motion = "ground"
+start = { fires = "shot" }
+exits = [{ mark = 1, link = 3 }]
+
+# The dust comes up a tick after it has let go.
+[[plans.shot_moving.stages]]
+pitch_damping = 0.8
+tilts = true
+heading = "kept"
+keeps_ground = true
+motion = "ground"
+exits = [{ ticks = 1 }]
+
+[[plans.shot_moving.stages]]
+pitch_damping = 0.9
+tilts = true
+heading = "kept"
+keeps_ground = true
+motion = "ground"
+start = { effects = ["landing_dust"] }
+exits = [{ finished = true }]
+
+# It leaps when it draws its bow in the air, and falls once it has shot.
+[plans.shot_in_air]
+recovery = 0
+keeps_speed = true
+
+[[plans.shot_in_air.stages]]
+sequence = "shot_3"
+turns = "always"
+turn_speed = "aim"
+pitches = "always"
+tilts = true
+heading = "kept"
+motion = "air"
+braking = 0.98
+start = { lifts = [{ above = 0, share = 1, adds = 15 }, { above = 12, share = 1, adds = 8 }] }
+exits = [{ finished = true, aimed = true }, { ticks = 60 }]
+
+[[plans.shot_in_air.stages]]
+sequence = "shot_4"
+tilts = true
+heading = "kept"
+motion = "air"
+braking = 0.98
+keeps_ground = true
+exits = [{ finished = true }]
+
+[[plans.shot_in_air.stages]]
+sequence = "shot_5"
+pitch_damping = 0.8
+tilts = true
+heading = "kept"
+motion = "air"
+braking = 0.98
+keeps_ground = true
+start = { fires = "shot", falls = true }
+exits = [{ landed = true, over = "end" }, { finished = true, over = "end" }, { ticks = 60, over = "end" }]
+
+[plans.shot_in_boost]
+keeps_speed = true
+
+[[plans.shot_in_boost.stages]]
+sequence = "shot_3"
+turns = "always"
+turn_speed = "aim"
+pitches = "always"
+tilts = true
+heading = "kept"
+motion = "air"
+braking = 0.98
+start = { lifts = [{ has = "shot", share = 1, adds = 15 }] }
+exits = [{ finished = true, aimed = true }, { ticks = 60 }]
+
+[[plans.shot_in_boost.stages]]
+sequence = "shot_4"
+tilts = true
+heading = "kept"
+motion = "air"
+braking = 0.98
+exits = [{ finished = true }]
+
+[[plans.shot_in_boost.stages]]
+sequence = "shot_5"
+pitch_damping = 0.8
+tilts = true
+heading = "kept"
+motion = "air"
+braking = 0.98
+start = { fires = "shot", falls = true }
+exits = [{ landed = true, over = "end" }, { finished = true, over = "end" }, { ticks = 60, over = "end" }]
+
+# It turns to its target, rises, then floats as it dances, for longer when the button is pressed again and again.
+[plans.special]
+holds_spent = true
+raises_dust = false
+
+[[plans.special.stages]]
+turns = "always"
+pace = { usual = 0.0 }
+exits = [{ lacks = "special", to = ["turns_in_vain"] }, {}]
+
+[[plans.special.stages]]
+turns = "always"
+pace = { usual = 0.0 }
+start = { spends = "special" }
+exits = [{ aimed = true }, { ticks = 59 }]
+
+[[plans.special.stages]]
+sequence = "special_0"
+hides_shadow = true
+turns = "always"
+limited = true
+sways = { speed = 2, start = -90, turn = 2.6971436 }
+start = { vertical_speed = 10, gravity = -0.4 }
+exits = [{ ticks = 25 }]
+
+[[plans.special.stages]]
+turns = "always"
+sways = { speed = 2, start = 157.5, turn = 2.8125, first_share = 0.3, growing_ticks = 20 }
+drifts = { speed = 15, loss = 0.3, least = 4 }
+start = { vertical_speed = 0, gravity = 0 }
+hides_shadow = true
+exits = [{ finished = true }]
+
+[[plans.special.stages]]
+name = "dances"
+sequence = "special_1"
+hides_shadow = true
+volley = { shots = [["left_note", "right_note"]], period = 11, weapon = 1, repeats = true }
+turns = "always"
+sways = { speed = 2, start = 157.5, turn = 2.8125, first_share = 0.3, growing_ticks = 20, goes_on = true }
+drifts = { speed = 15, loss = 0.3, least = 4 }
+pace = { loop_gain = 0.5 }
+mash = { gains = [8], most = 1000, button = "special" }
+exits = [{ ticks = 30, loops = 1 }, { loops = 4 }]
+
+[[plans.special.stages]]
+sequence = "special_2"
+hides_shadow = true
+volley = { shots = [["left_note", "right_note"], ["left_note", "right_note"], ["last_left_note", "last_right_note"]], period = 6, weapon = 3 }
+turns = "always"
+sways = { speed = 2, start = 157.5, turn = 2.8125, first_share = 0.3, growing_ticks = 20, goes_on = true }
+drifts = { speed = 15, loss = 0.3, least = 4 }
+start = { blend_ticks = 3, waits = true, first_frame = 15 }
+exits = [{ finished = true, over = "fall", recovery = 60, stops = true }]
+
+[[plans.special.stages]]
+name = "turns_in_vain"
+turns = "always"
+pace = { usual = 0.0 }
+exits = [{ aimed = true }, { ticks = 59 }]
+
+[[plans.special.stages]]
+sequence = "special_0"
+turns = "always"
+exits = [{ finished = true, over = "fall", recovery = 60 }]
+
+# In the air its momentum fades first.
+[plans.special_in_air]
+holds_spent = true
+like = { remove = true }
+keeps_speed = true
+
+[[plans.special_in_air.stages]]
+sequence = "special_3"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+motion = "air"
+start = { slows_over = 20, levels_over = 20 }
+exits = [{ lacks = "special", to = ["slows_in_vain"] }, {}]
+
+[[plans.special_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+motion = "air"
+start = { spends = "special" }
+hides_shadow = true
+exits = [{ ticks = 19 }]
+
+[[plans.special_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+motion = "air"
+start = { speed = 0, acceleration = 0, vertical_speed = 0, gravity = 0 }
+hides_shadow = true
+exits = [{ finished = true }]
+
+[[plans.special_in_air.stages]]
+sequence = "special_5"
+hides_shadow = true
+volley = { shots = [["left_note", "right_note"]], period = 11, weapon = 1, repeats = true }
+turns = "always"
+motion = "air"
+sways = { speed = 2, start = -90, turn = -4.21875 }
+drifts = { speed = 15, loss = 0.3, least = 4 }
+pace = { loop_gain = 0.5 }
+mash = { gains = [8], most = 1000, button = "special" }
+exits = [{ ticks = 30, loops = 1 }, { loops = 4 }]
+
+[[plans.special_in_air.stages]]
+sequence = "special_6"
+hides_shadow = true
+volley = { shots = [["left_note", "right_note"], ["left_note", "right_note"], ["last_left_note", "last_right_note"]], period = 6, weapon = 3 }
+turns = "always"
+motion = "air"
+sways = { speed = 2, start = -90, turn = -4.21875, goes_on = true }
+drifts = { speed = 15, loss = 0.3, least = 4 }
+start = { blend_ticks = 3, waits = true, first_frame = 15 }
+exits = [{ finished = true, over = "fall", recovery = 60, stops = true }]
+
+[[plans.special_in_air.stages]]
+name = "slows_in_vain"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+motion = "air"
+exits = [{ ticks = 19 }]
+
+[[plans.special_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+motion = "air"
+start = { speed = 0, acceleration = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ finished = true, over = "fall", recovery = 60 }]
+
+[chains]
+skirt_1 = { table = "honey_witch_skirts", walls = { table = "honey_witch_skirt_walls" } }
+skirt_2 = { table = "honey_witch_skirts", walls = { table = "honey_witch_skirt_walls" } }
+skirt_3 = { table = "honey_witch_skirts", walls = { table = "honey_witch_skirt_walls" } }
+skirt_4 = { table = "honey_witch_skirts", walls = { table = "honey_witch_skirt_walls" } }
+
+# How her speakers float: how fast they go up and down and how far, how fast they come to their place and turn to
+# her target, and how they swell with each note, for her special attack and when she has won.
+[extra.speakers]
+turn = 2.8125
+height = 10.0
+share = 0.2
+aim_share = 0.2
+rest_loss = 0.1
+note = 0.35
+note_ticks = 4
+first_loss = 0.06
+loss = 0.03
+lowest = 0.05
+gathered = 0.25
+gathering_ticks = 26.0
+raised = 0.3
+rise = 0.011
+called = 0.45
+won_share = 0.1
+won_height = 25.0
+spin_gain = 0.087890625
+spin = 7.03125

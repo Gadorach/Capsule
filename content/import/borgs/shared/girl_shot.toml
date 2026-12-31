@@ -1,0 +1,176 @@
+# How the girls shoot: some shots follow one another by themselves, others as long as the button is held.
+[actions]
+shot = "planned_shot"
+shot_again = "planned_shot"
+shot_moving = "planned_upper_shot"
+shot_in_step = "planned_upper_shot"
+shot_in_air = "planned_upper_shot"
+shot_behind_in_air = "planned_shot"
+shot_rest_in_air = "planned_upper_shot"
+
+# What the plans count: the ticks between two shots, the shots of a series, those that follow the first one by themselves,
+# and those that need the button.
+[extra]
+reload = 5
+series = 5
+following_shots = 4
+held_shots = 0
+
+# The arm that shoots is raised to the height of its target as the shot leaves, then comes down.
+[guns.arm]
+raised = { by = ["shot"] }
+joints = [
+    { joint = 7, holder = 7, pitch = [-180.0, 180.0], tilt_axis = "-y", measured_from = "arm", ahead_axis = "-x", kept_in = { shooting = 0.96 } },
+]
+
+# The whole unit turns to its target and shoots.
+[plans.shot]
+after_shot = "aim_again"
+series = "series"
+
+[[plans.shot.stages]]
+name = "aim"
+sequence = "shot_0"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+start = { blend_ticks = 7, waits = true }
+exits = [
+    { mark = "any", blended = true, aimed = true, to = ["fire"] },
+    { mark = "any", blended = true, ticks = 20, to = ["fire"] },
+]
+
+# After a shot that ended an attack.
+[[plans.shot.stages]]
+name = "aim_again"
+like = "aim"
+sequence = "shot_1"
+start = { blend_ticks = 7, waits = true }
+
+[[plans.shot.stages]]
+name = "again"
+like = "aim"
+sequence = "shot_1"
+keeps_ground = true
+
+[[plans.shot.stages]]
+name = "fire"
+glide = 0.95
+keeps_ground = true
+start = { fires = "shot", reload = "reload" }
+exits = [
+    { reloaded = true, lacks = "shot", over = "end" },
+    { reloaded = true, times = "following_shots", to = ["again"] },
+    { reloaded = true, times = "held_shots", held = true, finished = true, to = ["again"] },
+    { moves = true, over = "end" },
+    { jumps = true, over = "end" },
+    { finished = true, over = "end" },
+]
+
+[plans.shot_again]
+like = "shot"
+goes_on = true
+first = "aim_again"
+
+# The upper body shoots while the legs go on.
+[plans.shot_moving]
+after_shot = "aim_again"
+series = "series"
+
+[[plans.shot_moving.stages]]
+name = "aim"
+sequence = "shot_4"
+turns = "always"
+turn_speed = "aim"
+start = { blend_ticks = 7, waits = true }
+exits = [
+    { behind = true, stances = ["airborne", "boosting"], over = "shot_behind_in_air" },
+    { behind = true, over = "shot" },
+    { mark = "any", blended = true, aimed = true, to = ["fire"] },
+    { mark = "any", blended = true, ticks = 20, to = ["fire"] },
+]
+
+[plans.shot_moving.stages.sequences]
+running = "shot_2"
+boosting = "shot_6"
+dash_forward = "shot_8"
+dash_back = "shot_10"
+dash_side = "shot_12"
+dash_other_side = "shot_14"
+
+# After a shot that ended an attack.
+[[plans.shot_moving.stages]]
+name = "aim_again"
+like = "aim"
+sequence = "shot_5"
+start = { blend_ticks = 7, waits = true }
+
+[plans.shot_moving.stages.sequences]
+running = "shot_3"
+boosting = "shot_7"
+dash_forward = "shot_9"
+dash_back = "shot_11"
+dash_side = "shot_13"
+dash_other_side = "shot_15"
+
+[[plans.shot_moving.stages]]
+name = "again"
+like = "aim"
+sequence = "shot_5"
+
+[plans.shot_moving.stages.sequences]
+running = "shot_3"
+boosting = "shot_7"
+dash_forward = "shot_9"
+dash_back = "shot_11"
+dash_side = "shot_13"
+dash_other_side = "shot_15"
+
+[[plans.shot_moving.stages]]
+name = "fire"
+start = { fires = "shot", reload = "reload" }
+exits = [
+    { reloaded = true, lacks = "shot", over = "end" },
+    { reloaded = true, times = "following_shots", stances = ["standing", "landing"], over = "shot_again" },
+    { reloaded = true, times = "following_shots", to = ["again"] },
+    { reloaded = true, times = "held_shots", held = true, finished = true, stances = ["standing", "landing"], over = "shot_again" },
+    { reloaded = true, times = "held_shots", held = true, finished = true, to = ["again"] },
+    { moves = true, over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.shot_moving.stages]]
+name = "rest"
+like = "fire"
+
+[plans.shot_in_step]
+like = "shot_moving"
+
+[plans.shot_in_air]
+like = "shot_moving"
+
+# In the air, the whole unit turns to a target that is behind, which ends its boost.
+[plans.shot_behind_in_air]
+keeps_speed = true
+
+[[plans.shot_behind_in_air.stages]]
+sequence = "shot_4"
+legs_clip = "drop"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+start = { blend_ticks = 7, waits = true }
+exits = [
+    { mark = "any", blended = true, aimed = true },
+    { mark = "any", blended = true, ticks = 20 },
+]
+
+[[plans.shot_behind_in_air.stages]]
+heading = "kept"
+start = { fires = "shot", reload = "reload", over = "rest_in_air" }
+
+[plans.shot_rest_in_air]
+like = "shot_moving"
+goes_on = true
+first = "rest"

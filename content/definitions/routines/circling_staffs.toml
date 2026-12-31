@@ -1,0 +1,57 @@
+# Staffs that leave the hand and circle around the borg, wider and wider, while they turn on themselves.
+# `circling` of a part gives the weapon of the sequences that lets it go, and how it circles.
+
+[start]
+"memory.staffs" = "#{}"
+
+[tick]
+"memory.staffs" = """
+let staffs = memory.staffs;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("circling") {
+        continue;
+    }
+    let rule = part.extra.circling;
+    if unit.weapon != rule.weapon {
+        staffs.remove(name);
+    } else if staffs.contains(name) {
+        let staff = staffs[name];
+        staff.around = (staff.around + rule.turn) % 360.0;
+        staff.side = min(staff.side + rule.widening, rule.widest);
+        staff.ahead = min(staff.ahead + rule.widening, rule.widest);
+        staff.spin = min(staff.spin + rule.spin_gain, rule.spin);
+        staff.spun = (staff.spun + staff.spin) % 360.0;
+        staffs[name] = staff;
+    } else if unit.part_places.contains(name) {
+        let held = unit.part_places[name];
+        staffs[name] = #{
+            place: turned(held.place - unit.position, 0.0, -unit.facing, 0.0),
+            rotation: held.rotation,
+            around: 0.0,
+            side: rule.side,
+            ahead: rule.ahead,
+            spin: rule.spin_gain,
+            spun: rule.spin_gain,
+        };
+    }
+}
+staffs
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.parts.keys() {
+    if memory.staffs.contains(name) {
+        let staff = memory.staffs[name];
+        let place = staff.place * vector(staff.side, 1.0, staff.ahead);
+        changes[name] = #{
+            place: unit.position + turned(place, 0.0, unit.facing + staff.around, 0.0),
+            joint_rotation: staff.rotation,
+            rotation: [0.0, 0.0, staff.spun],
+        };
+    } else if changes.contains(name) && changes[name].contains("place") {
+        changes.remove(name);
+    }
+}
+changes
+"""

@@ -1,0 +1,332 @@
+# Fights the way the machine of the original game does.
+# `fighter.rhai` says what the unit does at each tick, the scripts below how it does it.
+uses = ["mind_targets", "mind_sieges", "mind_places", "mind_walk", "mind_flight", "mind_planes", "mind_giants", "mind_attacks", "mind_charge", "mind_dodge", "mind_partner", "mind_habits"]
+
+# Read from the disc.
+[tables]
+# Ticks between two decisions, by commander, by kind of decision and by level.
+waits = "mind_waits"
+# What the chances pick: places around a target, hops, waits before the target changes.
+lists = "mind_lists"
+
+# Distances are in units of the stage, times in ticks and angles in degrees.
+[values]
+# Commander whose waits serve the units that have none.
+commander = "commander_14"
+# Tilt of the stick to walk. A full tilt starts the quick moves.
+walk_tilt = 0.8
+full_tilt = 1.0
+# Ticks before the button that aims at another target is pressed again.
+aim_ticks = 30
+# Most ticks before the first move.
+first_idle = 8
+# Distance from which a unit that waits starts to fight.
+alarm_distance = 500.0
+# Distance of its target under which a bomber attacks.
+over_target = 1000.0
+# Fall after which a unit that holds a high place leaves it.
+hold_drop = 500.0
+
+# The view of a unit covers this share of the turn to what it aims at in each tick, a turn being at most this large.
+[values.view]
+follow = 0.25
+turn_limit = 33.75
+
+# In a mission, the opponents go for a player once in so many choices, and for so long.
+[values.players]
+chance = 8
+ticks = 180
+
+# Ways of moving, by number.
+[values.forms]
+# They fly around their target.
+fly = [2]
+# Their quick move in the air is on the button of the special attack.
+boost_with_special = [2, 5]
+# They turn to their target before they shoot.
+turn_to_shoot = [4]
+# They hop while they fall.
+hop = [0, 1]
+# They pick a place all around their target.
+go_around = [2, 5]
+# They pick a place behind their target.
+go_behind = [3]
+# Planes: they never stop, the stick turns them and changes their height.
+plane = [3]
+# They float: the stick moves them and the button to jump lifts them.
+floater = [6]
+# They stay where they are and turn to their target.
+turret = [7]
+# They fly over their target.
+bomber = [10]
+# Giants, which walk straight and never strike.
+giant = [8, 9, 11]
+
+# Where a unit goes.
+[values.places]
+# Turn between two directions of the lists, which count 65536 for a full one.
+full_turn = 65536.0
+# Distance under which it has arrived.
+near = 200.0
+# The same for the end of a flight, and the distance from which flying is worth it.
+near_flying = 500.0
+far = 1500.0
+# Length of a walk before another place is chosen: twice the time the way takes, within limits.
+shortest_walk = 90
+longest_walk = 360
+# Without any target, a place around itself.
+wander = 800.0
+wander_directions = 16
+# Around the start place or an ally: a direction among some, from a first one.
+guard = 1000.0
+escort = 800.0
+side_first = -45.0
+side_step = 5.625
+side_count = 16
+# Height above a place from which the units that stand there are looked for.
+above = 2000.0
+# Search of an open place around: circles, and height of the eyes over the floor.
+clear_step = 250.0
+clear_circles = 8
+clear_height = 100.0
+# Search of a place to land when a wall is too high to be climbed.
+landing_step = 350.0
+landing_circles = 15
+landing_under_top = 400.0
+landing_drop = 10000.0
+landing_side = 101.25
+landing_ticks = 240
+
+# How a unit walks.
+[values.walk]
+# Slope from which it climbs, 1 being a vertical way.
+steep = 0.85
+# Ticks between two attempts to fly, for the borgs that walk and for those that fly.
+leap_ticks = 128
+leap_ticks_flying = 64
+# Heights of its own a unit needs above it to leave the ground.
+room = 3.0
+# Pressure on a wall: what a tick adds, and from which one it steps aside.
+wall_push = 2
+wall_limit = 8
+# Obstacles are looked for at this many heights, or at the lowest ones for a small unit.
+path_rays = 4
+path_small = 40.0
+path_small_rays = 2
+climb_rays = 5
+climb_small = 10.0
+climb_small_rays = 2
+climb_reach = 100.0
+climb_tries = 5
+climb_ticks = 2
+# Fall under its start after which a unit that gave up a climb looks for another place.
+climb_drop = 50.0
+# Turn on each side of the view for which a unit that rides pushes the stick ahead.
+ride_corner = 22.5
+
+# How a unit flies.
+[values.flight]
+# Height it reaches before a quick move, and what chance adds.
+rise = 200.0
+rise_draw = 16
+rise_step = 8
+# Share of the gauge it keeps: one to this many quarters.
+gauge_parts = 4
+# Hops: height under which one begins, for the borgs with an engine and for the others, and their length.
+hop_engine = 120.0
+hop_jump = 50.0
+hop_ticks = 60
+hop_draw = 64
+# Rise from which holding the button is better than pressing it again.
+soar_speed = 1.0
+# Height it flies at, and what chance adds from time to time.
+altitude = 800.0
+altitude_step = 100.0
+altitude_draw = 4
+altitude_ticks = 240
+altitude_ticks_draw = 64
+rise_ticks = 60
+
+# How the borgs that never land fly.
+[values.planes]
+# Turn under which they go straight.
+straight = 22.5
+# Turns to the target under which they shoot more often, then under which they shoot at all.
+faced = [33.75, 11.25]
+shot_turn = 33.75
+# Distance from which a plane goes faster, and under which it stops to.
+far = 800.0
+near_boosting = 400.0
+# Distance under which a borg that floats has arrived.
+near_floating = 350.0
+# Turns between which a way to escape is across the way of a plane.
+across = [67.5, 135.0]
+# Difference of height they do not correct.
+height_margin = 20.0
+# The ground is looked at ahead, at so many places so far from each other.
+ground_steps = 3
+ground_step = 500.0
+
+# Attacks: the button, the weapon of the borg, and the roles it starts on the ground, on the move and in the air.
+[values.attacks.shot]
+button = "attack"
+weapon = "shot"
+still = ["shot"]
+moving = ["shot_moving"]
+in_air = ["shot_in_air"]
+
+[values.attacks.near]
+button = "attack"
+weapon = "near"
+still = ["near"]
+moving = ["near_in_step", "near"]
+in_air = ["near_in_air", "near_in_boost"]
+
+[values.attacks.special]
+button = "special"
+weapon = "special"
+still = ["special"]
+moving = ["special_moving", "special"]
+in_air = ["special_in_air"]
+
+# The strong attacks, whose button is held until their weapon has gathered enough.
+[values.attacks.charged_shot]
+button = "attack"
+weapon = "shot"
+still = ["shot_charged"]
+moving = ["shot_charged"]
+in_air = ["shot_charged_in_air"]
+
+[values.attacks.charged_special]
+button = "special"
+weapon = "special"
+still = ["special_charged"]
+moving = ["special_charged"]
+in_air = ["special_charged_in_air"]
+
+# How a unit attacks.
+[values.attack]
+# The chances are out of this sum.
+odds = 32
+# Once in so many times it does not check that nothing is on the way.
+blind_shot = 4
+blind_strike = 8
+# Most ticks it presses the button for a shot.
+press_ticks = 300
+# Most ticks it presses the button for a strike that does not start.
+strike_ticks = 30
+# Ticks it goes on shooting while the attack can be repeated, then what chance adds, standing and on the move.
+repeat_ticks = 60
+repeat_draw = 32
+repeat_ticks_moving = 120
+repeat_draw_moving = 128
+# Ticks it goes on striking after a hit.
+combo_ticks = 20
+# These borgs use nothing but their shot at a target within this distance along the ground.
+shoots_up_close = ["pl0500", "pl0504", "pl0509", "pl050a"]
+up_close = 1500.0
+# Turn to the target under which a unit that must face it shoots.
+facing = 11.25
+# Height under which it holds itself up while it shoots.
+hover = 1500.0
+# Distance of an enemy for which it goes on after a strike in the air.
+next_strike = 500.0
+
+# Borgs that let a strong attack go even when something is on the way.
+# One of them presses the button again and again meanwhile, for these ticks and what chance adds.
+[values.charge]
+through_walls = [
+    "pl0503", "pl0507", "pl0508", "pl050f", "pl0513", "pl0514", "pl0602", "pl0609", "pl060a", "pl060c", "pl060e",
+    "pl0615", "pl061d", "pl0629", "pl062a", "pl0704", "pl0707", "pl0808", "pl0a06", "pl0a07", "pl0b01", "pl0b03",
+    "pl0c04", "pl0e00", "pl0e05",
+]
+repeated_by = ["pl0b03"]
+repeat_ticks = 120
+repeat_draw = 32
+
+# How a unit dodges.
+[values.dodge]
+# Length of a step to the side, and what chance adds.
+ticks = 60
+draw = 64
+# A shot is dodged when it arrives within these ticks and its direction turns less than this in a tick.
+shot_ticks = 30.0
+shot_turn = 0.527
+# Distance of an enemy that attacks, and the same for a borg whose last attack was a strike.
+distance = 450.0
+strike_distance = 800.0
+# Distance a side must be free.
+side = 500.0
+# Reaction to a fall: one in so many does nothing, the others lean to a side for these ticks.
+still_draw = 4
+fall_ticks = 15
+fall_draw = 64
+
+# What some borgs do besides, whatever else they are doing.
+# `every` and `draw`: ticks between two presses of the button, and what chance adds.
+# Without them the button is pressed as soon as the attack has ammunition.
+# `waits_for_attacks`: not during another attack.
+# `again_draw`: once in so many times it is pressed again, `again_ticks` later.
+# `altitude`: height it flies at, or `above_target` over its target, `altitude_ticks` between two changes.
+# `repeat_ticks`: ticks it goes on shooting. `turns_to_shoot`: it turns to its target first.
+# `shot_turn`: turn to its target under which a borg that never lands shoots.
+# `goes_straight`: it goes to its target and not around it.
+# `lays`: when an enemy is `within`, the button leaves something every `step` of its way, for `ticks` or until `weapon` is empty.
+# Then the button `sets_off` is pressed until the weapon is full again, after `every` and `draw` ticks or when an enemy is `close`.
+# `charges`: the button is held until its weapon has gathered enough and the target is within a turn of `facing`.
+# `keeps`: the button is held until its weapon has gathered enough, `every` and `draw` ticks after the start.
+# What the attack gives stays until the borg is hurt, and it starts again then.
+# `rides`: the button starts an attack steered with the stick when the target is within a turn of `facing`.
+# It ends it after `ticks`, or when the target is more than `behind` away. `jumps_riding`: it still jumps over obstacles then.
+[values.habits]
+pl0003 = { keeps = "special", every = 30, draw = 32 }
+pl0004 = { rides = "special", facing = 19.69, ticks = 900, behind = 90.0 }
+pl0103 = { button = "special", every = 60, draw = 64, waits_for_attacks = false }
+pl0106 = { button = "attack", every = 60, draw = 64, waits_for_attacks = false }
+pl0107 = { lays = "attack", weapon = "shot", sets_off = "special", within = 1500.0, step = 180.0, ticks = 180, close = 1000.0, every = 60, draw = 64 }
+pl0203 = { rides = "special", facing = 19.69, ticks = 900, jumps_riding = true }
+pl0205 = { button = "special", every = 300, draw = 128, waits_for_attacks = false }
+pl0301 = { button = "special", every = 60, draw = 64, waits_for_attacks = false, again_draw = 4, again_ticks = 5 }
+pl0302 = { button = "special" }
+pl0501 = { button = "special", every = 120, draw = 64, waits_for_attacks = false }
+pl050d = { button = "special", every = 120, draw = 64, waits_for_attacks = false }
+pl0604 = { button = "special", every = 240, draw = 64, waits_for_attacks = true }
+pl0604_as_pl0605 = { button = "special", every = 240, draw = 64, waits_for_attacks = true }
+pl0606 = { button = "special", every = 240, draw = 64, waits_for_attacks = true }
+pl0606_as_pl0607 = { button = "special", every = 240, draw = 64, waits_for_attacks = true, altitude = 600.0, altitude_ticks = 120 }
+pl0610 = { button = "special", every = 240, draw = 64, waits_for_attacks = true }
+pl0610_as_pl0611 = { button = "special", every = 240, draw = 64, waits_for_attacks = true }
+pl0610_as_pl0612 = { button = "special", every = 240, draw = 64, waits_for_attacks = true, altitude = 600.0, altitude_ticks = 120 }
+pl0613 = { button = "special", every = 240, draw = 64, waits_for_attacks = true }
+pl0613_as_pl0614 = { button = "special", every = 240, draw = 64, waits_for_attacks = true }
+pl0621 = { button = "special", every = 240, draw = 64, waits_for_attacks = true }
+pl0621_as_pl0622 = { button = "special", every = 240, draw = 64, waits_for_attacks = true }
+pl0623 = { button = "special", every = 240, draw = 64, waits_for_attacks = true }
+pl0623_as_pl0624 = { button = "special", every = 240, draw = 64, waits_for_attacks = true, altitude = 600.0, altitude_ticks = 120 }
+pl0625 = { button = "special", every = 240, draw = 64, waits_for_attacks = true }
+pl0625_as_pl0626 = { button = "special", every = 240, draw = 64, waits_for_attacks = true, altitude = 600.0, altitude_ticks = 120 }
+pl0802 = { button = "special" }
+pl0804 = { button = "special" }
+pl0809 = { goes_straight = true }
+pl080a = { button = "special" }
+pl080c = { button = "special" }
+pl0a05 = { altitude = 500.0 }
+pl0a0a = { altitude = 500.0 }
+pl0c04 = { charges = "special", facing = 16.88, repeat_ticks = 300, turns_to_shoot = true }
+pl0904 = { repeat_ticks = 600 }
+pl0511 = { altitude = 500.0 }
+pl061b = { altitude = 600.0 }
+pl0620 = { altitude = 600.0 }
+pl0d00 = { altitude = 600.0 }
+pl0d01 = { altitude = 750.0 }
+pl0d02 = { altitude = 650.0 }
+pl0d03 = { altitude = 750.0, shot_turn = 90.0 }
+pl0d04 = { altitude = 600.0 }
+pl0d05 = { altitude = 750.0 }
+pl0d06 = { above_target = 150.0 }
+pl0d07 = { above_target = 150.0 }
+pl0f00 = { altitude = 500.0 }
+pl0603 = { button = "special" }
+pl060b = { button = "special" }
+pl060d = { button = "special" }
+pl060f = { button = "special" }

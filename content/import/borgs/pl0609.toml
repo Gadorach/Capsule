@@ -1,0 +1,20 @@
+based_on = ["blue_machine", "flying_wings"]
+
+# What it shows besides its body.
+[parts]
+first_wing = { layout = "clear_joint_part", table = "shoulder_parts", record = 0x0 }
+second_wing = { layout = "clear_joint_part", table = "shoulder_parts", record = 0x1 }
+third_wing = { layout = "clear_joint_part", table = "shoulder_parts", record = 0x2 }
+fourth_wing = { layout = "clear_joint_part", table = "shoulder_parts", record = 0x3 }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+right_arm = { table = "beam", volleys = [[0x30, 0x30]], ammunition = "shot", from = ["second_wing", "fourth_wing"] }
+left_arm = { table = "beam", volleys = [[0x30, 0x30]], ammunition = "shot", from = ["first_wing", "third_wing"] }
+special = { table = "beam", volleys = [[0x2c, 0x2d, 0x2e, 0x2f]] }
+shot_charged = { table = "drone", volleys = [[[1, 0x2]], [[1, 0x3]], [[1, 0x4]], [[1, 0x5]]], first_there = true, takes = [["first_wing"], ["second_wing"], ["third_wing"], ["fourth_wing"]] }
+special_charged = { table = "drone", volleys = [[[1, 0x2], [1, 0x3], [1, 0x4], [1, 0x5]]], takes = [["first_wing"], ["second_wing"], ["third_wing"], ["fourth_wing"]] }
+
+# What its actions read.
+[extra]
+held_shots = 0

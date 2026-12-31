@@ -1,0 +1,49 @@
+# What Discord shows of the modes, when the mod that tells it what the player does is on.
+
+[screens.mode_battle]
+first = [{ en = "{mode}: {step}", fr = "{mode} : {step}" }]
+second = [{ en = "Plays {borg}", fr = "Joue {borg}", de = "Spielt {borg}" }]
+pictures = [{ name = "arena_{stage}" }, { name = "challenge", text = { en = "Challenge", fr = "Défi", de = "Herausforderung" } }]
+badge = { name = "challenge", text = { en = "Challenge", fr = "Défi", de = "Herausforderung" } }
+
+[screens.mode_camp]
+first = [{ en = "{mode}: {step}", fr = "{mode} : {step}" }]
+pictures = [{ name = "challenge", text = { en = "Challenge", fr = "Défi", de = "Herausforderung" } }]
+
+[screens.mode_choice]
+first = [{ en = "Chooses a mode", fr = "Choisit un mode", de = "Wählt einen Modus" }]
+pictures = [{ name = "challenge", text = { en = "Challenge", fr = "Défi", de = "Herausforderung" } }]
+
+[screens.mode_conquest]
+first = [{ en = "{mode}: {step}", fr = "{mode} : {step}" }]
+pictures = [{ name = "story", text = { en = "Campaign", fr = "Campagne", de = "Kampagne" } }]
+
+[screens.mode_invasion]
+first = [{ en = "{mode}: {step}", fr = "{mode} : {step}" }]
+second = [{ en = "Plays {borg}", fr = "Joue {borg}", de = "Spielt {borg}" }]
+pictures = [{ name = "arena_{stage}" }, { name = "challenge", text = { en = "Challenge", fr = "Défi", de = "Herausforderung" } }]
+badge = { name = "challenge", text = { en = "Challenge", fr = "Défi", de = "Herausforderung" } }
+
+[screens.mode_match]
+first = [{ en = "{mode}: {step}", fr = "{mode} : {step}" }]
+second = [{ en = "Plays {borg}", fr = "Joue {borg}", de = "Spielt {borg}" }]
+pictures = [{ name = "arena_{stage}" }, { name = "challenge", text = { en = "Challenge", fr = "Défi", de = "Herausforderung" } }]
+badge = { name = "challenge", text = { en = "Challenge", fr = "Défi", de = "Herausforderung" } }
+
+[screens.mode_reward]
+first = [{ en = "{mode}: {step}", fr = "{mode} : {step}" }]
+pictures = [{ name = "challenge", text = { en = "Challenge", fr = "Défi", de = "Herausforderung" } }]
+
+[screens.mode_siege]
+first = [{ en = "{mode}: {step}", fr = "{mode} : {step}" }]
+second = [{ en = "Plays {borg}", fr = "Joue {borg}", de = "Spielt {borg}" }]
+pictures = [{ name = "arena_{stage}" }, { name = "story", text = { en = "Campaign", fr = "Campagne", de = "Kampagne" } }]
+badge = { name = "story", text = { en = "Campaign", fr = "Campagne", de = "Kampagne" } }
+
+[screens.mode_stories]
+first = [{ en = "Chooses a mode", fr = "Choisit un mode", de = "Wählt einen Modus" }]
+pictures = [{ name = "story", text = { en = "Campaign", fr = "Campagne", de = "Kampagne" } }]
+
+[screens.mode_tournament]
+first = [{ en = "{mode}: {step}", fr = "{mode} : {step}" }]
+pictures = [{ name = "challenge", text = { en = "Challenge", fr = "Défi", de = "Herausforderung" } }]

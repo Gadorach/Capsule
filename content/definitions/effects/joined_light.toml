@@ -1,0 +1,13 @@
+# The light around the arm of a unit whose parts have come together.
+keeps_unit_time = true
+
+[spot]
+joint = 7
+turns_with_joint = true
+axes_joint = 6
+follows = true
+
+[[pieces]]
+piece = 13
+pulse = [[1.7, 1.4, 1.4], [1.7, 1.4, 1.4], [1.625, 1.325, 1.325], [1.625, 1.325, 1.325]]
+spin = [36.0, 0.0, 0.0]

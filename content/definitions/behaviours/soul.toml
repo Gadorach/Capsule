@@ -1,0 +1,37 @@
+# What leaves a unit that has just been defeated: it rises, then goes to the unit that gathers it, faster and faster.
+# `extra` gives the joint it goes to, how close to it the unit gathers it, its first and last speeds and what each tick
+# adds to them, how it turns while it is new and after that, how long it is new, the share of the way to the size of its
+# unit that its own goes in each tick, and what it leaves behind it.
+# It turns by an angle once in a number of ticks.
+sees_units = true
+first = "flies"
+
+[phases.flies]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.flies.enter]
+direction = "vector(0, 1, 0)"
+speed = "projectile.extra.speeds[0]"
+"own.wait" = "projectile.extra.new_turn.every"
+
+[phases.flies.tick]
+speed = "min(projectile.speed + projectile.extra.acceleration, projectile.extra.speeds[1])"
+size = "projectile.size + (1.0 - projectile.size) * projectile.extra.growth"
+"own.way" = "projectile.owner.joint(projectile.extra.joint) - projectile.position"
+"own.turn" = "if projectile.ticks >= projectile.extra.new_ticks { projectile.extra.turn } else { projectile.extra.new_turn }"
+"own.turns" = "own.wait <= 2"
+"own.wait" = "if own.turns { own.turn.every + 1 } else { own.wait - 1 }"
+direction = "if own.turns { turned_to(projectile.direction, own.way, own.turn.angle) } else { projectile.direction }"
+effect = """
+if projectile.ticks % projectile.extra.puffs.every == 1 {
+    projectile.extra.puffs.effects[projectile.random(projectile.extra.puffs.effects.len())]
+} else {
+    []
+}
+"""
+"own.is_gathered" = "own.way.length <= projectile.extra.reach"
+"memory.gathered" = """
+let gathered = if memory.contains("gathered") { memory.gathered } else { 0.0 };
+if own.is_gathered { min(gathered + 1.0, projectile.extra.most) } else { gathered }
+"""
+is_gone = "own.is_gathered || projectile.is_over || !projectile.owner.is_fighting"

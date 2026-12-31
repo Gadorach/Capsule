@@ -1,0 +1,148 @@
+# How it moves the parts of its body, and the joints they follow.
+routines = ["rolling_parts"]
+measured_joints = [7, 8]
+
+# Its body leans with the ground.
+support = [50.0, 50.0]
+
+# What it shows besides its body.
+[parts]
+treads = { layout = "tread", record = 0x6 }
+second_treads = { layout = "tread", record = 0x7 }
+barrel = { layout = "joint_part", table = "beam_barrels", record = 0x0 }
+
+# Its actions, by role.
+[actions]
+shot = "gun_shot"
+shot_moving = "gun_shot"
+shot_in_air = "gun_shot"
+special = "gun_shot"
+special_in_air = "gun_shot"
+near = "planned_strike"
+near_in_air = "planned_strike"
+
+# Guns that turn to the target by themselves.
+[guns.turret]
+shot = "shot"
+joints = [
+    { joint = 2, holder = 1, yaw = [-180.0, 180.0], pitch = [0.0, 0.0], speed = 0.5 },
+]
+
+# The two cannons of its special attack, which its turret turns with.
+[guns.cannons]
+joints = [
+    { joint = 2, holder = 1, yaw = [-180.0, 180.0], pitch = [0.0, 0.0], speed = 0.5, is_secondary = true },
+    { joint = 9, holder = 2, yaw = [0.0, 0.0], pitch = [-45.0, 45.0], speed = 0.5 },
+    { joint = 10, holder = 2, yaw = [0.0, 0.0], pitch = [-45.0, 45.0], speed = 0.5 },
+]
+
+# They fold up over its back as it rushes.
+[guns.folded]
+joints = [
+    { joint = 9, holder = 2, pitch = [-135.0, 0.0], speed = 0.1, lift = {} },
+    { joint = 10, holder = 2, pitch = [-135.0, 0.0], speed = 0.1, lift = {} },
+]
+
+[guns.unfolding]
+joints = [
+    { joint = 9, holder = 2, pitch = [0.0, 0.0], largest_turn = 2.7, lift = {} },
+    { joint = 10, holder = 2, pitch = [0.0, 0.0], largest_turn = 2.7, lift = {} },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x15], [0x16], [0x17]] }
+special = { table = "beam", volleys = [[0x8, 0x9]] }
+
+# What its actions read.
+[extra]
+# The hits it takes during its special do not wear its poise.
+withstands = "special"
+gun = { aim_ticks = 10, waits_to_aim = true, changes = false, follows = true, shots = 3, held_shots = 5, reload = 5, rest = 30, recovery = 0 }
+special = { gun = "cannons", shot = "special", aim_ticks = 10, waits_to_aim = false, changes = false, follows = true, shots = 1, held_shots = 1, reload = 0, rest = 30, recovery = 0 }
+special_in_air = { gun = "cannons", shot = "special", aim_ticks = 10, waits_to_aim = false, changes = false, follows = true, shots = 1, held_shots = 1, reload = 0, rest = 30, recovery = 0 }
+
+# It turns to its target and rushes into it, farther when buttons are pressed.
+[plans.near]
+range = "near"
+nearest = 0.5
+recovery = 50
+
+[[plans.near.stages]]
+sequence = "near_0"
+turns = "always"
+stands = true
+gun = "folded"
+exits = [{ aimed = true, moves_at_once = true }, { ticks = 60, moves_at_once = true }]
+
+[[plans.near.stages]]
+start = { speed = 40, acceleration = -0.5 }
+gun = "folded"
+jets = [2]
+exits = [
+    { ticks = 15, blind = true, is_seen_at_once = true },
+    { ticks = 60, is_seen_at_once = true },
+    { reach = 500, is_seen_at_once = true },
+]
+
+[[plans.near.stages]]
+start = { sound = 167 }
+gun = "folded"
+mash = { gains = [4, 4], most = 120 }
+exits = [{ ticks = 30 }]
+
+[[plans.near.stages]]
+start = { clip = "idle", blend_ticks = 10, waits = true, slows_over = 10 }
+gun = "unfolding"
+jets = []
+exits = [{ ticks = 50, over = "end", recovery = 0 }]
+
+# In the air it flies straight to its target.
+[plans.near_in_air]
+range = "near"
+nearest = 0.5
+recovery = 50
+
+[[plans.near_in_air.stages]]
+sequence = "near_1"
+turns = "always"
+stands = true
+motion = "air"
+limited = true
+gun = "folded"
+exits = [{ aimed = true, moves_at_once = true }, { ticks = 60, moves_at_once = true }]
+
+[[plans.near_in_air.stages]]
+flight = { speed = 40 }
+pitches = "always"
+pitch_share = 0.3
+tilts = true
+motion = "air"
+limited = true
+gun = "folded"
+jets = [2]
+exits = [
+    { ticks = 15, blind = true, is_seen_at_once = true },
+    { ticks = 60, is_seen_at_once = true },
+    { reach = 500, is_seen_at_once = true },
+]
+
+[[plans.near_in_air.stages]]
+start = { thrust = 39.5, thrust_change = -0.5, sound = 167 }
+tilts = true
+motion = "air"
+limited = true
+gun = "folded"
+mash = { gains = [4, 4], most = 120 }
+exits = [{ ticks = 30 }]
+
+# Its speed dies away as it falls.
+[[plans.near_in_air.stages]]
+start = { clip = "idle", blend_ticks = 10, waits = true, acceleration = 0, falls = true }
+braking = 0.94
+tilts = true
+motion = "air"
+gun = "unfolding"
+jets = []
+landed_jets = [0]
+exits = [{ ticks = 50, over = "fall", recovery = 0 }]

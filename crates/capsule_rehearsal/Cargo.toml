@@ -1,0 +1,19 @@
+[package]
+name = "capsule_rehearsal"
+description = "Plays the campaign by itself, for the tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+capsule_content.workspace = true
+capsule_screen.workspace = true
+fastrand.workspace = true
+rhai.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,7 @@
+# A battle that a party plays, after which the next one is prepared until all of them are over.
+based_on = "versus_battle"
+name = { en = "Online: battle", fr = "En ligne : combat", de = "Online: Kampf", ja = "オンラインのバトル" }
+uses = { add = ["online_names"] }
+
+[values]
+next = "online_forces"

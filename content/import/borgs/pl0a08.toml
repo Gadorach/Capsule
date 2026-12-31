@@ -1,0 +1,32 @@
+based_on = ["pl0a04", "wing_shot_charged"]
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "clear_joint_part", table = "fourth_wing_parts", record = 0x1 }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "swirl", volleys = [[2]] }
+shot_charged = { table = "thrown_blade", volleys = [[1]], takes = [["gun"]] }
+
+# It does not strike while its gun is away.
+[extra.closed_without]
+near = ["gun"]
+
+# What its sequences launch at a moment of their own, by the number they give it.
+[launches]
+shot_charged = { call = 1 }
+
+# It turns and tilts to its target all along, and its sequence launches what it throws.
+[plans.shot_charged]
+raises_dust = false
+recovery = 0
+
+[[plans.shot_charged.stages]]
+sequence = "special_0"
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+glide = 0.95
+exits = [{ finished = true, stops = true, over = "fall" }]

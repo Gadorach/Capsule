@@ -1,0 +1,50 @@
+# The wave of a blade, which fades as it goes on once it has lasted its ticks.
+# `extra` gives the angle its picture starts at around its way, what that angle is multiplied by and how it changes in
+# each tick, how the picture turns around its height in each tick, and whether it faces the front of its unit.
+first = "flies"
+
+[phases.flies]
+endures = ["strikes", "time"]
+
+[phases.flies.enter]
+"own.roll" = "projectile.extra.roll"
+"own.turn" = "0.0"
+"own.speed" = "projectile.speed"
+facing = """
+if projectile.extra.faces_front {
+    forward(unit.facing) * projectile.direction.level.length + vector(0, projectile.direction.y, 0)
+} else {
+    ()
+}
+"""
+
+[phases.flies.tick]
+"own.roll" = "own.roll * projectile.extra.kept + projectile.extra.rolling"
+"own.turn" = "own.turn + projectile.extra.turning"
+"own.speed" = "if projectile.speed > 0.0 { projectile.speed } else { own.speed }"
+pieces = "#{ piece: #{ turn: vector(0, own.turn, own.roll) }, fading: #{ is_hidden: true } }"
+
+[phases.flies.transitions.fades]
+to = "fades"
+when = "projectile.is_over"
+
+[phases.fades]
+endures = ["strikes", "walls", "time"]
+
+[phases.fades.enter]
+"own.size" = "projectile.size"
+"own.roll" = "own.roll * projectile.extra.kept + projectile.extra.rolling"
+"own.speed" = "if projectile.speed > 0.0 { projectile.speed } else { own.speed }"
+is_still = "true"
+swing = "\"\""
+
+[phases.fades.tick]
+"own.turn" = "own.turn + projectile.extra.turning"
+position = "if projectile.phase_ticks > 0 { projectile.position + projectile.direction * own.speed } else { projectile.position }"
+size = "own.size * (1.0 + 0.025 * projectile.phase_ticks)"
+opacity = "1.0 - 0.1 * projectile.phase_ticks"
+pieces = "#{ piece: #{ is_hidden: true }, fading: #{ turn: vector(0, own.turn, own.roll) } }"
+
+[phases.fades.transitions.over]
+to = "end"
+when = "projectile.phase_ticks > 9 || projectile.is_outside"

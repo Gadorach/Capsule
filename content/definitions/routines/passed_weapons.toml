@@ -1,0 +1,48 @@
+# Weapons that keep the place and the look a number of the sequences has given them, until another number asks for others.
+# `passed` of a part gives its places and its looks, each one with its numbers.
+# A place can also be asked for by a mark and a link of the sequences.
+# A look with `needs` is only taken when the unit had this ammunition before the number came.
+
+[start]
+"memory.passed" = "#{ number: 0, ammunition: #{}, places: #{}, looks: #{} }"
+part_changes = "#{}"
+
+[tick]
+"memory.passed" = """
+let passed = memory.passed;
+let is_new = unit.weapon != passed.number;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("passed") {
+        continue;
+    }
+    for place in part.extra.passed.places.values() {
+        let is_reached = place.contains("mark") && unit.mark == place.mark && unit.link == place.link;
+        if is_reached || is_new && place.weapons.contains(unit.weapon) {
+            passed.places[name] = place;
+        }
+    }
+    for look in part.extra.passed.looks.values() {
+        let is_ready = !look.contains("needs") || passed.ammunition.contains(look.needs) && passed.ammunition[look.needs] > 0;
+        if is_new && look.weapons.contains(unit.weapon) && is_ready {
+            passed.looks[name] = look.part;
+        }
+    }
+}
+passed.number = unit.weapon;
+passed.ammunition = unit.ammunition;
+passed
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in memory.passed.places.keys() {
+    let place = memory.passed.places[name];
+    changes[name] = #{ joint: place.joint, translation: place.translation, rotation: place.rotation };
+}
+for name in memory.passed.looks.keys() {
+    let change = if changes.contains(name) { changes[name] } else { #{} };
+    change.part = memory.passed.looks[name];
+    changes[name] = change;
+}
+changes
+"""

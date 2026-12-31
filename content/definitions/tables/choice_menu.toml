@@ -1,0 +1,19 @@
+# The menus of the campaign that are a panel over a dark screen.
+
+# Scene of the screen that uses it.
+scene = "menu"
+field_of_view = 30
+# Ticks before the first choice, before the labels show, and from a choice to what it opens.
+rest = 16
+appearing = 5
+wait = 30
+# Ticks a chosen label keeps each of its two looks.
+blink = 4
+sounds = { move = 119, accept = 122, cancel = 123 }
+# The panel opens over the first frames of its movement.
+panel = { piece = 0, place = [0.0, 0.0, -200.0], opening = 20 }
+# The bar and the gear beside the chosen label.
+bar = { piece = 1, place = [0.0, 3.5, -199.5] }
+gear = { piece = 2, place = [-15.0, 3.5, -199.0], turn = -1.40625 }
+# Frames of a label: chosen, lit while it blinks, and left aside.
+looks = { chosen = 0, lit = 1, aside = 2 }

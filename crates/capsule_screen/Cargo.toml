@@ -1,0 +1,33 @@
+[package]
+name = "capsule_screen"
+description = "The screens of the game: their pieces, their scripts and the way from one to another, without any rendering"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+capsule_content.workspace = true
+capsule_model.workspace = true
+capsule_script.workspace = true
+capsule_simulation.workspace = true
+clru.workspace = true
+fastrand.workspace = true
+fontique.workspace = true
+glam.workspace = true
+libm.workspace = true
+rhai.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+capsule_rehearsal.workspace = true
+image.workspace = true
+rayon.workspace = true
+
+[lints]
+workspace = true

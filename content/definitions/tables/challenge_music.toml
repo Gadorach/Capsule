@@ -1,0 +1,7 @@
+# Tables a battle of the challenge takes its music from.
+
+usual = "challenge_musics"
+last = "final_music"
+# One battle out of this number has a music of its own kind.
+period = 5
+at_period = "challenge_period_musics"

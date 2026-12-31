@@ -1,0 +1,59 @@
+# It floats above the ground.
+routines = ["floating_body"]
+
+[extra]
+floating = { height = 10.0, swing = 6.0, roles = ["idle", "walk", "run", "stop"], turn = 2.109375, gain = 0.05 }
+
+# What it shows besides its body.
+[parts]
+charge = { layout = "clear_part", changes = { part = 1, joint = 12 } }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+special_charged = { table = "strung_ball", volleys = [[0]], is_free = true, takes = [["charge"]] }
+
+# Its actions, by role.
+[actions]
+special_charged = "planned_special"
+special_charged_in_air = "planned_special"
+
+# It aims, then raises what protects it.
+[[plans.special_charged.stages]]
+sequence = "special_0"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+pitches = "always"
+tilts = true
+exits = [{ mark = 1, link = 1 }]
+
+[[plans.special_charged.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+pitches = "always"
+tilts = true
+start = { fires = "special_charged" }
+exits = [{ finished = true }]
+
+# It does so as it goes on in the air.
+[plans.special_charged_in_air]
+keeps_speed = true
+
+[[plans.special_charged_in_air.stages]]
+sequence = "special_1"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+pitches = "always"
+tilts = true
+exits = [{ mark = 1, link = 1 }]
+
+[[plans.special_charged_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+pitches = "always"
+tilts = true
+start = { fires = "special_charged" }
+exits = [{ landed = true, over = "land", recovery = 4 }, { finished = true, over = "fall" }]

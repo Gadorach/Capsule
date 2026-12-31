@@ -1,0 +1,26 @@
+# A unit too heavy to stop at once walks to the end of its step, then stands until its sequence is over.
+stance = "standing"
+motion = "ground"
+
+[enter]
+sequence = "\"stopping\""
+is_mirrored = "unit.is_mirrored != (borg.movement.run.stops_on_either_foot && unit.clip_frame < floor(unit.clip_length / 2))"
+acceleration = "0"
+
+[tick]
+speed = "if unit.mark != 0 { 0.0 } else { unit.speed }"
+
+[transitions.fall]
+to = "fall"
+when = "!unit.grounded"
+priority = 100
+
+[transitions.jump]
+to = "prepare_jump"
+when = "input.jump && input.jump_asked"
+priority = 40
+
+[transitions.idle]
+to = "idle"
+when = "unit.sequence_finished"
+priority = 10

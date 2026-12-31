@@ -1,0 +1,99 @@
+# The breath of a machine dragon, a held special attack.
+[actions]
+special_charged = "planned_special"
+special_charged_in_air = "planned_special"
+special_charged_in_boost = "planned_special"
+
+[projectiles]
+breath = { table = "dragon_breath", volleys = [[10]] }
+
+# It stops and blows, turning to where the stick is held, for longer when buttons are pressed again and again.
+[[plans.special_charged.stages]]
+sequence = "special_0"
+steers = { like = "run" }
+mash = { gains = [1], most = 120 }
+start = { speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = "positive" }]
+
+[[plans.special_charged.stages]]
+name = "blows"
+steers = { like = "run" }
+mash = { gains = [1], most = 120, goes_on = true }
+start = { fires = "breath" }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = 0 }]
+
+[[plans.special_charged.stages]]
+steers = { like = "run" }
+mash = { gains = [1], most = 120, goes_on = true }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = "positive", to = ["blows"] }]
+
+[[plans.special_charged.stages]]
+name = "end"
+sequence = "special_1"
+exits = [{ finished = true, over = "end" }]
+
+# In the air it goes on along its way.
+[plans.special_charged_in_air]
+keeps_speed = true
+
+[[plans.special_charged_in_air.stages]]
+sequence = "special_2"
+heading = "kept"
+damping = 0.95
+limited = true
+steers = { like = "run", times = 3 }
+mash = { gains = [1], most = 120 }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = "positive" }]
+
+[[plans.special_charged_in_air.stages]]
+name = "blows"
+heading = "kept"
+damping = 0.95
+limited = true
+steers = { like = "run", times = 3 }
+mash = { gains = [1], most = 120, goes_on = true }
+start = { fires = "breath" }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = 0 }]
+
+[[plans.special_charged_in_air.stages]]
+heading = "kept"
+damping = 0.95
+limited = true
+steers = { like = "run", times = 3 }
+mash = { gains = [1], most = 120, goes_on = true }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = "positive", to = ["blows"] }]
+
+[[plans.special_charged_in_air.stages]]
+name = "end"
+sequence = "special_3"
+heading = "kept"
+damping = 0.95
+limited = true
+exits = [{ finished = true, over = "fall" }]
+
+# In its boost it goes on where it turns to.
+[plans.special_charged_in_boost]
+keeps_speed = true
+
+[[plans.special_charged_in_boost.stages]]
+sequence = "special_4"
+steers = { like = "boost" }
+mash = { gains = [1], most = 120 }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = "positive" }]
+
+[[plans.special_charged_in_boost.stages]]
+name = "blows"
+steers = { like = "boost" }
+mash = { gains = [1], most = 120, goes_on = true }
+start = { fires = "breath" }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = 0 }]
+
+[[plans.special_charged_in_boost.stages]]
+steers = { like = "boost" }
+mash = { gains = [1], most = 120, goes_on = true }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = "positive", to = ["blows"] }]
+
+[[plans.special_charged_in_boost.stages]]
+name = "end"
+sequence = "special_5"
+exits = [{ finished = true, over = "boost" }]

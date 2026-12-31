@@ -1,0 +1,34 @@
+# How it moves the parts of its body.
+routines = ["swaying_parts"]
+
+# Its body leans with the ground.
+support = [10.0, 20.0]
+
+# What it shows besides its body.
+[parts]
+feeler = { layout = "own_part", changes = { part = 1, joint = 1, translation = [8.362, 12.118, 45.094], extra = { sways = [{ axis = 0, speed = 0.17578125, limit = 5.0, side = 1.0, walks = false }, { axis = 1, speed = 0.263671875, limit = 5.0, side = 1.0, walks = false }] } } }
+second_feeler = { layout = "own_part", changes = { part = 2, joint = 1, translation = [-8.362, 12.118, 45.094], extra = { sways = [{ axis = 0, speed = 0.17578125, limit = 5.0, side = -1.0, walks = false }, { axis = 1, speed = 0.263671875, limit = 5.0, side = -1.0, walks = false }] } } }
+front_legs = { layout = "own_part", changes = { part = 3, joint = 1, translation = [0.0, -25.0, 5.0], extra = { sways = [{ axis = 1, speed = 14.0625, limit = 15.0, side = 1.0, walks = true }] } } }
+middle_legs = { layout = "own_part", changes = { part = 4, joint = 1, translation = [0.0, -25.0, -20.0], extra = { sways = [{ axis = 1, speed = 14.0625, limit = 15.0, side = -1.0, walks = true }] } } }
+back_legs = { layout = "own_part", changes = { part = 5, joint = 1, translation = [0.0, -25.0, -45.0], extra = { sways = [{ axis = 1, speed = 14.0625, limit = 15.0, side = 1.0, walks = true }] } } }
+
+# Its actions, by role.
+[actions]
+shot = "planned_upper_shot"
+shot_moving = "planned_upper_shot"
+shot_in_air = "planned_upper_shot"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "floating_bomb", volleys = [[0]], gives_back = true }
+
+# What it leaves behind it does so at once, whatever its legs do.
+[[plans.shot.stages]]
+start = { fires = "shot", sound = 235 }
+exits = [{ ticks = 10, over = "end" }]
+
+[plans.shot_moving]
+like = "shot"
+
+[plans.shot_in_air]
+like = "shot"

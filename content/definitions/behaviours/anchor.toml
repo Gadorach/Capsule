@@ -1,0 +1,50 @@
+# Something that ties the unit it strikes to the place where it was struck.
+# `extra` gives the joint of the unit it is tied by, the length of the rope, how many ticks it holds, what each press of
+# its prey takes from that, and what is heard while it holds.
+sees_units = true
+first = "flies"
+
+[phases.flies]
+endures = ["strikes"]
+
+# No rope is seen yet.
+[phases.flies.enter]
+link_place = "projectile.position"
+link_end = "projectile.position"
+
+[phases.flies.transitions.ties]
+to = "ties"
+when = "projectile.struck_unit != () && projectile.struck_unit.weight < rules.immovable_weight"
+priority = 10
+
+[phases.flies.transitions.over]
+to = "end"
+when = "projectile.has_struck"
+
+[phases.ties]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.ties.enter]
+is_still = "true"
+swing = "\"\""
+opacity = "0.0"
+grips = "true"
+"own.left" = "projectile.extra.ticks"
+link_place = "projectile.struck_unit.joint(projectile.extra.joint)"
+
+[phases.ties.transitions.over]
+to = "end"
+when = """
+!projectile.held.can_be_held || own.left <= 1 + projectile.extra.presses * projectile.held.presses
+"""
+
+[phases.ties.tick]
+"own.left" = "own.left - 1 - projectile.extra.presses * projectile.held.presses"
+position = "projectile.held.joint(projectile.extra.joint)"
+link_end = "projectile.position"
+held_sound = "projectile.extra.held_sound"
+pushes = """
+let way = projectile.link_place - projectile.position;
+let excess = way.length - projectile.extra.rope;
+if excess > 0.0 { [#{ unit: projectile.held, by: way.normalized * excess }] } else { [] }
+"""

@@ -1,0 +1,34 @@
+clip = "idle"
+stance = "standing"
+motion = "ground"
+
+[enter]
+speed = "0"
+vertical_speed = "0"
+acceleration = "0"
+gravity = "0"
+
+[transitions.fall]
+to = "fall"
+when = "!unit.grounded"
+priority = 100
+
+[transitions.jump]
+to = "prepare_jump"
+when = "input.jump && input.jump_asked"
+priority = 40
+
+[transitions.dash]
+to = "dash"
+when = "input.moves_anew && unit.upper_action == \"\""
+priority = 30
+
+[transitions.victory]
+to = "victory"
+when = "unit.has_won && borg.sequences.contains(\"victory\")"
+priority = 50
+
+[transitions.walk]
+to = "walk"
+when = "input.moves"
+priority = 20

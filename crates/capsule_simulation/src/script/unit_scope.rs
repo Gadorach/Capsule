@@ -1,0 +1,199 @@
+use std::fmt::{self, Formatter};
+
+use capsule_script::run::{RepeatedScript, RunState};
+use rhai::{Dynamic, EvalAltResult, Map, Scope};
+
+use super::script_engine::{BORG, COMMAND, INPUT, MEMORY, OWN, PROJECTILE, RULES, STAGE, UNIT};
+use super::state_value::write_map;
+use super::{ScriptEngine, Stage};
+use crate::battle::Projectile;
+use crate::input::{UnitCommand, UnitInput};
+use crate::unit::UnitState;
+
+/// The values the expressions of a unit can read.
+///
+/// They are constants for the expressions, which therefore cannot replace them by values of another type.
+#[derive(Clone)]
+pub(crate) struct UnitScope {
+    scope: Scope<'static>,
+    state: RunState,
+}
+
+impl fmt::Debug for UnitScope {
+    /// Writes what changes, all of it.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        let Self { scope, state: _ } = self;
+        let values = scope.iter_raw().map(|(name, _, value)| (name, value));
+        write_map(
+            values.filter(|(name, _)| ![BORG, RULES].contains(name)),
+            formatter,
+        )
+    }
+}
+
+impl UnitScope {
+    /// The values of a new unit.
+    pub(crate) fn new(engine: &ScriptEngine, unit: UnitState, borg: Dynamic, rules: Dynamic) -> Self {
+        let mut scope = Scope::new();
+        scope
+            .push_constant(UNIT, unit)
+            .push_constant(INPUT, UnitInput::default())
+            .push_constant(COMMAND, UnitCommand::default())
+            .push_constant(MEMORY, Map::new())
+            .push_constant_dynamic(BORG, borg)
+            .push_constant_dynamic(RULES, rules);
+        Self {
+            scope,
+            state: RunState::new(&engine.engine),
+        }
+    }
+
+    /// Runs a script, whose variables disappear afterwards.
+    pub(super) fn evaluate(
+        &mut self,
+        engine: &ScriptEngine,
+        script: &RepeatedScript,
+    ) -> Result<Dynamic, Box<EvalAltResult>> {
+        self.state.run(&engine.engine, &mut self.scope, script)
+    }
+
+    /// The unit.
+    pub(crate) fn unit(&self) -> &UnitState {
+        self.scope
+            .get_value_ref(UNIT)
+            .expect("no script can replace a constant")
+    }
+
+    /// The unit.
+    pub(crate) fn unit_mut(&mut self) -> &mut UnitState {
+        self.scope
+            .get_value_mut(UNIT)
+            .expect("no script can replace a constant")
+    }
+
+    /// What the unit is asked to do.
+    pub(crate) fn input(&self) -> &UnitInput {
+        self.scope
+            .get_value_ref(INPUT)
+            .expect("no script can replace a constant")
+    }
+
+    /// What the unit is asked to do.
+    pub(crate) fn input_mut(&mut self) -> &mut UnitInput {
+        self.scope
+            .get_value_mut(INPUT)
+            .expect("no script can replace a constant")
+    }
+
+    /// The controls the unit follows.
+    pub(crate) fn command_mut(&mut self) -> &mut UnitCommand {
+        self.scope
+            .get_value_mut(COMMAND)
+            .expect("no script can replace a constant")
+    }
+
+    /// Free values the scripts keep from one tick to the next.
+    pub(crate) fn memory(&self) -> &Map {
+        self.scope
+            .get_value_ref(MEMORY)
+            .expect("no script can replace a constant")
+    }
+
+    /// Free values the scripts keep from one tick to the next.
+    pub(crate) fn memory_mut(&mut self) -> &mut Map {
+        self.scope
+            .get_value_mut(MEMORY)
+            .expect("no script can replace a constant")
+    }
+
+    /// Keeps a value for the next scripts.
+    pub(crate) fn remember(&mut self, name: &str, value: Dynamic) {
+        self.memory_mut().insert(name.into(), value);
+    }
+
+    /// Lets the expressions change something the unit has shot, and the values it keeps, until it is taken back.
+    pub(crate) fn lend(&mut self, projectile: Projectile, own: Map, stage: Stage) {
+        self.scope
+            .push_constant(PROJECTILE, projectile)
+            .push_constant(OWN, own)
+            .push_constant(STAGE, stage);
+    }
+
+    /// Takes back what has been lent, and the values it keeps.
+    pub(crate) fn take_back(&mut self) -> (Projectile, Map) {
+        let _ = self.scope.remove::<Stage>(STAGE);
+        let own = self.scope.remove(OWN).expect("something has been lent");
+        let projectile = self.scope.remove(PROJECTILE);
+        (projectile.expect("something has been lent"), own)
+    }
+
+    /// What has been lent.
+    pub(crate) fn projectile(&self) -> &Projectile {
+        self.scope
+            .get_value_ref(PROJECTILE)
+            .expect("something has been lent")
+    }
+
+    /// What has been lent.
+    pub(crate) fn projectile_mut(&mut self) -> &mut Projectile {
+        self.scope
+            .get_value_mut(PROJECTILE)
+            .expect("something has been lent")
+    }
+
+    /// The values that what has been lent keeps.
+    pub(crate) fn own_mut(&mut self) -> &mut Map {
+        self.scope.get_value_mut(OWN).expect("something has been lent")
+    }
+
+    /// Replaces the borg of the unit.
+    pub(crate) fn set_borg(&mut self, borg: Dynamic) {
+        // A constant cannot be replaced where it is.
+        let _ = self.scope.remove::<Dynamic>(BORG);
+        self.scope.push_constant_dynamic(BORG, borg);
+    }
+
+    /// The borg of the unit.
+    pub(crate) fn borg(&self) -> Dynamic {
+        self.scope.get(BORG).cloned().unwrap_or_default()
+    }
+
+    /// The rules of the battle.
+    pub(crate) fn rules(&self) -> Dynamic {
+        self.scope.get(RULES).cloned().unwrap_or_default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use capsule_content::definition::DefinitionKind;
+    use capsule_content::layer::DefinitionKey;
+
+    use super::*;
+    use crate::script::{AssignmentSubject, ScriptPlace};
+
+    fn borg(weight: i64) -> Dynamic {
+        let borg = Map::from([("weight".into(), weight.into())]);
+        Dynamic::from_map(borg).into_read_only().into_shared()
+    }
+
+    #[test]
+    fn the_expressions_read_the_borg_the_unit_has_become() {
+        let engine = ScriptEngine::new();
+        let place = ScriptPlace {
+            definition: DefinitionKey {
+                kind: DefinitionKind::Action,
+                id: "test".parse().expect("a valid name"),
+            },
+            field: String::new(),
+        };
+        let sum = engine.expression("borg.weight + memory.more", place, AssignmentSubject::Unit);
+        let sum = sum.expect("a valid expression");
+        let sum = |unit: &mut UnitScope| sum.evaluate(&engine, unit).expect("no failure").as_int();
+        let mut unit = UnitScope::new(&engine, UnitState::default(), borg(4), Dynamic::UNIT);
+        unit.remember("more", Dynamic::from_int(1));
+        assert_eq!(sum(&mut unit), Ok(5));
+        unit.set_borg(borg(7));
+        assert_eq!(sum(&mut unit), Ok(8));
+    }
+}

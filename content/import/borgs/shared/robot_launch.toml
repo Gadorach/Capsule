@@ -1,0 +1,39 @@
+# What some robots shoot from their whole body as they turn to their target, hanging in the air until they are done.
+[actions]
+special = "planned_special"
+special_in_air = "planned_special"
+
+[plans.special]
+raises_dust = false
+keeps_speed = true
+
+[[plans.special.stages]]
+sequence = "special_0"
+sequences = { airborne = "special_2", boosting = "special_2" }
+turns = "always"
+turn_speed = "aim"
+stands = true
+hangs = true
+glide = 0.95
+exits = [{ mark = "positive" }]
+
+[[plans.special.stages]]
+turns = "always"
+turn_speed = "aim"
+stands = true
+hangs = true
+glide = 0.95
+start = { fires = "special" }
+exits = [{ finished = true }]
+
+[[plans.special.stages]]
+sequence = "special_1"
+sequences = { airborne = "special_3", boosting = "special_3" }
+stands = true
+hangs = true
+glide = 0.95
+exits = [{ finished = true, over = "end" }]
+
+[plans.special_in_air]
+keeps_speed = true
+like = "special"

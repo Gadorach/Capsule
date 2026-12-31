@@ -1,0 +1,35 @@
+# What a borg is while another one moves it: it only attacks.
+[actions]
+fall = "ride"
+idle = "ride"
+show_fusion = "watch_fusion"
+shot = "carried_attack"
+special = "carried_attack"
+
+[plans.shot]
+raises_dust = false
+
+[[plans.shot.stages]]
+name = "aim"
+turns = "never"
+exits = [{ ticks = 1, to = ["fire"] }]
+
+[[plans.shot.stages]]
+name = "fire"
+turns = "never"
+start = { fires = ["shot"] }
+exits = [{ ticks = 10, over = "end" }]
+
+[plans.special]
+raises_dust = false
+
+[[plans.special.stages]]
+name = "aim"
+turns = "never"
+exits = [{ ticks = 1, to = ["fire"] }]
+
+[[plans.special.stages]]
+name = "fire"
+turns = "never"
+start = { fires = ["special"] }
+exits = [{ ticks = 1, over = "end" }]

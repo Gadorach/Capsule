@@ -1,0 +1,66 @@
+# The moments around a battle, whoever plays it.
+
+# Ticks of each moment.
+[ticks]
+objective = 120
+ready = 90
+# The word of the end stays, then the last blow is seen again, slowly then at the usual speed.
+over = 90
+verdict = 30
+blow = 60
+slow = 60
+usual = 60
+# The unit that has given it.
+striker = 120
+# The results leave by themselves when no player does anything.
+patience = 1800
+fade = 32
+
+# One tick of the battle for this number of ticks while it goes slowly.
+[slow]
+pace = 4
+
+[sounds]
+over = 0x76
+
+[musics]
+won = 0x10
+lost = 0x11
+
+# What must be done, in the order of the numbers of the objectives.
+[objectives]
+pieces = [0, 1]
+# Ticks between which it stands still in the middle of the screen.
+rest = { from = 29, to = 87 }
+
+# The dark bands above and under the battle while a camera shows something instead of following a borg.
+# Heights are those of a picture of 448 lines, from its nearest edge, and opacities are out of 255.
+[bars]
+ticks = 8
+# At this depth a line is one unit high, and the picture goes from the height `edge` to its opposite.
+field_of_view = 90.0
+depth = 224.0
+edge = 224.0
+width = 2000.0
+away = -30.0
+there = -10.0
+parts = [{ height = 20.0, outer = 0xff, inner = 0xe0 }, { height = 50.0, outer = 0xe0, inner = 0xa0 }]
+
+# The menu of a battle that has stopped.
+[pause]
+# Ticks before the first choice, after the accepted one, and of the fade once the player gives up.
+ready = 30
+accepted = 60
+fade = 60
+blink = 4
+sounds = { open = 0x70, move = 0x77, accept = 0x7a }
+answers = ["back", "give_up"]
+veil = { piece = 104, ticks = 30 }
+board = { piece = 110, ticks = 42 }
+band = { piece = 106 }
+gear = { piece = 107, turn = -1.40625 }
+heights = [4.0, -10.0]
+# Ticks a word takes to grow, once it has waited.
+growth = 8
+words = [{ piece = 105, wait = 8 }, { piece = 108, wait = 16 }, { piece = 109, wait = 16 }]
+looks = { chosen = 0, lit = 1, rest = 2 }

@@ -1,0 +1,29 @@
+# A borg with wings gathers itself, then rushes ahead.
+clip = "boost_start"
+stance = "boosting"
+motion = "air"
+
+[enter]
+speed = "unit.speed * 0.5"
+vertical_speed = "unit.vertical_speed * 0.5"
+acceleration = "0"
+gravity = "borg.movement.gravity.falling"
+"memory.target" = "if input.moves { input.heading } else { unit.facing }"
+"memory.angle" = "abs(angle_between(unit.facing, memory.target))"
+"memory.length" = "4 + direction(memory.angle, 5)"
+
+# It neither turns nor moves in the tick it starts in.
+[tick]
+stays_put = "unit.ticks == 0"
+facing = """
+if unit.ticks == 0 { unit.facing } else { approach(unit.facing, memory.target, memory.angle / memory.length) }
+"""
+vertical_speed = "if unit.grounded { 0.0 } else { unit.vertical_speed }"
+
+[leave]
+gauge = "unit.gauge - borg.movement.gauge.boost_start_cost"
+
+[transitions.swoop]
+to = "swoop"
+when = "unit.ticks > memory.length"
+priority = 10

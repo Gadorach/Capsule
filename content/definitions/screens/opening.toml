@@ -1,0 +1,220 @@
+# From the start of the game to the title: the logos, then two borgs that fight in the room.
+
+name = { en = "Opening", fr = "Ouverture", de = "Vorspann", ja = "オープニング" }
+uses = ["figure_shadows", "option_volumes", "title_logo", "title_rights"]
+
+[scenes]
+logos = { file = "titles.tpl" }
+title = { file = "stff.pzz", entry = 0 }
+logo = { file = "capsule_logo.glb" }
+room = { file = "tl00_mdl.arc" }
+effects = { file = "efct00_mdl.arc" }
+# Cameras of the fight, one for each shot.
+window = { file = "tdc00.arc" }
+ninja_landing = { file = "tdc01.arc" }
+face_to_face = { file = "tdc03.arc" }
+ninja_jump = { file = "tdc04.arc" }
+desk = { file = "tdc05.arc" }
+robot_landing = { file = "tdc06.arc" }
+robot_jump = { file = "tdc07.arc" }
+robot_stance = { file = "tdc08.arc" }
+ninja_stance = { file = "tdc09.arc" }
+
+[values]
+next = "title"
+# Pieces of the room the title never shows: shadows that hide what is drawn after them, then the others.
+shadows = [[29, 30], [32, 36]]
+room = [[27, 28], [31, 31], [17, 26], [5, 14]]
+# The second logo of the start-up, how long it takes to appear or to go, and how long it stays.
+logos = { fade = 60, wait = 120 }
+
+# When the words around the logo appear. From there the title goes on with what is shown.
+rights_stage = 12
+# Share of the volume of the music, which is twice as loud on the disc as the one of the title.
+music_share = 0.5
+
+# After the launcher, which shows the room, the camera goes from there to the first shot of a step, instead of the logos.
+[values.flight]
+shot = { scene = "title", first = 449 }
+step = 2
+ticks = 60
+music = 27
+
+# The two borgs, which act as in the battles of these rules.
+[values.borgs]
+robot = "pl0615"
+ninja = "pl000a"
+
+[values.manner]
+colour = "normal"
+rules = "battle"
+# What they play before they are seen.
+rest = "idle"
+# What their scripts say of what they do: they come in with a ribbon behind them, they touch the ground, they go.
+marks = { ribbon = 2, landing = 3, leaving = 1 }
+
+# The logo of the maker, in front of the window until the room is seen.
+[values.maker]
+sky = 55
+name = 65
+stage = 2
+# How far from the middle of the picture, whose sides are at 1, the places that go to the sides of the window are.
+rim = 1.2
+# Opacity the name loses at each tick.
+fading = 0.1
+
+# What happens, step by step. A step lasts some ticks, or as long as the movement of its camera.
+# The stage starts everything that waits for it.
+[[values.steps]]
+stage = 1
+shot = { scene = "title", last = 0 }
+fade_in = 60
+wait = 180
+[[values.steps]]
+stage = 2
+shot = { scene = "title", last = 59 }
+music = 27
+[[values.steps]]
+shot = { scene = "window", last = 0 }
+sound = 380
+wait = 30
+[[values.steps]]
+stage = 3
+shot = { scene = "window" }
+plays = { robot = "opening_0", ninja = "opening_0" }
+wait = 20
+[[values.steps]]
+shows = "ninja"
+wait = 4
+[[values.steps]]
+shows = "robot"
+[[values.steps]]
+shot = { scene = "robot_landing" }
+plays = { robot = "opening_1" }
+echo = "held"
+[[values.steps]]
+wait = 15
+echo = "fading"
+[[values.steps]]
+shot = { scene = "ninja_landing" }
+plays = { ninja = "opening_1" }
+echo = "held"
+[[values.steps]]
+wait = 10
+echo = "fading"
+[[values.steps]]
+shot = { scene = "robot_stance" }
+plays = { robot = "opening_6" }
+[[values.steps]]
+shot = { scene = "ninja_stance" }
+plays = { ninja = "opening_6" }
+[[values.steps]]
+shot = { scene = "face_to_face", first = 30 }
+plays = { robot = "opening_3", ninja = "opening_3" }
+[[values.steps]]
+shot = { scene = "ninja_jump" }
+plays = { ninja = "opening_4" }
+[[values.steps]]
+shot = { scene = "robot_jump" }
+plays = { robot = "opening_4" }
+[[values.steps]]
+shot = { scene = "desk" }
+plays = { robot = "last", ninja = "last" }
+[[values.steps]]
+wait = 60
+[[values.steps]]
+stage = 9
+wait = 60
+[[values.steps]]
+stage = 10
+wait = 60
+[[values.steps]]
+stage = 11
+wait = 150
+[[values.steps]]
+stage = 12
+music = 29
+wait = 300
+
+# The previous picture, which some steps show over each one, a little smaller: how much of it is seen, and for how
+# many ticks it goes.
+[values.echo]
+opacity = 0.5
+size = [0.975, 0.964]
+ticks = 8
+
+# What they play last, up to where they go, changes with the language of the disc.
+[values.plays]
+last = { ja = "opening_5", en = "opening_7" }
+
+# How a borg goes: it becomes white, thin and high.
+[values.leaving]
+ticks = 10
+sound = 242
+width = 0.1
+height = 5.0
+colour = [1, 1, 1]
+
+# The ribbon a borg leaves behind it as long as it plays the clip that starts it, seen or not.
+[values.ribbon]
+trail = "trail_126"
+
+# The shadows of the borgs, which are only seen on the desk: how high its top is, and where it ends.
+# The angle is the way of the last light of the room.
+[values.shadow]
+rules = "battle"
+floor = 0.0
+corners = [[-1587.0, -1027.0], [1593.0, 1504.0]]
+turn = -144.02
+
+# Pieces that fall on the logo.
+[values.falling]
+# What lies there before they do.
+frame = 2
+stage = 9
+height = 1000.0
+pieces = [
+    { piece = 6, kind = "screw", delay = 0, turning_sound = 378 },
+    { piece = 7, kind = "screw", delay = 24 },
+    { piece = 8, kind = "screw", delay = 16 },
+    { piece = 9, kind = "screw", delay = 8 },
+    { piece = 3, kind = "letter", delay = 20, sound = 379 },
+    { piece = 1, kind = "letter", delay = 20 },
+    { piece = 5, kind = "letter", delay = 20 },
+    { piece = 4, kind = "letter", delay = 30, sound = 379 },
+]
+kinds = { screw = { speed = -8.0, acceleration = -1.5, stop = 60 }, letter = { speed = -40.0, acceleration = -8.0, stop = 0 } }
+# Heights of a letter once it has touched the desk.
+shaking = [-40.0, 40.0, -20.0, 20.0, -10.0, 10.0]
+# How the screws are turned: when, for how many ticks, and what their turn gains at each tick, in degrees.
+screwing = { stage = 10, ticks = 30, turn = -24.0 }
+
+# The flash behind the logo, and the lights that go down meanwhile, each to its own grey.
+[values.flash]
+stage = 11
+pieces = [1, 2]
+ticks = 120
+# The piece of the logo that shines, and its opacities, each with its tick.
+glow = { piece = 10, opacities = [[0, 0.0], [5, 1.0], [40, 0.9], [110, 0.0]] }
+sound = 377
+lights = [0.188, 0.251, 0.314]
+lights_fade = 15
+lights_wait = 90
+
+# The shards a borg raises where it lands.
+[values.shards]
+piece = 5
+ticks = 25
+# Degrees among which their turn is drawn by lot.
+turns = 360
+# Sizes and opacities, each with its tick.
+sizes = [[0, 1.0], [5, 1.25], [25, 1.5]]
+opacities = [[0, 1.0], [5, 1.0], [25, 0.0]]
+
+# What each borg leaves behind it when it comes in.
+[values.trails]
+stage = 3
+ticks = 40
+# Joint of the borg that carries it.
+joint = 1
+pieces = [{ piece = 3, figure = "robot" }, { piece = 4, figure = "ninja" }]

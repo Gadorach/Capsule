@@ -1,0 +1,75 @@
+# What it does: the upper body acts alone, as the unit has neither arms nor legs.
+[actions]
+shot = "planned_upper_shot"
+shot_moving = "planned_upper_shot"
+shot_in_air = "planned_upper_shot"
+special = "planned_upper_shot"
+special_in_air = "planned_upper_shot"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+cannons = { table = "cannon_beam", volleys = [[0], [1], [2], [3], [4], [5], [6], [7]], ammunition = "shot", apart = true }
+special = { table = "launched_fighter", volleys = [[0], [1]], gives_back = true }
+
+# Its cannons, each of them covering the targets of its side.
+[guns]
+cannon_0 = { shot = "cannons", joints = [{ joint = 2, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 1.0, is_reset = false }], covers = [{ joint = 1, across = [0.0, inf], height = [750.0, inf], ahead = [-400.0, inf] }] }
+cannon_1 = { shot = "cannons_turn_1", joints = [{ joint = 3, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 1.0, is_reset = false }], covers = [{ joint = 1, across = [0.0, inf], height = [750.0, inf], ahead = [-inf, -400.0] }] }
+cannon_2 = { shot = "cannons_turn_2", joints = [{ joint = 4, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 1.0, is_reset = false }], covers = [{ joint = 1, across = [0.0, inf], height = [-inf, 750.0], ahead = [-inf, -400.0] }] }
+cannon_3 = { shot = "cannons_turn_3", joints = [{ joint = 5, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 1.0, is_reset = false }], covers = [{ joint = 1, across = [0.0, inf], height = [-inf, 750.0], ahead = [-400.0, inf] }] }
+cannon_4 = { shot = "cannons_turn_4", joints = [{ joint = 6, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 1.0, is_reset = false }], covers = [{ joint = 1, across = [-inf, 0.0], height = [750.0, inf], ahead = [-400.0, inf] }] }
+cannon_5 = { shot = "cannons_turn_5", joints = [{ joint = 7, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 1.0, is_reset = false }], covers = [{ joint = 1, across = [-inf, 0.0], height = [750.0, inf], ahead = [-inf, -400.0] }] }
+cannon_6 = { shot = "cannons_turn_6", joints = [{ joint = 8, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 1.0, is_reset = false }], covers = [{ joint = 1, across = [-inf, 0.0], height = [-inf, 750.0], ahead = [-inf, -400.0] }] }
+cannon_7 = { shot = "cannons_turn_7", joints = [{ joint = 9, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 1.0, is_reset = false }], covers = [{ joint = 1, across = [-inf, 0.0], height = [-inf, 750.0], ahead = [-400.0, inf] }] }
+
+# The parts of its body that let its fighters out and in.
+[openings]
+way_out = { joint = 10, tilt = -25.3125, ticks = 8, held_ticks = 60 }
+way_in = { joint = 11, tilt = 19.6875, ticks = 8, held_ticks = 30 }
+
+# A cannon aims, shoots, and still follows its target for a while.
+[plans.shot]
+guns = ["cannon_0", "cannon_1", "cannon_2", "cannon_3", "cannon_4", "cannon_5", "cannon_6", "cannon_7"]
+
+[[plans.shot.stages]]
+exits = [
+    { aimed = true, lacks = "shot", to = ["misses"] },
+    { aimed = true, to = ["shoots"] },
+    { ticks = 31, lacks = "shot", to = ["misses"] },
+    { ticks = 31, to = ["shoots"] },
+]
+
+[[plans.shot.stages]]
+name = "misses"
+rests_gun = true
+exits = [{ ticks = 10, over = "end" }]
+
+[[plans.shot.stages]]
+name = "shoots"
+start = { fires_gun = true }
+exits = [{ ticks = 20 }]
+
+[[plans.shot.stages]]
+rests_gun = true
+exits = [{ ticks = 20, over = "end" }]
+
+[plans.shot_moving]
+like = "shot"
+
+[plans.shot_in_air]
+like = "shot"
+
+# A fighter leaves on one side, then the next one on the other.
+[plans.special]
+
+[[plans.special.stages]]
+turns = "never"
+exits = [{ lacks = "special", ticks = 11, over = "end" }, { has = "special", ticks = 1 }]
+
+[[plans.special.stages]]
+turns = "never"
+start = { fires = "special" }
+exits = [{ ticks = 30, over = "end" }]
+
+[plans.special_in_air]
+like = "special"

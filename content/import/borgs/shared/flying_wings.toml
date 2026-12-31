@@ -1,0 +1,53 @@
+# The wings that leave the back of a machine to shoot by themselves: one for a strong shot, all of them for a strong power.
+[actions]
+shot_charged = "planned_upper_shot"
+shot_charged_in_air = "planned_upper_shot"
+special_charged = "planned_special"
+special_charged_moving = "planned_upper_shot"
+special_charged_in_step = "planned_upper_shot"
+special_charged_in_air = "planned_upper_shot"
+
+[plans.shot_charged]
+recovery = 1
+
+[[plans.shot_charged.stages]]
+start = { fires = "shot_charged", over = "end" }
+
+[plans.shot_charged_in_air]
+like = "shot_charged"
+recovery = 1
+
+[plans.special_charged]
+recovery = 4
+
+[[plans.special_charged.stages]]
+sequence = "special_2"
+turns = "always"
+pitches = "always"
+glide = 0.95
+exits = [{ ticks = 1 }]
+
+[[plans.special_charged.stages]]
+glide = 0.95
+keeps_ground = true
+exits = [{ mark = "positive" }, { finished = true, over = "end" }]
+
+[[plans.special_charged.stages]]
+glide = 0.95
+keeps_ground = true
+start = { fires = "special_charged" }
+exits = [{ finished = true, over = "end" }]
+
+[plans.special_charged_moving]
+recovery = 1
+
+[[plans.special_charged_moving.stages]]
+start = { fires = "special_charged", over = "end" }
+
+[plans.special_charged_in_step]
+like = "special_charged_moving"
+recovery = 1
+
+[plans.special_charged_in_air]
+like = "special_charged_moving"
+recovery = 1

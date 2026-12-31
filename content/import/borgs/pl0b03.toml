@@ -1,0 +1,63 @@
+based_on = ["valkyrie_strikes", "valkyrie_shots", "valkyrie_shot_charged"]
+routines = ["floating_body", "turning_parts"]
+
+# What it shows besides its body.
+[parts]
+# It turns around itself as it leans.
+wheel = { layout = "own_part", changes = { part = 10, joint = 12, joint_rotation = [-24.9993896484375, 0.0, 0.0], translation = [0.0, 9.498192816271388, 5.608903300893283], extra = { turning = { axis = 1, usual = -11.25 } } } }
+blade = { layout = "clear_part", changes = { part = 9, joint = 7 } }
+
+# It strikes again as long as the button is pressed again before the end of each strike.
+[plans.shot_charged]
+raises_dust = false
+recovery = 0
+
+[[plans.shot_charged.stages]]
+name = "swing"
+sequence = "special_0"
+turns = "aims"
+pitches = "tilts"
+turn_speed = "aim"
+tilts = true
+glide = 0.98
+listens = true
+exits = [{ mark = "positive" }]
+
+[[plans.shot_charged.stages]]
+name = "throw"
+turns = "aims"
+pitches = "tilts"
+turn_speed = "aim"
+tilts = true
+glide = 0.98
+listens = true
+exits = [{ repeated = true, pressed = true, to = ["again"] }, { repeated = true, to = ["end"] }]
+
+[[plans.shot_charged.stages]]
+name = "again"
+turns = "aims"
+pitches = "tilts"
+turn_speed = "aim"
+tilts = true
+glide = 0.98
+listens = true
+exits = [{ mark = "positive", to = ["throw"] }]
+
+[[plans.shot_charged.stages]]
+name = "end"
+sequence = "special_1"
+turns = "aims"
+pitches = "tilts"
+turn_speed = "aim"
+tilts = true
+glide = 0.98
+exits = [{ finished = true, stops = true }]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x3f]] }
+gale = { table = "gale", volleys = [[0]], is_free = true }
+
+# What its sequences launch.
+[launches]
+gale = { call = 1 }

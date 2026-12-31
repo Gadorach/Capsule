@@ -1,0 +1,3 @@
+# The words of the globe of the main menu, white as those around the gears, whose colours come from what shows them.
+based_on = "menus"
+colour = [255, 255, 255]

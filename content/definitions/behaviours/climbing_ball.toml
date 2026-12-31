@@ -1,0 +1,280 @@
+# A ball that rolls to its target over the ground, up the walls, over the obstacles and under the ceilings, and jumps on
+# it once it is near.
+# `extra` gives how it turns, how close it follows its target, how near it jumps, for how many ticks it turns more to it
+# then and how much, how far it stays from what it rolls on, how far it looks for it, how high it stays over the ground,
+# how fast it changes its height there, how many ticks it goes straight on at the top of a wall, how high above an
+# obstacle its top is looked for, and how far under itself it looks for the one it rolls on.
+first = "rolls"
+sees_units = true
+
+[phases.rolls]
+endures = ["walls"]
+
+[phases.rolls.enter]
+is_still = "true"
+"own.follows" = "projectile.ticks == 0 || own.follows"
+"own.climbs" = "false"
+"own.jumps" = "false"
+"own.is_on_obstacle" = "projectile.ticks > 0 && own.is_on_obstacle"
+"own.top" = "if projectile.ticks > 0 { own.top } else { 0.0 }"
+direction = "projectile.direction.level.normalized"
+
+[phases.rolls.tick]
+"own.follows" = """
+own.follows && projectile.has_target
+    && (projectile.target_point - projectile.position).length - projectile.target_radius > projectile.extra.release
+"""
+"own.wall" = """
+stage.crossing(projectile.position, projectile.position + projectile.direction * projectile.extra.reach)
+"""
+"own.meets_wall" = "own.wall != () && own.wall.surface == \"wall\""
+"own.block" = """
+if own.meets_wall {
+    ()
+} else {
+    let ahead = projectile.position + projectile.direction * projectile.extra.reach;
+    projectile.obstacle_between(projectile.position, ahead)
+}
+"""
+"own.climbs" = "own.meets_wall || own.block != ()"
+"own.way" = "projectile.direction"
+direction = """
+if own.climbs {
+    vector(0, 1, 0)
+} else if own.follows {
+    turned_to(projectile.direction, (projectile.target_point - projectile.position).level, projectile.extra.turn)
+} else {
+    projectile.direction
+}
+"""
+"own.ahead" = "projectile.position + projectile.direction * projectile.speed"
+# What it rolls on: the obstacle it has climbed as long as it is over one, then the ground.
+"own.under" = """
+if own.is_on_obstacle {
+    projectile.obstacle_between(own.ahead, own.ahead - vector(0, projectile.extra.obstacle_probe, 0))
+} else {
+    ()
+}
+"""
+"own.goal" = """
+if !own.is_on_obstacle {
+    stage.floor(own.ahead, projectile.extra.reach) + projectile.extra.hover
+} else if own.under != () {
+    own.under.y + projectile.extra.hover
+} else {
+    own.ahead.y
+}
+"""
+"own.next" = """
+let rise = max(min(own.goal - own.ahead.y, projectile.extra.climb), -projectile.extra.climb);
+own.ahead + vector(0, rise, 0)
+"""
+"own.ground" = "stage.crossing(own.next, own.next - vector(0, projectile.extra.probe, 0))"
+height = """
+if own.meets_wall {
+    own.wall.normal
+} else if own.climbs {
+    own.way * -1.0
+} else if !own.is_on_obstacle && own.ground != () && own.ground.surface == "floor" {
+    own.ground.normal
+} else {
+    projectile.height
+}
+"""
+# The top of the wall or of the obstacle is looked for just behind its side.
+"own.top" = """
+if own.meets_wall {
+    let place = own.wall.place - own.wall.normal;
+    stage.floor(vector(place.x, stage.top, place.z), 0.0) + projectile.extra.reach
+} else if own.climbs {
+    let inside = projectile.position + own.way * projectile.extra.reach;
+    let above = inside + vector(0, projectile.extra.obstacle_height, 0);
+    let top = projectile.obstacle_between(above, inside);
+    if top == () { own.top } else { top.y + projectile.extra.reach }
+} else {
+    own.top
+}
+"""
+"own.is_on_obstacle" = """
+if own.climbs { !own.meets_wall } else { own.is_on_obstacle && own.under != () }
+"""
+"own.jumps" = """
+if own.climbs || !own.follows {
+    false
+} else {
+    let place = vector(projectile.target_point.x, own.next.y, projectile.target_point.z);
+    let between = stage.crossing(own.next, place);
+    (place - own.next).length <= projectile.extra.jump && (between == () || between.surface == "floor")
+        && projectile.obstacle_between(own.next, place) == ()
+}
+"""
+is_gone = """
+projectile.is_outside
+    || !own.climbs && !own.follows && stage.crossing(projectile.position, own.next) != ()
+"""
+position = """
+if own.meets_wall {
+    own.wall.place + own.wall.normal * projectile.extra.reach
+} else if own.climbs {
+    own.block - own.way * projectile.extra.reach
+} else {
+    own.next
+}
+"""
+
+[phases.rolls.transitions.climbs]
+to = "climbs"
+when = "own.climbs"
+priority = 10
+
+[phases.rolls.transitions.jumps]
+to = "jumps"
+when = "own.jumps"
+
+[phases.climbs]
+endures = ["walls"]
+
+[phases.climbs.enter]
+"own.state" = "\"climbs\""
+
+[phases.climbs.tick]
+"own.follows" = """
+own.follows && projectile.has_target
+    && (projectile.target_point - projectile.position).length - projectile.target_radius > projectile.extra.release
+"""
+"own.ahead" = "projectile.position + projectile.direction * projectile.speed"
+"own.side" = "stage.crossing(own.ahead, own.ahead - projectile.height * projectile.extra.probe)"
+"own.held" = "own.side != () && own.side.surface == \"wall\""
+"own.next" = """
+if own.held { own.side.place + own.side.normal * projectile.extra.reach } else { own.ahead }
+"""
+"own.above" = "stage.crossing(own.next, own.next + vector(0, projectile.extra.reach, 0))"
+"own.state" = """
+if own.above != () && own.above.surface == "ceiling" {
+    "hangs"
+} else if own.next.y >= own.top {
+    "crosses"
+} else {
+    "climbs"
+}
+"""
+height = """
+if own.state == "hangs" {
+    own.above.normal
+} else if own.state == "crosses" {
+    vector(0, 1, 0)
+} else if own.held {
+    own.side.normal
+} else {
+    projectile.height
+}
+"""
+direction = """
+if own.state == "hangs" {
+    own.way * -1.0
+} else if own.state == "crosses" {
+    own.way
+} else {
+    projectile.direction
+}
+"""
+is_gone = "projectile.is_outside || !own.follows && stage.crossing(projectile.position, own.next) != ()"
+position = """
+if own.state == "hangs" { own.above.place + own.above.normal * projectile.extra.reach } else { own.next }
+"""
+
+[phases.climbs.transitions.hangs]
+to = "hangs"
+when = "own.state == \"hangs\""
+
+[phases.climbs.transitions.crosses]
+to = "crosses"
+when = "own.state == \"crosses\""
+
+[phases.hangs]
+endures = ["walls"]
+
+[phases.hangs.enter]
+"own.climbs" = "false"
+
+[phases.hangs.tick]
+"own.follows" = """
+own.follows && projectile.has_target
+    && (projectile.target_point - projectile.position).length - projectile.target_radius > projectile.extra.release
+"""
+"own.ahead" = "projectile.position + projectile.direction * projectile.speed"
+"own.side" = "stage.crossing(own.ahead, own.ahead - projectile.height * projectile.extra.probe)"
+"own.held" = "own.side != () && own.side.surface == \"ceiling\""
+# Where the ceiling ends, it goes up again along the wall that rises there.
+"own.up" = "vector(0, projectile.extra.rise, 0)"
+"own.wall" = """
+if own.held { () } else { stage.crossing(projectile.position + own.up, own.ahead + own.up) }
+"""
+"own.climbs" = "own.wall != () && own.wall.surface == \"wall\""
+"own.top" = """
+if own.climbs {
+    stage.floor(vector(projectile.position.x, stage.top, projectile.position.z), 0.0) + projectile.extra.reach
+} else {
+    own.top
+}
+"""
+"own.next" = """
+if own.held {
+    own.side.place + own.side.normal * projectile.extra.reach
+} else if own.climbs {
+    own.wall.place + own.wall.normal * projectile.extra.reach - own.up
+} else {
+    own.ahead
+}
+"""
+height = """
+if own.held { own.side.normal } else if own.climbs { own.wall.normal } else { projectile.height }
+"""
+direction = "if own.climbs { vector(0, 1, 0) } else { projectile.direction }"
+is_gone = "projectile.is_outside || !own.follows && stage.crossing(projectile.position, own.next) != ()"
+position = "own.next"
+
+[phases.hangs.transitions.climbs]
+to = "climbs"
+when = "own.climbs"
+
+[phases.crosses]
+endures = ["walls"]
+
+[phases.crosses.tick]
+"own.follows" = """
+own.follows && projectile.has_target
+    && (projectile.target_point - projectile.position).length - projectile.target_radius > projectile.extra.release
+"""
+"own.next" = "projectile.position + projectile.direction * projectile.speed"
+is_gone = "projectile.is_outside || !own.follows && stage.crossing(projectile.position, own.next) != ()"
+position = "own.next"
+
+[phases.crosses.transitions.over]
+to = "rolls"
+when = "projectile.phase_ticks >= projectile.extra.straight"
+
+[phases.jumps]
+endures = ["walls"]
+
+[phases.jumps.tick]
+"own.follows" = """
+own.follows && projectile.has_target
+    && (projectile.target_point - projectile.position).length - projectile.target_radius > projectile.extra.release
+"""
+"own.turn" = """
+if projectile.phase_ticks < projectile.extra.rush { projectile.extra.rush_turn } else { projectile.extra.turn }
+"""
+direction = """
+if own.follows {
+    turned_to(projectile.direction, projectile.target_point - projectile.position, own.turn)
+} else {
+    projectile.direction
+}
+"""
+"own.next" = "projectile.position + projectile.direction * projectile.speed"
+"own.met" = "stage.crossing(projectile.position, own.next)"
+is_gone = """
+projectile.is_outside || own.met != () && (!own.follows || own.met.surface == "ceiling")
+"""
+position = "own.next"

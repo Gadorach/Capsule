@@ -1,0 +1,17 @@
+# Something that only shows itself for the ticks of `extra`, which gives its sizes and its opacities by tick.
+first = "shows"
+
+[phases.shows]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.shows.enter]
+stretch = "track(projectile.extra.sizes, 0)"
+opacity = "track(projectile.extra.opacities, 0)"
+
+[phases.shows.tick]
+stretch = "track(projectile.extra.sizes, projectile.phase_ticks)"
+opacity = "track(projectile.extra.opacities, projectile.phase_ticks)"
+
+[phases.shows.transitions.over]
+to = "end"
+when = "projectile.phase_ticks > projectile.extra.ticks"

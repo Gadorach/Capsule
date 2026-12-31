@@ -1,0 +1,9 @@
+# Something that stands on a stage.
+fields = [
+    { at = "obstacle" },
+    { at = "position", items = ["x", "y", "z"] },
+    { at = "base_position", items = ["x", "y", "z"] },
+    { at = "turn", range = [-360.0, 360.0] },
+    { at = "group", range = [0, 99] },
+]
+shows = ["obstacle"]

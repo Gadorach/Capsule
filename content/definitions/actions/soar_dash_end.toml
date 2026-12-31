@@ -1,0 +1,23 @@
+# A borg with wings slides at the end of a quick step in the air.
+based_on = "winged_dash_end"
+motion = "air"
+
+[tick]
+effect = "()"
+
+[transitions.fall]
+remove = true
+
+[transitions.rest]
+remove = true
+
+[transitions.jump]
+to = "air_jump"
+when = "input.jump_pressed && unit.air_jumps < borg.movement.air_jump.maximum"
+priority = 40
+
+[transitions.idle]
+to = "soar"
+when = "unit.sequence_over"
+priority = 20
+is_end = true

@@ -1,0 +1,45 @@
+# A borg with wings slows down, and falls unless the jump button is held.
+clip = "idle"
+stance = "airborne"
+motion = "air"
+
+[enter]
+blend_ticks = "6"
+"memory.sink" = "unit.vertical_speed"
+"memory.sink_gravity" = "unit.gravity"
+vertical_speed = "0"
+gravity = "0"
+
+[tick]
+speed = "unit.speed * 0.98"
+acceleration = "unit.acceleration * 0.98"
+"memory.sink" = "memory.sink * 0.9"
+
+[leave]
+vertical_speed = "memory.sink"
+gravity = "memory.sink_gravity"
+
+[transitions.air_jump]
+to = "air_jump"
+when = "input.jump_pressed && unit.air_jumps < borg.movement.air_jump.maximum"
+priority = 50
+
+[transitions.fall]
+to = "fall"
+when = "!input.jump"
+priority = 40
+
+[transitions.dash]
+to = "soar_dash"
+when = "input.moves_anew"
+priority = 30
+
+[transitions.start]
+to = "soar_start"
+when = "input.moves"
+priority = 20
+
+[transitions.soar]
+to = "soar"
+when = "!unit.blending"
+priority = 10

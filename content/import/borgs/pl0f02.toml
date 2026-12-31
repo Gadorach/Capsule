@@ -1,0 +1,20 @@
+# Its actions, by role.
+[actions]
+shot = "gun_shot"
+shot_moving = "gun_shot"
+shot_in_air = "gun_shot"
+
+# Guns that turn to the target by themselves.
+[guns.turret]
+shot = "shot"
+joints = [
+    { joint = 2, holder = 1, yaw = [-180.0, 180.0], pitch = [-45.0, 45.0], speed = 0.5 },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x3d]] }
+
+# What its actions read.
+[extra]
+gun = { aim_ticks = 20, waits_to_aim = false, changes = false, follows = true, shots = 1, held_shots = 1, reload = 0, rest = 40, recovery = 0 }

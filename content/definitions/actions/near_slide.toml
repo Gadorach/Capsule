@@ -1,0 +1,85 @@
+# The unit turns to its target, then strikes while it slides to it; pressing again chains the next strike at once.
+stance = "striking"
+
+[enter]
+sequence = "borg.attacks.near"
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+# A target out of range is left alone.
+"memory.has_target" = "unit.has_target && unit.target_distance <= unit.ranges.near"
+"memory.is_turning" = "true"
+"memory.is_aimed" = "false"
+"memory.strike_number" = "1"
+"memory.is_pressed" = "false"
+"memory.slides" = "false"
+"memory.moves" = "false"
+"memory.slide_ticks" = "0"
+"memory.slide_speed" = "0.0"
+"memory.last_link" = "0"
+# A unit without target turns to where it was going.
+"memory.way" = "unit.heading"
+
+[tick]
+"memory.has_target" = "memory.has_target && unit.has_target"
+"memory.starts" = "memory.is_turning && (memory.is_aimed || unit.ticks > 60)"
+"memory.is_turning" = "memory.is_turning && !memory.starts"
+"memory.presses" = "!memory.is_turning && (memory.is_pressed || input.attack_pressed)"
+"memory.next_strike" = "\"near_\" + (memory.strike_number + 1)"
+"memory.chains" = "memory.presses && memory.last_link < 0 && borg.attacks.contains(memory.next_strike)"
+"memory.is_pressed" = "memory.presses && !memory.chains"
+# A strike chains one tick after its clip allows it.
+"memory.last_link" = "if memory.chains { 0 } else { unit.link }"
+"memory.way" = "if memory.has_target { unit.target_heading } else { memory.way }"
+"memory.strike_number" = "if memory.chains { memory.strike_number + 1 } else { memory.strike_number }"
+sequence = "if memory.chains { borg.attacks[memory.next_strike] } else { \"\" }"
+"memory.slide_ticks" = """
+if memory.starts || memory.chains {
+    20
+} else if memory.slides {
+    memory.slide_ticks - 1
+} else {
+    memory.slide_ticks
+}
+"""
+"memory.slide_speed" = """
+if memory.starts || memory.chains {
+    let way = if memory.has_target { 2.0 * unit.target_gap } else { unit.ranges.near };
+    way / 20.0
+} else if memory.moves {
+    memory.slide_speed * 0.9
+} else {
+    memory.slide_speed
+}
+"""
+"memory.slides" = "!memory.is_turning && !memory.chains && memory.slide_ticks > 0"
+"memory.moves" = "memory.slides && !(memory.has_target && unit.target_gap <= 150.0)"
+speed = "if memory.moves { memory.slide_speed * 0.9 } else { 0.0 }"
+# Nothing moves the unit any more next to its target.
+moves_with_clip = "unit.moves_with_clip && (memory.moves || !memory.slides)"
+facing = """
+if memory.is_turning || unit.aims && !memory.chains {
+    approach(unit.facing, memory.way, borg.aim.strike_turn_rate)
+} else {
+    unit.facing
+}
+"""
+heading = "unit.facing"
+"memory.is_aimed" = "unit.ticks > 0 && abs(angle_between(unit.facing, memory.way)) < 1.0"
+# The strike waits until the unit has turned.
+is_paused = "memory.is_turning && !unit.blending"
+# Each strike far from its target raises dust as it starts, then as the unit slides.
+effect = """
+if memory.starts || memory.chains && !(memory.has_target && unit.target_gap <= 150.0) {
+    "dash_dust"
+} else if memory.raises_dust && unit.speed > memory.dust_speed {
+    "slide_dust"
+}
+"""
+
+[transitions.end]
+to = "idle"
+when = "unit.sequence_over"
+priority = 10
+is_end = true

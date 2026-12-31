@@ -1,0 +1,15 @@
+# The titles of the missions: the letters of the game are those of Mister Earl, wider, and Boogaloo looks like them.
+height = 15.0
+edge = 2.0
+colour = [224, 224, 224]
+edge_colour = [16, 32, 128]
+fonts = [
+    { installed = "MisterEarl BT", stretch = 1.6 },
+    { installed = "Mister Earl BT", stretch = 1.6 },
+    { file = "boogaloo.ttf", stretch = 1.15, weight = 0.4 },
+    # The Japanese letters, that neither of them has.
+    { installed = "Yu Gothic UI", weight = 0.7 },
+    { installed = "Yu Gothic", weight = 0.7 },
+    { installed = "MS Gothic", weight = 0.7 },
+    { installed = "Noto Sans CJK JP", weight = 0.7 },
+]

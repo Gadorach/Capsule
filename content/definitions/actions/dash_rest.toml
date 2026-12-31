@@ -1,0 +1,13 @@
+# The unit is no longer in its step, and only waits for the end of its sequence.
+based_on = "dash_end"
+stance = "standing"
+
+[enter]
+"memory.step_slides" = "memory.step_slides"
+
+[tick]
+"memory.step_slides" = "memory.step_slides && unit.speed * 0.9 >= unit.clip_speed"
+speed = "if memory.step_slides { unit.speed * 0.9 } else { unit.clip_speed }"
+
+[transitions.rest]
+remove = true

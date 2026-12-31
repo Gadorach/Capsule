@@ -1,0 +1,11 @@
+based_on = ["girl_shot", "girl_bullet"]
+
+# What its plans count.
+[extra]
+series = 3
+following_shots = 2
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x3a]] }
+special = { table = "object", volleys = [[0x3b]] }

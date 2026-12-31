@@ -1,0 +1,13 @@
+# Parts of the body that go on showing an effect as long as they are there.
+# `sparkling` in `extra` gives the effect of each one.
+
+[tick]
+effect = """
+let effects = [];
+for name in borg.extra.sparkling.keys() {
+    if !(name in unit.missing_parts) {
+        effects.push(borg.extra.sparkling[name]);
+    }
+}
+effects
+"""

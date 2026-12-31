@@ -1,0 +1,36 @@
+# A unit that hovers slides until it is still.
+stance = "standing"
+motion = "air"
+is_limited = true
+
+[enter]
+acceleration = "0"
+jets = "[]"
+
+[tick]
+speed = "unit.speed * 0.94"
+
+[leave]
+speed = "0"
+vertical_speed = "0"
+gravity = "0"
+
+[transitions.jump]
+to = "prepare_jump"
+when = "input.jump && input.jump_asked"
+priority = 40
+
+[transitions.dash]
+to = "dash"
+when = "input.moves_anew && unit.upper_action == \"\""
+priority = 30
+
+[transitions.walk]
+to = "walk"
+when = "input.moves"
+priority = 20
+
+[transitions.idle]
+to = "idle"
+when = "unit.speed < 1.0"
+priority = 10

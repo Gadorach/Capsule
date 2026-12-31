@@ -1,0 +1,40 @@
+# Parts that point their Y axis at the target, by a tilt around their X axis, while the unit uses the gun they are of.
+# `aiming` of a part names this gun, and says how far it tilts at most and in a tick, in degrees, and what it keeps of
+# its tilt at each tick when there is no target or when nothing uses it.
+# A gun that is held still turns in the tick it starts to be held in, the one its shot leaves in.
+
+[start]
+"memory.tilts" = "#{}"
+"memory.was_held" = "false"
+
+[tick]
+"memory.tilts" = """
+let tilts = memory.tilts;
+for name in unit.part_places.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("aiming") {
+        continue;
+    }
+    let rule = part.extra.aiming;
+    let tilt = if tilts.contains(name) { tilts[name] } else { 0.0 };
+    if unit.gun != rule.gun || !unit.has_target && !unit.holds_gun {
+        tilt *= rule.kept;
+    } else if !(unit.holds_gun && memory.was_held) {
+        let joint = unit.part_places[name].joint;
+        let wanted = min(joint.up.pitch - (unit.aim_point - joint.place).pitch, rule.most);
+        tilt += max(-rule.turn, min(wanted - tilt, rule.turn));
+    }
+    tilts[name] = tilt;
+}
+tilts
+"""
+"memory.was_held" = "unit.holds_gun"
+part_changes = """
+let changes = unit.part_changes;
+for name in memory.tilts.keys() {
+    let rotation = borg.parts[name].rotation;
+    rotation[0] += memory.tilts[name];
+    changes[name] = #{ rotation: rotation };
+}
+changes
+"""

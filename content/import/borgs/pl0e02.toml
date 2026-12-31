@@ -1,0 +1,56 @@
+# Some of its joints lie at an angle of their own.
+routines = ["turning_joints"]
+
+# What it does: the upper body acts alone, as the unit has neither arms nor legs.
+[actions]
+shot = "planned_upper_shot"
+shot_moving = "planned_upper_shot"
+shot_in_air = "planned_upper_shot"
+special = "planned_upper_shot"
+special_in_air = "planned_upper_shot"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "reaching_line", volleys = [[9]] }
+special = { table = "pouring_light", volleys = [[[2, 0], [2, 1], [2, 2], [2, 3]]] }
+
+# A line reaches farther and farther, from below its body for a target that is lower than its lights.
+[plans.shot]
+
+[[plans.shot.stages]]
+turns = "never"
+start = { fires = "shot" }
+exits = [{ missed = true, over = "end", recovery = 10 }, { ticks = 180, over = "end" }]
+
+[plans.shot_moving]
+like = "shot"
+
+[plans.shot_in_air]
+like = "shot"
+
+# Light gathers under it, then pours down.
+[plans.special]
+
+[[plans.special.stages]]
+turns = "never"
+exits = [{ lacks = "special", ticks = 11, over = "end" }, { has = "special", ticks = 1 }]
+
+[[plans.special.stages]]
+turns = "never"
+halts = ["special"]
+start = { fires = "special" }
+exits = [{ ticks = 180, over = "end" }]
+
+[plans.special_in_air]
+like = "special"
+
+# What its routine reads.
+[extra.turning_joints]
+8 = { at = [-56.25, 45.0, 0.0] }
+9 = { at = [109.995, 0.0, 0.0] }
+10 = { at = [-56.25, 135.0, 0.0] }
+11 = { at = [109.995, 0.0, 0.0] }
+12 = { at = [-56.25, -135.0, 0.0] }
+13 = { at = [109.995, 0.0, 0.0] }
+14 = { at = [-56.25, -45.0, 0.0] }
+15 = { at = [109.995, 0.0, 0.0] }

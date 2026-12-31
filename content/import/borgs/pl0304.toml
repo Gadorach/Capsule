@@ -1,0 +1,42 @@
+based_on = ["girl_shot", "girl_near", "girl_cannon"]
+routines = ["kept_weapon", "drawn_weapons", "usual_hand"]
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "cannon_girl_gun", changes = { part = 9, drawn = { weapons = [0, 2] } } }
+cannon = { layout = "cannon_girl_gun", changes = { part = 10, drawn = { weapons = [3] } } }
+sword = { layout = "cannon_girl_sword", changes = { part = 11 } }
+plate = { layout = "cannon_girl_plate", record = 0x0, changes = { part = 12 } }
+second_plate = { layout = "cannon_girl_plate", record = 0x1, changes = { part = 12 } }
+
+# Its strikes in the air follow one another, which moves the places of the others.
+[attacks]
+strike_in_step = "near_6"
+strike_in_step_again = "near_7"
+strike_in_boost = "near_8"
+strike_landing = "near_9"
+
+# Its arm comes down faster than the ones of the others once it does something else.
+[guns.arm]
+joints = [
+    { joint = 7, holder = 7, pitch = [-180.0, 180.0], tilt_axis = "-y", measured_from = "arm", ahead_axis = "-x", kept_turn = 0.45, kept_in = { shooting = 0.96, attacking = 0.5 } },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x23]] }
+special = { table = "charge_beam", volleys = [[0x1]] }
+
+[chains]
+hair = { kind = "scarf", table = "cannon_hair", joints = 2 }
+ribbon = { kind = "scarf", table = "cannon_hair", first = 2, joints = 3 }
+
+# When its left hand stays the usual one.
+[extra.usual_hand]
+weapons = [1, 4]
+
+# The weapon it has at first, which it keeps until its sequences name another one, and the numbers that name none.
+[extra.kept_weapon]
+first = 2
+none = [0, 255]
+others = [{ weapon = 1, equipment = 4, number = 4 }, { weapon = 5, equipment = 1, number = 6 }]

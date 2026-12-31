@@ -1,0 +1,23 @@
+scene = { file = "garden_obstacles.glb" }
+piece = 0
+base = 1
+health = 100.0
+volumes = [
+    { centre = [0.0, 311.5, 0.0], shape = "box", half_size = [353.0, 311.5, 353.0] },
+]
+platforms = [
+    { centre = [0.0, 311.5, 0.0], shape = "box", half_size = [353.0, 311.5, 353.0] },
+]
+debris = [
+    { piece = 2, offset = [0.0, 295.0, 325.0] },
+    { piece = 3, offset = [0.0, 295.0, -325.0] },
+    { piece = 4, offset = [325.0, 295.0, 0.0] },
+    { piece = 5, offset = [-325.0, 295.0, 0.0] },
+    { piece = 6, offset = [-172.5, 607.0, 0.0] },
+    { piece = 7, offset = [172.5, 607.0, 0.0] },
+]
+
+[returns]
+wait_ticks = 600
+depth = 697.0
+rise_ticks = 60

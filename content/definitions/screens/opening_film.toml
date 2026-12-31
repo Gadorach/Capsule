@@ -1,0 +1,11 @@
+# The film that begins a new campaign, before the pictures that tell the story.
+
+name = { en = "Story: film", fr = "Histoire : film", de = "Story: Film", ja = "ストーリーのムービー" }
+uses = ["film"]
+
+[values]
+film = "opening"
+next = "prologue"
+# Ticks the film never lasts longer than, and those of the fade at its end.
+limit = 5400
+fade = 32

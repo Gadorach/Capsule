@@ -1,0 +1,31 @@
+# A body that vanishes in its step and comes back at its end, unless it attacks.
+# `borg.extra.vanishing` gives how little it is seen through at first, in some colours of its own too, and how much of that each tick takes away.
+
+[start]
+"memory.vanishing" = "#{ left: 1.0, is_seen_through: false }"
+opacity = "()"
+
+[tick]
+"memory.vanishing" = """
+let rule = borg.extra.vanishing;
+let vanishing = memory.vanishing;
+let steps = unit.action in ["dash", "dash_hold", "dash_end"] && unit.upper_action == "";
+if !steps {
+    vanishing.left = 1.0;
+    vanishing.is_seen_through = false;
+} else if unit.action == "dash_hold" {
+    vanishing.left = max(vanishing.left - rule.loss, 0.0);
+    vanishing.is_seen_through = true;
+} else if unit.action == "dash_end" {
+    vanishing.left = min(vanishing.left + rule.loss, 1.0);
+    vanishing.is_seen_through = vanishing.left < 1.0;
+}
+vanishing
+"""
+opacity = """
+if memory.vanishing.is_seen_through {
+    let rule = borg.extra.vanishing;
+    let opacity = if unit.colour in rule.opacities { rule.opacities[unit.colour] } else { rule.opacity };
+    memory.vanishing.left * opacity
+}
+"""

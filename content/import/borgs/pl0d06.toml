@@ -1,0 +1,10 @@
+# It floats above the ground, and goes off as soon as it touches something.
+routines = ["floating_body", "kept_projectile"]
+
+[projectiles]
+fuse = { table = "fuse", volleys = [[0]], is_free = true, changes = { swing = "swing_0", joint = 1, extra = { waits = true, at_units = true, at_ground = true, at_carriers = false, ahead = 480.0, blast = "blast" } } }
+blast = { table = "great_blast", volleys = [[0]], is_free = true }
+
+[extra]
+floating = { height = 180.0 }
+kept_projectile = "fuse"

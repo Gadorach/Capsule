@@ -1,0 +1,44 @@
+# Light that gathers at the muzzle of a beam, which follows its target as long as the beam has not left.
+# `extra` gives its ticks, its sizes by tick, the widest angle to its target, and what follows it.
+# It goes out once its unit is struck.
+first = "gathers"
+
+[phases.gathers]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.gathers.enter]
+is_still = "true"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+stretch = "track(projectile.extra.sizes, 0)"
+sound = "if projectile.extra.is_near { () } else { projectile.extra.sound }"
+near_sound = "if projectile.extra.is_near { projectile.extra.sound } else { () }"
+"own.time" = "0.0"
+
+[phases.gathers.tick]
+"own.time" = "own.time + unit.tempo"
+position = "projectile.home"
+"own.way" = "(unit.aim_point - projectile.home).normalized"
+direction = """
+if own.way.dot(projectile.home_direction) < cosine(projectile.extra.angle) { projectile.home_direction } else { own.way }
+"""
+height = "projectile.home_height"
+stretch = "track(projectile.extra.sizes, own.time)"
+
+[phases.gathers.transitions.struck]
+to = "end"
+when = "unit.stance == \"hurt\" || unit.stance == \"down\""
+priority = 10
+
+[phases.gathers.transitions.over]
+to = "leaves"
+when = "own.time + unit.tempo >= projectile.extra.ticks"
+
+[phases.leaves]
+
+[phases.leaves.enter]
+leaves = "[#{ name: projectile.extra.flash, height: projectile.height }]"
+
+[phases.leaves.transitions.now]
+to = "end"
+when = "true"

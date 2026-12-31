@@ -1,0 +1,33 @@
+# The same attack of the whole body, whose torso turns to the target while the feet stay where they are.
+based_on = "planned_shot"
+
+[enter]
+"memory.torso" = "unit.torso_turn"
+
+[tick]
+"memory.is_aimed" = """
+let turn = if memory.follows { angle_between(unit.facing, unit.target_heading) } else { 0.0 };
+abs(turn) <= 101.25 && abs(memory.torso - max(-90.0, min(turn, 90.0))) <= 11.25
+"""
+facing = """
+if memory.stage.turns == "behind" && memory.is_behind {
+    approach(unit.facing, unit.target_heading, memory.turn_rate)
+} else {
+    unit.facing
+}
+"""
+"memory.torso" = """
+let turn = if memory.follows { angle_between(unit.facing, unit.target_heading) } else { 0.0 };
+if memory.is_behind || memory.stage.turns == "never" {
+    memory.torso
+} else {
+    approach(memory.torso, max(-90.0, min(turn, 90.0)), 11.25)
+}
+"""
+torso_turn = "memory.torso"
+
+# The whole unit turns to a target that goes behind it.
+[transitions.shot_behind]
+to = "shot_behind"
+when = "memory.over == \"shot_behind\""
+priority = 90

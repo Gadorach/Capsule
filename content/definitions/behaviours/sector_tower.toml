@@ -1,0 +1,233 @@
+# A tower that a joint of its unit shows. It turns without end until an enemy stands in its sector, points at it, then
+# holds a line on it, as long as it stays there. Its unit remembers which towers stand, and which ones shoot.
+# `extra` gives its first heading, whether it is a low one, which sees what is lower than its unit, and the limits of
+# its sector. The other towers only wake up once the memory of the unit says so: until then they turn, can be struck, but
+# nobody can aim at them.
+first = "turns"
+
+[phases.turns]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.turns.enter]
+is_still = "true"
+goal = "()"
+swing = "projectile.later_swing"
+can_be_aimed_at = "projectile.extra.is_low || memory.wakes_all"
+"own.wait" = "if own.contains(\"wait\") { own.wait } else { projectile.extra.wait }"
+"own.yaw" = "if own.contains(\"yaw\") { own.yaw } else { projectile.extra.yaw }"
+"own.pitch" = "if own.contains(\"pitch\") { own.pitch } else { 0.0 }"
+"own.size" = "if own.contains(\"size\") { own.size } else { projectile.extra.first_size }"
+"memory.towers" = """
+let towers = memory.towers;
+towers[to_string(projectile.joint)] = true;
+towers
+"""
+
+[phases.turns.tick]
+"own.wait" = "if unit.is_led { own.wait - 1 } else { own.wait }"
+"own.is_awake" = "projectile.extra.is_low || memory.wakes_all"
+"own.front" = "unit.facing + projectile.extra.yaw"
+"own.seen" = """
+let seen = [];
+if unit.is_led && own.is_awake && own.wait < 1 {
+    for foe in unit.foes {
+        let way = foe.place - projectile.position;
+        let ahead = dot(way, forward(own.front));
+        let aside = abs(dot(way, forward(own.front + 90.0)));
+        let is_level = if projectile.extra.is_low { way.y <= projectile.extra.reach } else { way.y >= -projectile.extra.reach };
+        let is_behind = projectile.extra.is_low && ahead < -projectile.extra.behind;
+        let is_ahead = aside >= projectile.extra.reach && abs(ahead) <= projectile.extra.farthest;
+        if !foe.is_thing && is_level && way.level.length > projectile.extra.nearest && (is_behind || is_ahead) {
+            seen.push(foe);
+        }
+    }
+}
+seen
+"""
+goal = "if own.seen.is_empty() { () } else { own.seen[projectile.random(own.seen.len())] }"
+"own.yaw" = "(own.yaw + projectile.extra.spin) % 360.0"
+"own.pitch" = "own.pitch * projectile.extra.lowering"
+"own.size" = "own.size + (1.0 - own.size) * projectile.extra.growing"
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+can_be_aimed_at = "own.is_awake"
+"unit.joint_angles" = """
+let angles = unit.joint_angles;
+angles[to_string(projectile.joint)] = [own.pitch, own.yaw, 0.0];
+angles
+"""
+"unit.joint_sizes" = """
+let sizes = unit.joint_sizes;
+sizes[to_string(projectile.joint)] = own.size;
+sizes
+"""
+
+[phases.turns.transitions.destroyed]
+to = "falls"
+when = "projectile.health < 1.0"
+priority = 20
+
+[phases.turns.transitions.sees]
+to = "points"
+when = "projectile.has_target"
+
+[phases.points]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.points.enter]
+"own.is_ready" = "false"
+
+[phases.points.tick]
+"own.way" = "projectile.target_point - projectile.at_home(vector(0, 0, 0))"
+"own.yaw_step" = "projectile.extra.quick * angle_between(own.yaw, own.way.heading - unit.facing)"
+"own.pitch_step" = """
+projectile.extra.quick * (min(max(-own.way.pitch, -projectile.extra.steepest), projectile.extra.steepest) - own.pitch)
+"""
+"own.yaw" = "(own.yaw + own.yaw_step) % 360.0"
+"own.pitch" = "own.pitch + own.pitch_step"
+"own.is_ready" = "max(abs(own.yaw_step), abs(own.pitch_step)) < projectile.extra.precision"
+"own.size" = "own.size + (1.0 - own.size) * projectile.extra.growing"
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+"unit.joint_angles" = """
+let angles = unit.joint_angles;
+angles[to_string(projectile.joint)] = [own.pitch, own.yaw, 0.0];
+angles
+"""
+"unit.joint_sizes" = """
+let sizes = unit.joint_sizes;
+sizes[to_string(projectile.joint)] = own.size;
+sizes
+"""
+
+[phases.points.leave]
+"own.wait" = "projectile.extra.wait"
+
+[phases.points.transitions.destroyed]
+to = "falls"
+when = "projectile.health < 1.0"
+priority = 20
+
+[phases.points.transitions.lost]
+to = "turns"
+when = "!projectile.has_target"
+priority = 10
+
+[phases.points.transitions.ready]
+to = "shoots"
+when = "own.is_ready || projectile.phase_ticks >= projectile.extra.patience"
+
+[phases.shoots]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.shoots.enter]
+"own.sees" = "true"
+"own.front" = "unit.facing + projectile.extra.yaw"
+"memory.shooting" = """
+let shooting = memory.shooting;
+shooting[to_string(projectile.joint)] = true;
+shooting
+"""
+leaves = "[#{ name: projectile.extra.fires, joint: projectile.joint }]"
+
+[phases.shoots.tick]
+"own.way" = "projectile.target_point - projectile.at_home(vector(0, 0, 0))"
+"own.yaw" = """
+(own.yaw + projectile.extra.slow * angle_between(own.yaw, own.way.heading - unit.facing)) % 360.0
+"""
+"own.pitch" = """
+let wanted = min(max(-own.way.pitch, -projectile.extra.steepest), projectile.extra.steepest);
+own.pitch + projectile.extra.slow * (wanted - own.pitch)
+"""
+"own.sees" = """
+let seen = false;
+if projectile.has_target {
+    let way = projectile.goal.place - projectile.position;
+    let ahead = dot(way, forward(own.front));
+    let aside = abs(dot(way, forward(own.front + 90.0)));
+    let is_level = if projectile.extra.is_low { way.y <= projectile.extra.reach } else { way.y >= -projectile.extra.reach };
+    let is_behind = projectile.extra.is_low && ahead < -projectile.extra.behind;
+    let is_ahead = aside >= projectile.extra.reach && abs(ahead) <= projectile.extra.farthest;
+    seen = is_level && way.level.length > projectile.extra.nearest && (is_behind || is_ahead);
+}
+seen
+"""
+"own.size" = "own.size + (1.0 - own.size) * projectile.extra.growing"
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+"unit.joint_angles" = """
+let angles = unit.joint_angles;
+angles[to_string(projectile.joint)] = [own.pitch, own.yaw, 0.0];
+angles
+"""
+"unit.joint_sizes" = """
+let sizes = unit.joint_sizes;
+sizes[to_string(projectile.joint)] = own.size;
+sizes
+"""
+
+[phases.shoots.leave]
+"own.wait" = "projectile.extra.wait"
+"memory.shooting" = """
+let shooting = memory.shooting;
+shooting[to_string(projectile.joint)] = false;
+shooting
+"""
+
+[phases.shoots.transitions.destroyed]
+to = "falls"
+when = "projectile.health < 1.0"
+priority = 20
+
+[phases.shoots.transitions.lost]
+to = "turns"
+when = "!projectile.has_target"
+priority = 10
+
+[phases.shoots.transitions.over]
+to = "rests"
+when = "!own.sees || projectile.phase_ticks >= projectile.extra.patience"
+
+[phases.rests]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.rests.enter]
+goal = "()"
+"own.wait" = "projectile.extra.next_wait"
+
+[phases.rests.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+
+[phases.rests.transitions.destroyed]
+to = "falls"
+when = "projectile.health < 1.0"
+priority = 20
+
+[phases.rests.transitions.over]
+to = "turns"
+when = "projectile.phase_ticks >= projectile.extra.patience"
+
+[phases.falls]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.falls.enter]
+leaves = "projectile.ends_as"
+"memory.towers" = """
+let towers = memory.towers;
+towers[to_string(projectile.joint)] = false;
+towers
+"""
+"unit.joint_sizes" = """
+let sizes = unit.joint_sizes;
+sizes[to_string(projectile.joint)] = 0.0;
+sizes
+"""
+
+[phases.falls.transitions.over]
+to = "end"
+when = "projectile.phase_ticks >= projectile.extra.lasting"

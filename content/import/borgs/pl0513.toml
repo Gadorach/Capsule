@@ -1,0 +1,5 @@
+based_on = "pl0507"
+
+# What hangs from it.
+[chains]
+tail = { kind = "tail", table = "machine_dragon_tails", first = 5, joints = 5, clearance = 50 }

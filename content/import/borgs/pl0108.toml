@@ -1,0 +1,19 @@
+based_on = "pl0100"
+
+[projectiles]
+shot = { table = "object", volleys = [[0x44]], mirrored = "shot_mirrored" }
+shot_mirrored = { table = "object", volleys = [[0x45]], ammunition = "shot" }
+shot_held = { table = "object", volleys = [[0x46]] }
+special = { table = "lobbed", volleys = [[0xd, 0xe]] }
+
+# Its gun is always ready when it stands.
+[[plans.shot.stages]]
+name = "again"
+sequence = "shot_15"
+turns = "always"
+turn_speed = "aim"
+pace = { usual = 0.0 }
+exits = [{ aimed = true, mark = "positive" }, { ticks = 30, mark = "positive" }]
+
+[[plans.shot.stages]]
+start = { fires = "shot", over = "rest" }

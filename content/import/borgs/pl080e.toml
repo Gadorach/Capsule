@@ -1,0 +1,5 @@
+based_on = "pl0805"
+
+[projectiles]
+shot.volleys = [[2, 3]]
+special.volleys = [[1]]

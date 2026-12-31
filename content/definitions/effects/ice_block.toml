@@ -1,0 +1,6 @@
+# The ice that holds a unit.
+scene = { file = "efct00_mdl.arc" }
+spot = { joint = 1, turns_with_joint = true, offset = [0.0, 20.0, 0.0], counts_bulk = true, size = 0.7, follows = true }
+
+[[pieces]]
+piece = 155

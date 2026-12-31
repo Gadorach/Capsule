@@ -1,0 +1,163 @@
+# Rings over the back of its unit that lift another unit onto it.
+# They open when their unit aims at an ally while nobody stands on it, stay open until they strike a unit that can be
+# lifted, and close once this one stands on their unit or gets no nearer.
+# `extra` gives what they are stretched by at each tick as they open and as they close, how many ticks each of these takes,
+# how many ticks they stay open, and how many at most once their unit aims at something else, how many ticks they lift, the
+# joint of their unit and the place in it they lift to, how high over it they lift first, how far they move a unit in a
+# tick, and how far one of the usual size moves in a tick, and for how many ticks, when it is held back.
+sees_units = true
+first = "waits"
+
+[phases.waits]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.waits.enter]
+is_still = "true"
+is_harmless = "true"
+opacity = "0.0"
+"own.swing" = "projectile.swing"
+
+[phases.waits.transitions.opens]
+to = "opens"
+when = """
+let owner = projectile.owner;
+owner.is_fighting && owner.target_is_ally && !projectile.units.some(|other| other.stands_on(owner))
+"""
+
+[phases.opens]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.opens.enter]
+age = "0"
+opacity = "1.0"
+swing = "own.swing"
+
+[phases.opens.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+stretch = "track(projectile.extra.opening, projectile.phase_ticks)"
+
+[phases.opens.transitions.open]
+to = "holds"
+when = "projectile.phase_ticks >= projectile.extra.opening_ticks"
+
+[phases.holds]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.holds.enter]
+is_harmless = "false"
+"own.left" = "projectile.extra.ticks"
+
+[phases.holds.transitions.lifts]
+to = "lifts"
+when = "projectile.struck_unit != () && projectile.struck_unit.weight < rules.immovable_weight"
+priority = 10
+
+[phases.holds.transitions.over]
+to = "closes"
+when = "own.left < 0"
+
+[phases.holds.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+stretch = "vector(1, 1, 1)"
+"own.left" = "(if projectile.owner.target_is_ally { own.left } else { min(own.left, projectile.extra.last_ticks) }) - 1"
+
+[phases.lifts]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.lifts.enter]
+is_harmless = "true"
+swing = "\"\""
+grips = "true"
+"own.left" = "projectile.extra.lift_ticks"
+"own.still" = "0"
+"own.step" = "\"rises\""
+
+[phases.lifts.transitions.over]
+to = "closes"
+when = """
+let lifted = projectile.held;
+own.left < 1 || own.still > projectile.extra.still_ticks || !lifted.is_fighting
+    || lifted.stands_on(projectile.owner)
+"""
+
+[phases.lifts.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+stretch = "vector(1, 1, 1)"
+"own.left" = "own.left - 1"
+"own.still" = """
+let lifted = projectile.held;
+if lifted.last_movement.length > projectile.extra.still_distance * lifted.scale { 0 } else { own.still + 1 }
+"""
+"own.goal" = """
+let place = projectile.extra.home;
+projectile.owner.at_joint(projectile.extra.home_joint, vector(place[0], place[1], place[2]))
+"""
+"own.before" = "own.step"
+# It rises first, then goes over the place, then comes down on it.
+"own.step" = """
+let feet = projectile.held.position;
+let top = own.goal.y + projectile.extra.rise;
+if own.step == "rises" && feet.y >= top {
+    "goes"
+} else if own.step == "goes"
+    && (vector(own.goal.x, max(top, feet.y), own.goal.z) - feet).length <= projectile.extra.pull
+{
+    "lands"
+} else {
+    own.step
+}
+"""
+pushes = """
+let feet = projectile.held.position;
+let top = own.goal.y + projectile.extra.rise;
+let way = if own.step == "rises" {
+    vector(0, 1, 0)
+} else if own.step == "goes" {
+    vector(own.goal.x, max(top, feet.y), own.goal.z) - feet
+} else {
+    own.goal - feet
+};
+if own.step != own.before {
+    []
+} else {
+    [#{
+        unit: projectile.held,
+        by: way.normalized * projectile.extra.pull + projectile.owner.movement,
+        lifts: true,
+        vertical_speed: if own.step == "lands" { -1.0 } else { 0.0 },
+    }]
+}
+"""
+
+[phases.closes]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+# The unit it has set down stays where it is.
+[phases.closes.enter]
+is_harmless = "true"
+swing = "\"\""
+pushes = """
+let lifted = projectile.held;
+if lifted != () && lifted.stands_on(projectile.owner) {
+    [#{ unit: lifted, speed: 0.0, vertical_speed: 0.0 }]
+} else {
+    []
+}
+"""
+grips = "false"
+
+[phases.closes.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+stretch = "track(projectile.extra.closing, projectile.phase_ticks)"
+
+[phases.closes.transitions.closed]
+to = "waits"
+when = "projectile.phase_ticks >= projectile.extra.closing_ticks"

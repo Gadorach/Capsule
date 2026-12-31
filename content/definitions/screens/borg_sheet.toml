@@ -1,0 +1,148 @@
+# Everything about a borg or a part of a borg, over the screen that visits it.
+
+name = { en = "Borg sheet", fr = "Fiche de borg", de = "Borg-Datenblatt", ja = "ボーグデータ" }
+preview = { arguments = { thing = { borg = "pl0615", colour = "normal", level = 0, experience = 0 }, is_crystal = false, is_owner = true } }
+uses = ["pieces", "wording", "borg_levels", "crystal_label", "borg_sheet_boards", "borg_sheet_figure", "borg_sheet_pieces", "borg_sheet_texts"]
+palette = "letters"
+
+[scenes]
+sheet = { file = "d001_mdl.arc" }
+# The lights are those of the garage.
+lights = { file = "deck00_mdl.arc" }
+
+[texts]
+borgs = { file = "sh_msg.mdt" }
+
+[values]
+background = [0.2509804, 0.6509804, 0.7529412]
+fade = 16
+sounds = { move = 119, cancel = 123 }
+# Pages of a borg, then the only one of a part of a borg.
+pages = ["story", "strengths", "attacks"]
+first_page = "strengths"
+crystal_page = "crystal"
+# Page the player only reads once a borg of this kind has been owned.
+owned_page = "attacks"
+colours = ["normal", "alternate", "gold", "silver", "crystal", "black"]
+
+# How the pages share a picture that has room for several of them.
+[values.boards]
+# Width and height of the original picture where the pieces are, then for the texts.
+sight = [2143.6, 1607.7]
+letters = [640.0, 448.0]
+# Room a page takes across, with as much between two of them as between the name of the borg and the first one, and how
+# much of the one around the borg the pages can take when they are side by side.
+width = 949.0
+spare = 295.0
+# Room under the pages that are one under the other: as much as between the name of the borg and the first one, or less
+# when there is less.
+margin = { usual = 81.0, least = 40.0 }
+# Where the rows of the attacks are when they are beside another page.
+column = { top = 482.0, bottom = -708.0 }
+# Size of a page that has a high picture for itself, and the right side of the pages, which stays where it is.
+large = 1.3
+right = 988.0
+# How far the borg goes with the sides of a wide picture that has room for a page only.
+borg_hold = -0.4
+# The page that has a row for each attack, whose bottom is the one of its first row.
+rows = { page = "attacks", step = -240.0 }
+
+# Where the pages are on the original picture.
+[values.boards.pages]
+story = { top = 471.0, bottom = -701.0 }
+strengths = { top = 482.0, bottom = -708.0 }
+attacks = { top = 486.0, bottom = 257.0 }
+crystal = { top = 471.0, bottom = -701.0 }
+
+# Table that places the pieces, and what the number of each kind means.
+[values.pieces]
+table = "borg_sheet"
+field_of_view = 30
+kinds = [
+    "ground", "clouds", "still", "wheel", "number", "energy", "level", "arrow", "hint", "mark", "label",
+    "flight", "health", "experience", "strength", "text", "corner", "row", "row_icon", "row_button", "row_mark",
+]
+# Kinds that are behind the borg.
+behind = ["ground", "clouds"]
+# Kinds that go with the left side of a wide picture, the others going with the right one.
+left = ["still", "wheel", "number", "mark", "hint"]
+# Kinds that go with the top and the bottom of a high picture, the others staying in the middle.
+top = ["still", "wheel", "number", "energy", "level", "mark"]
+bottom = ["hint"]
+# What is behind the name and the numbers opens between them.
+bar = { piece = 3, seam = 0.2, hold = [0.0, 1.0] }
+behind_turn = 29.99817
+clouds = { step = -10.0, last = -6000.0, first = 2000.0 }
+# How far a picture of the original shape sees on each side of its middle, where the ground ends.
+sight = 2322.0
+# How far a cloud is from the next one: a wide picture has more of them, and more of the ground, on both sides.
+apart = 2000.0
+# Width of each piece of the ground: the floor, then the lines over it.
+grounds = { 0 = 6000.0, 2 = 5250.0 }
+turn = -1.40625
+# Ticks before the arrows blink again, and how many they are shown.
+arrows = { ticks = 71, shown = 50 }
+corner_turn = 22.5
+# Those of the pages leave their place to the others when all the pages are there, or when there is no room for them.
+hints = { ticks = 61, second = 30, first_blinking = 2, of_pages = [1, 2], shift = -29.0 }
+number = { count = 3, step = -60.0 }
+energy = { count = 6, step = -50.0 }
+level = { count = 2, step = -50.0 }
+# The numbers of the page of the strengths are in the middle of their place.
+health = { count = 4, step = 50 }
+experience = { count = 6, step = 50 }
+colour_mark = { rank = 0, crystal_x = 275.0 }
+jump_rank = 2
+row_step = -240.0
+# Piece of each attack after the first one, and the button that makes it, the last ones having none.
+row_icons = [0, 0, 0, 1, 1]
+row_buttons = [1, 2, 3, 0, 3]
+
+# The borg, and what turns around it.
+[values.figure]
+clip = "idle"
+pose = "victory"
+# Rules of the battles it stands as in.
+rules = "battle"
+place = [-60.0, 0.0]
+far = -200.0
+field_of_view = 41
+distance = 316.2
+pitch = 11.25
+step = 2.109375
+# Ticks before the borg can pose again.
+pose_ticks = 60
+
+[values.texts]
+# The name goes with the left side of a wide picture, and the other texts with their page.
+name = { place = [140.0, 32.0], size = [224, 32], hold = [-1.0, 1.0], lettering = "borg_sheets" }
+# Lines of the page of the strengths, around a place.
+lines = { middle = 512.0, tops = [96.0, 129.0, 397.0], size = 0.8, advance = 16.0, colour = 8 }
+# The widest a text of a mod can be is where the panel ends.
+story = { place = [375.0, 135.0], size = 1.0, advance = 20.0, colour = 9, widest = 226.0 }
+# The name of the borg has a line of its own when no line keeps a place for it.
+crystal_lines = { middle = 485.0, tops = [183.0, 231.0, 279.0, 327.0], name_line = 1, size = 1.0, advance = 20.0, colour = 9 }
+attack = { place = [416.0, 121.0], step = 67.0, size = 0.85, advance = 17.0, colour = 8, widest = 192.0 }
+# Texts of the attacks of each borg.
+attacks_per_borg = 5
+# Position of the first digit in the letters of the parts of borgs.
+first_digit = 6
+
+# What a part of a borg is, made of the letters of a picture.
+[values.label]
+picture = { scene = { file = "dc001.tpl" }, piece = 0 }
+letter = [24, 32]
+# Top of the letters, then of the digits, in the picture.
+letters = 32
+digits = 64
+digit = { count = 3, step = 17.0 }
+# Letter of each colour.
+colours = { normal = 7, alternate = 0, gold = 5, silver = 6, crystal = 2, black = 1 }
+
+# Where the words are in the picture, where they go on the screen, and where what follows them goes.
+[values.label.layout]
+words = [0, 0, 160, 32]
+place = [142.0, 32.0]
+colour = 154.0
+digits = 171.0
+part = 222.0

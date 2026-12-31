@@ -1,0 +1,9 @@
+[values.pieces.colour_mark]
+crystal_x = 380.0
+
+[values.label.layout]
+words = [0, 0, 192, 32]
+place = [137.0, 35.0]
+colour = 188.0
+digits = 205.0
+part = 256.0

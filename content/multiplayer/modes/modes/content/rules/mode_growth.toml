@@ -1,0 +1,6 @@
+# The rules of the battles, where the borgs go on growing past their last level instead of having what the disc has there.
+based_on = "battle"
+
+[level_growth]
+health = 0.12
+strikes = 0.05

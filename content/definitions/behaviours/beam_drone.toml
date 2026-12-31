@@ -1,0 +1,9 @@
+# A drone that shoots two lines at once, from its unit to it, then from it to the target, and goes on without ammunition.
+based_on = "drone"
+
+[phases.goes_out.enter]
+"own.ammunition" = "\"shot\""
+
+[phases.shoots.tick]
+"own.rounds" = "own.rounds"
+leaves = "if own.fires && own.has_ammunition { [projectile.extra.link, projectile.extra.fires] } else { [] }"

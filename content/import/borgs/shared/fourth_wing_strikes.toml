@@ -1,0 +1,170 @@
+# How the heaviest borgs with wings strike.
+based_on = "wing_strikes"
+
+# It flies to its target and slashes, up to three times if the button is pressed again.
+[plans.near]
+raises_dust = false
+range = "near"
+keeps_speed = true
+
+[[plans.near.stages]]
+sequence = "near_1"
+turns = "always"
+first_turn = 1
+stands = true
+hangs = true
+start = { blend_ticks = 5, waits = true }
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near.stages]]
+name = "fly"
+turns = "always"
+pitches = "always"
+start = { way = "gap" }
+flight = { speed = 100, way_ticks = 20, way_share = 2.5 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 300 }, { blind = true }]
+
+[[plans.near.stages]]
+name = "slash"
+turns = "aims"
+heading = "target"
+pitches = "aims"
+damping = 0.9
+near_damping = 0.5
+near_gap = 300
+near_damps_height = true
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "hover" }]
+
+[[plans.near.stages]]
+like = "fly"
+sequence = "near_2"
+start = { way = "gap" }
+
+[[plans.near.stages]]
+like = "slash"
+
+[[plans.near.stages]]
+like = "fly"
+sequence = "near_3"
+start = { way = "gap" }
+
+[[plans.near.stages]]
+like = "slash"
+
+[plans.near_landing]
+raises_dust = false
+range = "near"
+keeps_speed = true
+stages = []
+like = "near"
+
+[plans.near_in_air]
+range = "near"
+keeps_speed = true
+stages = []
+like = "near"
+
+# It throws itself at its target, floats as long as buttons are pressed, then drops.
+[plans.near_in_step]
+keeps_speed = false
+raises_dust = false
+range = "near"
+recovery = 1
+
+[[plans.near_in_step.stages]]
+sequence = "near_4"
+start = { blend_ticks = 8, waits = true }
+turns = "always"
+glide = 0.9
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+pitches = "always"
+flight = { speed = 40 }
+pace = { marked = 0.0 }
+exits = [{ ticks = 30 }, { reach = 150 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+heading = "target"
+damping = 0.9
+near_damping = 0.5
+near_gap = 150
+near_damps_height = true
+exits = [{ link = "any" }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+start = { speed_share = 0.125, vertical_speed = 20, gravity = -0.8 }
+mash = { gains = [1], most = 32 }
+pace = { linked = 0.125, linked_ticks = 2 }
+linked_lift = 1
+exits = [{ mark = "negative" }, { descends = true }]
+
+[[plans.near_in_step.stages]]
+start = { falls = true, fall_share = 3 }
+exits = [{ landed = true, over = "land" }]
+
+# It slashes up to four times out of its boost.
+[plans.near_in_boost]
+range = "near"
+keeps_speed = true
+
+[[plans.near_in_boost.stages]]
+sequence = "near_0"
+turns = "always"
+first_turn = 1
+stands = true
+hangs = true
+start = { blend_ticks = 5, waits = true }
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_boost.stages]]
+name = "fly"
+turns = "always"
+pitches = "always"
+start = { way = "gap" }
+flight = { speed = 100, way_ticks = 20, way_share = 2.5 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 300 }, { blind = true }]
+
+[[plans.near_in_boost.stages]]
+name = "slash"
+turns = "aims"
+pitches = "aims"
+damping = 0.9
+near_damping = 0.5
+near_gap = 300
+near_damps_height = true
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "hover" }]
+
+[[plans.near_in_boost.stages]]
+like = "fly"
+sequence = "near_1"
+start = { way = "gap" }
+
+[[plans.near_in_boost.stages]]
+like = "slash"
+
+[[plans.near_in_boost.stages]]
+like = "fly"
+sequence = "near_2"
+start = { way = "gap" }
+
+[[plans.near_in_boost.stages]]
+like = "slash"
+
+[[plans.near_in_boost.stages]]
+like = "fly"
+sequence = "near_3"
+start = { way = "gap" }
+
+[[plans.near_in_boost.stages]]
+like = "slash"

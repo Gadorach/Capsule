@@ -1,0 +1,45 @@
+based_on = ["girl_near"]
+
+# It strikes in a step as when it lands, and in a boost as in the air.
+[attacks]
+strike_landing = "near_6"
+strike_in_boost = "near_5"
+
+[plans.near_in_step]
+like = "near_landing"
+
+[plans.near_in_boost]
+raises_dust = true
+follows_way = false
+
+[[plans.near_in_boost.stages]]
+sequence = "strike_in_boost"
+turns = "always"
+pitches = "always"
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ blind = true, to = ["alone"] }, { aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_boost.stages]]
+turns = "always"
+heading = "target"
+pitches = "always"
+flight = { speed = 30 }
+pace = { blended = 0.0 }
+exits = [{ ticks = 20 }, { gap = 150 }]
+
+[[plans.near_in_boost.stages]]
+name = "strike"
+start = { way_ticks = 20, way = "gap", way_share = 2.5, driven = true, blind_share = 1 }
+damping = 0.95
+falls_when_free = true
+cuts_rise = true
+exits = [
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, over = "fall", recovery = 0 },
+]
+
+[[plans.near_in_boost.stages]]
+name = "alone"
+like = "strike"
+start = { falls = true, way_ticks = 20, driven = true, blind_share = 1 }

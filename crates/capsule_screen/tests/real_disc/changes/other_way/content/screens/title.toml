@@ -1,0 +1,2 @@
+# The first choice opens a screen of the mod.
+values.choices = [{ screen = "notice", gear = 41, ring = 61, label = 40, next = [0, 0, 0, 0] }]

@@ -1,0 +1,3 @@
+[values.levels]
+up = { place = [8.0, 2.0, -197.0] }
+down = { place = [8.0, -9.0, -197.0] }

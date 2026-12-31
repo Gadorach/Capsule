@@ -1,0 +1,27 @@
+# The portraits that cross the screen when the team of a player shows its burst, by the number of who leads its borgs.
+pictures = [
+    { scene = { file = "face0001.tpl" }, piece = 0 },
+    { scene = { file = "face0101.tpl" }, piece = 0 },
+    { scene = { file = "face0201.tpl" }, piece = 0 },
+    { scene = { file = "face0301.tpl" }, piece = 0 },
+    { scene = { file = "face0401.tpl" }, piece = 0 },
+    { scene = { file = "face0501.tpl" }, piece = 0 },
+    { scene = { file = "face0601.tpl" }, piece = 0 },
+    { scene = { file = "face0701.tpl" }, piece = 0 },
+    { scene = { file = "face0801.tpl" }, piece = 0 },
+    { scene = { file = "face0901.tpl" }, piece = 0 },
+    { scene = { file = "face0a01.tpl" }, piece = 0 },
+    { scene = { file = "face0b01.tpl" }, piece = 0 },
+    { scene = { file = "face0c01.tpl" }, piece = 0 },
+    { scene = { file = "face0d01.tpl" }, piece = 0 },
+]
+# Number of the first player, who has no other when the machine plays for him.
+player = 0
+# What is shown of each picture, which is all of it, what is behind being seen through it.
+area = [0, 0, 256, 448]
+# How much wider than its picture a portrait is.
+stretch = 2.0
+# From the left side of the screen to the middle of a portrait that touches it, the middle of the screen being 0.
+shift = -64.0
+# Ticks a portrait drifts before it leaves.
+ticks = 30

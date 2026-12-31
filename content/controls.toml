@@ -1,0 +1,256 @@
+# Keys and buttons.
+# A `controls.toml` file in the folder of the player only has what the player changes: it completes this one.
+# Keys are named by their place on a QWERTY keyboard, whatever is printed on them.
+
+[keyboard]
+ahead = ["KeyW", "ArrowUp"]
+back = ["KeyS", "ArrowDown"]
+left = ["KeyA", "ArrowLeft"]
+right = ["KeyD", "ArrowRight"]
+jump = ["Space"]
+attack = ["KeyJ"]
+special = ["KeyK"]
+burst = ["KeyU"]
+next_target = ["KeyE", "KeyL", "Tab"]
+previous_target = ["KeyQ"]
+ally_target = ["KeyI", "ShiftLeft"]
+exchange = ["KeyR"]
+next_reserve = ["KeyC"]
+previous_reserve = ["KeyZ"]
+menu = ["Escape"]
+full_screen = ["F11"]
+
+# On the screens, the directions are those of the movements.
+# Those of the cross and of the view are apart, for the screens where the first ones move a hand.
+[keyboard.screen]
+confirm = ["Enter", "Space", "KeyJ"]
+cancel = ["Backspace", "KeyK"]
+start = ["KeyP"]
+extra = ["KeyU"]
+other = ["KeyI"]
+previous = ["KeyQ", "PageUp"]
+next = ["KeyE", "PageDown"]
+detail = ["KeyL", "Tab"]
+cross_up = ["Numpad8"]
+cross_down = ["Numpad2"]
+cross_left = ["Numpad4", "KeyZ"]
+cross_right = ["Numpad6", "KeyC"]
+view_up = ["KeyT"]
+view_down = ["KeyG"]
+view_left = ["KeyF"]
+view_right = ["KeyH"]
+
+# A key of the movements first tilts the stick a little, then all the way.
+# Pressed twice, it pushes the stick at once, which starts the quick moves.
+[key_tilt]
+first = 0.6
+seconds = 0.1
+push_seconds = 0.3
+
+[mouse]
+attack = ["Left"]
+special = ["Right"]
+next_target = ["Middle"]
+
+# Buttons are named by their place: South is the lowest of the four on the right, East the one on its right.
+# LeftTrigger and RightTrigger are above LeftTrigger2 and RightTrigger2, which are the ones that go down slowly.
+[gamepad]
+side_axis = "LeftStickX"
+ahead_axis = "LeftStickY"
+# Only used on the screens.
+turn_axis = "RightStickX"
+tilt_axis = "RightStickY"
+# From 0 for none to 1 for the strongest.
+vibration = 1.0
+# Layouts of gamepads the game does not know, as lines of the SDL_GameControllerDB.
+layouts = []
+# Family of the gamepads that are in no other one, and the one of the controller of the original.
+usual_family = "xbox"
+original_family = "gamecube"
+# As on the original, each button does in a battle what the one with its name does, which also confirms, cancels, etc.
+jump = ["South"]
+attack = ["East"]
+special = ["West"]
+burst = ["North"]
+next_target = ["RightTrigger2"]
+previous_target = ["LeftTrigger", "LeftTrigger2"]
+ally_target = ["RightTrigger"]
+exchange = ["DPadUp"]
+next_reserve = ["DPadRight"]
+previous_reserve = ["DPadLeft"]
+menu = ["Select", "Mode"]
+
+# The stick of the original goes to about 100, rests under 15 and gives all it has from 87, or 40 out of 72 on both axes.
+[gamepad.stick]
+dead_zone = 0.15
+full_tilt = 0.87
+diagonal = 0.5555556
+
+# The triggers of the original are pressed after 30 of the 150 they go through, and rest again 5 after they go back.
+[gamepad.trigger]
+press = 0.2
+follow = 0.2333333
+
+# Adapters of the controllers of the original in the mode of the Wii U and of the Switch, which the game reads by itself.
+# Windows only lets it do so with the WinUSB driver, the one the emulators ask for.
+# The sticks of these controllers go to about 100 from their rest, and their triggers to about 150.
+[gamepad.adapter]
+devices = ["057e:0337"]
+stick_reach = 100.0
+trigger_reach = 150.0
+
+# The controllers of the Switch 2 say nothing through USB before a message starts their reports.
+# The second message turns the light of the first player on.
+[[gamepad.wake_ups]]
+devices = ["057e:2069", "057e:2073"]
+interface = 1
+messages = [
+    [0x03, 0x91, 0x00, 0x0d, 0x00, 0x08, 0x00, 0x00, 0x01, 0x00, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff],
+    [0x09, 0x91, 0x00, 0x07, 0x00, 0x08, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00],
+]
+
+[gamepad.screen]
+confirm = ["South"]
+cancel = ["East"]
+start = ["Start"]
+extra = ["West"]
+other = ["North"]
+previous = ["LeftTrigger", "LeftTrigger2"]
+next = ["RightTrigger", "RightTrigger2"]
+detail = ["RightThumb"]
+up = ["DPadUp"]
+down = ["DPadDown"]
+left = ["DPadLeft"]
+right = ["DPadRight"]
+cross_up = ["DPadUp"]
+cross_down = ["DPadDown"]
+cross_left = ["DPadLeft"]
+cross_right = ["DPadRight"]
+
+# Gamepads whose buttons have other names or other places, by the numbers of their maker and of their model.
+# A family can have any button of `[gamepad]` and of `[gamepad.screen]` of its own.
+[gamepad.families.xbox]
+title = "Xbox"
+
+[gamepad.families.xbox.names]
+South = "A"
+East = "B"
+West = "X"
+North = "Y"
+C = "C"
+Z = "Z"
+LeftTrigger = "LB"
+LeftTrigger2 = "LT"
+RightTrigger = "RB"
+RightTrigger2 = "RT"
+Select = "View"
+Start = "Menu"
+Mode = "Xbox"
+LeftThumb = "LS"
+RightThumb = "RS"
+DPadUp = "\u2191"
+DPadDown = "\u2193"
+DPadLeft = "\u2190"
+DPadRight = "\u2192"
+
+[gamepad.families.playstation]
+title = "PlayStation"
+devices = ["054c"]
+
+[gamepad.families.playstation.names]
+South = "\u2715"
+East = "\u25cb"
+West = "\u25a1"
+North = "\u25b3"
+LeftTrigger = "L1"
+LeftTrigger2 = "L2"
+RightTrigger = "R1"
+RightTrigger2 = "R2"
+Select = "Share"
+Start = "Options"
+Mode = "PS"
+LeftThumb = "L3"
+RightThumb = "R3"
+
+[gamepad.families.switch]
+title = "Switch"
+devices = [
+    "057e",
+    "0f0d:00c1", "0f0d:00dc", "0f0d:00f6", "0f0d:0202",
+    "20d6:a710", "20d6:a711", "20d6:a712", "20d6:a713", "20d6:a714",
+    "0e6f:0180", "0e6f:0181", "0e6f:0184", "0e6f:0187", "0e6f:0188", "0e6f:0189",
+    "62dd:a715", "62dd:a716",
+]
+jump = ["East"]
+attack = ["South"]
+special = ["North"]
+burst = ["West"]
+
+[gamepad.families.switch.names]
+South = "B"
+East = "A"
+West = "Y"
+North = "X"
+LeftTrigger = "L"
+LeftTrigger2 = "ZL"
+RightTrigger = "R"
+RightTrigger2 = "ZR"
+Select = "\u2212"
+Start = "+"
+Mode = "Home"
+LeftThumb = "L3"
+RightThumb = "R3"
+
+[gamepad.families.switch.screen]
+confirm = ["East"]
+cancel = ["South"]
+extra = ["North"]
+other = ["West"]
+
+# Its buttons do what they do on the original. It has none for the menu, which Start opens in a battle.
+[gamepad.families.gamecube]
+title = "GameCube"
+devices = ["057e:2073", "0079:1845", "0079:1846", "0079:1847"]
+attack = ["West"]
+special = ["East"]
+menu = []
+
+[gamepad.families.gamecube.names]
+South = "A"
+West = "B"
+East = "X"
+North = "Y"
+LeftTrigger = "L"
+LeftTrigger2 = "L"
+RightTrigger = "Z"
+RightTrigger2 = "R"
+Start = "Start"
+
+[gamepad.families.gamecube.screen]
+cancel = ["West"]
+extra = ["East"]
+previous = ["LeftTrigger2"]
+next = ["RightTrigger2"]
+detail = ["RightTrigger"]
+
+# Some adapters are known by what is written on the buttons instead of their places.
+[gamepad.families.gamecube_adapter]
+title = "GameCube"
+devices = ["0079:1843", "0079:1844"]
+menu = []
+
+[gamepad.families.gamecube_adapter.names]
+South = "A"
+East = "B"
+West = "X"
+North = "Y"
+LeftTrigger = "L"
+LeftTrigger2 = "L"
+RightTrigger = "Z"
+RightTrigger2 = "R"
+Start = "Start"
+
+[gamepad.families.gamecube_adapter.screen]
+previous = ["LeftTrigger2"]
+next = ["RightTrigger2"]
+detail = ["RightTrigger"]

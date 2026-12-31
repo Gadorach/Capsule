@@ -1,0 +1,66 @@
+# A line from where a joint of its unit was to where it appeared, which swells, strikes all along at its widest,
+# then shrinks. `extra` gives how many ticks it would take to swell at its first pace, and how long it lasts
+# before it shrinks.
+first = "swells"
+
+[phases.swells]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.swells.enter]
+is_still = "true"
+"own.widest" = "projectile.size"
+"own.share" = "0.0"
+"own.left" = "projectile.extra.swell"
+"own.time" = "0"
+tail = "projectile.home"
+direction = """
+let way = projectile.position - projectile.home;
+if way.length > 0.0 { way.normalized } else { projectile.direction }
+"""
+
+[phases.swells.tick]
+"own.time" = "own.time + 1"
+"own.left" = "own.left - 1"
+"own.share" = "if own.left > 0 { min(own.share + 1.0 / own.left, 1.0) } else { 1.0 }"
+size = "own.widest * own.share"
+
+[phases.swells.transitions.wide]
+to = "shines"
+when = "own.share >= 1.0"
+
+# It strikes again in each tick.
+[phases.shines]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.shines.enter]
+strikes_along = "true"
+
+[phases.shines.tick]
+"own.time" = "own.time + 1"
+swing = "projectile.later_swing"
+
+[phases.shines.transitions.cut]
+to = "shrinks"
+when = "unit.stance == \"hurt\" || unit.stance == \"down\""
+
+[phases.shines.transitions.over]
+to = "shrinks"
+when = "own.time >= projectile.extra.ticks"
+
+[phases.shrinks]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.shrinks.enter]
+swing = "\"\""
+strikes_along = "false"
+"own.left" = "projectile.extra.swell"
+
+[phases.shrinks.tick]
+"own.time" = "own.time + 1"
+"own.left" = "own.left - 1"
+"own.share" = "if own.left > 0 { own.share - 1.0 / own.left } else { 0.0 }"
+size = "own.widest * max(own.share, 0.0)"
+
+[phases.shrinks.transitions.over]
+to = "end"
+when = "own.share <= 0.0"

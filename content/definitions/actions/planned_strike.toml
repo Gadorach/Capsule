@@ -1,0 +1,1699 @@
+# An attack told as stages, which the borg gives for each role.
+is_planned = true
+stance = "striking"
+# What a touch ends or throws back goes on at once, however long the hit holds the unit, and so does what slows down in every tick.
+goes_on_held = """
+let stage = memory.stage;
+let is_waited = false;
+for way_out in stage.exits {
+    is_waited = is_waited || way_out.touched;
+}
+stage.bounces != () || stage.slows_each_tick || is_waited && unit.has_touched
+"""
+
+[enter]
+# A borg that fights on both sides may have a plan for its other side.
+"memory.plan" = """
+let other = unit.role + "_mirrored";
+if unit.fights_mirrored && borg.plans.contains(other) { borg.plans[other] } else { borg.plans[unit.role] }
+"""
+"memory.stages" = "if memory.plan.like == () { memory.plan.stages } else { borg.plans[memory.plan.like].stages }"
+"memory.is_in_air" = "!unit.grounded"
+"memory.started_afar" = "!memory.is_in_range"
+# Where the stick is held as the attack starts.
+"memory.started_side" = "input.side"
+"memory.started_ahead" = "input.ahead"
+# What the legs did before the attack.
+"memory.legs" = """
+if memory.stance == "boosting" || unit.grounded && memory.stance != "jumping" { memory.stance } else { "airborne" }
+"""
+"memory.legs_action" = "memory.last_action"
+"memory.legs_clip" = "memory.last_clip"
+"memory.has_struck_before" = "memory.has_struck"
+"memory.target_side" = "\"\""
+"memory.turn_rate" = "borg.aim.strike_turn_rate"
+# A target that is too far is not attacked: the unit goes straight ahead.
+"memory.range" = "if memory.plan.range == () { 0.0 } else { unit.ranges[memory.plan.range] }"
+"memory.sees" = """
+(memory.plan.range == ()
+    || memory.range >= if memory.plan.range_in_space { unit.target_gap } else { unit.target_distance })
+    && (memory.plan.nearest == 0.0 || unit.target_distance > memory.plan.nearest * borg.body.width)
+    && (memory.plan.needs == () || unit.ammunition[memory.plan.needs] > 0)
+"""
+# A shot that follows another one without a tick of rest goes on from its pose, unless it is a part of that one.
+"memory.shoots_again" = """
+let after = if memory.plan.like == () { memory.plan.after_shot } else { borg.plans[memory.plan.like].after_shot };
+if memory.has_shot && !memory.plan.goes_on { after } else { () }
+"""
+"memory.shots_left" = """
+let series = if memory.plan.like == () { memory.plan.series } else { borg.plans[memory.plan.like].series };
+if memory.has_shot && memory.shots_left != () {
+    memory.shots_left
+} else if type_of(series) == "string" {
+    borg.extra[series]
+} else {
+    series
+}
+"""
+# An attack that another one has turned into begins where that one says.
+"memory.stage_number" = """
+let first = if memory.shoots_again == () { memory.plan.first } else { memory.shoots_again };
+if memory.plan.when_legs_aim != () && unit.body_aims {
+    first = memory.plan.when_legs_aim;
+}
+if memory.contains("over") && memory.over == unit.role && !memory.way_out.to.is_empty() {
+    first = memory.way_out.to[0];
+}
+let number = 0;
+for (stage, position) in memory.stages {
+    if first != () && stage.name == first {
+        number = position;
+    }
+}
+number
+"""
+"memory.stage" = "memory.stages[memory.stage_number]"
+"memory.stage_ticks" = "0"
+"memory.stage_time" = "0.0"
+"memory.attack_time" = "0.0"
+# An attack that another one has turned into goes on counting what it repeats.
+"memory.repeats" = """
+if memory.contains("repeats") && (memory.plan.goes_on || memory.shoots_again != () || memory.contains("over") && memory.over == unit.role) {
+    memory.repeats
+} else {
+    0
+}
+"""
+# Ticks before the next shot.
+"memory.reload" = "if memory.plan.goes_on && memory.contains(\"reload\") { max(memory.reload - 1.0, 0.0) } else { 0.0 }"
+"memory.way_heading" = "unit.heading"
+"memory.is_pressed" = "false"
+"memory.shoots" = "unit.role.starts_with(\"shot\")"
+"memory.strikes" = "unit.role.starts_with(\"near\")"
+"memory.is_aimed" = "false"
+# Whether it can end in the tick it starts in.
+"memory.leaves_at_once" = "false"
+"memory.unaimed_ticks" = "0"
+"memory.torso" = "unit.torso_turn"
+# Share of the turn of its upper body that is left at each tick, unless a stage turns it.
+"memory.torso_share" = "1.0"
+"memory.is_freed" = "false"
+"memory.is_free" = "false"
+"memory.way_out" = "()"
+"memory.over" = "\"\""
+"memory.pitch" = "0.0"
+"memory.speed" = "0.0"
+"memory.stood" = "!memory.plan.keeps_speed"
+"memory.presses" = "0"
+"memory.gained" = "0.0"
+"memory.loops" = "0"
+"memory.changes" = "false"
+"memory.held_back" = "[]"
+"memory.finished_ticks" = "0"
+"memory.touches" = "0"
+"memory.touched_ticks" = "0"
+"memory.was_lifted" = "!unit.grounded"
+"memory.flight_speed" = "0.0"
+# Where a unit that steers flies.
+"memory.flight_way" = "()"
+"memory.linked_ticks" = "0"
+"memory.is_linked" = "false"
+"memory.was_linked" = "false"
+"memory.has_dashed" = "false"
+"memory.sway" = "0.0"
+"memory.sway_ticks" = "0"
+"memory.homes" = "false"
+"memory.drift" = "0.0"
+"memory.drifting" = "\"waits\""
+"memory.thrown" = "()"
+"memory.thrown_tempo" = "1.0"
+"memory.has_taken_drive" = "false"
+"memory.had_drive" = "false"
+"memory.settling" = "()"
+"memory.keeps_ground" = "false"
+"memory.next_climb" = "0.0"
+whirl_turn = "()"
+# The vertical speed and the gravity of a unit that hangs in the air.
+"memory.hung" = "()"
+# The time of the first stage of an attack that is not a shot counts the tick it starts in.
+"memory.is_opening" = "!memory.shoots"
+"memory.is_late" = "false"
+"memory.distances" = "#{ way: unit.target_distance, gap: unit.target_gap, leap: unit.target_distance }"
+"memory.numbers" = "#{}"
+"memory.signs" = "#{}"
+"memory.last_mark" = "0"
+"memory.last_link" = "0"
+"memory.was_over" = "false"
+"memory.is_waiting" = "false"
+"memory.waits_anew" = "false"
+"memory.stays" = "false"
+"memory.ends_late" = "false"
+"memory.course" = "memory.stage"
+"memory.course_ticks" = "0"
+"memory.entry" = "()"
+"memory.is_blocked" = "false"
+"memory.blocked_ticks" = "0"
+"memory.marked_ticks" = "0"
+"memory.twirl_ticks" = "0"
+"memory.volley_ticks" = "0"
+speed = "if memory.plan.keeps_speed { unit.speed } else { 0.0 }"
+acceleration = "if memory.plan.keeps_speed || memory.plan.keeps_acceleration { unit.acceleration } else { 0.0 }"
+vertical_speed = "if memory.plan.keeps_speed { unit.vertical_speed } else { 0.0 }"
+"memory.first_gravity" = "unit.gravity"
+gravity = "if memory.plan.keeps_speed { unit.gravity } else { 0.0 }"
+
+[tick]
+# What the legs did before the attack, which goes on under an attack of the upper body.
+"memory.legs" = "memory.legs"
+"memory.legs_action" = "memory.legs_action"
+"memory.legs_clip" = "memory.legs_clip"
+"memory.follows" = "unit.has_target && memory.sees"
+# A unit that glides on until it has turned moves before it turns, unless it only starts to, shoots or aims.
+"memory.glides_first" = """
+let stage = memory.stage;
+let waits_for_aim = false;
+if unit.ticks > 0 && stage.glide != 0.0 && stage.start.fires == () {
+    for way_out in stage.exits {
+        waits_for_aim = waits_for_aim || way_out.aimed;
+    }
+}
+waits_for_aim && if stage.glides_first == () { stage.turn_speed != "aim" } else { stage.glides_first }
+"""
+"memory.target_heading" = "if memory.glides_first { unit.target_heading_after_glide } else { unit.target_heading }"
+# The way it wants to face.
+"memory.wanted_facing" = """
+if memory.follows {
+    memory.target_heading + memory.stage.turned_by
+} else if memory.plan.follows_way {
+    memory.way_heading
+} else {
+    unit.facing
+}
+"""
+"memory.touched_ticks" = "if unit.has_touched { memory.touched_ticks + 1 } else { 0 }"
+"memory.was_aimed" = "memory.is_aimed"
+# It has turned when it can end its turn in this tick.
+"memory.is_aimed" = "abs(angle_between(unit.facing, memory.wanted_facing)) <= memory.turn_rate"
+"memory.is_behind" = "memory.follows && abs(angle_between(unit.facing, unit.target_heading)) > 101.25"
+"memory.is_beyond_torso" = """
+memory.follows && abs(angle_between(unit.facing, unit.target_heading)) > memory.stage.torso_reach + 11.25
+"""
+# The upper body turns to the target as far as it can.
+"memory.torso" = """
+let reach = memory.stage.torso_reach;
+if reach == 0.0 {
+    unit.torso_turn * memory.torso_share
+} else if unit.ticks > 0 && !memory.follows {
+    unit.torso_turn
+} else if unit.ticks == 0 {
+    0.0
+} else {
+    let turn = angle_between(unit.facing, unit.target_heading);
+    approach(unit.torso_turn, max(-reach, min(turn, reach)), 11.25)
+}
+"""
+torso_turn = "memory.torso"
+"memory.button" = """
+let button = memory.stage.button;
+if button == "own" { if unit.role.starts_with("special") { "special" } else { "attack" } } else { button }
+"""
+"memory.hears" = """
+memory.is_pressed || memory.stage.listens && unit.ticks > 0
+    && if memory.button == "special" { input.special_pressed } else { input.attack_pressed }
+"""
+"memory.touches" = "if unit.has_just_touched { memory.touches + 1 } else { memory.touches }"
+"memory.was_lifted" = "memory.was_lifted || !unit.grounded"
+# What a way out taken before the clip goes on knows of it, which is nothing yet when it has just started.
+"memory.last_numbers" = "if memory.changes { () } else { memory.numbers }"
+"memory.last_signs" = "memory.signs"
+"memory.numbers" = """
+#{ mark: unit.mark, link: unit.link, body_mark: unit.body_mark, drive: unit.drive, torso: unit.torso_turn }
+"""
+"memory.signs" = """
+let signs = #{};
+for name in memory.numbers.keys() {
+    let number = memory.numbers[name];
+    signs[name] = if number > 0 { "positive" } else if number < 0 { "negative" } else { "none" };
+}
+signs
+"""
+# Pressing buttons makes some stages longer.
+"memory.new_presses" = """
+let mash = memory.stage.mash;
+if mash == () || mash.button == () {
+    input.presses
+} else if mash.button == "special" {
+    if input.special_pressed { 1 } else { 0 }
+} else {
+    if input.attack_pressed { 1 } else { 0 }
+}
+"""
+# What the presses have added, which only a stage that goes on keeps from the one before.
+"memory.is_new_count" = "memory.changes && (memory.stage.mash == () || !memory.stage.mash.goes_on)"
+"memory.had_gained" = "if memory.is_new_count { 0.0 } else { memory.gained }"
+"memory.had_presses" = "if memory.is_new_count { 0 } else { memory.presses }"
+"memory.most_gained" = """
+let mash = memory.stage.mash;
+if mash == () { 0.0 } else if type_of(mash.most) == "string" { borg.extra[mash.most].to_float() } else { mash.most }
+"""
+"memory.gained" = """
+let mash = memory.stage.mash;
+if mash == () || memory.new_presses == 0 {
+    memory.had_gained
+} else if mash.gains.len() == 1 {
+    min(memory.had_gained + mash.gains[0] * memory.new_presses, memory.most_gained)
+} else {
+    min(memory.had_gained + mash.gains[min(memory.had_presses, mash.gains.len() - 1)], memory.most_gained)
+}
+"""
+"memory.presses" = "if memory.new_presses == 0 { memory.had_presses } else { memory.had_presses + 1 }"
+"memory.has_gained_all" = """
+memory.stage.mash != () && memory.had_gained < memory.most_gained && memory.gained >= memory.most_gained
+"""
+"memory.extra_ticks" = """
+if memory.stage.mash == () || memory.stage.mash.loop_parts != () { 0.0 } else { memory.gained }
+"""
+"memory.extra_loops" = """
+let mash = memory.stage.mash;
+if mash == () || mash.loop_parts == () { 0.0 } else { floor(memory.gained / mash.loop_parts) }
+"""
+"memory.loops" = """
+let loops = if memory.changes { 0 } else { memory.loops };
+if unit.clip_looped || unit.sequence_repeated { loops + 1 } else { loops }
+"""
+"memory.is_over" = "unit.sequence_finished"
+"memory.finished_ticks" = "if memory.is_over { memory.finished_ticks + unit.clip_time } else { 0.0 }"
+# The speed of a unit that stands for a moment is the one it goes on with.
+"memory.going_speed" = "if memory.stood { memory.speed } else { unit.speed }"
+"memory.is_held" = "if memory.button == \"special\" { input.special } else { input.attack }"
+# What is heard when the clip starts again, even when the stage ends then.
+"memory.loop_sound" = """
+if unit.ticks > 0 && (unit.clip_looped || unit.sequence_repeated) { memory.stage.loop_sound }
+"""
+"memory.unaimed_ticks" = """
+let ticks = if memory.changes { 0.0 } else { memory.unaimed_ticks };
+if memory.is_aimed { ticks } else { ticks + unit.clip_time }
+"""
+# Something stops a unit that covers less than half the distance of its speed.
+"memory.is_blocked" = "unit.ticks > 0 && unit.covered < 0.5 * unit.speed"
+"memory.blocked_ticks" = """
+if memory.changes { 0 } else { memory.blocked_ticks } + if memory.is_blocked { 1 } else { 0 }
+"""
+# The first way out whose conditions are all met.
+# A unit that strikes is aimed at the end of the tick its turn ends in, which is not the one its attack starts in, and one
+# that shoots as soon as it can end its turn.
+# A stage that has not moved the unit yet cannot end because of its place.
+"memory.way_out" = """
+let taken = ();
+let ways_out = if unit.ticks == 0 && !memory.leaves_at_once { [] } else { memory.stage.exits };
+for way_out in ways_out {
+    let is_aimed = if memory.shoots || way_out.moves_at_once || way_out.is_seen_at_once {
+        memory.is_aimed
+    } else {
+        memory.was_aimed && (unit.ticks > 1 || memory.stage.aims_at_once)
+    };
+    let is_closed = way_out.aimed && !is_aimed
+        || way_out.gun_aimed && !unit.has_aimed_gun
+        || way_out.within != () && memory.follows && abs(angle_between(unit.facing, unit.target_heading)) > way_out.within
+        || way_out.ticks != () && memory.stage_time < memory.extra_ticks
+            + if type_of(way_out.ticks) == "string" { borg.extra[way_out.ticks] } else { way_out.ticks }
+        || way_out.unaimed_ticks != () && memory.unaimed_ticks < way_out.unaimed_ticks
+        || way_out.attack_ticks != () && memory.attack_time < way_out.attack_ticks + memory.extra_ticks
+        || way_out.jumped && memory.stage_time < borg.movement.jump.held_ticks
+        || way_out.finished_ticks != () && (!memory.is_over
+            || memory.finished_ticks < way_out.finished_ticks + memory.extra_ticks)
+        || way_out.loops != () && memory.loops < memory.extra_loops
+            + if type_of(way_out.loops) == "string" { borg.extra[way_out.loops] } else { way_out.loops }
+        || way_out.looped && !unit.clip_looped
+        || way_out.reach != () && !(memory.follows && (unit.was_touching_target || unit.target_distance
+            <= if type_of(way_out.reach) == "string" { borg.extra[way_out.reach] } else { way_out.reach }))
+        || way_out.gap != () && !(memory.follows && (unit.was_touching_target || unit.target_gap
+            <= if type_of(way_out.gap) == "string" { borg.extra[way_out.gap] } else { way_out.gap }))
+        || way_out.blended && unit.blending
+        || way_out.finished && !memory.is_over
+        || way_out.signal != () && !unit.signals.contains(way_out.signal)
+        || way_out.landed && !unit.grounded
+        || way_out.airborne && unit.grounded
+        || way_out.lifted && !memory.was_lifted
+        || way_out.vertical_speed != () && unit.vertical_speed > way_out.vertical_speed
+        || way_out.descends && unit.vertical_speed >= 0.0
+        || way_out.speed != () && memory.going_speed > way_out.speed
+        || way_out.moves && !input.moves_anew && !(memory.stage.lets_act && input.moves)
+        || way_out.jumps && !input.jump_asked
+        || way_out.specials && !input.special_pressed
+        || way_out.repeated && !unit.sequence_repeated
+        || way_out.struck && !memory.has_struck_before
+        || way_out.attacks && !input.attack_pressed
+        || memory.is_waiting && (way_out.landed || way_out.descends || way_out.blocked || way_out.reach != ()
+            || way_out.gap != () || way_out.speed != () || way_out.vertical_speed != ()
+            || !memory.shoots && (way_out.airborne || way_out.within != () || way_out.aimed))
+        || way_out.pressed && !memory.hears
+        || way_out.reloaded && memory.reload > 0.0
+        || way_out.held && !memory.is_held
+        || way_out.released && memory.is_held
+        || way_out.powered && memory.power == 0.0
+        || way_out.has != () && (unit.ammunition[way_out.has] == 0 || way_out.has == "shot" && memory.shots_left == 0)
+        || way_out.lacks != () && unit.ammunition[way_out.lacks] > 0
+        || way_out.missed && unit.empty_ammunition == ()
+        || way_out.touched && !unit.has_touched
+        || way_out.touched_ticks != () && memory.touched_ticks < way_out.touched_ticks
+        || way_out.touches != () && memory.touches < way_out.touches
+        || way_out.blocked && (!memory.is_blocked || memory.blocked_ticks <= way_out.blocked_ticks)
+        || way_out.straight && abs(angle_between(unit.facing, unit.heading)) > 0.01
+        || way_out.blind && memory.follows
+        || way_out.ally && !(memory.follows && unit.target_is_ally)
+        || way_out.level != () && (unit.target_rise > 2.0 * way_out.level
+            || unit.target_rise + unit.target_body_height < way_out.level)
+        || way_out.behind && !memory.is_behind
+        || !way_out.stances.is_empty()
+            && !(way_out.stances.contains(memory.legs) || way_out.stances.contains(memory.legs_action))
+        || way_out.times != ()
+            && memory.repeats >= if type_of(way_out.times) == "string" { borg.extra[way_out.times] } else { way_out.times };
+    for name in way_out.lost {
+        is_closed = is_closed || !unit.missing_parts.contains(name);
+    }
+    for name in way_out.whole {
+        is_closed = is_closed || unit.missing_parts.contains(name);
+    }
+    if way_out.carries != () {
+        let is_empty = true;
+        for name in borg.extra[way_out.carries] {
+            is_empty = is_empty && unit.missing_parts.contains(name);
+        }
+        is_closed = is_closed || is_empty;
+    }
+    let numbers = if way_out.before_clip { memory.last_numbers } else { memory.numbers };
+    let signs = if way_out.before_clip { memory.last_signs } else { memory.signs };
+    for name in memory.signs.keys() {
+        let wanted = way_out[name];
+        is_closed = is_closed || wanted != () && (numbers == () || if type_of(wanted) == "i64" {
+            wanted != numbers[name]
+        } else {
+            signs[name] != wanted && (wanted != "any" || signs[name] == "none")
+        });
+    }
+    if !is_closed {
+        taken = way_out;
+        break;
+    }
+}
+taken
+"""
+# What has started in the air ends there, and only then does the unit land.
+"memory.touches_floor" = "unit.grounded || unit.floor_gap == 0.0"
+"memory.ends_as" = """
+if memory.touches_floor && memory.legs != "airborne" && memory.legs != "boosting" { "idle" } else { "fall" }
+"""
+"memory.leaves_for" = """
+let way_out = memory.way_out;
+if way_out == () {
+    ""
+} else if way_out.over == "hover" {
+    if memory.touches_floor { "idle" } else { "soar" }
+} else if way_out.over == "stand" {
+    if memory.touches_floor { "idle" } else { "fall" }
+} else if way_out.over != () && way_out.over != "end" {
+    way_out.over
+} else if way_out.over == "end" || way_out.to.is_empty() && memory.stage_number + 1 == memory.stages.len() {
+    memory.ends_as
+} else {
+    ""
+}
+"""
+"memory.attack_recovery" = """
+if memory.way_out == () || memory.way_out.recovery == () { memory.plan.recovery } else { memory.way_out.recovery }
+"""
+"memory.repeats" = "if memory.way_out != () && memory.way_out.times != () { memory.repeats + 1 } else { memory.repeats }"
+# What the stage leaves behind, in its last tick too.
+"memory.trail" = """
+let trail = memory.stage.trail;
+let sign = memory.signs.mark;
+if unit.ticks == 0 || trail == () || (memory.stage_ticks - 1) % trail.period != 0
+    || type_of(trail.mark) == "i64" && unit.mark != trail.mark
+    || type_of(trail.mark) == "string" && sign != trail.mark && (trail.mark != "any" || sign == "none")
+{
+    ()
+} else {
+    #{ name: trail.name, delay: trail.first_delay - (memory.stage_ticks - 1) / trail.period }
+}
+"""
+"memory.changes" = "unit.ticks == 0 || memory.way_out != () && memory.leaves_for == \"\""
+"memory.stage_number" = """
+if unit.ticks == 0 || !memory.changes {
+    memory.stage_number
+} else if memory.way_out.to.is_empty() {
+    memory.stage_number + 1
+} else {
+    let names = memory.way_out.to;
+    let name = names[min((unit.chance * names.len()).to_int(), names.len() - 1)];
+    let number = ();
+    for (stage, position) in memory.stages {
+        if stage.name == name {
+            number = position;
+        }
+    }
+    number
+}
+"""
+"memory.left_stage" = "memory.stage"
+"memory.stage" = """
+let stage = memory.stages[memory.stage_number];
+if stage.like != () {
+    for repeated in memory.stages {
+        if repeated.name == stage.like {
+            repeated.sequence = stage.sequence;
+            repeated.sequences = stage.sequences;
+            repeated.lower = stage.lower;
+            repeated.legs_clip = stage.legs_clip;
+            repeated.legs_go_on = stage.legs_go_on;
+            repeated.start = stage.start;
+            if stage.exits.len() > 0 {
+                repeated.exits = stage.exits;
+            }
+            stage = repeated;
+            break;
+        }
+    }
+}
+stage
+"""
+# Some stages last no longer than their start.
+"memory.over" = """
+let over = memory.stage.start.over;
+if !memory.changes || over == () {
+    memory.leaves_for
+} else if over == "end" {
+    memory.ends_as
+} else {
+    over
+}
+"""
+# How far the point it goes to is from the part of its body that aims.
+"memory.homing_gap" = """
+let above = if memory.stage.climbs == () { 0.0 } else { memory.stage.climbs.above };
+let rise = unit.target_height + above;
+sqrt(unit.target_distance * unit.target_distance + rise * rise)
+"""
+# A target that is lost stays lost.
+"memory.sees" = """
+memory.sees && !(memory.changes && memory.stage.start.loses_target)
+    && !(memory.stage.loses_touched && unit.has_touched)
+    && !(memory.stage.loses_within > 0.0 && (unit.touches_target || unit.has_touched || unit.target_distance <= memory.stage.loses_within))
+    && !(memory.stage.loses_gap > 0.0 && (unit.touches_target || unit.has_touched || memory.homing_gap <= memory.stage.loses_gap))
+    && !(memory.stage.loses_when_landed && unit.grounded)
+"""
+"memory.stage_ticks" = "if memory.changes { 1 } else { memory.stage_ticks + 1 }"
+# The side of the target only changes once it is far enough on the other one.
+"memory.last_target_side" = "memory.target_side"
+"memory.target_side" = """
+let turn = if memory.follows { angle_between(unit.facing, unit.target_heading) } else { 0.0 };
+if !memory.changes || memory.stage.keeps_side {
+    memory.target_side
+} else if memory.target_side == "" {
+    if turn > 0.0 { "left" } else if turn < 0.0 { "right" } else { "" }
+} else if turn > 11.25 {
+    "left"
+} else if turn < -11.25 {
+    "right"
+} else {
+    memory.target_side
+}
+"""
+"memory.sequence" = """
+let sequence = "";
+if memory.changes {
+    if memory.stage.sequence != () {
+        sequence = memory.stage.sequence;
+    }
+    for low in memory.stage.lower {
+        if memory.follows && unit.target_pitch < low.below {
+            sequence = low.sequence;
+        }
+    }
+    let names = [memory.legs_action, memory.legs_clip, memory.legs];
+    // It may have left the ground since the attack started.
+    if !unit.grounded {
+        names.push("in_air");
+    }
+    if memory.power > 0.0 {
+        names.insert(0, "powered");
+    }
+    let sided = [];
+    for name in names {
+        sided.push(name + "_" + memory.target_side);
+    }
+    let changed = if memory.last_target_side in ["", memory.target_side] { [] } else { ["to_" + memory.target_side] };
+    for name in sided + names + changed + [memory.target_side] {
+        if memory.stage.sequences.contains(name) {
+            sequence = memory.stage.sequences[name];
+            break;
+        }
+    }
+}
+if borg.attacks.contains(sequence) { borg.attacks[sequence] } else { sequence }
+"""
+# How much of the time of the attack passes in this tick, which its clip tells: its waits, its turns and what slows it down follow it.
+"memory.time" = """
+let speed = ();
+if memory.sequence != "" && borg.sequences[memory.sequence] != () {
+    let step = borg.sequences[memory.sequence].steps[0];
+    if step.contains("clip") && step.clip.contains("speed") {
+        speed = step.clip.speed;
+    }
+}
+if speed == () { unit.clip_time } else { unit.clip_tempo * speed }
+"""
+"memory.stage_time" = "if memory.changes { memory.time } else { memory.stage_time + memory.time }"
+"memory.attack_time" = "memory.attack_time + memory.time"
+"memory.reload" = """
+let reload = memory.stage.start.reload;
+if !memory.changes || reload == () {
+    max(memory.reload - memory.time, 0.0)
+} else if type_of(reload) == "string" {
+    borg.extra[reload].to_float()
+} else {
+    reload
+}
+"""
+"memory.goes_on_alike" = """
+memory.stage.start.blends_once && unit.mark < 0 && unit.sequence == memory.sequence
+"""
+sequence = "memory.sequence"
+clip = "if memory.changes && memory.stage.start.clip != () { memory.stage.start.clip } else { \"\" }"
+step_clip = "if memory.changes && memory.stage.start.step_clip != () { memory.stage.start.step_clip } else { \"\" }"
+"memory.blend_ticks" = """
+let ticks = memory.stage.start.blend_ticks;
+if !memory.changes || ticks == () || memory.goes_on_alike {
+    -1
+} else if type_of(ticks) == "string" {
+    borg.extra[ticks]
+} else {
+    ticks.to_int()
+}
+"""
+# The clip of the legs comes over the same time as the one of the upper body.
+legs_clip = """
+let clip = memory.stage.legs_clip;
+if !memory.changes {
+    ""
+} else if memory.stage.legs_go_on {
+    true
+} else if clip == () {
+    ""
+} else if memory.blend_ticks < 0 {
+    clip
+} else {
+    #{ clip: clip, blend_ticks: memory.blend_ticks }
+}
+"""
+blend_ticks = "memory.blend_ticks"
+waits = "if memory.changes && !memory.goes_on_alike { memory.stage.start.waits }"
+weapon = "if memory.changes && memory.stage.start.weapon != () { memory.stage.start.weapon } else { unit.weapon }"
+goes_on = "memory.changes && memory.stage.start.goes_on"
+mark = "if memory.changes && memory.stage.start.forgets_marks { 0 } else { unit.mark }"
+link = "if memory.changes && memory.stage.start.forgets_marks { 0 } else { unit.link }"
+start_frame = """
+let first = memory.stage.start.first_frame;
+if memory.changes && first != () { first } else { -1.0 }
+"""
+"memory.is_new" = "memory.sequence != \"\""
+# What the clip that plays says, or the one that starts in this tick.
+"memory.said" = """
+let said = #{ mark: unit.mark, link: unit.link };
+if memory.is_new && borg.sequences[memory.sequence] != () {
+    let first = borg.sequences[memory.sequence].steps[0];
+    for name in said.keys() {
+        if first.contains(name) {
+            said[name] = first[name];
+        }
+    }
+}
+said
+"""
+# What its link does to its clip in a tick lifts the unit in the one after.
+"memory.is_lifted_by_link" = "memory.was_linked"
+"memory.was_linked" = "memory.is_linked"
+"memory.is_linked" = """
+let pace = memory.stage.pace;
+pace.linked != () && memory.said.link != 0
+    && (pace.linked_ticks == () || memory.is_new || memory.linked_ticks < pace.linked_ticks + memory.extra_ticks)
+"""
+"memory.linked_ticks" = """
+let ticks = if memory.is_new { 0 } else { memory.linked_ticks };
+if memory.is_linked { ticks + 1 } else { ticks }
+"""
+"memory.is_marked" = """
+let pace = memory.stage.pace;
+memory.said.mark != 0
+    && (pace.marked_ticks == () || memory.is_new || memory.marked_ticks < pace.marked_ticks)
+"""
+"memory.marked_ticks" = """
+let ticks = if memory.is_new { 0 } else { memory.marked_ticks };
+if memory.is_marked { ticks + 1 } else { ticks }
+"""
+# Whether the clip says something new in this tick.
+"memory.has_news" = """
+unit.mark != memory.last_mark || unit.link != memory.last_link || memory.is_over && !memory.was_over
+    || unit.clip_looped || unit.sequence_repeated
+"""
+"memory.last_mark" = "unit.mark"
+"memory.last_link" = "unit.link"
+"memory.was_over" = "memory.is_over"
+# What its turn or its place ends is only seen in the tick after, and what its clip ends in the same one.
+"memory.is_late" = """
+let way_out = memory.way_out;
+if way_out == () || unit.ticks == 0 {
+    memory.is_late
+} else if way_out.is_seen_at_once {
+    false
+} else {
+    let is_of_clip = way_out.mark != () || way_out.link != () || way_out.finished || way_out.finished_ticks != ()
+        || way_out.looped || way_out.repeated || way_out.loops != () || way_out.touched || way_out.pressed;
+    // The place of the unit only tells which stage comes next when the time of this one ends in this tick.
+    let was_due = way_out.ticks == () || memory.stage_time - memory.time >= memory.extra_ticks
+        + if type_of(way_out.ticks) == "string" { borg.extra[way_out.ticks] } else { way_out.ticks };
+    let is_of_place = was_due && (way_out.aimed && !way_out.gun_aimed && !memory.shoots || way_out.reach != ()
+        || way_out.gap != () || way_out.landed || way_out.airborne || way_out.descends || way_out.blocked
+        || way_out.within != () || way_out.speed != () || way_out.vertical_speed != ());
+    if is_of_place && !(is_of_clip && (memory.has_news || way_out.pressed)) {
+        true
+    } else if is_of_clip || way_out.drive != () {
+        false
+    } else {
+        // A stage that nothing holds is over at the end of its only tick.
+        let is_held = false;
+        for name in way_out.keys() {
+            is_held = is_held || !(name in ["to", "over", "stops", "levels", "effects", "recovery"])
+                && !(way_out[name] in [(), false, 0, []]);
+        }
+        memory.is_late || !is_held || memory.is_opening && !was_due
+    }
+}
+"""
+"memory.is_opening" = "memory.is_opening && (!memory.changes || unit.ticks == 0)"
+# A press serves once, and a stage that starts late already hears the one of its first tick.
+"memory.is_pressed" = """
+let is_served = memory.changes && unit.ticks > 0 && memory.way_out.pressed;
+let is_special = memory.stage.button == "special" || memory.stage.button == "own" && unit.role.starts_with("special");
+let is_heard = memory.changes && unit.ticks > 0 && memory.is_late && memory.stage.listens
+    && if is_special { input.special_pressed } else { input.attack_pressed };
+!is_served && (memory.hears || is_heard)
+"""
+# What has just started may take the place of the pose before at once.
+blended_pace = "if memory.is_new { memory.stage.pace.blended }"
+pace = """
+let pace = memory.stage.pace;
+let is_marked = memory.is_marked;
+if memory.is_linked {
+    pace.linked
+} else if is_marked && !memory.is_aimed && pace.unaimed != () {
+    pace.unaimed
+} else if is_marked && memory.said.mark < 0 && pace.ended != () {
+    pace.ended
+} else if is_marked && pace.marked != () && !(pace.after_blending && unit.blending) {
+    pace.marked
+} else if !memory.is_new && !unit.blending && pace.blended != () {
+    pace.blended
+} else if pace.loop_gain != 0.0 && !memory.changes {
+    pace.usual + pace.loop_gain * memory.loops
+} else if pace.blind != () && !memory.follows {
+    pace.blind
+} else {
+    pace.usual
+}
+"""
+# A clip makes up for the tick its stage is late by, unless the stage holds it.
+# A unit that shoots, or that goes as soon as it is aimed, is aimed a tick sooner, which leaves nothing to make up for.
+plays_at_once = """
+if memory.changes && memory.stage.start.plays_at_once {
+    true
+} else if !memory.changes || unit.ticks == 0 || memory.shoots || !memory.is_late || memory.way_out.moves_at_once {
+    false
+} else if memory.is_new {
+    true
+} else {
+    unit.pace != 0.0
+}
+"""
+"memory.twirls" = """
+let twirl = memory.stage.twirl;
+let during = if twirl == () { "never" } else { twirl.during };
+switch during {
+    "always" => true,
+    "linked" => memory.is_linked || memory.stage.pace.linked == () && unit.link > 0,
+    "marked" => unit.mark > 0,
+    _ => false,
+}
+"""
+"memory.twirl_ticks" = "if memory.twirls { memory.twirl_ticks + 1 } else { memory.twirl_ticks }"
+joint_turns = """
+let turns = #{};
+let twirl = memory.stage.twirl;
+if memory.twirls {
+    let joint = twirl.joint.to_string();
+    turns[joint] = twirl.turn + if joint in unit.joint_turns { unit.joint_turns[joint] } else { 0.0 };
+}
+turns
+"""
+# A unit that is over with its attack before its pose does anything else as if it stood or fell.
+stance = """
+if !memory.stage.lets_act {
+    unit.stance
+} else if unit.grounded {
+    "standing"
+} else {
+    "airborne"
+}
+"""
+gun = """
+let gun = if memory.stage.gun == () { memory.plan.gun } else { memory.stage.gun };
+if gun == () || memory.stage.is_gun_signalled && !unit.aims { "" } else { gun }
+"""
+jets = """
+if memory.stage.landed_jets != () && unit.grounded {
+    memory.stage.landed_jets
+} else if memory.changes {
+    memory.stage.jets
+}
+"""
+holds_gun = "memory.stage.holds_gun"
+is_hidden = "memory.stage.is_hidden"
+hides_shadow = "memory.stage.hides_shadow"
+"memory.held_back" = """
+if memory.changes && memory.plan.holds_spent && memory.stage.start.spends != () {
+    memory.held_back + [memory.stage.start.spends]
+} else {
+    memory.held_back
+}
+"""
+halts = "memory.stage.halts + memory.held_back"
+is_untouchable = "memory.stage.is_untouchable"
+is_passing = "memory.stage.passes_units"
+# What is heard when a stage starts depends on the ammunition that is left.
+"memory.first_sounds" = """
+let start = memory.stage.start;
+let needed = if start.sound_needs == () { start.spends } else { start.sound_needs };
+if !memory.changes {
+    #{ short: (), held: () }
+} else if needed == () || unit.ammunition[needed] > 0 {
+    #{ short: start.sound, held: start.held_sound }
+} else {
+    #{ short: start.vain_sound, held: () }
+}
+"""
+held_sound = "if memory.first_sounds.held == () { memory.stage.held_sound } else { memory.first_sounds.held }"
+sound = """
+let repeated = if memory.twirls { memory.stage.twirl.sound } else { () };
+if memory.first_sounds.short != () {
+    memory.first_sounds.short
+} else if memory.loop_sound != () {
+    memory.loop_sound
+} else if repeated != () && (memory.twirl_ticks - 1) % repeated.ticks == 0 {
+    repeated.name
+}
+"""
+# Ticks since the stage has begun to shoot again and again, the first shots leaving in the first one.
+"memory.volley_ticks" = """
+let volley = memory.stage.volley;
+let waits = volley != () && volley.weapon != () && memory.volley_ticks == 0 && unit.weapon != volley.weapon;
+if memory.changes || volley == () || waits { 0 } else { memory.volley_ticks + 1 }
+"""
+"memory.volley" = """
+let volley = memory.stage.volley;
+if memory.volley_ticks == 0 || (memory.volley_ticks - 1) % volley.period != 0 {
+    []
+} else {
+    let time = (memory.volley_ticks - 1) / volley.period;
+    let count = volley.shots.len();
+    if time < count || volley.repeats { volley.shots[time % count] } else { [] }
+}
+"""
+stops_time = "if memory.changes { memory.stage.start.stops_time }"
+"memory.shows_start" = """
+let needed = memory.stage.start.look_needs;
+memory.changes && (needed == () || unit.ammunition[needed] > 0)
+"""
+glow = """
+let start = memory.stage.start.glow;
+if memory.shows_start && start != () { start } else { memory.stage.glow }
+"""
+# The first dash of an attack, and each one that starts a sequence, raises dust on the floor or leaves a ring in the air.
+"memory.dashes" = """
+let gap = memory.stage.near_gap;
+if type_of(gap) == "string" {
+    gap = borg.extra[gap];
+}
+let start = memory.stage.start;
+let has_way = start.way_ticks != () || start.thrust != () || memory.stage.flight != ();
+memory.changes && has_way && !start.is_quiet
+    && (!memory.has_dashed || memory.stage.sequence != () && !(memory.follows && unit.target_gap < gap))
+"""
+"memory.has_dashed" = "memory.has_dashed || memory.dashes"
+camera = """
+let start = memory.stage.start;
+if memory.changes && start.camera != ()
+    && (start.camera_needs == () || unit.ammunition[start.camera_needs] > 0)
+{
+    start.camera
+} else if unit.has_just_touched {
+    memory.stage.touch_camera
+}
+"""
+fire = """
+let fires = memory.stage.start.fires;
+if fires != () && memory.plan.fires != () {
+    fires = memory.plan.fires;
+}
+let shots = if memory.trail == () { [] } else { [memory.trail] };
+shots += memory.volley;
+if memory.changes && fires != () && memory.shots_left != 0 {
+    switch type_of(fires) {
+        "array" => shots.push(fires[unit.weapon]),
+        "map" => shots += fires.together,
+        _ => shots.push(fires),
+    }
+}
+if memory.changes && memory.stage.start.fires_gun {
+    shots.push(borg.guns[memory.gun].shot);
+}
+shots
+"""
+"memory.has_shot" = """
+memory.has_shot || memory.changes && unit.role.starts_with("shot") && memory.stage.start.fires != ()
+"""
+"memory.shots_left" = """
+if memory.shots_left == () || !memory.changes || memory.stage.start.fires == () {
+    memory.shots_left
+} else if unit.ammunition.shot <= 1 {
+    0
+} else {
+    max(memory.shots_left - 1, 0)
+}
+"""
+calls = "if memory.changes { memory.stage.start.calls } else { () }"
+lets_go = "memory.changes && memory.stage.start.lets_go"
+spend = "if memory.changes && memory.stage.start.spends != () { memory.stage.start.spends } else { \"\" }"
+# A stage that its clip brings only turns and moves the unit from the next tick on: until then the one before goes on.
+"memory.has_waited" = "memory.is_waiting"
+"memory.has_waited_anew" = "memory.waits_anew"
+"memory.is_waiting" = "memory.changes && unit.ticks > 0 && !memory.is_late && !memory.way_out.moves_at_once"
+"memory.begins" = "memory.has_waited || memory.changes && !memory.is_waiting"
+"memory.course" = "if memory.is_waiting { memory.left_stage } else { memory.stage }"
+"memory.course_ticks" = "if memory.begins { 1 } else { memory.course_ticks + 1 }"
+# An attack that its turn or its place ends was over a tick ago, so that what follows starts now.
+"memory.ends_late" = "memory.is_late && memory.way_out != () && memory.leaves_for != \"\""
+ends_at_once = "memory.ends_late"
+"memory.stays" = "memory.ends_late || memory.is_waiting && memory.way_out.stays"
+stays_put = "memory.stays"
+"memory.entry" = "if memory.changes { memory.way_out } else { memory.entry }"
+"memory.is_fresh" = "memory.is_new && !memory.is_waiting"
+"memory.waits_anew" = "memory.is_new && memory.is_waiting"
+"memory.is_freed" = "!memory.begins && (memory.is_freed || memory.course.touch_frees && unit.has_touched)"
+"memory.is_turn" = "(memory.course_ticks - 1) % memory.course.turn_ticks == 0"
+# A turn that slows down starts at the pace of the spin before and stops where the unit goes.
+"memory.settling" = """
+let settles = memory.course.settles;
+if settles == () {
+    ()
+} else if memory.begins && memory.settling == () {
+    let turn = ((unit.heading - unit.facing) % 360.0 + 360.0) % 360.0 + 360.0 * settles.turns;
+    #{ from: unit.facing, turn: turn, ticks: 1.0 }
+} else {
+    let settling = memory.settling;
+    settling.ticks = min(settling.ticks + 1.0, settles.ticks);
+    settling
+}
+"""
+"memory.turn_rate" = """
+let rate = switch memory.course.turn_speed {
+    "aim" => borg.aim.turn_rate,
+    "at_once" => 360.0,
+    _ => borg.aim.strike_turn_rate,
+};
+rate * memory.course.turn_share * memory.time
+"""
+# How the legs turn while the upper body attacks alone.
+"memory.legs_turn" = "\"never\""
+"memory.faced" = "unit.facing"
+"memory.is_turning" = """
+memory.course_ticks > memory.course.first_turn && switch memory.course.turns {
+    "always" => true,
+    "aims" => unit.aims && !memory.is_freed,
+    "held" => input.attack,
+    "behind" => memory.is_behind,
+    "beyond_torso" => memory.is_beyond_torso,
+    _ => false,
+}
+"""
+facing = """
+let facing = if memory.course.spin != 0.0 && unit.drive != 0.0 { unit.facing + memory.course.spin } else { unit.facing };
+if !memory.begins && memory.course.free_spin != 0.0 {
+    facing += memory.course.free_spin;
+}
+if memory.begins {
+    facing += memory.course.start.turns_by;
+}
+if memory.changes && memory.way_out != () && memory.way_out.aimed && (memory.shoots || memory.way_out.moves_at_once) {
+    facing = memory.wanted_facing;
+}
+if memory.stays {
+    if memory.is_waiting && memory.way_out.aimed { memory.wanted_facing } else { unit.facing }
+} else if memory.settling != () {
+    let settles = memory.course.settles;
+    let share = memory.settling.ticks / settles.ticks;
+    let turn = memory.settling.turn;
+    let spun = settles.spin * settles.ticks;
+    memory.settling.from + share * (spun + share * (3.0 * turn - 2.0 * spun + share * (spun - 2.0 * turn)))
+} else if memory.course.steers != () {
+    if input.moves {
+        for step in 0..memory.course.steers.times {
+            facing = turn(facing, input.heading, borg.movement[memory.course.steers.like].turn_rate);
+        }
+    }
+    facing
+} else if memory.course.straightens > 0.0 {
+    approach(facing, unit.heading, memory.course.straightens)
+} else if memory.follows && memory.sees && memory.is_turn && memory.is_turning {
+    let wanted = if memory.begins { unit.target_heading } else { memory.target_heading } + memory.course.turned_by;
+    if memory.course.turns_one_way && abs(angle_between(facing, wanted)) > memory.turn_rate {
+        facing - memory.turn_rate
+    } else {
+        approach(facing, wanted, memory.turn_rate)
+    }
+} else if memory.plan.follows_way && !memory.follows && memory.is_turning {
+    approach(facing, memory.way_heading, memory.turn_rate)
+} else {
+    facing
+}
+"""
+# What whirls around a unit that settles turns with it, by whole parts of a turn.
+whirl_turn = """
+if memory.settling == () {
+    ()
+} else {
+    let step = 360.0 / 256.0;
+    let turned = ((unit.facing - memory.faced) % 360.0 + 360.0) % 360.0;
+    floor(turned / step) * step
+}
+"""
+# A drift waits for the stick to be let go once, then starts again each time it is held.
+"memory.drifting" = """
+if memory.course.drifts == () {
+    "waits"
+} else if !input.moves {
+    "still"
+} else if memory.drifting == "still" {
+    "starts"
+} else if memory.drifting == "starts" {
+    "goes"
+} else {
+    memory.drifting
+}
+"""
+"memory.drift" = """
+let drifts = memory.course.drifts;
+if drifts == () {
+    memory.drift
+} else {
+    let speed = if memory.drifting == "starts" { drifts.speed } else { memory.drift };
+    max(speed - drifts.loss, if memory.drifting in ["starts", "goes"] { drifts.least } else { 0.0 })
+}
+"""
+# What throws the unit back turns its way from straight up to backwards, faster while a hit holds it.
+"memory.thrown" = """
+let bounces = memory.course.bounces;
+if bounces == () {
+    ()
+} else if memory.begins {
+    vector(0, bounces.speed, 0)
+} else {
+    (memory.thrown * memory.thrown_tempo + vector(1, bounces.rise, 0).normalized).normalized * bounces.speed
+}
+"""
+"memory.thrown_tempo" = "unit.tempo"
+# Where a way that turns to the target starts from: where the unit looks when it did not turn yet.
+"memory.homing_from" = "if memory.homes { unit.heading } else { unit.facing }"
+heading = """
+let way = memory.course.heading;
+if memory.stays {
+    unit.heading
+} else if memory.course.drifts != () {
+    if memory.drifting in ["starts", "goes"] { input.heading } else { unit.heading }
+} else if memory.course.bounces != () {
+    unit.facing + 180.0
+} else if memory.follows && memory.is_turn && (way == "target" || memory.course.seeks != ()) {
+    unit.target_heading
+} else if way == "back" || way == "backwards" {
+    unit.facing + 180.0
+} else if way == "homing" && memory.follows && memory.sees && memory.is_turn {
+    approach(memory.homing_from, unit.target_heading, borg.aim.strike_turn_rate)
+} else if way == "homing" {
+    memory.homing_from
+} else if way == "kept" || !memory.is_turn {
+    unit.heading
+} else {
+    unit.facing
+}
+"""
+"memory.homes" = "memory.course.heading == \"homing\""
+# A stage sets off with the pitch the one before aimed with, and only damps it after.
+"memory.pitch" = """
+let kept = 1.0;
+if !memory.begins && !memory.stays {
+    kept = memory.course.pitch_damping * if unit.grounded { memory.course.ground_pitch_damping } else { 1.0 };
+    if unit.mark < 0 {
+        kept *= memory.course.marked_pitch_damping;
+    }
+    if !unit.aims {
+        kept *= memory.course.unaimed_pitch_damping;
+    }
+}
+if memory.plan.halves_tilt {
+    kept *= 0.5;
+}
+let pitch = angle_between(0.0, memory.pitch * kept + memory.course.tumbles);
+if memory.course.climb_tilt > 0.0 && memory.follows && unit.vertical_speed >= 0.0 {
+    let way = climb_angle(unit.vertical_speed, unit.speed);
+    pitch = approach(pitch, way, memory.course.climb_tilt);
+}
+let pitches = memory.course.pitches == "always" || memory.course.pitches == "aims" && unit.aims && !memory.is_freed
+    || memory.course.pitches == "tilts" && unit.tilts || memory.course.pitches == "held" && input.attack;
+if !pitches || !memory.is_turn || memory.stays || memory.course_ticks <= memory.course.first_turn {
+    pitch
+} else if memory.follows && memory.course.pitch_share != () {
+    pitch + (unit.target_tilt - unit.hips_pitch) * memory.course.pitch_share
+} else if memory.follows {
+    let wanted = if memory.course.tilts || memory.course.pitches == "tilts" { unit.target_tilt } else { unit.target_pitch };
+    if memory.course.dives_before != () {
+        let back = unit.aim_origin - unit.aim_point;
+        let aimed = unit.aim_point + back * (memory.course.dives_before * unit.size / max(1.0, sqrt(dot(back, back))));
+        let way = aimed - unit.hips;
+        wanted = climb_angle(way.y - (unit.hips.y - unit.position.y), sqrt(way.x * way.x + way.z * way.z));
+    }
+    if memory.course.pitch_reach != () {
+        wanted = max(-memory.course.pitch_reach, min(wanted, memory.course.pitch_reach));
+    }
+    approach(pitch, wanted, memory.turn_rate)
+} else {
+    pitch * 0.9
+}
+"""
+tilt = """
+if memory.way_out != () && memory.way_out.levels {
+    0.0
+} else if memory.course.tilts {
+    memory.pitch
+} else {
+    unit.tilt * 0.5
+}
+"""
+waist_pitch = """
+let nod = memory.course.nods;
+if memory.course.bends {
+    memory.pitch
+} else if nod == () {
+    unit.waist_pitch
+} else {
+    approach(unit.waist_pitch, nod.to, nod.step)
+}
+"""
+# Speed upwards the stage starts with.
+"memory.start_lift" = """
+let start = memory.course.start;
+if !memory.begins { memory.start_lift } else if start.stays_on_carrier && unit.stands_on_carrier { () } else { start.vertical_speed }
+"""
+# The sequences tell when the unit leaves the ground, which holds it until then, unless it flies to its target while it soars.
+"memory.is_in_air" = """
+let is_airborne = unit.airborne;
+if memory.is_fresh {
+    let sequence = borg.sequences[memory.sequence];
+    is_airborne = if sequence != () && sequence.steps[0].contains("airborne") { sequence.steps[0].airborne } else { () };
+}
+let motion = memory.course.motion;
+let flies_up = motion == "kept" && memory.course.flight != () && memory.course.pitches != "never"
+    && memory.legs_action == "soar_dash";
+if motion == "rising" || flies_up {
+    memory.is_in_air || memory.next_climb > 0.0
+} else if motion != "kept" {
+    motion == "air"
+} else if is_airborne == () {
+    memory.is_in_air
+} else {
+    is_airborne
+}
+"""
+flies = "memory.is_in_air"
+# A unit that keeps to the ground stays where it is as long as it would rise.
+"memory.was_kept_down" = "memory.keeps_ground && memory.next_climb > 0.0"
+"memory.keeps_ground" = "memory.course.keeps_ground && !memory.is_in_air"
+keeps_ground = "memory.keeps_ground"
+clip_goes_ahead = "memory.course.heading == \"backwards\""
+glide = """
+let glide = memory.course.glide;
+let slowing = memory.course.glide_slows;
+let share = if slowing != () && memory.follows && unit.target_gap < slowing.within { slowing.share } else { 1.0 };
+share * if type_of(glide) == "string" { borg.extra[glide].to_float() } else { glide }
+"""
+# Share of the way to the place it seeks that is left once a unit without target has gone on for a while.
+"memory.seek_share" = """
+let seeks = memory.course.seeks;
+if seeks == () { 0.0 } else if memory.follows { seeks.share } else { seeks.share * (1.0 - seeks.share) ** (memory.course_ticks - 1) }
+"""
+"memory.last_distances" = "memory.distances"
+# A leap goes over what is left between the hips of the unit and its target.
+"memory.distances" = """
+let left = unit.aim_point - unit.hips;
+#{ way: unit.target_distance, gap: unit.target_gap, leap: sqrt(left.x * left.x + left.z * left.z) / unit.size }
+"""
+# A stage that starts late sets off with the way there was before the unit moved for the last time, unless its sequence
+# tells it when to.
+"memory.way" = """
+let way = memory.course.start.way;
+let start = memory.course.start;
+let is_past = memory.begins && (memory.is_late || memory.has_waited) && unit.ticks > 0 && !start.renews && !start.driven;
+let distances = if is_past { memory.last_distances } else { memory.distances };
+let distance = if start.leap != () {
+    distances.leap
+} else if way in ["gap", "farthest_gap", "nearest_gap"] {
+    distances.gap
+} else {
+    distances.way
+};
+if !memory.follows || way == "range" {
+    memory.range
+} else if way == "farthest" || way == "farthest_gap" {
+    max(memory.range, distance)
+} else if way == "nearest" || way == "nearest_gap" {
+    min(memory.range, distance)
+} else {
+    distance
+}
+"""
+"memory.highest_flight" = """
+let flight = memory.course.flight;
+if flight == () || flight.speed == () { 0.0 } else if type_of(flight.speed) == "string" { borg.extra[flight.speed].to_float() } else { flight.speed }
+"""
+"memory.flight_speed" = """
+let flight = memory.course.flight;
+if flight == () {
+    0.0
+} else if memory.stays {
+    memory.flight_speed
+} else if flight.way_ticks != () {
+    if memory.begins {
+        let speed = memory.way * if memory.follows { flight.way_share } else { flight.blind_share } / flight.way_ticks;
+        if flight.speed == () { speed } else { min(speed, memory.highest_flight) }
+    } else {
+        memory.flight_speed
+    }
+} else if flight.gain > 0.0 {
+    let speed = memory.flight_speed;
+    if flight.slows != () && memory.follows && unit.target_gap < flight.slows.within {
+        max(speed - flight.slows.loses, flight.slows.least)
+    } else {
+        min(speed * if unit.has_just_touched { memory.course.touched_damping } else { 1.0 } + flight.gain, memory.highest_flight)
+    }
+} else {
+    max(memory.highest_flight * flight.kept ** memory.course_ticks, flight.least)
+}
+"""
+"memory.speed_share" = """
+if memory.begins && memory.course.start.speed_share != () { memory.course.start.speed_share } else { 1.0 }
+"""
+"memory.thrust" = """
+let thrust = memory.course.start.thrust;
+if thrust == () { 0.0 } else if type_of(thrust) == "string" { borg.extra[thrust].to_float() } else { thrust }
+"""
+"memory.thrust_pitch" = """
+let dive = memory.course.start.dive;
+if dive == () {
+    memory.pitch
+} else if memory.follows {
+    min(memory.pitch, -dive.least)
+} else {
+    -dive.blind
+}
+"""
+# What a new sequence starts with counts at once for a stage that takes it, and for one that starts late.
+"memory.takes_drive" = """
+let start = memory.course.start;
+memory.is_fresh && (start.takes_drive || start.driven && !start.after_blending && unit.ticks > 0 && memory.is_late)
+"""
+# A sequence that waited goes on in this tick, with what its next step says.
+"memory.resumes_drive" = """
+let start = memory.course.start;
+(start.driven || start.takes_drive) && !memory.is_new && unit.plays_at_once && unit.held_drive != ()
+"""
+# Share of the way the sequence gives.
+"memory.given_drive" = """
+if memory.has_taken_drive {
+    0.0
+} else if memory.resumes_drive {
+    unit.held_drive
+} else if memory.takes_drive {
+    let drive = borg.sequences[memory.sequence].steps[0].drive;
+    if drive == () { 0.0 } else { drive }
+} else if memory.course.start.drives_late && !memory.had_drive {
+    0.0
+} else {
+    unit.drive
+}
+"""
+"memory.had_drive" = "unit.drive != 0.0"
+"memory.has_taken_drive" = "memory.takes_drive || memory.resumes_drive"
+# When the unit sets off for its target.
+"memory.sets_off" = """
+let start = memory.course.start;
+if start.driven {
+    memory.given_drive > 0.0 && (!memory.is_fresh || memory.takes_drive) && !(start.after_blending && unit.blending)
+} else {
+    memory.begins || start.renews && memory.follows
+}
+"""
+"memory.is_driven" = "!memory.is_fresh && memory.given_drive > 0.0"
+# A unit that leaves the ground in this tick is no longer on it, nor is one that was kept from leaving it.
+"memory.is_on_ground" = """
+let lift = memory.start_lift;
+unit.grounded && !memory.was_kept_down && !(memory.begins && lift != () && lift > 0.0)
+"""
+# What slows the unit down does so for as long as its attack passes, unless it does as much in every tick.
+"memory.slowing" = "if memory.course.slows_each_tick { 1.0 } else { memory.time }"
+"memory.damping" = "1.0 - (1.0 - memory.course.damping) * memory.slowing"
+"memory.ground_damping" = """
+if memory.is_on_ground { 1.0 - (1.0 - memory.course.ground_damping) * memory.slowing } else { 1.0 }
+"""
+"memory.near_share" = """
+let reach = memory.course.near_reach;
+if type_of(reach) == "string" {
+    reach = borg.extra[reach];
+}
+let gap = memory.course.near_gap;
+if type_of(gap) == "string" {
+    gap = borg.extra[gap];
+}
+if memory.follows && (unit.target_distance < reach || unit.target_gap < gap) {
+    1.0 - (1.0 - memory.course.near_damping) * memory.slowing
+} else {
+    1.0
+}
+"""
+# How fast the unit goes up as it sways, which is not a part of its own speed.
+"memory.last_sway" = "memory.sway"
+"memory.sway_ticks" = """
+let sways = memory.course.sways;
+if sways == () || memory.begins && !sways.goes_on { 0 } else { memory.sway_ticks + 1 }
+"""
+"memory.sway" = """
+let sways = memory.course.sways;
+if sways == () {
+    0.0
+} else {
+    let grown = if sways.growing_ticks == 0 { 1.0 } else { min(1.0 * memory.sway_ticks / sways.growing_ticks, 1.0) };
+    let share = sways.first_share + (1.0 - sways.first_share) * grown;
+    sways.speed * unit.size * share * cosine(sways.start + sways.turn * memory.sway_ticks)
+}
+"""
+"memory.is_close" = """
+memory.follows && (unit.target_gap <= memory.course.stands_gap || unit.target_distance < memory.course.stands_within)
+"""
+"memory.is_flying" = """
+memory.course.flight != () && (unit.aims && !memory.is_fresh || !memory.course.flight.while_aiming)
+"""
+"memory.flight_way" = """
+let flight = memory.course.flight;
+if flight == () || flight.steers == () {
+    ()
+} else {
+    let way = if memory.flight_way == () { forward(unit.facing, memory.pitch) } else { memory.flight_way };
+    if memory.follows {
+        turned_to(way, unit.aim_point - vector(0.0, flight.below, 0.0) - unit.position, flight.steers)
+    } else {
+        way
+    }
+}
+"""
+"memory.speed" = """
+let start = memory.course.start;
+let speed = if memory.stood { memory.speed } else { unit.speed };
+if memory.stays {
+    return speed;
+}
+if memory.course.limited && unit.acceleration > 0.0 {
+    speed = min(speed, borg.movement.limits.speed);
+}
+if memory.sets_off && start.speed != () {
+    speed = start.speed;
+} else if memory.sets_off && start.thrust != () {
+    speed = abs(memory.thrust) * cosine(memory.thrust_pitch);
+} else if memory.sets_off && start.way_ticks != () {
+    let is_blind = !memory.follows;
+    let share = if is_blind && start.blind_share != () {
+        start.blind_share
+    } else if start.way_share != () {
+        start.way_share
+    } else if !is_blind && (start.driven || start.takes_drive) {
+        memory.given_drive
+    } else {
+        1.0
+    };
+    speed = if is_blind && start.blind_speed != () {
+        start.blind_speed
+    } else {
+        memory.way * share / start.way_ticks
+    };
+    if start.least_speed != () {
+        speed = max(speed, start.least_speed);
+    }
+    if start.highest_speed != () {
+        let highest = start.highest_speed;
+        speed = min(speed, if type_of(highest) == "string" { borg.extra[highest].to_float() } else { highest });
+    }
+}
+// A stage that its sequence drives in the tick it starts in keeps nothing of the speed before.
+let left_share = if memory.sets_off && start.driven { 1.0 } else { memory.speed_share };
+let kept = left_share * memory.damping * memory.near_share * memory.ground_damping
+    * (1.0 - (1.0 - memory.course.braking) * memory.slowing)
+    * if unit.has_just_touched { memory.course.touched_damping } else { 1.0 };
+if memory.course.drifts != () {
+    memory.drift
+} else if memory.course.bounces != () {
+    memory.thrown.x
+} else if memory.course.run_share != () {
+    borg.movement.run.speed * memory.course.run_share
+} else if memory.is_flying {
+    let way = memory.flight_way;
+    memory.flight_speed * if way == () { cosine(memory.pitch) } else { sqrt(way.x * way.x + way.z * way.z) }
+} else if memory.course.seeks != () {
+    memory.seek_share * if memory.follows { unit.target_distance } else { memory.course.seeks.ahead }
+} else if memory.course.drives && !memory.is_driven || memory.is_close {
+    speed
+} else {
+    let speed = max(speed * kept, memory.course.least_speed);
+    if memory.course.highest_speed == () { speed } else { min(speed, memory.course.highest_speed) }
+}
+"""
+drive = """
+let start = memory.course.start;
+if memory.sets_off && (start.driven || start.takes_drive) {
+    0.0
+} else if start.drives_late {
+    unit.drive
+} else {
+    memory.given_drive
+}
+"""
+"memory.stood" = "memory.course.stands || memory.course.drives && !memory.is_driven || memory.is_close"
+"memory.stops" = "memory.begins && memory.entry != () && memory.entry.stops || memory.leaves_for != \"\" && memory.way_out.stops"
+# What its next tick plays moves it as the stage wants which that tick belongs to.
+clip_moves_unit = """
+let way_left = if memory.stage.root_stops_late { unit.target_distance } else { unit.target_distance_left };
+(unit.clip_moves_unit || memory.stage.clip_moves) && !memory.stage.clip_stays && !(memory.follows && way_left < memory.stage.root_reach)
+    && !(memory.stage.root_signal != () && unit.signals.contains(memory.stage.root_signal))
+"""
+speed = "if memory.stood || memory.stops { 0.0 } else { memory.speed }"
+# The unit raises dust as it slides, once this tick has slowed it down.
+"memory.slides" = """
+let raises = if memory.plan.raises_dust == () { !memory.is_in_air } else { memory.plan.raises_dust };
+raises && memory.raises_dust && unit.speed > memory.dust_speed
+"""
+effect = """
+let effects = if memory.shows_start { memory.stage.start.effects + memory.stage.effects } else { memory.stage.effects };
+if memory.way_out != () {
+    effects += memory.way_out.effects;
+}
+if memory.dashes {
+    // A special attack only raises dust, even near the floor.
+    let shown = if unit.grounded || unit.role.starts_with("special") { "dash_dust" } else { "boost_ring" };
+    if memory.plan.dash_effect != () {
+        shown = memory.plan.dash_effect;
+    }
+    if shown != "none" {
+        effects.push(shown);
+    }
+}
+if memory.slides {
+    effects.push("slide_dust");
+}
+effects
+"""
+acceleration = """
+let start = memory.course.start;
+if memory.stays {
+    unit.acceleration
+} else if memory.begins && start.acceleration != () {
+    start.acceleration
+} else if memory.sets_off && start.acceleration_share != () {
+    memory.speed * start.acceleration_share
+} else if memory.begins && start.slows_over != () {
+    -unit.speed / start.slows_over
+} else if memory.sets_off && start.thrust_change != () {
+    start.thrust_change * cosine(memory.thrust_pitch)
+} else {
+    let kept = if memory.course.keeps_acceleration {
+        1.0
+    } else {
+        memory.damping * memory.ground_damping
+    };
+    unit.acceleration * memory.speed_share * kept
+}
+"""
+"memory.was_free" = "memory.is_free && !memory.begins"
+# A stage that begins with a clip and a gravity of its own only hears that clip in the next tick.
+"memory.is_free" = """
+memory.course.falls_when_free && !memory.is_fresh && !(memory.has_waited_anew && memory.course.start.gravity != ())
+    && (memory.was_free || memory.given_drive < 0.0)
+"""
+"memory.leap_speed" = """
+let leap = memory.course.start.leap;
+if leap == () {
+    0.0
+} else if memory.follows {
+    (unit.target_height + leap.above) / leap.ticks
+} else {
+    leap.above / leap.ticks
+}
+"""
+"memory.lift" = """
+let lift = ();
+for change in memory.course.start.lifts {
+    if (change.above == () || unit.vertical_speed > change.above)
+        && (change.has == () || unit.ammunition[change.has] > 0) {
+        lift = change;
+    }
+}
+lift
+"""
+"memory.was_hung" = "memory.hung"
+"memory.hung" = """
+if !memory.course.hangs { () } else if memory.hung == () { [unit.vertical_speed, unit.gravity] } else { memory.hung }
+"""
+"memory.is_held_up" = "memory.course.holds_height && unit.vertical_speed < 0.0"
+"memory.climb" = """
+let before = if memory.was_hung == () { unit.vertical_speed } else { memory.was_hung[0] };
+before - memory.last_sway
+"""
+# A unit that runs only starts to fall as it leaves the ground.
+"memory.next_climb" = """
+let start = memory.course.start;
+if memory.stays {
+    memory.climb
+} else if memory.hung != () || memory.is_held_up {
+    0.0
+} else if memory.stops {
+    min(memory.climb, 0.0)
+} else if memory.course.run_share != () && unit.grounded && !(memory.begins && start.jump_share != ()) {
+    0.0
+} else if memory.course.bounces != () {
+    memory.thrown.y
+} else if memory.is_flying {
+    memory.flight_speed * if memory.flight_way == () { sine(memory.pitch) } else { memory.flight_way.y }
+} else if memory.course.seeks != () {
+    memory.seek_share * if memory.follows { unit.target_height + memory.course.seeks.above } else { memory.course.seeks.above }
+} else if memory.course.climbs != () && memory.follows {
+    let height = (unit.target_height + memory.course.climbs.above) * memory.course.climbs.share;
+    if memory.course.climbs.highest == () { height } else { max(-memory.course.climbs.highest, min(height, memory.course.climbs.highest)) }
+} else if memory.sets_off && start.thrust != () {
+    memory.thrust * sine(memory.thrust_pitch) * memory.damping
+} else if memory.begins && start.leap != () {
+    memory.leap_speed
+} else if memory.begins && start.rise != () {
+    max(memory.speed * start.rise.share, start.rise.least)
+} else if memory.begins && memory.lift != () {
+    memory.climb * memory.lift.share + memory.lift.adds
+} else if memory.begins && memory.start_lift != () {
+    memory.start_lift * memory.damping
+} else if memory.begins && start.rise_ticks != () {
+    -borg.movement.gravity.falling * start.rise_ticks
+} else if memory.begins && start.jump_share != () {
+    start.jump_share * borg.movement.jump.speed - borg.movement.gravity.rising * borg.movement.jump.held_ticks
+} else {
+    let speed = if memory.course.limited { min(memory.climb, borg.movement.limits.rise) } else { memory.climb };
+    speed *= memory.speed_share * memory.damping
+        * if memory.course.near_damps_height { memory.near_share } else { 1.0 };
+    if memory.course.touch_holds_up && unit.has_just_touched {
+        speed = max(speed, 0.0);
+    }
+    if memory.course.linked_lift != () && memory.is_lifted_by_link {
+        speed = max(speed, 0.0) + memory.course.linked_lift;
+    }
+    if memory.is_free && !memory.was_free && memory.course.cuts_rise {
+        speed = min(speed, 0.0);
+    }
+    if memory.course.fall_limit == () { speed } else { max(speed, -memory.course.fall_limit) }
+}
+"""
+# A unit that hangs in the air finds its vertical speed again as its attack ends.
+vertical_speed = "if memory.hung != () && memory.over != \"\" { memory.hung[0] } else { memory.next_climb + memory.sway }"
+"memory.keeps_less" = "memory.has_gained_all && !memory.begins && memory.course.mash.gravity_share != ()"
+gravity = """
+let start = memory.course.start;
+if memory.stays {
+    unit.gravity
+} else if memory.hung != () || memory.is_held_up {
+    0.0
+} else if memory.is_free || memory.begins && (start.falls || start.rise_ticks != ()) {
+    borg.movement.gravity.falling * if memory.begins && start.fall_share != () { start.fall_share } else { 1.0 }
+} else if memory.begins && start.weighs {
+    memory.first_gravity
+} else if memory.begins && start.leap != () {
+    -2.0 * memory.leap_speed / start.leap.ticks
+} else if memory.begins && start.rise != () {
+    -max(memory.speed * start.rise.share, start.rise.least) / start.rise.ticks
+} else if memory.begins && start.gravity != () {
+    if type_of(start.gravity) == "string" { borg.extra[start.gravity].to_float() } else { start.gravity }
+} else if memory.sets_off && start.thrust_change != () {
+    start.thrust_change * sine(memory.thrust_pitch)
+} else if memory.begins && start.levels_over != () {
+    -unit.vertical_speed / start.levels_over
+} else if memory.begins && memory.lift != () && memory.lift.gravity != () {
+    memory.lift.gravity
+} else if memory.begins && start.jump_share != () {
+    borg.movement.gravity.rising
+} else {
+    let before = if memory.was_hung == () { unit.gravity } else { memory.was_hung[1] };
+    before * memory.speed_share * if memory.keeps_less { memory.course.mash.gravity_share } else { 1.0 }
+}
+"""
+
+"memory.power" = """
+if memory.changes && memory.stage.start.power != () {
+    memory.stage.start.power
+} else if memory.stage.renews_power != () && memory.power > 0.0 {
+    memory.stage.renews_power
+} else {
+    memory.power
+}
+"""
+
+[leave]
+whirl_turn = "()"
+"memory.recovery" = """
+if unit.ticks == 0 || memory.over == "" { memory.recovery } else { max(memory.recovery, memory.attack_recovery + memory.reload.to_int()) + 1 }
+"""
+
+[transitions.drop]
+to = "fall"
+when = "!unit.flies && unit.floor_gap > 0.0"
+priority = 100
+
+[transitions.end]
+to = "idle"
+when = "memory.over == \"idle\""
+priority = 90
+is_end = true
+
+[transitions.fall]
+to = "fall"
+when = "memory.over == \"fall\""
+priority = 90
+is_end = true
+
+# The unit goes on as the borg its power turns it into.
+[transitions.turned]
+to = "turned"
+form = "borg.forms.powered"
+when = "memory.over == \"turned\""
+
+[transitions.soar]
+to = "soar"
+when = "memory.over == \"soar\""
+priority = 90
+is_end = true
+
+# The next shots suit what the unit does by then.
+[transitions.shot]
+to = "shot"
+when = "memory.over == \"shot\""
+priority = 90
+
+[transitions.shot_in_air]
+to = "shot_in_air"
+when = "memory.over == \"shot_in_air\""
+priority = 101
+
+[transitions.shot_again]
+to = "shot_again"
+when = "memory.over == \"shot_again\""
+priority = 90
+
+[transitions.shot_in_air_again]
+to = "shot_in_air_again"
+when = "memory.over == \"shot_in_air_again\""
+priority = 90
+
+# The legs become free while the upper body ends the shot.
+[transitions.rest]
+to = "shot_rest"
+when = "memory.over == \"rest\""
+priority = 90
+is_end = true
+
+[transitions.rest_behind]
+to = "shot_rest_behind"
+when = "memory.over == \"rest_behind\""
+priority = 90
+is_end = true
+
+[transitions.rest_in_air]
+to = "shot_rest_in_air"
+when = "memory.over == \"rest_in_air\""
+priority = 90
+is_end = true
+
+# Another near attack follows.
+[transitions.near]
+to = "near"
+when = "memory.over == \"near\""
+priority = 90
+
+[transitions.near_in_step]
+to = "near_in_step"
+when = "memory.over == \"near_in_step\""
+priority = 90
+
+# Its boost comes back.
+[transitions.boost]
+to = "boost"
+when = "memory.over == \"boost\""
+priority = 90
+is_end = true
+
+# What its clip ends as the unit leaves the floor goes on.
+[transitions.land]
+to = "land"
+when = """
+memory.over == "land" && (unit.grounded || memory.way_out == () || !memory.way_out.landed)
+"""
+priority = 90
+is_end = true
+
+# The jump button ends some rides.
+[transitions.prepare_jump]
+to = "prepare_jump"
+when = "memory.over == \"prepare_jump\" || memory.over == \"jump\" && unit.grounded"
+priority = 90
+
+[transitions.air_jump]
+to = "air_jump"
+when = "memory.over == \"air_jump\" || memory.over == \"jump\" && !unit.grounded"
+priority = 90

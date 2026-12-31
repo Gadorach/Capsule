@@ -1,0 +1,45 @@
+# Parts that grow and shrink again and again, or that light up while the unit does something.
+# `pulsing` of a part gives how much of its size it gains, the ticks it takes to do so and to come back, and the
+# ones it rests after some of these pulses.
+# `lighting` gives the roles that take it to a frame of its movement, and the ticks it stays there afterwards.
+
+[start]
+"memory.pulse_ticks" = "0"
+"memory.lit_ticks" = "#{}"
+part_changes = "#{}"
+
+[tick]
+"memory.pulse_ticks" = "memory.pulse_ticks + 1"
+"memory.lit_ticks" = """
+let ticks = memory.lit_ticks;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if part.contains("extra") && part.extra.contains("lighting") {
+        let lighting = part.extra.lighting;
+        let left = if name in ticks { ticks[name] } else { 0 };
+        ticks[name] = if lighting.roles.contains(unit.role) { lighting.ticks } else { max(left - 1, 0) };
+    }
+}
+ticks
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") {
+        continue;
+    }
+    let change = if name in changes { changes[name] } else { #{} };
+    if part.extra.contains("pulsing") {
+        let pulsing = part.extra.pulsing;
+        let ticks = memory.pulse_ticks % (pulsing.ticks * pulsing.times + pulsing.rest);
+        let is_resting = ticks >= pulsing.ticks * pulsing.times;
+        change.size = 1.0 + if is_resting { 0.0 } else { pulsing.gain * abs(sine(180.0 * ticks / pulsing.ticks)) };
+    }
+    if part.extra.contains("lighting") {
+        change.frame = if memory.lit_ticks[name] > 0 { part.extra.lighting.frame } else { 0.0 };
+    }
+    changes[name] = change;
+}
+changes
+"""

@@ -1,0 +1,18 @@
+# The ball that appears in the middle of what stands on a stage when it breaks: it turns, then another one fades.
+scene = { file = "efct00_mdl.arc" }
+keeps_axes = true
+has_any_heading = true
+
+[[pieces]]
+piece = 67
+ticks = 8
+spin = [0.0, 22.5, 0.0]
+sizes = [[0.0, 1.0, 1.0, 1.0], [8.0, 1.25, 1.25, 1.25]]
+
+[[pieces]]
+piece = 23
+delay = 8
+ticks = 30
+turn = [0.0, 180.0, 0.0]
+sizes = [[0.0, 1.25, 1.25, 1.25], [30.0, 1.5625, 1.5625, 1.5625]]
+opacities = [[0.0, 1.0], [30.0, 0.0]]

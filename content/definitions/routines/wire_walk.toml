@@ -1,0 +1,20 @@
+# A wire that a unit lays with its special, whatever it does, and along which it goes back once it presses twice at once.
+
+[start]
+"memory.wire_wait" = "0"
+"memory.is_climbing" = "false"
+
+[tick]
+"memory.has_wire" = "unit.launched.contains(\"wire\")"
+"memory.asks_wire" = "input.special_pressed && !(memory.is_climbing && memory.has_wire)"
+"memory.lays_wire" = """
+memory.asks_wire && memory.wire_wait <= 1 && (!memory.has_wire || memory.recovery == 0)
+"""
+"memory.is_climbing" = """
+memory.has_wire && (memory.is_climbing || memory.asks_wire && memory.wire_wait > 1)
+"""
+"memory.wire_wait" = "if memory.lays_wire { 15 } else { max(memory.wire_wait - 1, 0) }"
+"memory.recovery" = "if memory.lays_wire { 4 } else { memory.recovery }"
+missed_ammunition = "if memory.lays_wire && unit.ammunition[\"special\"] == 0 { \"special\" }"
+fire = "if memory.lays_wire { [\"wire\"] } else { [] }"
+calls = "if memory.asks_wire && memory.is_climbing { \"wire\" } else { () }"

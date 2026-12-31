@@ -1,0 +1,59 @@
+# A wave that runs along the ground, turns to its target and makes blasts rise on its way.
+# `extra` gives how it turns, the widest angle to the target it starts to, or a negative one for any, how far it goes,
+# the distance between two blasts, its ticks, and the steps it can climb.
+first = "runs"
+
+[phases.runs]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.runs.enter]
+is_still = "true"
+position = "vector(projectile.position.x, stage.floor(projectile.position, projectile.extra.step), projectile.position.z)"
+"own.start" = "projectile.position"
+"own.last" = "projectile.position"
+"own.follows" = "projectile.has_target"
+"own.count" = "projectile.extra.period"
+"own.gap" = "projectile.target_point - projectile.position"
+"own.starts_to_it" = """
+own.follows && (projectile.extra.angle < 0.0
+    || own.gap.normalized.dot(projectile.direction) >= cosine(projectile.extra.angle))
+"""
+"own.level" = """
+(if own.starts_to_it { own.gap } else { projectile.direction }).level.normalized * projectile.speed
+"""
+leaves = "[projectile.extra.blast]"
+
+# It goes on straight once it is close to its target.
+[phases.runs.tick]
+"own.looks" = "own.follows && projectile.has_target && own.count <= 1"
+"own.count" = """
+if own.looks { projectile.extra.period } else if own.follows { own.count - 1 } else { own.count }
+"""
+"own.gap" = "(projectile.target_point - projectile.position).level"
+"own.turns" = "own.looks && own.gap.length > projectile.extra.release"
+"own.level" = """
+if own.turns {
+    turned_to(own.level.normalized, own.gap, projectile.extra.turn) * own.level.length
+} else {
+    own.level
+}
+"""
+"own.before" = "projectile.position"
+"own.next" = "projectile.position + own.level"
+position = "vector(own.next.x, stage.floor(own.next, projectile.extra.step), own.next.z)"
+"own.follows" = """
+own.follows && projectile.has_target && (!own.looks || own.turns)
+    && (projectile.target_point - projectile.position).length > projectile.target_radius
+"""
+is_gone = """
+abs(projectile.position.y - own.before.y) >= projectile.extra.step
+    || stage.wall_between(own.before, projectile.position) != ()
+    || (projectile.position - own.start).length >= projectile.extra.reach * projectile.scale
+    || stage.is_outside(projectile.position)
+    || projectile.phase_ticks >= projectile.extra.ticks
+"""
+"own.rises" = """
+!projectile.is_gone && (projectile.position - own.last).length >= projectile.extra.spacing * projectile.scale
+"""
+"own.last" = "if own.rises { projectile.position } else { own.last }"
+leaves = "if own.rises { [projectile.extra.blast] } else { [] }"

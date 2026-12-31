@@ -1,0 +1,7 @@
+# The ring a rush leaves behind it.
+keeps_unit_time = true
+again = { ticks = 8.0 }
+
+[spot]
+joint = 1
+leans = true

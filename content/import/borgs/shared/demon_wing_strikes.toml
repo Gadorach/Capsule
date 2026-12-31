@@ -1,0 +1,129 @@
+# How the demons with wings strike.
+based_on = "wing_strikes"
+
+# It flies to its target and slashes, again if the button is pressed again.
+[plans.near]
+raises_dust = false
+range = "near"
+keeps_speed = true
+
+[[plans.near.stages]]
+sequence = "near_3"
+turns = "always"
+first_turn = 1
+stands = true
+hangs = true
+start = { blend_ticks = 5, waits = true }
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near.stages]]
+name = "fly"
+turns = "always"
+pitches = "always"
+start = { way = "gap" }
+flight = { speed = 100, way_ticks = 20, way_share = 2 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 300 }, { blind = true }]
+
+[[plans.near.stages]]
+name = "slash"
+turns = "aims"
+heading = "target"
+pitches = "aims"
+damping = 0.9
+near_damping = 0.5
+near_gap = 300
+near_damps_height = true
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "hover" }]
+
+[[plans.near.stages]]
+like = "fly"
+sequence = "near_4"
+start = { way = "gap" }
+
+[[plans.near.stages]]
+like = "slash"
+
+[plans.near_landing]
+raises_dust = false
+range = "near"
+keeps_speed = true
+stages = []
+like = "near"
+
+[plans.near_in_air]
+range = "near"
+keeps_speed = true
+stages = []
+like = "near"
+
+# It slashes up to five times when it steps.
+[plans.near_in_step]
+raises_dust = false
+range = "near"
+keeps_speed = true
+
+[[plans.near_in_step.stages]]
+sequence = "near_0"
+turns = "always"
+first_turn = 1
+stands = true
+hangs = true
+start = { blend_ticks = 5, waits = true }
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+name = "fly"
+turns = "always"
+pitches = "always"
+start = { way = "gap" }
+flight = { speed = 100, way_ticks = 20, way_share = 2 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 300 }, { blind = true }]
+
+[[plans.near_in_step.stages]]
+name = "slash"
+turns = "aims"
+heading = "target"
+pitches = "aims"
+damping = 0.9
+near_damping = 0.5
+near_gap = 300
+near_damps_height = true
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "hover" }]
+
+[[plans.near_in_step.stages]]
+like = "fly"
+sequence = "near_1"
+start = { way = "gap" }
+
+[[plans.near_in_step.stages]]
+like = "slash"
+
+[[plans.near_in_step.stages]]
+like = "fly"
+sequence = "near_2"
+start = { way = "gap" }
+
+[[plans.near_in_step.stages]]
+like = "slash"
+
+[[plans.near_in_step.stages]]
+like = "fly"
+sequence = "near_3"
+start = { way = "gap" }
+
+[[plans.near_in_step.stages]]
+like = "slash"
+
+[[plans.near_in_step.stages]]
+like = "fly"
+sequence = "near_4"
+start = { way = "gap" }
+
+[[plans.near_in_step.stages]]
+like = "slash"

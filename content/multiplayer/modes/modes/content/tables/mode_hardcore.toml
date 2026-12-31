@@ -1,0 +1,30 @@
+# A campaign of its own, where a borg that is defeated is lost and one that is hurt stays so.
+
+name = { en = "Hardcore", fr = "Hardcore", de = "Hardcore", ja = "ハードコア" }
+menu = "story"
+play = 3
+counts = "battles"
+# It leads to the story, whose campaign is kept under the name of the mode.
+screen = "story"
+
+[story]
+en = """
+A fallen borg is lost, wounds never heal, and
+the enemies grow. No borg left: it is over."""
+fr = """
+Un borg détruit est perdu, rien ne se soigne,
+l'ennemi grandit. Plus de borg : c'est fini."""
+de = """
+Besiegte Borgs sind verloren, nichts heilt,
+die Gegner wachsen. Ohne Borg ist es aus."""
+ja = """
+たおれたボーグは もう もどらない。
+キズも なおらない。"""
+
+[campaign]
+# Energy from which a borg is rare, which only the others have.
+rare = 900
+# What the borgs of the other side gain in level and in skill as the battles of the campaign go by.
+growth = { from = 0, step = 0.12, most = 9 }
+# How many borgs of the other side out of a hundred give their place to a rare one, as the battles go by.
+rare_share = { from = 0, step = 0.5, most = 25 }

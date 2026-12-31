@@ -1,0 +1,22 @@
+# A great blast that swells as long as it lasts, a ring going away from it.
+# `extra` gives its first size and how much it grows by in a tick, for the size of what explodes, its ticks, the effect that
+# changes the lights and what is heard.
+first = "swells"
+
+[phases.swells]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.swells.enter]
+is_still = "true"
+"own.unit" = "projectile.size"
+size = "own.unit * projectile.extra.first"
+sound = "projectile.extra.sound"
+effect = "projectile.extra.light"
+leaves = "[#{ name: projectile.extra.ring, direction: vector(0, 0, 1), size: own.unit }]"
+
+[phases.swells.tick]
+size = "own.unit * (projectile.extra.first + projectile.extra.growth * projectile.phase_ticks)"
+
+[phases.swells.transitions.over]
+to = "end"
+when = "projectile.phase_ticks >= projectile.extra.ticks"

@@ -1,0 +1,29 @@
+# The unit is at once the borg `forms.near` tells, and strikes the way that one does in the air.
+# A borg with `turns_back_in_silence` in `extra` is not heard.
+# A borg with `turns_back_charged` in `extra` strikes with the attack `near_turned` of that one instead.
+stance = "striking"
+
+[enter]
+# It stays where it is until it strikes.
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+sound = "if borg.extra.contains(\"turns_back_in_silence\") { () } else { \"transform\" }"
+
+[transitions.strike]
+to = "near_in_air"
+form = "borg.forms.near"
+when = "true"
+
+[transitions.charge]
+to = "near_turned"
+form = "borg.forms.near"
+when = "borg.extra.contains(\"turns_back_charged\") && unit.grounded"
+priority = 10
+
+[transitions.charge_in_air]
+to = "near_turned_in_air"
+form = "borg.forms.near"
+when = "borg.extra.contains(\"turns_back_charged\") && !unit.grounded"
+priority = 10

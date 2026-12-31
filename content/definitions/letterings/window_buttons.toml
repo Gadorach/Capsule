@@ -1,0 +1,4 @@
+# The words of the buttons.
+based_on = "window_middle"
+edge = 1.6
+edge_colour = [16, 10, 48]

@@ -1,0 +1,90 @@
+based_on = "theta_shots"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "swelling_part", volleys = [[8]] }
+
+# It shoots again and again as long as the button is held, without turning any more once its first time to aim is over.
+[[plans.shot.stages]]
+sequence = "shot_0"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+glides_first = true
+keeps_ground = true
+pace = { marked = 0.0 }
+exits = [{ aimed = true, mark = 1, link = 1 }, { ticks = 30, mark = 1, link = 1 }]
+
+[[plans.shot.stages]]
+name = "shoots"
+glide = 0.95
+keeps_ground = true
+start = { fires = "shot", held_sound = "held_36", sound_needs = "shot" }
+exits = [
+    { held = true, has = "shot" },
+    { finished = true, over = "end" },
+    { moves = true, over = "end" },
+]
+
+[[plans.shot.stages]]
+sequence = "shot_3"
+start = { held_sound = "held_36" }
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+pace = { marked = 0.0 }
+exits = [
+    { aimed = true, mark = 1, link = 1, to = ["shoots"] },
+    { attack_ticks = 30, mark = 1, link = 1, to = ["shoots"] },
+]
+
+[[plans.shot_moving.stages]]
+sequence = "shot_6"
+turns = "always"
+turn_speed = "aim"
+pace = { marked = 0.0 }
+exits = [
+    { behind = true, stances = ["airborne", "boosting"], over = "shot_behind_in_boost" },
+    { behind = true, over = "shot" },
+    { aimed = true, mark = 1, link = 1 },
+    { ticks = 20, mark = 1, link = 1 },
+]
+
+[[plans.shot_moving.stages]]
+name = "shoots"
+start = { fires = "shot", held_sound = "held_36", sound_needs = "shot" }
+exits = [
+    { held = true, has = "shot", stances = ["running", "stepping", "airborne", "boosting"] },
+    { held = true, has = "shot", over = "shot" },
+    { finished = true, over = "end" },
+    { moves = true, over = "end" },
+]
+
+[[plans.shot_moving.stages]]
+sequence = "shot_9"
+start = { held_sound = "held_36" }
+turns = "always"
+turn_speed = "aim"
+pace = { marked = 0.0 }
+exits = [
+    { behind = true, stances = ["airborne", "boosting"], over = "shot_behind_in_boost" },
+    { behind = true, over = "shot" },
+    { aimed = true, mark = 1, link = 1, to = ["shoots"] },
+    { attack_ticks = 20, mark = 1, link = 1, to = ["shoots"] },
+]
+
+# It shoots at a target behind it as its fellow does, with the sound of its own gun.
+[[plans.shot_behind_in_boost.stages]]
+sequence = "shot_6"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+motion = "air"
+pace = { marked = 0.0 }
+exits = [{ aimed = true, mark = 1, link = 1 }, { ticks = 20, mark = 1, link = 1 }]
+
+[[plans.shot_behind_in_boost.stages]]
+heading = "kept"
+motion = "air"
+start = { fires = "shot", held_sound = "held_36", sound_needs = "shot", over = "fall" }

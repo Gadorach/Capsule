@@ -1,0 +1,190 @@
+# A small fighter that a fortress sends without end: it flies away from it, looks for something to aim at, flies to it,
+# shoots at it from close by, and starts again until it is destroyed or runs into something.
+# The memory of the unit counts those that fly.
+based_on = "launched_fighter"
+first = "goes_away"
+
+[phases.goes_away]
+endures = ["strikes", "walls", "limits", "time", "health", "pull"]
+is_pulled = true
+
+[phases.goes_away.enter]
+is_still = "true"
+sound = "projectile.extra.sound"
+"memory.fighters" = "memory.fighters + 1"
+"own.pitch" = "0.0"
+"own.yaw" = "unit.facing + projectile.extra.yaw"
+"own.roll" = "0.0"
+"own.climb" = "0.0"
+"own.speed" = "projectile.speed"
+"own.pace" = "projectile.extra.pace * (1.0 + (projectile.random(32) - 16) / 100.0)"
+"own.turn" = "projectile.extra.turn * (1.0 + (projectile.random(32) - 16) / 100.0)"
+"own.is_slow" = "true"
+"own.shots" = "0"
+"own.size" = "projectile.extra.first_size"
+"own.way" = "forward(own.yaw) + vector(0, projectile.extra.rise, 0)"
+size = "own.size"
+goal = "()"
+
+[phases.goes_away.tick]
+position = "projectile.position + own.way * own.speed"
+"own.size" = "own.size + (1.0 - own.size) * projectile.extra.growing"
+size = "own.size"
+
+[phases.goes_away.transitions.destroyed]
+to = "bursts"
+when = "projectile.health < 1.0 || projectile.is_swallowed"
+priority = 30
+
+[phases.goes_away.transitions.over]
+to = "slows"
+when = "projectile.phase_ticks >= projectile.extra.straight"
+
+# From then on it strikes what it meets.
+[phases.slows]
+endures = ["strikes", "walls", "limits", "time", "health", "pull"]
+is_pulled = true
+
+[phases.slows.enter]
+swing = "projectile.later_swing"
+"own.braking" = "(own.pace - own.speed) / projectile.extra.straight"
+
+[phases.slows.tick]
+position = "projectile.position + forward(own.yaw) * own.speed"
+"own.speed" = "own.speed + own.braking"
+
+[phases.slows.transitions.destroyed]
+to = "bursts"
+when = "projectile.health < 1.0 || projectile.has_struck || projectile.is_swallowed"
+priority = 30
+
+[phases.slows.transitions.over]
+to = "searches"
+when = "projectile.phase_ticks >= projectile.extra.straight"
+
+[phases.searches]
+endures = ["strikes", "walls", "limits", "time", "health", "pull"]
+is_pulled = true
+
+[phases.searches.enter]
+size = "1.0"
+"own.speed" = "own.pace"
+"own.is_down" = "false"
+goal = "()"
+
+[phases.searches.tick]
+"own.next" = "projectile.position + forward(own.yaw) * own.speed + vector(0, own.climb, 0)"
+"own.floor" = "if own.climb < 0.0 { stage.floor(own.next, -own.climb) } else { own.next.y }"
+"own.is_down" = "own.next.y < own.floor"
+position = "vector(own.next.x, max(own.next.y, own.floor), own.next.z)"
+goal = """
+let nearest = ();
+if unit.is_led {
+    for foe in unit.foes {
+        if nearest == () || (foe.centre - projectile.position).length < (nearest.centre - projectile.position).length {
+            nearest = foe;
+        }
+    }
+}
+nearest
+"""
+
+[phases.searches.transitions.destroyed]
+to = "bursts"
+when = "projectile.health < 1.0 || projectile.has_struck || projectile.is_swallowed || own.is_down"
+priority = 30
+
+[phases.searches.transitions.found]
+to = "turns"
+when = "projectile.has_target"
+priority = 10
+
+[phases.searches.transitions.over]
+to = "looks_elsewhere"
+when = "projectile.phase_ticks >= projectile.extra.patience"
+
+# It stays where it is while it turns to somewhere else.
+[phases.looks_elsewhere]
+endures = ["strikes", "walls", "limits", "time", "health", "pull"]
+is_pulled = true
+
+[phases.looks_elsewhere.enter]
+"own.left" = "projectile.extra.elsewhere"
+
+[phases.looks_elsewhere.tick]
+"own.yaw" = "own.yaw + min(own.left, own.turn)"
+"own.left" = "own.left - own.turn"
+direction = "turned(vector(0, 0, 1), own.pitch, own.yaw, own.roll)"
+height = "turned(vector(0, 1, 0), own.pitch, own.yaw, own.roll)"
+
+[phases.looks_elsewhere.transitions.destroyed]
+to = "bursts"
+when = "projectile.health < 1.0 || projectile.has_struck || projectile.is_swallowed"
+priority = 30
+
+[phases.looks_elsewhere.transitions.over]
+to = "searches"
+when = "own.left <= 0.0"
+
+[phases.turns]
+endures = ["strikes", "walls", "limits", "time", "health", "pull"]
+is_pulled = true
+
+[phases.turns.transitions.destroyed]
+to = "bursts"
+when = "projectile.health < 1.0 || projectile.has_struck || projectile.is_swallowed"
+priority = 30
+
+[phases.turns.transitions.lost]
+to = "searches"
+
+[phases.approaches]
+endures = ["strikes", "walls", "limits", "time", "health", "pull"]
+is_pulled = true
+
+[phases.approaches.tick]
+is_gone = "false"
+leaves = "[]"
+
+[phases.approaches.transitions.destroyed]
+to = "bursts"
+when = "projectile.health < 1.0 || projectile.has_struck || projectile.is_swallowed || own.is_down"
+priority = 30
+
+[phases.approaches.transitions.lost]
+to = "searches"
+
+[phases.leaves_target]
+endures = ["strikes", "walls", "limits", "time", "health", "pull"]
+is_pulled = true
+
+[phases.leaves_target.transitions.destroyed]
+to = "bursts"
+when = "projectile.health < 1.0 || projectile.has_struck || projectile.is_swallowed"
+priority = 30
+
+[phases.leaves_target.transitions.lost]
+to = "searches"
+
+[phases.rests]
+endures = ["strikes", "walls", "limits", "time", "health", "pull"]
+is_pulled = true
+
+[phases.rests.transitions.destroyed]
+to = "bursts"
+when = "projectile.health < 1.0 || projectile.has_struck || projectile.is_swallowed"
+priority = 30
+
+[phases.rests.transitions.lost]
+to = "searches"
+
+[phases.bursts]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.bursts.enter]
+leaves = "projectile.ends_as"
+"memory.fighters" = "memory.fighters - 1"
+
+[phases.bursts.transitions.over]
+to = "end"
+when = "true"

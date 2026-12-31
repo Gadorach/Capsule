@@ -1,0 +1,131 @@
+# A borg that comes back from its other form strikes with it.
+[actions]
+near_turned = "planned_strike"
+near_turned_in_air = "planned_strike"
+
+# Its near attacks have the names of the sequences this one plays in the air.
+[attacks]
+whirl_in_air = "near_2"
+
+# Nothing gathers then.
+[extra]
+closed_during = { near_turned = ["shot_charged"], near_turned_in_air = ["shot_charged"] }
+
+[plans.near_turned]
+raises_dust = false
+like = "whirl"
+recovery = 4
+
+[plans.near_turned_in_air]
+like = "whirl_in_air"
+recovery = 4
+
+# A weapon that turns on itself as long as the button is held, and shoots all the while.
+[plans.whirl]
+recovery = 4
+
+[[plans.whirl.stages]]
+sequence = "near_0"
+turns = "always"
+pitch_damping = 0.9
+glide = 0.95
+keeps_ground = true
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.whirl.stages]]
+turns = "aims"
+pitch_damping = 0.9
+glide = 0.95
+glide_slows = { within = 200, share = 0.5 }
+keeps_ground = true
+button = "own"
+exits = [{ finished = true, released = true, to = ["stop"] }, { finished = true }]
+
+[[plans.whirl.stages]]
+name = "whirl"
+turns = "aims"
+pitch_damping = 0.9
+glide = 0.95
+glide_slows = { within = 200, share = 0.5 }
+keeps_ground = true
+button = "own"
+held_sound = "whirl"
+exits = [
+    { ticks = 2, released = true, to = ["stop"] },
+    { ticks = 4, times = 150, to = ["shoot"] },
+    { ticks = 4, to = ["stop"] },
+]
+
+[[plans.whirl.stages]]
+name = "shoot"
+like = "whirl"
+keeps_ground = true
+start = { fires = "shot_charged" }
+
+[[plans.whirl.stages]]
+name = "stop"
+sequence = "near_1"
+heading = "kept"
+glide = 0.95
+marked_pitch_damping = 0.9
+falls_when_free = true
+keeps_ground = true
+exits = [{ finished = true, over = "end" }]
+
+# In the air, the whole body tilts as it aims.
+[plans.whirl_in_air]
+recovery = 4
+
+[[plans.whirl_in_air.stages]]
+sequence = "whirl_in_air"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.whirl_in_air.stages]]
+turns = "aims"
+pitches = "aims"
+tilts = true
+glide = 0.95
+glide_slows = { within = 200, share = 0.5 }
+keeps_ground = true
+button = "own"
+exits = [{ finished = true, released = true, to = ["stop"] }, { finished = true }]
+
+[[plans.whirl_in_air.stages]]
+name = "whirl"
+turns = "aims"
+pitches = "aims"
+tilts = true
+glide = 0.95
+glide_slows = { within = 200, share = 0.5 }
+button = "own"
+held_sound = "whirl"
+exits = [
+    { ticks = 2, released = true, to = ["stop"] },
+    { ticks = 4, times = 150, to = ["shoot"] },
+    { ticks = 4, to = ["stop"] },
+]
+
+[[plans.whirl_in_air.stages]]
+name = "shoot"
+like = "whirl"
+start = { fires = "shot_charged" }
+
+[[plans.whirl_in_air.stages]]
+name = "stop"
+sequence = "near_3"
+heading = "kept"
+glide = 0.95
+marked_pitch_damping = 0.9
+tilts = true
+falls_when_free = true
+keeps_ground = true
+exits = [
+    { finished = true, landed = true, over = "land" },
+    { finished = true, over = "end" },
+]

@@ -1,0 +1,42 @@
+# A unit that floats starts to move ahead, or in reverse towards what is behind it, while it turns.
+stance = "running"
+motion = "air"
+
+[enter]
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+heading = "input.heading"
+"memory.turn" = "angle_between(unit.facing, input.heading)"
+"memory.angle" = "abs(memory.turn)"
+"memory.is_reversed" = "memory.angle >= 135.0"
+"memory.target" = "if memory.is_reversed { input.heading + 180.0 } else { input.heading }"
+"memory.turned" = "min(memory.angle, 180.0 - memory.angle)"
+"memory.turn_ticks" = """
+let ticks = borg.movement.walk.turn_ticks;
+(ticks[0] + (ticks[2] - ticks[0]) * memory.turned / 90.0).to_int()
+"""
+"memory.turn_step" = "turn_step(memory.turned, memory.turn_ticks)"
+"memory.turn_length" = "turn_length(memory.turned, memory.turn_ticks)"
+speed = "borg.movement.walk.speeds[direction(memory.angle, 5)]"
+# Quarter of a turn the way is in: ahead, to the left, behind, to the right.
+"memory.quarter" = "((memory.turn / 90.0).round().to_int() + 4) % 4"
+jets = "if borg.movement.is_on_jets { [[0], [3], [1], [4]][memory.quarter] } else { [] }"
+
+# It neither moves nor turns in its first tick.
+[tick]
+stays_put = "unit.ticks < 1"
+facing = """
+if unit.ticks < 1 { unit.facing } else { approach(unit.facing, memory.target, memory.turn_step) }
+"""
+
+[transitions.stop]
+to = "stop"
+when = "!input.moves"
+priority = 20
+
+# It still goes as slowly in the tick its turn ends in.
+[transitions.run]
+to = "run"
+when = "unit.ticks > memory.turn_length"
+priority = 10

@@ -1,0 +1,9 @@
+# A screen that says who the player is and goes back to the title.
+palette = "letters"
+texts = { messages = { file = "msg00.mdt" } }
+
+[values]
+title = "title"
+name = "AB"
+words = { en = "{colour 21}G Red{colour}\n{0}" }
+colour = 20

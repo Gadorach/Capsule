@@ -1,0 +1,12 @@
+# What Discord shows of the giant battle, when the mod that tells it what the player does is on.
+
+[screens.giant_players]
+first = [{ en = "Giant battle", fr = "Mêlée géante", de = "Riesenschlacht", ja = "ジャイアントバトル" }]
+second = [{ en = "Gathers the fighters", fr = "Réunit les combattants", de = "Sammelt die Kämpfer" }]
+pictures = [{ name = "challenge" }]
+
+[screens.giant_fight]
+first = [{ en = "Giant battle", fr = "Mêlée géante", de = "Riesenschlacht", ja = "ジャイアントバトル" }]
+second = [{ en = "Plays {borg}", fr = "Joue {borg}", de = "Spielt {borg}" }]
+pictures = [{ name = "arena_{stage}" }, { name = "challenge" }]
+badge = { name = "challenge" }

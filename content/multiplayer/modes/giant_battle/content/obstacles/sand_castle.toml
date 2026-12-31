@@ -1,0 +1,26 @@
+scene = { file = "garden_obstacles.glb" }
+piece = 50
+base = 51
+health = 100.0
+volumes = [
+    { centre = [0.0, 210.0, 0.0], shape = "cylinder", half_height = 210.0, radius = 235 },
+    { centre = [0.0, 540.0, 0.0], shape = "cylinder", half_height = 130.0, radius = 128 },
+]
+platforms = [
+    { centre = [0.0, 210.0, 0.0], shape = "cylinder", half_height = 210.0, radius = 235 },
+    { centre = [0.0, 540.0, 0.0], shape = "cylinder", half_height = 130.0, radius = 128 },
+]
+debris = [
+    { piece = 52, offset = [-115.0, 130.0, 100.0] },
+    { piece = 53, offset = [120.0, 130.0, 95.0] },
+    { piece = 54, offset = [-100.0, 140.0, -110.0] },
+    { piece = 55, offset = [115.0, 120.0, -105.0] },
+    { piece = 56, offset = [0.0, 350.0, 0.0] },
+    { piece = 57, offset = [0.0, 540.0, 0.0] },
+    { piece = 58, offset = [0.0, 800.0, 0.0] },
+]
+
+[returns]
+wait_ticks = 600
+depth = 985.0
+rise_ticks = 60

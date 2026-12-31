@@ -1,0 +1,11 @@
+based_on = ["valkyrie_strikes", "valkyrie_shots", "valkyrie_shot_charged"]
+
+# It shoots once at a time.
+[extra.strafe]
+shots = 1
+reload = 20
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "ring_shot", volleys = [[0, 1, 2, 3, 4]], sound = 0xec }
+shot_charged = { table = "ring_circle", volleys = [[0]], sound = 0xed }

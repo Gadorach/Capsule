@@ -1,0 +1,63 @@
+# The same thrower with another weapon.
+based_on = "pl0202"
+
+# Its right hand goes away with its last shot, and grows again once it can shoot.
+[parts]
+right_forearm.changes.drawn.growth = 0.1
+right_hand.changes.drawn.growth = 0.1
+
+# Nothing takes its shadow away.
+[extra.scattering]
+keeps_shadow = true
+
+# It goes on throwing with an empty hand, and cannot strike without the weapon of its special attack.
+[extra.closed_without]
+shot = { remove = true }
+near = ["sword"]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { volleys = [[1]], takes = [], gives_back = false }
+special = { volleys = [[1]] }
+
+# It rises and throws its weapon with all its strength, then falls.
+[plans.special]
+raises_dust = false
+recovery = 1
+
+[[plans.special.stages]]
+name = "draw"
+sequence = "special_2"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+start = { plays_at_once = true, vertical_speed = 40 }
+damping = 0.9
+exits = [{ mark = "positive", to = ["throw"] }]
+
+[[plans.special.stages]]
+name = "draw_in_air"
+like = "draw"
+sequence = "special_2"
+start = { plays_at_once = true }
+keeps_ground = true
+
+[[plans.special.stages]]
+name = "throw"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+damping = 0.9
+start = { fires = "special" }
+exits = [{ mark = "negative" }]
+
+[[plans.special.stages]]
+turns = "always"
+turn_speed = "aim"
+exits = [{ finished = true, stops = true }]
+
+[[plans.special.stages]]
+start = { clip = "fall", falls = true }
+exits = [{ landed = true, over = "land" }, { ticks = 120, recovery = 0 }]

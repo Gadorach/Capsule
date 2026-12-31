@@ -1,0 +1,28 @@
+# The results of two players, one above the other.
+views = 2
+
+[common]
+shows = "lines"
+speaks = false
+stretch = 2.0
+divider = { piece = 62, place = [0.0, 0.0, -890.0] }
+
+[common.board]
+# Rows that are out of the view at first, one more when there is a bonus.
+hidden = 4
+reading = { pace = 8.0 }
+
+[common.lines]
+step = -54.04
+size = [1.0, 2.0]
+
+[common.word]
+height = 0.0
+size = [1.0, 2.0]
+
+[common.prompt]
+place = [188.0, -125.32, -600.0]
+size = [1.0, 2.0]
+
+[common.arrows]
+size = [1.0, 2.0]

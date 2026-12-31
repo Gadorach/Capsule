@@ -1,0 +1,61 @@
+# Two teams of up to eight commanders in a garden as big as a park for borgs.
+
+name = { en = "Giant battle", fr = "Mêlée géante", de = "Riesenschlacht", ja = "ジャイアントバトル" }
+menu = "challenge"
+play = 1
+counts = "battles"
+screen = "giant_players"
+
+[story]
+en = """
+Two teams in a giant garden,
+up to 16 commanders."""
+fr = """
+Deux équipes dans un jardin géant,
+jusqu'à 16 commandants."""
+de = """
+Zwei Teams in einem riesigen Garten,
+bis zu 16 Commander."""
+ja = """
+おおきな にわで ２チームが たたかう。
+さいだい １６にん。"""
+
+[battle]
+stage = "giant_garden"
+ticks_by_second = 60
+# Most borgs of a force that fight, one after the other then again.
+slots = 6
+# Dearest borg of the forces of the machine, and their level.
+dearest = 1200
+level = 2
+# Most players who can share a screen.
+together = 4
+
+# What the first player can change, and the choice that is made at first.
+[rules.fighters]
+name = { en = "Fighters", fr = "Combattants", de = "Kämpfer", ja = "にんずう" }
+choices = [2, 4, 6, 8, 10, 12, 14, 16]
+first = 7
+
+[rules.energy]
+name = { en = "Energy", fr = "Énergie", de = "Energie", ja = "エナジー" }
+choices = [500, 1000, 1500, 2000, 3000]
+first = 1
+
+[rules.minutes]
+name = { en = "Minutes", fr = "Minutes", de = "Minuten", ja = "じかん" }
+choices = [3, 5, 10, 15, 20]
+first = 2
+
+[rules.skill]
+name = { en = "Machine", fr = "Machine", de = "Computer", ja = "ＣＰＵ" }
+choices = [2, 5, 8, 11, 15]
+first = 2
+# What is written instead of the choice.
+words = [
+    { en = "Easy", fr = "Facile", de = "Leicht", ja = "よわい" },
+    { en = "Normal", fr = "Normal", de = "Normal", ja = "ふつう" },
+    { en = "Good", fr = "Bon", de = "Gut", ja = "つよい" },
+    { en = "Hard", fr = "Dur", de = "Schwer", ja = "とてもつよい" },
+    { en = "Expert", fr = "Expert", de = "Experte", ja = "さいきょう" },
+]

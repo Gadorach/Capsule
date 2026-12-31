@@ -1,0 +1,7 @@
+# The fire that goes ahead of a unit that flies in it.
+spot = { joint = 1, turns_with_joint = true, offset = [0.0, 0.0, 100.0], follows = true }
+
+[[pieces]]
+piece = 13
+frame = 0.0
+turn = [90.0, 0.0, 0.0]

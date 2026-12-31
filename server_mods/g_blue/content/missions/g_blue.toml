@@ -1,0 +1,72 @@
+unlock = [[{ test = "won", mission = "mission_002" }]]
+place = 0
+arena = "bathroom"
+opponents = ["g_blue", 0]
+before = [
+    { act = "scene_music", music = 25 },
+    { act = "show", seat = 0, figure = 0 },
+    { act = "show", seat = 1, figure = 14 },
+    { act = "say", seat = 1, text = { fr = "Quelqu'un nous attend\ndans la salle de bain.", en = "Someone is waiting for us\nin the bathroom.", de = "Im Badezimmer wartet\njemand auf uns." } },
+    { act = "show", seat = 2, figure = "g_blue" },
+    { act = "say", seat = 2, text = { fr = "Je suis {colour 21}G Bleu{colour}.\nMontre-moi ta force !", en = "I am {colour 21}G Blue{colour}.\nShow me your strength!", de = "Ich bin {colour 21}G Blau{colour}.\nZeig mir deine Kraft!" } },
+]
+after_win = [
+    { act = "add_energy", energy = 10 },
+    { act = "scene_music", music = 25 },
+    { act = "show", seat = 0, figure = 0 },
+    { act = "show", seat = 1, figure = 14 },
+    { act = "show", seat = 2, figure = "g_blue" },
+    { act = "say", seat = 2, text = { fr = "Bien joué. À partir\nd'aujourd'hui, je suis avec toi !", en = "Well done. From today on,\nI fight with you!", de = "Gut gemacht. Ab heute\nkämpfe ich mit dir!" } },
+    { act = "join", commander = "g_blue", text = { fr = "G Bleu rejoint\nla Gotcha Force !", en = "G Blue has joined\nthe Gotcha Force!", de = "G Blau ist jetzt\nin der Gotcha Force!" } },
+    { act = "hide", seat = 2 },
+    { act = "give_borg", borg = "g_blue", colour = 0 },
+]
+after_loss = [
+    { act = "scene_music", music = 25 },
+    { act = "show", seat = 2, figure = "g_blue" },
+    { act = "say", seat = 2, text = { fr = "Reviens quand tu veux.\nJe ne bouge pas d'ici.", en = "Come back anytime.\nI am not going anywhere.", de = "Komm jederzeit wieder.\nIch bleibe hier." } },
+]
+
+[title]
+de = "Duell im Badezimmer"
+en = "Bathroom duel"
+fr = "Duel dans la salle de bain"
+
+[battle]
+stage = "bathroom"
+music = 10
+objective = 2
+commanders_speak = false
+
+[battle.ending]
+
+[[battle.teams]]
+has_energy = true
+only_players_cost = true
+seeks_players = false
+handicap = 0
+halves_machine = true
+gathers_by_commander = true
+commanders = [
+    { is_player = true, squad = [], repeats = false, level = 0, skill = 0, manner = 0, start = { place = [-600.0, 0.0, -3000.0], facing = "centre", arrival = 0 } },
+    { is_player = false, squad = [], repeats = false, level = 0, skill = 0, manner = 0, start = { place = [-1200.0, 0.0, -3000.0], facing = "centre", arrival = 0 } },
+]
+
+[[battle.teams]]
+has_energy = true
+only_players_cost = false
+seeks_players = true
+handicap = 20
+halves_machine = false
+gathers_by_commander = false
+waves = [
+    [
+        { delay = 0, wait = 0, most_units = 5, most_special = 5, act = "silence" },
+        { delay = 75, wait = 0, most_units = 5, most_special = 5, act = "watch", borg = "g_blue", joint = 3, distance = 600.0, ticks = 110, stops = false },
+        { delay = 48, wait = 0, most_units = 5, most_special = 5, act = "speak", commander = "g_blue", text = 30, shows_face = true, waits = false },
+        { delay = 72, wait = 0, most_units = 5, most_special = 5, act = "end_silence" },
+    ],
+]
+commanders = [
+    { commander = "g_blue", is_player = false, repeats = false, level = 0, skill = 3, manner = 0, squad = [{ borg = "g_blue" }], start = { place = [300.0, 0.0, 700.0], facing = "centre", arrival = 0 } },
+]

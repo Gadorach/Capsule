@@ -1,0 +1,13 @@
+# The line a drone shoots, from where it is to the distance the shots of its unit reach, through what the unit aims at.
+# It stops at the stage at its widest. `extra` also gives what flashes there.
+based_on = "swelling_line"
+
+[phases.swells.enter]
+tail = "projectile.position"
+direction = "(unit.aim_point - projectile.position).normalized"
+position = "projectile.position + projectile.direction * borg.ranges.shot"
+
+[phases.shines.enter]
+"own.met" = "stage.crossing(projectile.tail, projectile.position)"
+position = "if own.met == () { projectile.position } else { own.met.place }"
+leaves = "if own.met == () { [] } else { [#{ name: projectile.extra.flash, position: own.met.place }] }"

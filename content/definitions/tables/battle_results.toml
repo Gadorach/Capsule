@@ -1,0 +1,183 @@
+# What the players read once a battle is over: all that does not depend on how the screen is shared.
+# A table of `layouts` completes or replaces what is here for each way to share it.
+
+field_of_view = 30
+layouts = ["battle_results_one", "battle_results_two", "battle_results_four"]
+scene = "results"
+# How much wider than the whole screen a view is, the pieces keeping their place in it.
+stretch = 1.0
+
+# The light each piece gets with the one that comes from everywhere: the first one, unless it is in a group here, from
+# its first piece to its last one.
+[[lights]]
+light = 1
+pieces = [[1, 34], [37, 47], [62, 63], [70, 70]]
+
+[[lights]]
+light = 2
+pieces = [[35, 36], [53, 55]]
+
+[[lights]]
+light = 3
+pieces = [[84, 84]]
+
+# The board everything else is on, which leaves upwards.
+[board]
+height = 2.2
+depth = -640.0
+leaving = 20.0
+
+# How the player goes through a board that is higher than the view: a line at each press, a share of it at each
+# tick while the button is held, after a wait.
+[board.reading]
+held = 0.25
+wait = 4
+pace = 4.0
+
+[lines]
+top = 110.28
+step = -27.02
+# How far below their places the rows start, the ticks each one waits after the one before it, and their speed.
+far = 300.0
+wait = 4
+pace = 8.0
+size = [1.0, 1.0]
+plate = { piece = 1, depth = -0.5 }
+label_x = -137.3306
+
+# Digits, the red ones of a negative number coming after the others.
+[lines.digits]
+piece = 30
+negative = 10
+largest = 99999
+count = 5
+# Places of the digits of a number, of a share and of points.
+numbers = [-4.6266, 6.0734, 16.7734, 27.4734, 38.1734]
+shares = [-9.0766, 1.6234, 12.3234, 27.4734, 38.1734]
+points = [75.0734, 85.7734, 96.4734, 107.1734, 117.8734]
+# Digits of a share after the point, which is a piece of its own.
+decimals = 2
+decimal_point = { piece = 29, place = [18.7534, 0.0, 0.1] }
+minus = { piece = 70, shift = -10.7 }
+unit_x = 43.3234
+points_unit = { piece = 28, x = 123.0234 }
+
+# Pieces of what a number counts, for those that are written.
+[lines.units]
+times = 24
+borgs = 25
+percents = 26
+
+# What each row tells, from the top.
+[[lines.kinds]]
+label = 3
+number = "attacks"
+unit = "times"
+
+[[lines.kinds]]
+label = 4
+share = "accuracy"
+unit = "percents"
+
+[[lines.kinds]]
+label = 6
+share = "dodges"
+unit = "percents"
+
+[[lines.kinds]]
+label = 7
+number = "defeats"
+unit = "borgs"
+
+[[lines.kinds]]
+label = 8
+number = "energy_destroyed"
+points = "gains"
+
+[[lines.kinds]]
+label = 9
+number = "losses"
+unit = "borgs"
+
+[[lines.kinds]]
+label = 10
+number = "energy_lost"
+points = "costs"
+
+[[lines.kinds]]
+label = 14
+number = "ally_losses"
+unit = "borgs"
+
+# Only for the unit that has given the first hit.
+[[lines.kinds]]
+label = 13
+points = "bonus"
+is_rare = true
+
+[[lines.kinds]]
+label = 20
+points = "total"
+
+[score]
+gains = "score_gains"
+costs = "score_losses"
+bonus = 5000
+
+# The word of the victory or of the defeat.
+[word]
+won = 35
+lost = 36
+height = 15.26
+depth = -619.75
+size = [1.0, 1.0]
+# Tick and size.
+sizes = [[0, 5.0], [10, 0.8], [14, 1.2], [18, 0.8], [22, 1.0]]
+settled = 22
+# Turn of what moves it from then on, in degrees at each tick.
+beat = 5.99853515625
+leaving = -20.0
+far = -400.0
+
+# The victory swells and sparkles.
+[word.joy]
+swelling = 0.2
+piece = 55
+wait = 4
+count = 3
+reach = [76.17, 24.5, 3.25]
+size = 2.0
+shrinking = 0.25
+
+# The defeat sways, three pieces turning around it.
+[word.sorrow]
+swaying = [10.0, 4.0]
+piece = 54
+count = 3
+reach = [82.17, 12.25, 3.5]
+# Angles from a piece to the next one, then turns at each tick, in degrees: around it, up and down, and its own.
+apart = [119.99816894531, 90.0, 22.5]
+first = [0.0, -90.0, 0.0]
+turns = [2.8125, 11.25, 5.625]
+
+# The button that goes on, whose last two pieces take turns.
+[prompt]
+# The sides of its view it goes with, across then upwards.
+hold = [1.0, -1.0]
+place = [188.0, -145.32, -600.0]
+size = [1.0, 1.0]
+beat = 16
+pieces = [
+    { piece = 58, place = [0.0, 0.0, 0.0] },
+    { piece = 59, place = [0.0, 7.32, 0.5] },
+    { piece = 60, place = [0.0, -2.455, 0.25] },
+    { piece = 61, place = [0.0, -2.455, 0.25] },
+]
+
+# The arrows over and under the rows, when there are more of them.
+[arrows]
+piece = 53
+heights = [147.0, -133.6]
+depth = -638.0
+size = [1.0, 1.0]
+beat = 16

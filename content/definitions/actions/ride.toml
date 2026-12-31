@@ -1,0 +1,25 @@
+# The unit is a part of the borg another one moves, and only attacks while they do nothing together.
+stance = "carried"
+motion = "air"
+
+[enter]
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+"memory.fires_together" = "false"
+
+[tick]
+"memory.was_firing_together" = "memory.fires_together"
+"memory.fires_together" = "unit.partner != () && unit.partner.role.starts_with(\"special_charged\")"
+camera = "if memory.fires_together && !memory.was_firing_together { \"attack_from_far_below\" }"
+
+[transitions.shot]
+to = "shot"
+when = "input.attack_pressed && memory.can_shoot && !memory.fires_together"
+priority = 20
+
+[transitions.special]
+to = "special"
+when = "memory.calls_special && memory.can_attack && !memory.fires_together"
+priority = 10

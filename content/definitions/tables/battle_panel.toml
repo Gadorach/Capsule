@@ -1,0 +1,266 @@
+# What the players read over a battle: all that does not depend on how the screen is shared.
+# A table of `layouts` gives the elements of each way to share it, and completes or replaces what is here.
+
+field_of_view = 30
+layouts = ["battle_panel_one", "battle_panel_two", "battle_panel_four"]
+# Elements of a view that make its unit speak.
+speaking = ["threats", "alert"]
+
+[banner]
+place = [0.0, 0.0, -320.0]
+# Tick and size.
+sizes = [[0, 0.0], [8, 0.8], [10, 1.0], [11, 0.8], [12, 1.0]]
+
+[banner.words]
+ready = { piece = 40, ticks = 90 }
+fight = { piece = 47, ticks = 30 }
+over = { piece = 41, ticks = 90 }
+draw = { piece = 42, ticks = 90 }
+
+# The energy of the teams.
+[gauges]
+# How far the gauges come from, and the ticks they take.
+far = -240.0
+arriving = 20
+# Length of a full gauge, and the share under which it is not drawn.
+length = 150.0
+shortest = 0.01
+# Turns of the copies of each bar around its length.
+turns = [0.0]
+digits = 6
+spacing = 8.2152
+digits_rise = 0.25
+# Gap under which the number changes by one at a time.
+slow_gap = 60
+loss = { colour = [1.0, 0.918, 0.0], shade = [0.898, 0.698, 0.0] }
+
+# How what tells of a unit comes and goes with its borg.
+[slide]
+# How far it comes from, or nothing when it grows from its own middle instead.
+far = 200.0
+ticks = 20
+# Ticks it stays once the unit has been defeated.
+patience = 30
+
+[health]
+slow_gap = 30
+# Share of the hit points under which it blinks, and the ticks of each of its two looks.
+low = 0.3
+blink = 8
+turn = 0.0
+
+[health.back]
+piece = 25
+depth = -0.25
+dark = { colour = [0.0, 0.0, 0.0], opacity = 0.33 }
+lit = { colour = [1.0, 0.098, 0.0], opacity = 0.8 }
+
+[health.digits]
+most = 9999
+first = 18
+others = 19
+# From a digit to the same one while it blinks.
+lit = 2
+size = 1.0
+
+[weapons]
+turn = 0.0
+# Turn of the chamber in a tick, and the ticks it turns after a shot.
+chamber_turn = 22.5
+shot_ticks = 10
+# Ticks of each of the two looks of a weapon that is empty.
+blink = 16
+
+[[weapons.slots]]
+buttons = ["shot", "near"]
+chamber = 30
+
+[[weapons.slots]]
+buttons = ["special"]
+chamber = 31
+
+[weapons.back]
+dark = { colour = [0.0, 0.0, 0.0], opacity = 0.4 }
+lit = { colour = [1.0, 0.1, 0.0], opacity = 1.0 }
+
+# The mark of a strong attack that is ready: its beat in a tick, in degrees, and the ticks of each of its two looks.
+[weapons.mark]
+turn = 5.99854
+blink = 4
+looks = [2.0, 1.0]
+
+[weapons.digits]
+piece = 19
+dark_piece = 21
+most = 999
+size = 1.0
+
+# The time left. A time is a number of ticks.
+[timer]
+second = 60
+most = 999
+dial = 15
+# How many times the full time is cut to fill the timer at the start.
+filling = 80
+# Seconds under which it blinks, and the ticks of each of its two looks.
+late = 30
+blink = 8
+
+[timer.back]
+piece = 14
+depth = -0.6
+dark = { colour = [0.0, 0.0, 0.0], opacity = 0.33 }
+lit = { colour = [1.0, 0.1, 0.0], opacity = 0.8 }
+
+# The first digit is not drawn as the others are.
+[timer.digits]
+last = 16
+others = 17
+lit = 4
+
+# What is used of the quick moves, or of the jumps in the air.
+[boost]
+gauge = { piece = 22 }
+
+[boost.jumps]
+piece = 23
+x = 0.0
+shift = 0.0
+z = -640.0
+size = 1.0
+# Ticks a jump takes to go out.
+ticks = 30
+
+# Arrows around the battle, for the enemies that aim at the player and for what they shoot.
+[threats]
+states = ["aim", "shot"]
+# Fewest ticks an arrow keeps what it shows.
+ticks = 30
+# Largest angles of what is ahead and of what is on a side.
+ahead = 56.25
+aside = 123.75
+# Largest angle between the way of a shot and the player.
+cone = 30.0
+# Frame of the second part of an arrow from which the first one shows.
+late = 16
+beat = { turn = 22.5, size = 1.05, change = 0.05 }
+# Depths of the first part of an arrow, and of the second one.
+depths = [-649.5, -650.0]
+
+# Ahead, to the left, behind and to the right. The turns are those around the vertical and around the way ahead.
+[[threats.sides]]
+size = 0.7
+aim = [{ piece = 37, turns = [0.0, 0.0] }, { piece = 39, turns = [0.0, 0.0] }]
+shot = [{ piece = 32, turns = [0.0, 0.0] }, { piece = 33, turns = [0.0, 0.0] }]
+
+[[threats.sides]]
+size = 1.0
+aim = [{ piece = 37, turns = [0.0, 0.0] }, { piece = 38, turns = [0.0, 0.0] }]
+shot = [{ piece = 34, turns = [0.0, 0.0] }, { piece = 36, turns = [0.0, 0.0] }]
+
+[[threats.sides]]
+size = 1.0
+aim = [{ piece = 37, turns = [0.0, 0.0] }, { piece = 38, turns = [0.0, 90.0] }]
+shot = [{ piece = 35, turns = [0.0, 0.0] }, { piece = 36, turns = [0.0, 90.0] }]
+
+[[threats.sides]]
+size = 1.0
+aim = [{ piece = 37, turns = [0.0, 0.0] }, { piece = 38, turns = [180.0, 0.0] }]
+shot = [{ piece = 34, turns = [180.0, 0.0] }, { piece = 36, turns = [180.0, 0.0] }]
+
+# Hits in a row: a row lasts some ticks after its last hit, and shakes when it changes.
+[combo]
+most = 999
+ticks = 60
+digits_depth = -0.25
+shake = { ticks = 8 }
+
+# How far the whole goes from its place, for a language whose word is wider.
+shift = 0.0
+
+# The digits go from the last one to the first one, the word going further by `label_step` at each of them after the
+# first one.
+[combo.rows.enemies]
+label = 83
+label_rise = 0.0
+label_step = 0.0
+digit = 82
+
+[combo.rows.allies]
+label = 85
+label_step = 0.0
+start = { piece = 86 }
+digit = 84
+
+# The borg the player can call: what is behind it, its word and the arrows that change it, which blink.
+[reserve]
+back = 114
+label = 115
+arrows = 116
+# How far behind the borg the first one is, and the others in front of it.
+depth = 0.5
+# Ticks a blink lasts, and those the arrows are shown.
+beat = { ticks = 70, lit = 50 }
+
+# What a team has gathered to burst: it fills, then glows once it is full.
+[burst]
+wheel = 57
+# Frame of the full gauge.
+fill = { piece = 58, rise = 0.5, last = 19.0 }
+glow = { first = 20.0, step = 0.1, length = 7.0 }
+# Turn of the wheel in a tick, and the ticks it turns once the gauge has changed.
+turn = 11.25
+ticks = 30
+sound = 0x78
+
+# The sign of a weapon that has nothing left to shoot when it is used.
+[alert]
+frame = 60
+signs = { shot = 102, special = 103 }
+ticks = 60
+blink = 8
+
+# What turns over the unit a player aims at. The places are those of a flat layer.
+[reticle]
+pieces = { reached = 48, far = 49 }
+turn = 5.625
+# Size of a flat layer, the shape of the picture, and how much shorter than wide a point of the flat layer is.
+flat = [640.0, 448.0]
+aspect = 1.3333334
+squash = 0.9333333
+
+# An ally the player aims at, whose mark only turns for a borg that does something for its allies.
+[reticle.friend]
+mark = 55
+helped = 51
+far = 52
+
+# The ring of a unit that is near enough to be struck, and the ranges for what the borg does.
+[reticle.near]
+piece = 50
+glow_turn = 22.5
+glow_end = 180.0
+ranges = { standing = "near", airborne = "near_in_air", boosting = "near_in_boost" }
+
+[reticle.health]
+piece = 81
+place = [40.0, 40.0]
+left = [0.0, 1.0, 0.0]
+lost = [1.0, 0.0, 0.0]
+# Ticks the bar takes to go away with the unit.
+ticks = 10
+
+# The name of who leads the unit: its letters, 23 points high, are drawn at 0.8 of their size every 21 points.
+[reticle.name]
+texts = "messages"
+place = [44.0, 45.0]
+height = 18.4
+size = 0.7666667
+advance = 16.8
+colour = 0
+
+# What the allies aim at, and the frame around each of them.
+[reticle.allies]
+reached = 53
+far = 54
+frame = 56

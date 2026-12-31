@@ -1,0 +1,32 @@
+# What the last borg to fight says, by the numbers of the clips of its voice, and when the music changes.
+
+[extra.garrison]
+music = { list = "final_music", step = 3, fade_ticks = 32 }
+
+[extra.garrison.words]
+speaker = 18
+hurt = [11, 12, 13, 14, 15, 11, 12, 15]
+opens = [17, 18]
+tower_falls = [10, 9, 9, 16]
+barrier_struck = [36, 37, 36, 41, 37, 41, 36, 41]
+# What it says while its core shows, for each step, a number under 0 being a silence, and the ticks that follow.
+exposed = [
+    [-1, -1, -1, -1, -1, -1, -1, -1],
+    [6, 6, 5, 5, -1, -1, -1, -1],
+    [6, 6, 5, 5, 4, 4, -1, -1],
+    [6, 5, 5, 5, 4, 4, 3, 3],
+    [1, 1, 2, 2, 3, 3, 4, 4],
+    [0, 1, 2, 2, 3, 3, 4, 4],
+    [0, 0, 1, 1, 2, 2, 3, 4],
+    [-1, -1, -1, -1, -1, -1, -1, -1],
+]
+waits = { silent = 30, said = 240 }
+
+# Its talks: soon after its arrival, then at its last step while its core shows.
+[extra.garrison.words.first]
+ticks = 300
+clips = [22, 33, 25, 26, 34, 35]
+
+[extra.garrison.words.last]
+step = 7
+clips = [23, 39]

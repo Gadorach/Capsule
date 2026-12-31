@@ -1,0 +1,201 @@
+# A unit with wings turns its whole body to its target and shoots as it flies in any direction.
+stance = "shooting"
+motion = "air"
+
+[enter]
+"memory.strafe" = """
+let usual = #{
+    aim_ticks: 4, turn_ticks: (), fires: (), lowers: (), legs: (), wings: (), ready: "aimed", recovery: (),
+    has_recoil: false, waits_for_clip: false, stops_empty: false, starts_again: false
+};
+usual + borg.extra.strafe
+"""
+# It aims, shoots its burst, then lowers its weapon.
+"memory.phase" = "\"aims\""
+# The quarter it goes to: 0 when it stays, then 1 ahead, 2 to the left, 3 back and 4 to the right.
+"memory.way" = "0"
+"memory.poses" = "\"aims\""
+"memory.shots" = "0"
+"memory.wait" = "0"
+"memory.lower_ticks" = "0"
+"memory.is_pressed" = "false"
+"memory.ends" = "false"
+# A unit that was standing starts from a standstill.
+"memory.was_still" = "memory.stance in [\"standing\", \"landing\"]"
+speed = "if memory.was_still { 0.0 } else { unit.speed }"
+acceleration = "if memory.was_still { 0.0 } else { unit.acceleration }"
+gravity = "0"
+
+[tick]
+# It looks at its target when it can end its turn in this tick.
+"memory.is_aimed" = """
+!unit.has_target || abs(angle_between(unit.facing, unit.target_heading)) <= borg.aim.turn_rate
+"""
+facing = "if unit.has_target { approach(unit.facing, unit.target_heading, borg.aim.turn_rate) } else { unit.facing }"
+tilt = "if unit.has_target { approach(unit.tilt, unit.target_tilt, borg.aim.turn_rate) } else { unit.tilt * 0.9 }"
+"memory.last_way" = "memory.way"
+"memory.way" = """
+if input.moves {
+    1 + (floor((angle_between(unit.facing, input.heading) + 45.0) / 90.0).to_int() + 4) % 4
+} else {
+    0
+}
+"""
+"memory.turns" = "unit.ticks > 0 && memory.way != memory.last_way"
+# It goes at its running speed at least, and slows down without the stick.
+speed = "if memory.way == 0 { unit.speed * 0.95 } else { max(unit.speed, borg.movement.run.speed) }"
+acceleration = "if memory.way == 0 { unit.acceleration * 0.95 } else { 0.0 }"
+heading = "if memory.way == 0 { unit.heading } else { input.heading }"
+vertical_speed = "if input.jump { 0.0 } else { -1.0 }"
+"memory.hears" = "memory.is_pressed || memory.phase != \"aims\" && input.attack_pressed"
+"memory.last_phase" = "memory.phase"
+"memory.event" = """
+let strafe = memory.strafe;
+let has_shots = unit.ammunition.shot > 0;
+let event = "";
+if unit.ticks == 0 {
+    event = "aims";
+} else if memory.phase == "aims" {
+    let is_ready = switch strafe.ready {
+        "finished" => unit.sequence_finished,
+        "marked" => unit.mark != 0,
+        _ => true,
+    };
+    if is_ready && memory.is_aimed || unit.ticks > 30 {
+        event = "shoots";
+    }
+} else if memory.phase == "lowers" {
+    if memory.hears && has_shots {
+        event = "shoots_again";
+    } else if input.moves_anew || unit.sequence_finished || memory.lower_ticks + 1 >= 60 {
+        event = "ends";
+    }
+} else if strafe.lowers == () && input.moves_anew {
+    event = "ends";
+} else if strafe.waits_for_clip && !unit.sequence_finished || !strafe.waits_for_clip && memory.wait > 0 {
+} else if !strafe.waits_for_clip && memory.shots > 0 && (has_shots || !strafe.stops_empty) {
+    event = "shoots";
+} else if (strafe.waits_for_clip || strafe.lowers == ()) && memory.hears && has_shots {
+    event = "shoots_again";
+} else {
+    event = if strafe.lowers == () { "ends" } else { "lowers" };
+}
+event
+"""
+"memory.shoots" = "memory.event in [\"shoots\", \"shoots_again\"]"
+"memory.phase" = """
+if memory.shoots { "shoots" } else if memory.event == "lowers" { "lowers" } else { memory.phase }
+"""
+"memory.lower_ticks" = "if memory.last_phase == \"lowers\" { memory.lower_ticks + 1 } else { 0 }"
+"memory.shots" = """
+switch memory.event {
+    "aims" => memory.strafe.shots,
+    "shoots" => memory.shots - 1,
+    "shoots_again" => memory.strafe.shots - 1,
+    _ => memory.shots,
+}
+"""
+"memory.wait" = "if memory.shoots { memory.strafe.reload } else { max(memory.wait - 1, 0) }"
+# A press is remembered until the next shot, or until the next burst.
+"memory.is_pressed" = """
+memory.hears && !(memory.event == "shoots_again" || memory.event == "shoots" && !memory.strafe.stops_empty)
+"""
+fire = "if memory.shoots { \"shot\" } else { \"\" }"
+# Whether only the arms start something: the legs and the wings go on.
+"memory.is_recoil" = "memory.shoots && memory.strafe.has_recoil"
+sequence = """
+let strafe = memory.strafe;
+if memory.event == "aims" {
+    strafe.aims[memory.way]
+} else if memory.event == "lowers" {
+    strafe.lowers[memory.way]
+} else if memory.is_recoil || memory.event == "shoots_again" && strafe.fires != () {
+    strafe.fires[memory.way]
+} else if memory.turns {
+    strafe[memory.poses][memory.way]
+} else {
+    ""
+}
+"""
+# Another way changes the pose, which goes on from the same frame.
+"memory.turn_ticks" = """
+if memory.strafe.turn_ticks == () { 2 + (unit.clip_length - unit.clip_frame).to_int() } else { memory.strafe.turn_ticks }
+"""
+"memory.only_turns" = "memory.turns && !memory.shoots && memory.event != \"lowers\""
+start_frame = "if memory.only_turns && !memory.strafe.starts_again { unit.clip_frame } else { -1.0 }"
+blend_ticks = """
+if memory.event == "aims" {
+    memory.strafe.aim_ticks
+} else if memory.event == "lowers" {
+    4
+} else if memory.only_turns {
+    memory.turn_ticks
+} else {
+    -1
+}
+"""
+legs_clip = """
+let strafe = memory.strafe;
+if memory.event == "lowers" {
+    ""
+} else if strafe.legs != () && (memory.event == "aims" || memory.turns) {
+    #{ clip: strafe.legs[memory.way], blend_ticks: 12 }
+} else if strafe.has_recoil && memory.event == "aims" {
+    #{ clip: strafe.aims[memory.way], blend_ticks: 12 }
+} else if memory.is_recoil && memory.turns {
+    #{ clip: strafe[memory.poses][memory.way], start_frame: unit.clip_frame, blend_ticks: memory.turn_ticks }
+} else if memory.is_recoil || strafe.legs != () {
+    true
+} else {
+    ""
+}
+"""
+wings_clip = """
+let strafe = memory.strafe;
+if strafe.wings == () || memory.event == "lowers" {
+    ""
+} else if memory.event == "aims" {
+    strafe.wings
+} else {
+    true
+}
+"""
+"memory.poses" = """
+if memory.event == "aims" {
+    "aims"
+} else if memory.last_phase == "aims" {
+    if memory.shoots && memory.strafe.fires != () { "fires" } else { "aims" }
+} else if memory.last_phase == "lowers" || memory.event == "lowers" {
+    "lowers"
+} else if memory.strafe.has_recoil {
+    "fires"
+} else {
+    "aims"
+}
+"""
+# Moving anew ends a burst.
+"memory.ends" = "memory.event == \"ends\" || memory.last_phase == \"shoots\" && input.moves_anew"
+"memory.rest_ticks" = """
+if memory.last_phase == "lowers" {
+    0
+} else if memory.strafe.recovery == () {
+    memory.wait
+} else {
+    memory.strafe.recovery + 1
+}
+"""
+
+[leave]
+"memory.recovery" = "if memory.ends { memory.rest_ticks } else { memory.recovery }"
+
+[transitions.end]
+to = "idle"
+when = "memory.ends && unit.grounded"
+priority = 90
+is_end = true
+
+[transitions.soar]
+to = "soar"
+when = "memory.ends && !unit.grounded"
+priority = 90
+is_end = true

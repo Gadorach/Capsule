@@ -1,0 +1,27 @@
+# A shot that turns to its target from time to time, until it is close to it, and goes too high or too low to come back.
+# It breaks then, or once it has no hit points left.
+# `extra` gives how far it can go up or down from where it left, and what is left of it.
+first = "flies"
+
+[phases.flies]
+endures = ["health"]
+
+[phases.flies.enter]
+"own.from" = "projectile.position.y"
+
+[phases.flies.transitions.lost]
+to = "breaks"
+when = "projectile.health < 1.0 || abs(projectile.position.y - own.from) > projectile.extra.highest"
+
+[phases.breaks]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.breaks.enter]
+is_still = "true"
+swing = "\"\""
+opacity = "0.0"
+effect = "projectile.extra.shards"
+
+[phases.breaks.transitions.over]
+to = "end"
+when = "true"

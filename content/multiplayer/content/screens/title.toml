@@ -1,0 +1,40 @@
+# A globe that floats over the desk of the main menu leads to the online games.
+# It is in the room itself, as the gears are, and its label is in front of it with theirs.
+# Its words and its label go along with it, their places being counted from its own.
+[contents.pieces.globe]
+layer = 0
+place = [-999.25, 314.0, 482.37]
+turn = [0.0, 0.0, -23.5]
+size = [1.12, 1.12, 1.12]
+shows = { piece = { scene = { file = "globe.glb" }, piece = 0 } }
+
+[contents.pieces.globe_ring]
+layer = 0
+follows = "globe"
+size = [2.55, 2.55, 2.55]
+
+# The colours are those of the words around the gears, from their top to their bottom.
+[contents.pieces.globe_ring.shows.ring]
+style = "online_sign"
+words = { en = "ONLINE", fr = "EN LIGNE", de = "ONLINE", ja = "ONLINE" }
+radius = 71
+gap = 25
+outside = [[255, 255, 0], [255, 143, 32]]
+inside = [[110, 180, 255], [50, 0, 130]]
+
+[contents.pieces.globe_label]
+layer = 3
+follows = "globe"
+size = [3.50, 3.50, 3.50]
+colour = [1.0, 1.0, 0.25]
+shows = { text = { style = "online_sign", words = { en = "ONLINE", fr = "EN LIGNE", de = "ONLINE", ja = "ONLINE" } } }
+
+# The words turn as fast as those around the gears, and the globe more slowly.
+[contents.choices.online]
+piece = "globe"
+turn = 1.0
+ring = "globe_ring"
+ring_turn = -2.8125
+label = "globe_label"
+label_near = 115.7
+goal = { open = { screen = "online" } }

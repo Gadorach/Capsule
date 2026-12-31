@@ -1,0 +1,43 @@
+# A gun follows the target and shoots a whole burst while the legs go on.
+# The borg gives in `extra.burst`, or in `extra` under the name of the role: the name of the `gun`, the `shot` it fires, the
+# ticks it takes to `aim`, how far to a side the target can be `within`, in degrees, for the gun to aim at all, the number of
+# `shots`, the ticks of `reload` between two shots, the ticks of `recovery` before another attack, whether it
+# `stops_to_move` anew, and whether it `stops_empty`, instead of going through the shots it lacks.
+# A burst without any reload ends as its last shot leaves.
+layer = "upper"
+stance = "shooting"
+legs = ["standing", "running", "stepping", "landing", "airborne", "boosting"]
+
+[enter]
+"memory.burst" = "if borg.extra.contains(unit.role) { borg.extra[unit.role] } else { borg.extra.burst }"
+"memory.shots" = "0"
+"memory.reload" = "memory.burst.aim"
+"memory.is_over" = "false"
+"memory.ends" = "false"
+
+[tick]
+# A gun that cannot turn to its target shoots at once.
+"memory.aims" = """
+!memory.burst.contains("within") || memory.shots > 0
+    || unit.has_target && abs(angle_between(unit.facing, unit.target_heading)) < memory.burst.within
+"""
+gun = "memory.burst.gun"
+"memory.is_over" = """
+memory.burst.stops_to_move && memory.shots > 0 && (input.moves_anew || input.jump_asked)
+    || memory.shots >= memory.burst.shots && memory.reload == 0
+    || memory.burst.contains("stops_empty") && memory.reload == 0 && unit.ammunition[memory.burst.shot] == 0
+"""
+"memory.fires" = "!memory.is_over && (memory.reload == 0 || !memory.aims)"
+fire = "if memory.fires { memory.burst.shot } else { \"\" }"
+"memory.shots" = "if memory.fires { memory.shots + 1 } else { memory.shots }"
+"memory.reload" = "if memory.fires { memory.burst.reload } else { max(memory.reload - 1, 0) }"
+"memory.ends" = "memory.is_over || memory.fires && memory.burst.reload == 0 && memory.shots >= memory.burst.shots"
+
+[leave]
+"memory.recovery" = "memory.burst.recovery + 1"
+
+[transitions.end]
+to = "end"
+when = "memory.ends"
+priority = 10
+is_end = true

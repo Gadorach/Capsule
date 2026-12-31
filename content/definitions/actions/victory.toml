@@ -1,0 +1,11 @@
+# What a borg of the winners does once the battle is over, where it is.
+stance = "standing"
+motion = "ground"
+
+[enter]
+sequence = "\"victory\""
+speed = "0"
+vertical_speed = "0"
+acceleration = "0"
+gravity = "0"
+flies = "!unit.grounded"

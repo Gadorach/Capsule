@@ -1,0 +1,171 @@
+based_on = ["knight_strikes", "mace_throw"]
+
+# It hides its shield and its mace in some of its movements, and the mace spins as it throws it.
+# As it whirls, copies of the mace show all around it.
+routines = ["waved_weapons", "whirled_copies"]
+
+# What it shows besides its body.
+[parts]
+shield = { layout = "spiked_shield", record = 0x0 }
+mace = { layout = "spiked_mace", record = 0x0 }
+ball = { layout = "spiked_ball", record = 0x0 }
+back_of_ball = { layout = "back_of_spiked_ball", record = 0x0 }
+first_whirled_mace = { layout = "whirled_mace", record = 0x0, changes = { extra = { whirled = { turn = 90.0 } } } }
+second_whirled_mace = { layout = "whirled_mace", record = 0x0, changes = { extra = { whirled = { turn = 180.0 } } } }
+third_whirled_mace = { layout = "whirled_mace", record = 0x0, changes = { extra = { whirled = { turn = 270.0 } } } }
+
+# Its actions, by role.
+[actions]
+shot_charged = "planned_shot"
+shot_charged_in_air = "planned_shot"
+special = "planned_special"
+special_in_air = "planned_special"
+
+# What its sequences show, by the number they give for it.
+[sights]
+heavy_step_dust = { call = 2, value = 1 }
+
+# It waits for its thrown mace to strike or to roll before it strikes with it.
+[extra.closed_without]
+near = ["shot"]
+special = ["special"]
+
+# It whirls its mace all around itself as it flies to its target, longer when buttons are pressed, then leaps up.
+[plans.shot_charged]
+range = "rush"
+recovery = 4
+
+[[plans.shot_charged.stages]]
+sequence = "special_0"
+turns = "always"
+pitches = "always"
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.shot_charged.stages]]
+turns = "always"
+pitches = "always"
+glide = 0.95
+exits = [{ ticks = 1 }]
+
+[[plans.shot_charged.stages]]
+turns = "always"
+pitches = "always"
+motion = "air"
+twirl = { joint = 1, turn = -102.857, during = "always" }
+flight = { speed = 30, gain = 2 }
+mash = { gains = [7, 6, 5, 4, 3, 2, 1], most = 56, loop_parts = 8 }
+loop_sound = 10
+exits = [{ loops = 6 }]
+
+[[plans.shot_charged.stages]]
+sequence = "special_1"
+motion = "air"
+start = { speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ drive = "positive", moves_at_once = true }, { finished = true, over = "fall" }]
+
+[[plans.shot_charged.stages]]
+clip_stays = true
+start = { rise_ticks = 20 }
+exits = [{ finished = true, over = "fall" }]
+
+[plans.shot_charged_in_air]
+range = "rush"
+recovery = 4
+like = "shot_charged"
+
+# It rolls where the stick says, and leaps, until the button is pressed again.
+[plans.special]
+holds_spent = true
+recovery = 8
+
+[[plans.special.stages]]
+sequence = "special_2"
+sequences = { airborne = "special_4", boosting = "special_4" }
+motion = "air"
+start = { vertical_speed = 0, gravity = 0 }
+exits = [{ lacks = "special", over = "end" }, { ticks = 1 }]
+
+[[plans.special.stages]]
+motion = "air"
+stands = true
+glow = "blink"
+start = { spends = "special" }
+exits = [{ mark = "positive", airborne = true, to = ["drop"] }, { mark = "positive" }]
+
+[[plans.special.stages]]
+name = "touch"
+like = "ride"
+start = { falls = true, sound = "step", effects = ["landing_dust"] }
+
+[[plans.special.stages]]
+name = "ride"
+motion = "air"
+run_share = 2
+steers = { like = "boost" }
+pace = { usual = 0.0 }
+held_sound = "ride"
+exits = [
+    { touches = 20, to = ["stop"] },
+    { jumps = true, to = ["leap"] },
+    { attack_ticks = 46, specials = true, to = ["stop"] },
+    { attack_ticks = 3616, to = ["stop"] },
+    { airborne = true, to = ["slip"] },
+]
+
+[[plans.special.stages]]
+name = "slip"
+motion = "air"
+run_share = 2
+pace = { usual = 0.0 }
+held_sound = "ride"
+exits = [
+    { touches = 20, to = ["stop"] },
+    { jumps = true, to = ["leap"] },
+    { attack_ticks = 46, specials = true, to = ["stop"] },
+    { attack_ticks = 3616, to = ["stop"] },
+    { landed = true, to = ["ride"] },
+]
+
+[[plans.special.stages]]
+name = "leap"
+motion = "air"
+run_share = 2
+pace = { usual = 0.0 }
+held_sound = "ride"
+start = { jump_share = 2 }
+exits = [
+    { touches = 20, to = ["stop"] },
+    { attack_ticks = 46, specials = true, to = ["stop"] },
+    { attack_ticks = 3616, to = ["stop"] },
+    { jumped = true, to = ["drop"] },
+]
+
+[[plans.special.stages]]
+name = "drop"
+motion = "air"
+run_share = 2
+pace = { usual = 0.0 }
+held_sound = "ride"
+start = { falls = true }
+exits = [
+    { touches = 20, to = ["stop"] },
+    { attack_ticks = 46, specials = true, to = ["stop"] },
+    { attack_ticks = 3616, to = ["stop"] },
+    { landed = true, to = ["touch"] },
+]
+
+[[plans.special.stages]]
+name = "stop"
+sequence = "special_5"
+motion = "air"
+glow = "blink"
+damping = 0.95
+exits = [{ finished = true, over = "end" }]
+
+[plans.special_in_air]
+holds_spent = true
+recovery = 8
+raises_dust = true
+like = "special"

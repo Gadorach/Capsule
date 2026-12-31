@@ -1,0 +1,88 @@
+# The collection: every borg the player has owned or seen.
+
+name = { en = "Collection", fr = "Collection", de = "Sammlung", ja = "コレクション" }
+uses = ["pieces", "sorting", "stock_rules", "collection_frame", "collection_list", "missions"]
+palette = "letters"
+
+[scenes]
+list = { file = "d002_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+# Screen that opens when the player leaves, and the one that shows everything about a borg.
+title = "title"
+sheet = "borg_sheet"
+music = 6
+field_of_view = 30
+sounds = { move = 119, accept = 122, cancel = 123, refuse = 125 }
+
+[values.fades]
+# Colour the title leaves, and ticks it takes to go.
+start = { colour = [0.8784314, 0.8784314, 0.8784314], ticks = 32 }
+arriving = 16
+sheet = 8
+leaving = 32
+# Ticks after the last fade.
+rest = 4
+
+# What stays in place, and what the number of each kind of piece means.
+[values.frame]
+table = "collection_frame"
+kinds = ["still", "button", "arrow_up", "arrow_down", "bar"]
+# Piece of the frame, and where it opens on a wide picture, between the names and the tribes: from the left side at -1 to the right one at 1.
+opening = 0
+seam = 0.07
+# Where it opens on a high picture, between the names of the columns and the buttons: from the bottom at -1 to the top at 1.
+seam_upwards = 0.3
+# Side of a high picture the other kinds go with.
+holds = { still = [0.0, -1.0], button = [0.0, -1.0], arrow_up = [0.0, 1.0], arrow_down = [0.0, -1.0], bar = [0.0, 1.0] }
+button = { ticks = 60, second = 30 }
+arrows = { ticks = 71, shown = 50 }
+bar = { opacity = 0.75, pulse = 0.25, ticks = 120 }
+
+# The lines of the list, and what the number of each kind of piece means.
+[values.list]
+table = "collection_line"
+first_kind = 5
+kinds = ["plate", "number", "unused", "owned", "affinity", "rarity", "units", "tens", "hundreds"]
+digits = ["units", "tens", "hundreds"]
+# Kind the disc places without ever showing it.
+hidden = "unused"
+# Sides of the picture each kind goes with.
+holds = { plate = [0.0, 1.0], unused = [0.0, 1.0], number = [-1.0, 1.0], owned = [-1.0, 1.0], units = [-1.0, 1.0], tens = [-1.0, 1.0], hundreds = [-1.0, 1.0], affinity = [1.0, 1.0], rarity = [1.0, 1.0] }
+# Kinds that join both sides of a wide picture.
+reaching = ["plate", "unused"]
+# Lines on the original picture, and how high it is where they are: a high picture has more of them.
+count = 13
+sight = 195.6
+step = -10.0
+chosen_size = 1.1
+chosen_depth = 0.3
+# What stands for the affinity and the rarity of a borg never seen.
+unknown = { affinity = 20, rarity = 5 }
+
+# The names over the lines, the chosen one being larger.
+[values.names]
+place = [128.0, 106.0]
+hold = [-1.0, 1.0]
+step = 23.0
+usual_size = 20.0
+size = 15.0
+colours = { known = 24, unknown = 25, chosen = 26 }
+chosen = { size = 17.0, higher = 1.0 }
+
+# What the list is sorted by, in the order of the button that changes it.
+[values.order]
+fields = ["number", "name", "affinity", "rarity"]
+size = 0.8
+advance = 16.0
+colour = 24
+hold = [1.0, 1.0]
+
+# Where the words are, how far from them the name of the order is, and how much further the names of the borgs are.
+[values.order.layout]
+place = [448.0, 48.0]
+name = 64.0
+borgs = 0.0

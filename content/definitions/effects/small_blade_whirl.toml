@@ -1,0 +1,12 @@
+# Strokes that go around the nose of a unit as fast as it spins.
+spot = { joint = 3, turns_with_joint = true, offset = [0.0, 0.0, -150.0], follows = true }
+
+[[whirls]]
+piece = 7
+count = 8
+ticks = 15
+distances = [1.0, 40.84375]
+heights = [0.0, 60.7]
+turn = 2.8125
+made_turn = 78.75
+sizes = [[0.0, 0.25, 0.25, 0.25], [15.0, 0.75, 0.75, 0.75]]

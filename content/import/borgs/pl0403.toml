@@ -1,0 +1,116 @@
+# What it shows besides its body.
+[parts]
+left_flying_hand = { layout = "arm_part", table = "returning_hands", record = 0x0 }
+right_flying_hand = { layout = "arm_part", table = "returning_hands", record = 0x1 }
+hammer = { layout = "arm_part", table = "belt_hammers", record = 0x0, changes = { drawn = { growth = 0.1, returns = { loaded = "special" } } } }
+second_hammer = { layout = "arm_part", table = "belt_hammers", record = 0x1, changes = { drawn = { growth = 0.1, returns = { loaded = "special" } } } }
+
+# Its actions, by role.
+[actions]
+shot = "arm_shot"
+shot_moving = "arm_shot"
+shot_in_air = "arm_shot"
+special = "planned_arm_shot"
+special_moving = "planned_arm_shot"
+special_in_air = "planned_arm_shot"
+near = "near_slide"
+near_in_step = "near_dash"
+near_landing = "near_dash"
+near_in_air = "near_dart"
+
+# Sequence of each attack.
+[attacks]
+shot = "shot_0"
+shot_fire = "shot_1"
+shot_end = "shot_2"
+near = "near_0"
+near_2 = "near_1"
+near_3 = "near_2"
+near_in_step = "near_4"
+near_in_step_end = "near_5"
+near_landing = "near_3"
+near_in_air = "near_6"
+near_in_air_end = "near_7"
+
+# What its actions read.
+[extra]
+waits_for_shot = true
+
+[extra.near_in_step]
+momentum = 0.98
+plays_early = true
+ticks = 20
+share = 1.0
+reach = 250.0
+slowdown = 0.98
+marked_rate = 0.0
+follows = true
+leaves_touched = false
+strike_slowdown = 0.98
+end_slowdown = 0.95
+
+[extra.near_landing]
+momentum = 0.0
+plays_early = false
+ticks = 20
+share = 1.0
+reach = 250.0
+slowdown = 0.95
+marked_rate = 0.25
+follows = true
+leaves_touched = true
+strike_slowdown = 0.95
+
+# It does not strike while its hands are away.
+[extra.closed_without]
+near = ["shot"]
+
+# What it shoots: the table of the disc, then the records of each shot in turn with the places they leave from.
+[projectiles]
+special = { table = "mine", volleys = [[[0, 0], [0, 1], [0, 2], [0, 3]]], sound = 0xeb }
+shot = { table = "returning_hand", volleys = [[[0, 0], [0, 1]]], sound = 0xdb, takes = [["left_flying_hand"], ["right_flying_hand"]], gives_back = true }
+
+# Its upper body turns to its target, then shoots, while its legs go on.
+[plans.special]
+raises_dust = false
+needs = "special"
+covers_legs = true
+
+[[plans.special.stages]]
+sequence = "special_0"
+turns = "always"
+turn_speed = "aim"
+exits = [{ aimed = true }, { ticks = 30 }]
+
+[[plans.special.stages]]
+turns = "always"
+turn_speed = "aim"
+exits = [{ finished = true, has = "special" }, { finished = true, to = ["rests"] }]
+
+[[plans.special.stages]]
+sequence = "special_1"
+turns = "always"
+turn_speed = "aim"
+exits = [{ mark = "positive" }]
+
+[[plans.special.stages]]
+turns = "always"
+turn_speed = "aim"
+start = { fires = "special" }
+exits = [{ finished = true }]
+
+[[plans.special.stages]]
+name = "rests"
+sequence = "special_2"
+exits = [{ finished = true }]
+
+[plans.special_moving]
+raises_dust = false
+like = "special"
+needs = "special"
+covers_legs = true
+
+[plans.special_in_air]
+like = "special"
+needs = "special"
+covers_legs = true

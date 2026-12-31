@@ -1,0 +1,75 @@
+# The bracket of a tournament: who is still there, and the next match of the players.
+
+name = { en = "Modes: tournament", fr = "Modes : tournoi", de = "Modi: Turnier", ja = "モードのトーナメント" }
+preview = { needs_game = true }
+uses = [
+    "mode_run",
+    "mode_steps",
+    "mode_plan",
+    "mode_waves",
+    "mode_commanders",
+    "mode_bracket",
+    "mode_board",
+    "mode_bubble",
+    "mode_tree",
+    "battle_names",
+    "battle_starts",
+    "menu_words",
+    "accepting",
+    "pieces",
+]
+palette = "letters"
+
+[scenes]
+menu = { file = "vsel01_mdl.arc" }
+story = { file = "story01_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+music = 19
+fade = 32
+sounds = { accept = 122, cancel = 123 }
+
+[values.board]
+scene = "menu"
+field_of_view = 41
+back = { piece = 98, ticks = 120, look = 2.0 }
+hints = { rows = [0, 1], places = [-51.2569, 18.9526] }
+
+[values.heading]
+style = "menus"
+place = [0.0, 97.0, -300.0]
+size = 0.6
+most = 270.0
+
+# The teams on both sides and the lines that lead to the middle, where the champion is.
+[values.tree]
+top = 78.0
+step = 14.5
+depth = -300.0
+# Where the lines of each round start, from the middle.
+sides = [86.0, 66.0, 48.0, 30.0]
+line = 1.6
+name = { style = "mode_names", size = 0.42, side = 129.0, most = 40.0 }
+icon = { side = 140.0, drop = 5.0, size = 0.15 }
+champion = { style = "menus", place = [0.0, 40.0, -299.0], size = 0.4, most = 54.0 }
+won = [1.0, 1.0, 1.0]
+waiting = [0.45, 0.28, 0.05]
+colours = { commander = [1.0, 1.0, 1.0], out = [0.45, 0.4, 0.35] }
+# The colour of each player, by controller.
+players = [[1.0, 0.45, 0.4], [0.45, 0.7, 1.0], [1.0, 0.9, 0.3], [0.5, 1.0, 0.5]]
+
+[values.told]
+scene = "story"
+field_of_view = 30
+bubble = { piece = 6, place = [0.0, -31.5, -200.0], scale = [1.0, 0.85] }
+advance = 20.0
+room = 384.0
+lines = [
+    { place = [128, 324], colour = 21, size = 0.8 },
+    { place = [128, 346], colour = 27, size = 0.9 },
+    { place = [128, 369], colour = 27, size = 0.8 },
+]
+energies = { en = "{0} GF against {1} GF", fr = "{0} GF contre {1} GF", de = "{0} GF gegen {1} GF", ja = "{0} GF たい {1} GF" }

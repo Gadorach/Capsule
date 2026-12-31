@@ -1,0 +1,36 @@
+# A borg with wings flies level while the stick is held.
+stance = "airborne"
+motion = "air"
+
+[enter]
+speed = "borg.movement.run.speed"
+acceleration = "0"
+# The unit keeps its height, and what is left of its fall comes back when it stops.
+"memory.sink" = "unit.vertical_speed"
+"memory.sink_gravity" = "unit.gravity"
+vertical_speed = "0"
+gravity = "0"
+
+[tick]
+"memory.sink" = "memory.sink * 0.9"
+facing = "if input.moves { turn(unit.facing, input.heading, borg.movement.run.turn_rate) } else { unit.facing }"
+heading = "unit.facing"
+
+[leave]
+vertical_speed = "memory.sink"
+gravity = "memory.sink_gravity"
+
+[transitions.air_jump]
+to = "air_jump"
+when = "input.jump_pressed && unit.air_jumps < borg.movement.air_jump.maximum"
+priority = 50
+
+[transitions.dash]
+to = "soar_dash"
+when = "input.moves_anew"
+priority = 30
+
+[transitions.stop]
+to = "soar_stop"
+when = "!input.moves"
+priority = 20

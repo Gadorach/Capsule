@@ -1,0 +1,98 @@
+# A missile goes away from its launcher, brakes, waits, then goes to its target faster and faster.
+# It is as long as the way it has covered, until a limit.
+# `extra` gives its widths, its lengths, the way each tick of length stands for, and the speeds and the ticks of its
+# flight.
+first = "leaves_launcher"
+
+[phases.leaves_launcher]
+endures = ["limits"]
+is_pulled = true
+
+[phases.leaves_launcher.enter]
+"own.unit" = "projectile.size"
+"own.from" = "projectile.position"
+"own.length" = "1.0"
+speed = "projectile.speed + projectile.extra.first_step"
+
+[phases.leaves_launcher.tick]
+speed = "min(projectile.speed + projectile.extra.first_step, projectile.extra.first_limit)"
+size = "own.unit * min(1.0 + projectile.extra.growth * projectile.ticks, projectile.extra.width)"
+"own.length" = """
+min((projectile.position - own.from).length / projectile.extra.way, projectile.extra.length)
+"""
+stretch = "vector(1, 1, own.length * own.unit / projectile.size)"
+
+[phases.leaves_launcher.transitions.over]
+to = "brakes"
+when = "projectile.phase_ticks > projectile.extra.first_ticks"
+
+[phases.brakes]
+endures = ["limits"]
+is_pulled = true
+
+[phases.brakes.enter]
+"own.speed" = "projectile.speed"
+"own.shortens" = "(own.length - projectile.extra.least_length) / projectile.extra.braking"
+speed = "own.speed - own.speed / projectile.extra.braking"
+
+[phases.brakes.tick]
+speed = "max(own.speed - own.speed / projectile.extra.braking * (projectile.phase_ticks + 2), 0.0)"
+"own.reached" = """
+max(own.length - own.shortens * (projectile.phase_ticks + 1), projectile.extra.least_length)
+"""
+stretch = "vector(1, 1, own.reached * own.unit / projectile.size)"
+
+# It stays one tick more, without speed.
+[phases.brakes.transitions.over]
+to = "waits"
+when = "projectile.phase_ticks > projectile.extra.braking"
+
+[phases.waits]
+endures = ["limits"]
+is_pulled = true
+
+[phases.waits.enter]
+speed = "0.0"
+
+[phases.waits.transitions.over]
+to = "flies"
+when = "projectile.phase_ticks >= projectile.extra.wait"
+
+[phases.flies]
+endures = ["limits"]
+is_pulled = true
+
+[phases.flies.enter]
+is_still = "true"
+"own.from" = "projectile.position"
+"own.follows" = "projectile.has_target"
+direction = """
+if own.follows { projectile.target_point - projectile.position } else { projectile.direction }
+"""
+speed = "projectile.extra.speed"
+
+[phases.flies.tick]
+speed = "min(projectile.speed + projectile.extra.step, projectile.extra.limit)"
+"own.gap" = "projectile.target_point - projectile.position"
+"own.follows" = """
+own.follows && projectile.has_target && own.gap.length - projectile.target_radius > projectile.extra.release
+"""
+direction = """
+if own.follows && projectile.phase_ticks % projectile.extra.period == 0 {
+    turned_to(projectile.direction, own.gap, projectile.extra.turn)
+} else {
+    projectile.direction
+}
+"""
+"own.next" = "projectile.position + projectile.direction * projectile.speed"
+"own.obstacle" = "stage.crossing(projectile.position, own.next)"
+position = "if own.obstacle == () { own.next } else { own.obstacle.place }"
+"own.length" = """
+min((projectile.position - own.from).length / projectile.extra.way, projectile.extra.length)
+"""
+stretch = "vector(1, 1, own.length * own.unit / projectile.size)"
+is_gone = "own.obstacle != ()"
+
+[phases.flies.transitions.over]
+to = "end"
+when = "projectile.is_over"

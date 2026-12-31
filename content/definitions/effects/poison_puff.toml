@@ -1,0 +1,10 @@
+# A puff that comes out of a poisoned unit.
+scene = { file = "efct00_mdl.arc" }
+spot = { is_on_any_point = true, turns_with_joint = true, counts_bulk = true, counts_size_twice = true }
+
+[[pieces]]
+piece = 4
+ticks = 15
+rise = 4.0
+sizes = [[0.0, 1.0, 1.0, 1.0], [15.0, 4.0, 4.0, 4.0]]
+opacities = [[0.0, 1.0], [15.0, 0.0]]

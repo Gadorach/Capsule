@@ -1,0 +1,13 @@
+based_on = "cyber_machine"
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "drawn_weapon", record = 0xf, changes = { drawn = { weapons = [1] } } }
+blade = { layout = "drawn_weapon", record = 0x10, changes = { drawn = { weapons = [2] } } }
+handle = { layout = "drawn_weapon", record = 0x11, changes = { drawn = { weapons = [2, 3] } } }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x74, 0x75, 0x76, 0x77]] }
+special = { table = "charge_beam", volleys = [[0x2]] }
+special_paired = { table = "breath", volleys = [[0x4]] }

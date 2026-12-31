@@ -1,0 +1,35 @@
+# A strike of the whole body that throws something ahead, once its button has been held long enough.
+[actions]
+shot_charged = "planned_shot"
+shot_charged_in_air = "planned_shot"
+
+[plans.shot_charged]
+raises_dust = false
+recovery = 0
+
+[[plans.shot_charged.stages]]
+name = "swing"
+sequence = "special_0"
+turns = "aims"
+pitches = "tilts"
+turn_speed = "aim"
+tilts = true
+glide = 0.98
+exits = [{ mark = "positive" }]
+
+[[plans.shot_charged.stages]]
+name = "throw"
+turns = "aims"
+pitches = "tilts"
+turn_speed = "aim"
+tilts = true
+glide = 0.98
+exits = [{ finished = true, stops = true }]
+
+[plans.shot_charged_in_air]
+recovery = 0
+like = "shot_charged"
+
+# What its sequences launch at a moment of their own, by the number they give it.
+[launches]
+shot_charged = { call = 1 }

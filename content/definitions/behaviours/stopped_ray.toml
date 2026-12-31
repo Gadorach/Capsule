@@ -1,0 +1,23 @@
+# A ray its unit holds, which ends where it first meets the stage as long as it strikes.
+# `extra` gives what appears there, in each tick or only the first time, and what appears where it strikes, if any.
+first = "shines"
+
+[phases.shines.enter]
+"own.strikes" = "false"
+"own.has_met" = "false"
+
+[phases.shines.tick]
+"own.met" = "if own.strikes { stage.crossing(projectile.position, projectile.tip) } else { () }"
+tip = "if own.met == () { projectile.tip } else { own.met.place }"
+leaves = """
+let left = [];
+if own.met != () && (projectile.extra.again || !own.has_met) {
+    left.push(#{ name: projectile.extra.blast, position: own.met.place });
+}
+if own.strikes && projectile.has_struck && projectile.extra.contains("burst") {
+    left.push(#{ name: projectile.extra.burst, position: projectile.contact });
+}
+left
+"""
+"own.has_met" = "own.has_met || own.met != ()"
+"own.strikes" = "projectile.strikes_along"

@@ -1,0 +1,26 @@
+# A shield that its unit swings away before it throws it, and which guards nothing meanwhile.
+# A part gives in `swung` where it goes then.
+
+[start]
+part_changes = "#{}"
+
+[tick]
+"memory.lowers_guard" = """
+unit.role.starts_with("special") && unit.mark <= 0 && (memory.lowers_guard || unit.mark < 0)
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("swung") {
+        continue;
+    }
+    if memory.lowers_guard {
+        let place = part.extra.swung;
+        changes[name] = #{ translation: place.translation, rotation: place.rotation };
+    } else {
+        changes.remove(name);
+    }
+}
+changes
+"""

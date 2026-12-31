@@ -1,0 +1,42 @@
+# The weapon of a borg whose sequences only name the ones it takes: it keeps the last one until they name another.
+# `kept_weapon` in `borg.extra` gives the `first` one, and the numbers that name `none`.
+# With `others`, what the equipment does while a weapon is named makes it another one, which has a number of its own.
+# `memory.kept_weapon` also tells whether one `is_named` in this tick, `after` which one, and what the equipment does then.
+
+[start]
+"memory.kept_weapon" = """
+let first = borg.extra.kept_weapon.first;
+#{ held: first, after: first, equipment: 0, is_named: false, seen: "", seen_above: "" }
+"""
+weapon = "borg.extra.kept_weapon.first"
+
+[tick]
+"memory.kept_weapon" = """
+let rule = borg.extra.kept_weapon;
+let kept = memory.kept_weapon;
+let is_above = unit.upper_action != "";
+let step = `${unit.action} ${unit.sequence} ${unit.equipment} `;
+let seen = if is_above { kept.seen_above } else { kept.seen };
+let is_new = seen != step + unit.weapon;
+kept.is_named = is_new && !(unit.weapon in rule.none);
+if kept.is_named {
+    kept.after = kept.held;
+    kept.held = unit.weapon;
+    kept.equipment = unit.equipment;
+    if rule.contains("others") {
+        for other in rule.others {
+            if other.weapon == unit.weapon && other.equipment == unit.equipment {
+                kept.held = other.number;
+            }
+        }
+    }
+}
+if is_above {
+    kept.seen_above = step + kept.held;
+} else {
+    kept.seen = step + kept.held;
+    kept.seen_above = "";
+}
+kept
+"""
+weapon = "memory.kept_weapon.held"

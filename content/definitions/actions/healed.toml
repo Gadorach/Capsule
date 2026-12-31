@@ -1,0 +1,44 @@
+# What gives hit points lifts the unit, which turns on itself and comes down slowly.
+stance = "hurt"
+motion = "air"
+
+[enter]
+sequence = "\"flinch_15\""
+speed = "0"
+acceleration = "0"
+vertical_speed = "0.5"
+gravity = "0"
+heading = "unit.hit.heading"
+safe_ticks = "60"
+near_sound = "0xdd"
+glow = "\"healed\""
+camera = "\"healed\""
+"memory.rises" = "true"
+
+[tick]
+"memory.rises" = "unit.ticks < 103"
+vertical_speed = "if unit.ticks == 103 { 0.0 } else { unit.vertical_speed }"
+gravity = "if memory.rises { 0.0 } else { borg.movement.gravity.falling * 0.02 }"
+# Three turns to the right, each tick slower than the one before.
+"memory.turned" = "0.2581787 * (unit.ticks + 1) * (91.0 - unit.ticks / 2.0)"
+joint_turns = """
+let turns = #{};
+if unit.ticks < 90 {
+    turns["1"] = -memory.turned;
+}
+turns
+"""
+speech = "if unit.ticks == 20 { \"healed\" }"
+
+[leave]
+safe_ticks = "0"
+
+[transitions.recovers]
+to = "fall"
+when = "!memory.rises && unit.sequence_finished && borg.resilience.reaction != \"unmoved\""
+priority = 10
+
+[transitions.ends]
+to = "idle"
+when = "!memory.rises && unit.sequence_finished && borg.resilience.reaction == \"unmoved\""
+priority = 10

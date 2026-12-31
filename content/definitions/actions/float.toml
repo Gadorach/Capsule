@@ -1,0 +1,15 @@
+# A unit that floats stays where it is, whatever is below.
+stance = "standing"
+motion = "air"
+
+[enter]
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+jets = "[]"
+
+[transitions.walk]
+to = "walk"
+when = "input.moves"
+priority = 20

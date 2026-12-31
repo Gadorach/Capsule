@@ -1,0 +1,4 @@
+squads = [["pl0000"]]
+name = { en = "Friend", fr = "Ami", de = "Freund" }
+# The face of a character of the disc.
+face = { scene = "story", piece = 124 }

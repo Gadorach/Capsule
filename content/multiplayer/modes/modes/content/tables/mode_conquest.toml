@@ -1,0 +1,164 @@
+# The town to conquer, one territory after the other, each of which is held by a team and gives something to whoever
+# takes it.
+
+name = { en = "Conquest", fr = "Conquête", de = "Eroberung", ja = "せいふく" }
+menu = "story"
+play = 2
+counts = "territories"
+rules = "mode_growth"
+comes_back = true
+# The screen where the players choose the next territory, and the one that leads their battles.
+camp = "mode_conquest"
+battle = "mode_siege"
+
+[story]
+en = """
+Take the town from its rulers,
+one territory after the other."""
+fr = """
+Prends la ville à ceux qui la tiennent,
+un territoire après l'autre."""
+de = """
+Erobere die Stadt von ihren Herren,
+ein Gebiet nach dem anderen."""
+ja = """
+まちを ひとつずつ とりもどせ。
+ガーディアンに きをつけろ！"""
+
+[force]
+energy = 1500
+
+# The borgs that some territories give the choice of.
+[reward]
+words = { en = "CHOOSE A BORG", fr = "CHOISIS UN BORG", de = "WÄHLE EINEN BORG", ja = "ボーグをえらべ" }
+team = 0
+
+[conquest]
+# The place of the map the player has at first, and the battles that can be lost, the last one of which ends it all.
+home = 10
+chances = 3
+# Those who hold the territories that have no guardian.
+commanders = [
+    "commander_01",
+    "commander_02",
+    "commander_03",
+    "commander_04",
+    "commander_05",
+    "commander_06",
+    "commander_07",
+    "commander_08",
+    "commander_09",
+    "commander_10",
+    "commander_11",
+    "commander_12",
+    "commander_13",
+]
+# Most energy a borg of theirs can cost. How well they play and their levels grow with the territories the player has.
+dearest = 1200
+skill = { from = 3, step = 1, most = 15 }
+level = { from = 0, step = 0.6, most = 99 }
+
+# The borg that leads the guardians of a territory: what it can cost, and its levels above the others.
+[conquest.guard]
+costs = [1500, 3000]
+level = 3
+name = { en = "Guardians", fr = "Gardiens", de = "Wächter", ja = "ガーディアン" }
+
+# What a territory gives. Those that last are lost with it, and the others are only given once.
+[conquest.gifts.borg]
+told = { en = "Gives a new borg", fr = "Donne un nouveau borg", de = "Bringt einen neuen Borg", ja = "あたらしいボーグ" }
+kinds = ["borg", "borg", "borg"]
+least = { from = 200, step = 25, most = 600 }
+dearest = { from = 500, step = 70, most = 1500 }
+level = { from = 0, step = 0.4, most = 99 }
+
+[conquest.gifts.rare]
+told = { en = "Gives a rare borg", fr = "Donne un borg rare", de = "Bringt einen seltenen Borg", ja = "レアなボーグ" }
+kinds = ["borg", "borg", "borg"]
+least = { from = 900, step = 0, most = 900 }
+dearest = { from = 3000, step = 0, most = 3000 }
+level = { from = 0, step = 0.4, most = 99 }
+
+[conquest.gifts.training]
+told = { en = "All your borgs: +2 levels", fr = "Tous tes borgs : +2 niveaux", de = "Alle Borgs: +2 Stufen", ja = "ぜんいん レベル＋２" }
+lasts = true
+levels = 2
+
+[conquest.gifts.ally]
+told = { en = "{0} will fight with you", fr = "{0} se battra avec toi", de = "{0} kämpft mit dir", ja = "{0}が なかまになる" }
+lasts = true
+
+[conquest.gifts.chance]
+told = { en = "One more chance", fr = "Une chance de plus", de = "Eine Chance mehr", ja = "チャンス＋１" }
+chances = 1
+
+# The territories: their place on the map, the stage of their battles, the energy of those who hold them, and what they
+# give.
+[[conquest.territories]]
+place = 1
+stage = 1
+energy = 900
+gift = "borg"
+
+[[conquest.territories]]
+place = 3
+stage = 3
+energy = 1100
+gift = "training"
+
+[[conquest.territories]]
+place = 4
+stage = 4
+energy = 1300
+gift = "ally"
+
+[[conquest.territories]]
+place = 0
+stage = 0
+energy = 1500
+gift = "borg"
+
+[[conquest.territories]]
+place = 7
+stage = 6
+energy = 1600
+gift = "chance"
+
+[[conquest.territories]]
+place = 6
+stage = 8
+energy = 3000
+gift = "rare"
+is_guarded = true
+
+[[conquest.territories]]
+place = 5
+stage = 5
+energy = 2200
+gift = "ally"
+
+[[conquest.territories]]
+place = 8
+stage = 10
+energy = 2400
+gift = "training"
+
+[[conquest.territories]]
+place = 2
+stage = 2
+energy = 2600
+gift = "borg"
+
+[[conquest.territories]]
+place = 12
+stage = 14
+energy = 4500
+gift = "rare"
+is_guarded = true
+
+[[conquest.territories]]
+place = 9
+stage = 11
+energy = 6000
+gift = "training"
+is_guarded = true

@@ -1,0 +1,4 @@
+# The story and the challenge have several modes, one of which the player chooses first.
+[values.instead]
+story = "mode_stories"
+challenge = "mode_choice"

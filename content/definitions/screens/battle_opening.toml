@@ -1,0 +1,19 @@
+# Who fights whom, shown over the stage before a battle that the players have prepared.
+
+name = { en = "Battle: arrival", fr = "Combat : arrivée", de = "Kampf: Auftritt", ja = "バトルの始まり" }
+preview = { needs_game = true }
+uses = [
+    "battle_opening",
+    "opening_background",
+    "opening_title",
+    "opening_fighters",
+    "opening_names",
+    "opening_players",
+    "pieces",
+]
+
+[scenes]
+versus = { file = "brif00_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }

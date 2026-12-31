@@ -1,0 +1,4 @@
+[scenes]
+arena_bathroom = { file = "bathroom_picture.glb" }
+figure_g_blue = { file = "stf0e_mdl.arz", dye = "g_blue" }
+head_g_blue = { file = "g_blue_head.glb" }

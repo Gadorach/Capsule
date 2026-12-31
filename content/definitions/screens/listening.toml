@@ -1,0 +1,7 @@
+# Plays something of the content, for the editor.
+
+preview = { needs_game = true, is_tool = true }
+
+[values]
+# Ticks a sound, a jingle and a voice never last longer than. A music goes on until it is stopped.
+limits = { sound = 300, jingle = 1800, voice = 900 }

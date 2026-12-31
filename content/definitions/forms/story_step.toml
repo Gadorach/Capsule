@@ -1,0 +1,33 @@
+# What happens in the scenes of the campaign, one step after the other.
+[sorts]
+field = "act"
+each = [
+    { value = "say", fields = [{ at = "seat", choices = [{ value = 0, name = "seat_player" }, { value = 1, name = "seat_beside" }, { value = 2, name = "seat_right" }, { value = 3, name = "seat_far_right" }] }, { at = "text", from = [{ messages = { file = "msg00.mdt" } }], palette = "letters" }], new = { seat = 2, text = { en = "", fr = "", de = "", ja = "" } } },
+    { value = "tell", fields = [{ at = "text", from = [{ messages = { file = "msg00.mdt" } }], palette = "letters" }], new = { text = { en = "", fr = "", de = "", ja = "" } } },
+    { value = "show", fields = [{ at = "seat", choices = [{ value = 0, name = "seat_player" }, { value = 1, name = "seat_beside" }, { value = 2, name = "seat_right" }, { value = 3, name = "seat_far_right" }] }, { at = "figure", choices = [{ value = 0, name = "player" }], from = [{ positions = { kind = "screens", id = "campaign", at = "values.scene.speakers" }, items = { definitions = "commanders", value = "number" } }, { definitions = "commanders", without = "number" }] }], new = { seat = 2, figure = 1 } },
+    { value = "hide", fields = [{ at = "seat", choices = [{ value = 0, name = "seat_player" }, { value = 1, name = "seat_beside" }, { value = 2, name = "seat_right" }, { value = 3, name = "seat_far_right" }] }], new = { seat = 2 } },
+    { value = "introduce", fields = [{ at = "seat", choices = [{ value = 0, name = "seat_player" }, { value = 1, name = "seat_beside" }, { value = 2, name = "seat_right" }, { value = 3, name = "seat_far_right" }] }, { at = "figure", choices = [{ value = 255, name = "unknown" }], from = [{ positions = { kind = "screens", id = "campaign", at = "values.scene.speakers" }, items = { definitions = "commanders", value = "number" } }, { definitions = "commanders", without = "number" }] }], new = { seat = 2, figure = 1 } },
+    { value = "voice", fields = [{ at = "speaker", choices = [{ value = 0, name = "player" }], from = [{ positions = { kind = "screens", id = "campaign", at = "values.scene.speakers" }, items = { definitions = "commanders", value = "number" }, count = 16 }, { definitions = "commanders", without = "number" }, { definitions = "voices", value = "number" }, { definitions = "voices", without = "number" }] }, { at = "clip", name = "voice" }], new = { speaker = 1, clip = 0 } },
+    { value = "hush", fields = [{ at = "seat", choices = [{ value = 0, name = "seat_player" }, { value = 1, name = "seat_beside" }, { value = 2, name = "seat_right" }, { value = 3, name = "seat_far_right" }] }], new = { seat = 2 } },
+    { value = "scene_music", fields = [{ at = "music", from = [{ definitions = "musics", value = "number" }] }], new = { music = 25 } },
+    { value = "map_music", fields = [{ at = "music", from = [{ definitions = "musics", value = "number" }] }], new = { music = 3 } },
+    { value = "join", fields = [{ at = "commander" }, { at = "text", from = [{ messages = { file = "msg00.mdt" } }], palette = "letters" }], new = { commander = "commander_01", text = { en = "", fr = "", de = "", ja = "" } } },
+    { value = "change_squad", fields = [{ at = "commander" }, { at = "squad", range = [0, 20] }], new = { commander = "commander_01", squad = 0 } },
+    { value = "give_borg", fields = [{ at = "borg" }, { at = "colour", from = [{ positions = { kind = "tables", id = "stock", at = "colours" } }] }], new = { borg = "pl0615", colour = 0 } },
+    { value = "give_part" },
+    { value = "power_up" },
+    { value = "add_energy", fields = [{ at = "energy", range = [0, 9999] }], new = { energy = 10 } },
+    { value = "raise_energy", fields = [{ at = "energy", range = [0, 9999] }], new = { energy = 1000 } },
+    { value = "limit_energy", fields = [{ at = "energy", range = [0, 9999] }], new = { energy = 1500 } },
+    { value = "open_place", fields = [{ at = "place", from = [{ positions = { kind = "screens", id = "campaign", at = "values.map.places" }, named = "place" }] }], new = { place = 0 } },
+    { value = "dress_place", fields = [{ at = "place", from = [{ positions = { kind = "screens", id = "campaign", at = "values.map.places" }, named = "place" }] }, { at = "look", choices = [{ value = 0, name = "zone_0" }, { value = 1, name = "zone_1" }, { value = 2, name = "zone_2" }, { value = 3, name = "zone_3" }, { value = 4, name = "zone_4" }, { value = 5, name = "zone_5" }], seen_on = [{ name = "zone_ground", of = { kind = "screens", id = "campaign" }, model = "scenes.story", pieces = "values.map.places", piece = "piece", item = "place", moments = "values.map.looks", span = 1.0 }, { name = "zone_edge", of = { kind = "screens", id = "campaign" }, model = "scenes.story", pieces = "values.map.places", piece = "ring", item = "place", moments = "values.map.ring_looks" }] }], new = { place = 0, look = 1 } },
+    { value = "shrink_place", fields = [{ at = "place", from = [{ positions = { kind = "screens", id = "campaign", at = "values.map.places" }, named = "place" }] }, { at = "frame", range = [0, 100] }], new = { place = 0, frame = 10 } },
+    { value = "undress_place", fields = [{ at = "place", from = [{ positions = { kind = "screens", id = "campaign", at = "values.map.places" }, named = "place" }] }], new = { place = 0 } },
+    { value = "clear_place" },
+    { value = "close_event", fields = [{ at = "event" }], new = { event = "event_02" } },
+    { value = "ask_name" },
+    { value = "picture", fields = [{ at = "picture", range = [0, 10] }], new = { picture = 0 } },
+    { value = "ending" },
+    { value = "wait", fields = [{ at = "ticks", range = [0, 3600], unit = "ticks" }], new = { ticks = 60 } },
+    { value = "end", fields = [{ at = "keeps_watching", range = [0, 1] }], new = { keeps_watching = 1 } },
+]

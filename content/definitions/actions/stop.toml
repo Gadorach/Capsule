@@ -1,0 +1,37 @@
+clip = "stopping"
+stance = "standing"
+motion = "ground"
+
+[enter]
+# A run that stops on the first of its two steps ends on the other foot.
+is_mirrored = "unit.is_mirrored != (borg.movement.run.stops_on_either_foot && unit.clip_frame < floor(unit.clip_length / 2))"
+acceleration = "0"
+speed = "if borg.movement.run.slides { unit.speed } else { 0 }"
+
+[tick]
+speed = "unit.speed * 0.96"
+
+[transitions.fall]
+to = "fall"
+when = "!unit.grounded"
+priority = 100
+
+[transitions.jump]
+to = "prepare_jump"
+when = "input.jump && input.jump_asked"
+priority = 40
+
+[transitions.dash]
+to = "dash"
+when = "input.moves_anew && unit.upper_action == \"\""
+priority = 30
+
+[transitions.walk]
+to = "walk"
+when = "input.moves && borg.movement.run.restarts_at_once"
+priority = 20
+
+[transitions.idle]
+to = "idle"
+when = "if borg.movement.run.slides { unit.sequence_over } else { !unit.blending }"
+priority = 10

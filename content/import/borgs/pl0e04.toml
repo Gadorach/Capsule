@@ -1,0 +1,60 @@
+# It ends in a great explosion.
+explosion_effect = "high_explosion"
+
+# What it does: it is the last thing to fight, stays where it is and acts by itself.
+[actions]
+fall = "garrison"
+
+# What it shoots: the table of the disc, and the records that leave for each shot in turn.
+[projectiles]
+barrier = { table = "fortress_barrier", volleys = [[0]] }
+towers = { table = "sector_tower", volleys = [[0], [1], [2], [3], [4], [5], [6], [7]], apart = true }
+fighters = { table = "garrison_fighter", volleys = [[0], [1], [2], [3], [4], [5], [6], [7]] }
+core_beam = { table = "object", volleys = [[0x80]] }
+core_shot = { table = "core_shot", volleys = [[0]] }
+core_missile = { table = "climbing_missile", volleys = [[22]] }
+core_missiles = { table = "climbing_missile", volleys = [[22, 23, 24, 25]] }
+keel = { table = "keel_line", volleys = [[2]] }
+
+[extra.garrison]
+place = [0.0, 2000.0, 0.0]
+facing = 45.0
+steps = [0.9, 0.8, 0.65, 0.5, 0.35, 0.25, 0.15]
+barrier = "barrier"
+exposed_ticks = 1200
+towers = [
+    { joint = 9, shot = "towers", is_high = false },
+    { joint = 12, shot = "towers_turn_1", is_high = false },
+    { joint = 10, shot = "towers_turn_2", is_high = false },
+    { joint = 11, shot = "towers_turn_3", is_high = false },
+    { joint = 5, shot = "towers_turn_4", is_high = true },
+    { joint = 8, shot = "towers_turn_5", is_high = true },
+    { joint = 6, shot = "towers_turn_6", is_high = true },
+    { joint = 7, shot = "towers_turn_7", is_high = true },
+]
+fighters = { shot = "fighters", every = 120, most = [4, 6, 8, 10, 10, 12, 12, 16] }
+core = { joint = 13, spin = 0.703125, step_spin = 1.40625 }
+volleys = [
+    {},
+    { shot = "core_beam", every = 8 },
+    { shot = "core_beam", every = 4 },
+    { shot = "core_shot", every = 16 },
+    { shot = "core_shot", every = 10 },
+    { shot = "core_shot", every = 6 },
+    { shot = "core_missiles", every = 40 },
+    { shot = "core_missile", every = 4, rounds = 32, rest = 120 },
+]
+keel = { shot = "keel", wait = 300, every = 419 }
+# Where what its line lifts comes back, along its axes.
+landings = [[0.0, 3610.0, 6000.0], [6000.0, 3610.0, 0.0], [0.0, 3610.0, -6000.0], [-6000.0, 3610.0, 0.0]]
+
+# How the machine fights it in a mission, whatever the distance: it aims at the towers of the height it is at, goes under
+# the middle as long as it is low, then from one of these places to the next.
+[extra.siege]
+height = 4800.0
+low = ["towers", "towers_turn_1", "towers_turn_2", "towers_turn_3"]
+high = ["towers_turn_4", "towers_turn_5", "towers_turn_6", "towers_turn_7"]
+farthest = 20000.0
+middle = [0.0, 550.0, 0.0]
+places = [[-1600.0, 5694.0, -1600.0], [1600.0, 5694.0, 1600.0], [1600.0, 5694.0, -1600.0], [-1600.0, 5694.0, 1600.0]]
+nearest = 200.0

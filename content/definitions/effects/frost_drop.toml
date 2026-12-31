@@ -1,0 +1,8 @@
+# A piece of ice that falls from above a hand, one in each tick of a victory.
+spot = { joint = 7, offset = [0.0, 0.0, 150.0], size = 0.5 }
+
+[[pieces]]
+piece = 11
+ticks = 11
+rise = -5.0
+any_turn = [false, true, false]

@@ -1,0 +1,20 @@
+[package]
+name = "capsule_audio"
+description = "Decodes the sounds of the disc and of the mods, mixes them and plays them"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+capsule_disc.workspace = true
+cpal.workspace = true
+hound.workspace = true
+serde.workspace = true
+symphonia.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

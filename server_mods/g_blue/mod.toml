@@ -1,0 +1,5 @@
+id = "g_blue"
+name = { en = "G BLUE", fr = "G BLEU", de = "G BLAU", ja = "Gブルー" }
+version = "1.1.0"
+description = { en = "A new borg, the bathroom and the mission that brings them.", fr = "Un nouveau borg, la salle de bain et leur mission." }
+is_on = false

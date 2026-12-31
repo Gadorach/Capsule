@@ -1,0 +1,14 @@
+# The ring around the arm of a unit whose parts come together.
+keeps_unit_time = true
+
+[spot]
+joint = 7
+turns_with_joint = true
+axes_joint = 6
+follows = true
+
+[[pieces]]
+piece = 11
+pulse = [[0.85, 0.85, 0.85], [1.0, 1.0, 1.0]]
+opacities = [[0, 0.4]]
+spin = [36.0, 0.0, 0.0]

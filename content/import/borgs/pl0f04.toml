@@ -1,0 +1,77 @@
+# How it moves the parts of its body, and the joint they follow.
+routines = ["rolling_parts"]
+measured_joints = [0]
+
+# Its body leans with the ground.
+support = [50.0, 50.0]
+
+# What it shows besides its body.
+[parts]
+wheel = { layout = "own_part", changes = { part = 1, joint = 1, translation = [-48.75, 0.0, 0.0], extra = { rolling = { joint = 0, axis = 2, share = 0.2, least = 0.0, greatest = 4.5, airborne = 9.0, thrown = 9.0, turn = 4.21875, lying = { first = 9.0, ticks = 50, second = 6.0, length = 1000000 } } } } }
+second_wheel = { layout = "own_part", changes = { part = 2, joint = 1, translation = [48.75, 0.0, 0.0], extra = { rolling = { joint = 0, axis = 2, share = 0.2, least = 0.0, greatest = 4.5, airborne = 9.0, thrown = 9.0, turn = 4.21875, lying = { first = 9.0, ticks = 50, second = 6.0, length = 1000000 } } } } }
+mortar = { layout = "own_part", changes = { part = 3, joint = 2, translation = [0.0, -35.0, 35.0] } }
+
+# Its actions, by role.
+[actions]
+shot = "planned_shot"
+shot_moving = "planned_shot"
+shot_in_air = "planned_shot"
+
+# The gun it raises to throw.
+[guns.mortar]
+joints = [
+    { joint = 2, holder = 1, pitch = [-78.75, 33.75], largest_turn = 2.109375, kept_turn = 1.0, lift = { projectile = "shot", last_turn = 3.1640625 }, is_reset = false, rest = { pitch = 0.0, turn = 1.0546875, held_in = ["hurt", "down"] } },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "lobbed", volleys = [[0x17]] }
+
+# It turns to its target and raises its gun, staying in the air if it is there.
+[[plans.shot.stages]]
+turns = "always"
+turn_speed = "aim"
+stands = true
+pace = { usual = 0.0 }
+gun = "mortar"
+jets = [0]
+landed_jets = []
+start = { weighs = true }
+exits = [
+    { aimed = true, gun_aimed = true, lacks = "shot", over = "end" },
+    { ticks = 30, lacks = "shot", over = "end" },
+    { aimed = true, gun_aimed = true },
+    { ticks = 30 },
+]
+
+[[plans.shot.stages]]
+stands = true
+gun = "mortar"
+jets = [0]
+landed_jets = []
+exits = [{}]
+
+[[plans.shot.stages]]
+stands = true
+gun = "mortar"
+jets = [0]
+landed_jets = []
+start = { fires = "shot" }
+exits = [{}]
+
+# The shot throws it back into the air, head over heels.
+[[plans.shot.stages]]
+heading = "back"
+motion = "air"
+tilts = true
+limited = true
+tumbles = 22.5
+start = { speed = 20, acceleration = -0.3, vertical_speed = 20, falls = true }
+jets = [0]
+exits = [{ landed = true, over = "idle", stops = true, levels = true, effects = ["landing_dust"] }, { ticks = 60, over = "fall" }]
+
+[plans.shot_moving]
+like = "shot"
+
+[plans.shot_in_air]
+like = "shot"

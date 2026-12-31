@@ -1,0 +1,62 @@
+# A bomb that falls from its unit, its nose going down little by little, and turns level to its target.
+# `extra` gives its ticks, its first drop, what each tick adds to it, how it turns, what rises from the ground where it
+# stops, and its sounds.
+first = "falls"
+
+[phases.falls]
+endures = ["strikes", "walls", "limits", "time", "health", "pull"]
+is_pulled = true
+
+[phases.falls.enter]
+is_still = "true"
+"own.level" = "(vector(projectile.direction.x, -0.1, projectile.direction.z).normalized * projectile.speed).level"
+"own.drop" = "projectile.extra.drop"
+"own.follows" = "projectile.has_target"
+"own.count" = "projectile.extra.period"
+direction = "turned_around(forward(unit.facing), vector(0, 0, 1), unit.roll)"
+height = "turned_around(vector(0, 1, 0), vector(0, 0, 1), unit.roll)"
+turn = "vector(-unit.pitch, 0, 0)"
+sound = "projectile.extra.sound"
+
+# It drops twice in each tick, except in those it turns in.
+[phases.falls.tick]
+turn = "vector(min(projectile.turn.x + projectile.extra.tilt, 90.0), 0, 0)"
+"own.is_lost" = "!projectile.has_struck && (projectile.is_outside || projectile.is_swallowed)"
+"own.is_late" = """
+!projectile.has_struck && !own.is_lost && (projectile.phase_ticks > projectile.extra.ticks || projectile.health < 1.0)
+"""
+"own.goes_on" = "!projectile.has_struck && !own.is_lost && !own.is_late"
+"own.gap" = "projectile.target_point - projectile.position"
+"own.follows" = """
+own.follows && projectile.has_target && own.gap.length - projectile.target_radius > projectile.extra.release
+"""
+"own.turns" = "own.follows && own.count <= 1"
+"own.count" = """
+if own.turns { projectile.extra.period } else if own.follows { own.count - 1 } else { own.count }
+"""
+"own.level" = """
+if own.turns {
+    turned_to(own.level.normalized, own.gap.level, projectile.extra.turn) * own.level.length
+} else {
+    own.level
+}
+"""
+"own.next" = """
+projectile.position + own.level + vector(0, if own.turns { own.drop } else { own.drop * 2.0 }, 0)
+"""
+"own.drop" = "own.drop + projectile.extra.gravity"
+"own.obstacle" = "if own.goes_on { stage.crossing(projectile.position, own.next) } else { () }"
+position = """
+if !own.goes_on { projectile.position } else if own.obstacle == () { own.next } else { own.obstacle.place }
+"""
+leaves = """
+if projectile.has_struck || own.obstacle != () {
+    [projectile.extra.blast]
+} else if own.is_late {
+    projectile.ends_as
+} else {
+    []
+}
+"""
+is_gone = "!own.goes_on || own.obstacle != ()"
+sound = "if projectile.is_gone { projectile.extra.end_sound } else { () }"

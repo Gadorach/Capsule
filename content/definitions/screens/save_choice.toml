@@ -1,0 +1,48 @@
+# The choice of the save to play with, each save being a Gotcha box as the files of the versus are.
+
+name = { en = "Save selection", fr = "Choix de la sauvegarde", de = "Spielstandwahl", ja = "セーブせんたく" }
+uses = ["versus_file_panel", "menu_words", "pieces", "parts", "stock_rules", "save_boxes"]
+palette = "letters"
+
+[scenes]
+room = { file = "vsel00_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+scene = "room"
+title = "title"
+story = "story"
+# Most saves the player can have, one for each colour of the box.
+most = 8
+fade = 32
+# Colour the menu of the title leaves.
+arriving_colour = [0.878, 0.878, 0.878]
+music = 21
+# Ticks the box takes to leave.
+leaving = 16
+sounds = { move = 119, accept = 122, cancel = 123 }
+# Colours of the background and its size, which hides its edges, and piece of the words above.
+back = { look = 3.0, size = 1.02 }
+words = 111
+
+# What the buttons do: their rows in the hints of the versus, where they are, and their parts as in the versus.
+[values.hints]
+rows = [1, 2]
+places = [-40.0, 40.0]
+parts = [{ x = 0.0, size = 0.4 }, { x = 7.4215, size = 0.5 }, { x = 0.0, size = 0.4 }, { x = 0.0, size = 0.4 }]
+blinking = 2
+ticks = 16
+far = 60.0
+share = 0.2
+pages = ["choosing"]
+boards = {}
+hold = [0.0, -1.0]
+
+# How many times the campaign of the save has been begun, under the name of the box, from which its place is told.
+[values.playthrough]
+place = [0.0, -21.0, 0.25]
+size = 0.8
+advance = 16.0
+colour = 0

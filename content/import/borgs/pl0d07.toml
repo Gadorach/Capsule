@@ -1,0 +1,21 @@
+# It floats above the ground, and goes off as soon as it touches something.
+routines = ["floating_body", "kept_projectile"]
+
+# It never stops coming down.
+[actions]
+idle = "descend"
+walk = "descend"
+run = "descend"
+stop = "descend"
+land = "descend"
+fall = "descend"
+special = "plummet"
+special_in_air = "plummet"
+
+[projectiles]
+fuse = { table = "fuse", volleys = [[0]], is_free = true, changes = { swing = "swing_0", joint = 1, extra = { waits = true, at_units = true, at_ground = true, at_carriers = false, ahead = 180.0, blast = "blast" } } }
+blast = { table = "explosion", volleys = [[0x11]], is_free = true }
+
+[extra]
+floating = { height = 90.0 }
+kept_projectile = "fuse"

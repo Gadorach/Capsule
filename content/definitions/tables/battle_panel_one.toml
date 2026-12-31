@@ -1,0 +1,184 @@
+# What the player reads over a battle with a single view.
+
+views = 1
+scene = "panel_one"
+# What is there once, then what each view has.
+elements = ["gauges", "timer"]
+seat_elements = ["boost", "health", "weapons", "threats", "combo", "burst", "alert", "reserve"]
+
+# The light each piece gets with the one that comes from everywhere: the first one, unless it is in a group here, from
+# its first piece to its last one.
+[[lights]]
+light = 1
+pieces = [[0, 1], [14, 15], [22, 23], [25, 26], [32, 39], [48, 59], [61, 89], [113, 116]]
+
+[[lights]]
+light = 2
+pieces = [[104, 112], [117, 117]]
+
+# Each element has its `hold`: how far it goes with the sides of a picture of another shape than the original, across
+# then upwards, from one side at -1 to the other at 1, staying in the middle at 0.
+[common.gauges]
+hold = [-1.0, 1.0]
+join = { piece = 87, place = [-117.5, 133.0, -640.0] }
+
+[[common.gauges.sides]]
+bar = 0
+place = [-170.0, 140.0, -640.0]
+way = 1
+label = 3
+label_place = [-170.0, 156.6287, -640.0]
+digit = 2
+digits_from = -46.5219
+digits_step = 0.0
+
+[[common.gauges.sides]]
+bar = 1
+place = [-65.0, 126.0, -640.0]
+way = -1
+label = 5
+label_place = [-65.0, 109.7442, -640.0]
+digit = 4
+digits_from = 37.3768
+digits_step = 8.2152
+
+[common.timer]
+hold = [-1.0, 1.0]
+place = [-198.0, 72.868, -648.4]
+
+# The places are those of one, two and three digits.
+[common.timer.digits]
+size = 0.8
+places = [
+    [[-195.52, 72.0688, -640.0]],
+    [[-201.014, 72.0688, -640.0], [-187.769, 73.4233, -640.0]],
+    [[-206.832, 72.0688, -640.0], [-193.586, 73.4233, -640.0], [-180.839, 71.0767, -640.0]],
+]
+
+[common.health]
+hold = [-1.0, -1.0]
+place = [-195.0, -132.0, -640.0]
+turn = -10.0
+slide = { far = -200.0 }
+back = { depth = -0.5 }
+core = 26
+core_colour = { empty = [1.0, 0.1, 0.0], full = [0.0, 0.0, 0.0] }
+
+[common.health.ring]
+last = 80
+steps = 19
+turns = [0.0, 180.0]
+spin_ticks = 240
+fewest_spin_ticks = 8
+colour = { empty = [1.0, 0.9, 0.0], full = [0.66, 1.0, 0.587] }
+shade = { empty = [0.9, 0.68, 0.0], full = [0.0, 0.8, 0.085] }
+
+[common.health.digits]
+places = [[9.089, 0.0, 0.1], [26.893, 1.458, 0.1], [43.394, -1.25, 0.1], [59.895, 1.458, 0.1]]
+
+# The weapons lean, and come from the side they lean to.
+[common.weapons]
+hold = [1.0, -1.0]
+turn = -22.5
+
+[[common.weapons.slots]]
+place = [178.0, -139.0, -641.0]
+
+[[common.weapons.slots]]
+place = [199.0, -88.5, -641.0]
+
+# Pieces of a weapon and their places, for what the borg does with it.
+[common.weapons.kinds.plain]
+back = { piece = 27, place = [0.0, 0.0, 0.0] }
+label = { piece = 96, place = [0.0, 0.0, 0.0] }
+chamber = { place = [0.0, 0.0, 0.5] }
+
+[common.weapons.kinds.counted]
+back = { piece = 28, place = [0.0, 0.0, 0.0] }
+label = { piece = 96, place = [0.0, 0.0, 0.0] }
+chamber = { place = [0.0, 0.0, 0.5] }
+bar = { piece = 29, place = [0.0, 0.0, 0.5] }
+dark_bar = { piece = 101, place = [0.0, 0.0, 0.5] }
+
+[common.weapons.kinds.charged]
+back = { piece = 27, place = [0.0, 0.0, 0.0] }
+label = { piece = 98, place = [0.0, 0.0, 0.0] }
+chamber = { place = [0.0, 0.0, 0.5] }
+charge = { piece = 91, place = [0.0, 0.0, 0.5] }
+light = { piece = 99, place = [0.0, 0.0, 0.5] }
+mark = { piece = 24, place = [-30.6566, -6.5598, 1.0] }
+
+[common.weapons.kinds.counted_charged]
+back = { piece = 28, place = [0.0, 0.0, 0.0] }
+label = { piece = 97, place = [0.0, 0.0, 0.0] }
+chamber = { place = [0.0, 0.0, 0.5] }
+bar = { piece = 29, place = [0.0, 0.0, 0.5] }
+dark_bar = { piece = 101, place = [0.0, 0.0, 0.5] }
+charge = { piece = 90, place = [0.0, 0.0, 0.5] }
+light = { piece = 99, place = [0.0, 0.0, 0.5] }
+mark = { piece = 24, place = [-31.6959, -20.6045, 1.0] }
+
+# The mark of a strong attack that is ready.
+[common.weapons.mark]
+size = { middle = 1.5, swing = 0.5 }
+
+[common.weapons.digits]
+places = [[-35.0, 7.6458, 1.0], [-52.0, 7.6458, 1.0], [-69.0, 7.6458, 1.0]]
+
+[common.boost]
+hold = [0.0, -1.0]
+gauge = { place = [0.0, -146.0, -640.0] }
+
+[common.boost.jumps]
+step = 19.0054
+shift = 1.7315
+sides = [{ y = -139.538, turn = -24.0 }, { y = -148.0, turn = 24.0 }]
+
+[[common.threats.sides]]
+hold = [0.0, 1.0]
+places = { aim = [[0.0, 134.2], [0.0, 134.2]], shot = [[0.0, 134.2], [0.0, 134.2]] }
+
+[[common.threats.sides]]
+hold = [-1.0, 0.0]
+places = { aim = [[-182.437, 9.5], [-214.0, 9.5]], shot = [[-219.5, 9.5], [-219.5, 9.5]] }
+
+[[common.threats.sides]]
+hold = [0.0, -1.0]
+places = { aim = [[0.0, -121.293], [0.0, -151.378]], shot = [[0.0, -155.241], [0.0, -155.241]] }
+
+[[common.threats.sides]]
+hold = [1.0, 0.0]
+places = { aim = [[182.437, 9.5], [214.0, 9.5]], shot = [[219.5, 9.5], [219.5, 9.5]] }
+
+[common.combo]
+hold = [1.0, 1.0]
+place = [200.93, 57.4279, -639.75]
+
+[common.combo.rows.enemies]
+digits = [-30.302, -52.46, -74.619]
+digits_rise = 8.6446
+shakes = [8.0, -8.0, 4.0, -4.0]
+
+[common.combo.rows.allies]
+label_rise = -29.108
+start = { from = -48.9025, step = -15.5731 }
+digits = [-22.546, -38.119, -53.692]
+digits_rise = -23.9203
+shakes = [4.0, -4.0, 2.0, -2.0]
+
+[common.burst]
+hold = [1.0, 1.0]
+place = [118.0, 131.5, -641.0]
+
+# The borg the player can call, beside the wheel of the burst.
+[common.reserve]
+hold = [1.0, 1.0]
+place = [59.0, 131.6, -640.0]
+icon = { place = [59.0, 117.0, -640.0], size = 0.6 }
+
+[common.alert]
+hold = [0.0, -1.0]
+places = { shot = [16.0, -94.0, -640.0], special = [16.0, -128.0, -640.0] }
+sign_shift = -62.5
+
+[[seats]]

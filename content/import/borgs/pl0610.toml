@@ -1,0 +1,100 @@
+based_on = "whirl"
+
+# Its weapons turn on themselves as it strikes.
+routines = ["whirled_weapons"]
+
+# What its sequences show.
+[sights]
+great_fist_gleam = { call = 2 }
+
+# What it shows besides its body.
+[parts]
+treads = { layout = "tread", record = 0xa }
+second_treads = { layout = "tread", record = 0xb }
+first_weapon = { layout = "king_weapon", record = [0, 0], changes = { drawn = { weapons = [1, 3, 5, 7] } } }
+second_weapon = { layout = "king_weapon", record = [1, 1], changes = { drawn = { weapons = [2, 3, 6, 7] } } }
+third_weapon = { layout = "king_weapon", record = [2, 2], changes = { drawn = { weapons = [4, 5, 6, 7] } } }
+
+# Borgs it turns into: with its special attack, with its near attack, and when it is thrown to the ground.
+[forms]
+ground = "pl0611"
+air = "pl0612"
+
+# Its actions, by role.
+[actions]
+shot = "swung_shot"
+shot_moving = "swung_shot"
+shot_in_air = "swung_shot"
+near = "near_combo"
+near_in_step = "near_combo"
+near_landing = "near_combo"
+near_in_air = "near_flight"
+near_in_boost = "near_flight"
+special = "transform"
+special_moving = "transform"
+special_in_air = "transform_in_air"
+shot_charged = "planned_shot"
+shot_charged_in_air = "planned_shot"
+
+# Sequence of each attack.
+[attacks]
+shot = "shot_0"
+shot_in_air = "shot_1"
+near = "near_5"
+near_2 = "near_6"
+near_in_step = "near_4"
+near_landing = "near_5"
+near_landing_2 = "near_6"
+near_in_air = "near_7"
+near_in_boost = "near_7"
+special = "special_0"
+special_in_air = "special_1"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x35]] }
+shot_charged = { table = "object", volleys = [[0x37], [0x36]] }
+# It shoots in the air when it has won.
+salute = { table = "lone_flash", volleys = [[0]], is_free = true, changes = { joint = 3, offset = [0.0, 36.0, 59.0], axis = [0.0, 0.0, 1.0], height_axis = [0.0, 1.0, 0.0], muzzle = 4, sound = 185 } }
+
+# What its sequences launch, by the number they give for it.
+[launches]
+salute = { call = 3 }
+
+# What its actions read.
+[extra]
+# What is seen when it turns into its other borg on the floor.
+turn_effect = "landing_dust"
+swung_shot = { lift = 4.0, recovery = 30 }
+near = { reach = 500.0, ticks = 20, slowdown = 0.95 }
+near_in_step = { reach = 500.0, ticks = 20, slowdown = 0.95 }
+near_landing = { reach = 500.0, ticks = 20, slowdown = 0.95 }
+
+[extra.near_in_air]
+turn_ticks = 30
+turn_slowdown = 0.95
+speed = 40.0
+reach = 300.0
+ticks = 20
+glide_ticks = 0
+glide_slowdown = 0.25
+slowdown = 0.9
+
+[extra.near_in_boost]
+turn_ticks = 30
+turn_slowdown = 0.95
+speed = 40.0
+reach = 300.0
+ticks = 20
+glide_ticks = 0
+glide_slowdown = 0.25
+slowdown = 0.9
+
+[plans.shot_charged]
+raises_dust = false
+like = "whirl"
+recovery = 4
+
+[plans.shot_charged_in_air]
+like = "whirl_in_air"
+recovery = 4

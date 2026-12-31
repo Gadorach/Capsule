@@ -1,0 +1,54 @@
+# A barrier around a fortress, along which rings rise. It keeps its size, and fades away once it has no hit points left
+# or once the memory of its unit says that it is exposed.
+# `extra` gives how it turns, how long it takes to appear and to fade, its colour when it is struck, its last sound and
+# what it breaks into.
+first = "appears"
+
+[phases.appears]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.appears.enter]
+is_still = "true"
+"memory.has_barrier" = "true"
+"own.yaw" = "0.0"
+"own.struck" = "0"
+opacity = "0.0"
+
+[phases.appears.tick]
+"own.yaw" = "(own.yaw + projectile.extra.spin) % 360.0"
+"memory.is_barrier_struck" = "projectile.is_struck"
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+turn = "vector(0, own.yaw, 0)"
+opacity = "min(projectile.phase_ticks.to_float() / projectile.extra.appearing, 1.0)"
+"own.struck" = "if projectile.is_struck { projectile.extra.flash_ticks } else { own.struck - 1 }"
+glow = """
+let glow = if own.struck > 0 { projectile.extra.flash } else { 0.0 };
+vector(glow, glow, glow)
+"""
+
+[phases.appears.transitions.worn_out]
+to = "fades"
+when = "projectile.health < 1.0 || memory.exposed > 0"
+
+[phases.fades]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.fades.enter]
+swing = "\"\""
+"memory.has_barrier" = "false"
+"memory.is_barrier_struck" = "false"
+"own.seen" = "projectile.opacity"
+glow = "vector(0, 0, 0)"
+effect = "projectile.extra.shards"
+
+[phases.fades.tick]
+opacity = "own.seen * (1.0 - projectile.phase_ticks.to_float() / projectile.extra.fading)"
+
+[phases.fades.leave]
+sound = "projectile.extra.sound"
+
+[phases.fades.transitions.over]
+to = "end"
+when = "projectile.phase_ticks >= projectile.extra.fading"

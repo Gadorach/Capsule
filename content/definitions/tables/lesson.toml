@@ -1,0 +1,22 @@
+# How something is taught, a panel after the other.
+
+# Scene and texts of the screen that uses it.
+scene = "lesson"
+messages = "lessons"
+field_of_view = 30
+# Ticks a panel takes to open or close, a letter takes to show, and before the player can go on.
+opening = 8
+letter = 4
+rest = 8
+advance = 20
+opacity = 0.8
+place = [0.0, -52.0, -400.0]
+# Bounds of the width of a panel, in letters.
+columns = { fewest = 5, most = 20 }
+# Middle of the words.
+middle = 352
+fewest_lines = 2
+# A panel for each number of lines, with the height of the first one.
+panels = [{ piece = 1, top = 320 }, { piece = 1, top = 308 }, { piece = 0, top = 296 }]
+# Who speaks, at the left of the words, and moves with each letter.
+speaker = { piece = 2, place = [-28.8518, -52.0, -399.5], step = -4.1403, still = 1, looks = 3 }

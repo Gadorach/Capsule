@@ -1,0 +1,32 @@
+# A unit that hovers comes down, more slowly when the floor is near.
+stance = "airborne"
+motion = "air"
+is_limited = true
+
+[enter]
+acceleration = "0"
+gravity = "borg.movement.gravity.falling"
+
+[tick]
+speed = "unit.speed * 0.94"
+vertical_speed = "if unit.floor_gap < borg.body.height { unit.vertical_speed * 0.9 } else { unit.vertical_speed }"
+
+[transitions.idle]
+to = "idle"
+when = "unit.grounded"
+priority = 100
+
+[transitions.air_jump]
+to = "air_jump"
+when = "input.jump_pressed && unit.air_jumps < borg.movement.air_jump.maximum"
+priority = 50
+
+[transitions.relaunch]
+to = "relaunch"
+when = "input.jump_pressed && unit.gauge > 0"
+priority = 50
+
+[transitions.walk]
+to = "walk"
+when = "input.moves"
+priority = 10

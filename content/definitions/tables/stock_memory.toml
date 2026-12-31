@@ -1,0 +1,29 @@
+# Where the original keeps what the player owns, which the hand reaches out of the box when it takes an empty cell.
+# Everything is counted in numbers of sixteen bits from the first force.
+
+# Colour of a borg after its number, both being in one number with its level or its part.
+shift = 8
+# Borgs are known by the number that ends the names of those of the disc, and the others have numbers from this one.
+prefix = "pl"
+digits = 4
+other_borgs = 0x7000
+
+# One force after the other: the size of each, and where its slots start.
+[force]
+size = 54
+slots = 24
+
+# The cells, right after the forces: a borg, with whether it is new, then the forces it is in, the last ones first.
+[box]
+size = 16
+news = 6
+forces = 8
+
+# The borgs put away and the parts of borgs, whose records start as those of the box do.
+[warehouse]
+first = 6144
+size = 8
+
+[crystals]
+first = 22144
+size = 6

@@ -1,0 +1,32 @@
+# Weapons that the equipment hides, turns or makes grow, by the bits of its number.
+# A part gives in `waved` the bits that hide it, and the ones that turn it around one of its axes, with its speed.
+# It gives in `growing` the bits that make it grow and turn, by how much in a tick and up to which size: without them, it
+# shrinks until it is gone.
+
+[start]
+part_changes = "#{}"
+
+[tick]
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !(part.extra.contains("waved") || part.extra.contains("growing")) {
+        continue;
+    }
+    let rule = if part.extra.contains("waved") { part.extra.waved } else { part.extra.growing };
+    let rotation = if name in changes { changes[name].rotation } else { part.rotation };
+    if (unit.equipment & rule.turning) != 0 {
+        rotation[rule.axis] = (rotation[rule.axis] + rule.speed * unit.tempo) % 360.0;
+    }
+    let size = if part.extra.contains("waved") {
+        if (unit.equipment & rule.hiding) == 0 { 1.0 } else { 0.0 }
+    } else {
+        let before = if name in changes { changes[name].size } else { 1.0 };
+        let grows = (unit.equipment & rule.turning) != 0;
+        max(min(before + if grows { rule.step } else { -rule.step }, rule.largest), 0.0)
+    };
+    changes[name] = #{ rotation: rotation, size: size };
+}
+changes
+"""

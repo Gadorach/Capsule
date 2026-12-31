@@ -1,0 +1,58 @@
+# A beam that reaches its end in one tick, strikes during that tick only, then grows thinner where it is.
+# `extra` gives how far from its muzzle it starts, its ticks and its sizes once it has struck, and its explosion.
+# It goes out once its unit is struck.
+first = "strikes"
+
+[phases.strikes]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.strikes.enter]
+position = "projectile.position + projectile.direction * projectile.extra.start"
+"own.size" = "projectile.size"
+"own.time" = "0.0"
+size = "0.0"
+
+[phases.strikes.tick]
+size = "own.size"
+"own.has_met_wall" = "projectile.has_met_wall"
+sound = "if projectile.extra.is_near { () } else { projectile.extra.sound }"
+near_sound = "if projectile.extra.is_near { projectile.extra.sound } else { () }"
+
+[phases.strikes.transitions.struck]
+to = "end"
+when = "unit.stance == \"hurt\" || unit.stance == \"down\""
+priority = 10
+
+[phases.strikes.transitions.over]
+to = "fades"
+when = "projectile.phase_ticks > 1"
+
+# It explodes where it has touched something, or else against the wall that has stopped it.
+[phases.fades]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.fades.enter]
+is_still = "true"
+swing = "\"\""
+leaves = """
+if projectile.has_struck {
+    [#{ name: projectile.extra.explosion, position: projectile.contact }]
+} else if own.has_met_wall {
+    [projectile.extra.explosion]
+} else {
+    []
+}
+"""
+
+[phases.fades.tick]
+"own.time" = "own.time + unit.tempo"
+size = "own.size * track(projectile.extra.sizes, own.time).x"
+
+[phases.fades.transitions.struck]
+to = "end"
+when = "unit.stance == \"hurt\" || unit.stance == \"down\""
+priority = 10
+
+[phases.fades.transitions.over]
+to = "end"
+when = "own.time + unit.tempo >= projectile.extra.ticks"

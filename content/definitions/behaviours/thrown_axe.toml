@@ -1,0 +1,47 @@
+# A weapon that grows and turns on itself as it flies to its target.
+# Its turn starts from the way its unit faces.
+# Once it has struck, it goes straight on for a while, then turns back to its target; each strike stops its turn.
+# `extra` gives the share of its size it gains in each tick, its largest size, its spin, how long it goes straight on and
+# how long each strike holds its turn.
+first = "flies"
+
+[phases.flies]
+endures = ["strikes"]
+
+[phases.flies.enter]
+"own.growth" = "if projectile.ticks == 0 { 1.0 } else { own.growth }"
+"own.size" = "if projectile.ticks == 0 { projectile.size } else { own.size }"
+"own.stop" = "if projectile.ticks == 0 { 0 } else { own.stop }"
+"own.seeks" = "if projectile.ticks == 0 { projectile.has_target } else { own.seeks }"
+follows = "own.seeks"
+turn = "if projectile.ticks == 0 { vector(0.0, unit.facing, 0.0) } else { projectile.turn }"
+
+[phases.flies.tick]
+"own.growth" = "min(own.growth + projectile.extra.growth, projectile.extra.largest)"
+size = "own.size * own.growth"
+turn = "if own.stop > 0 { projectile.turn } else { projectile.turn + vector(0.0, projectile.extra.spin, 0.0) }"
+"own.stop" = "max(own.stop - 1, 0)"
+
+[phases.flies.transitions.strikes]
+to = "passes"
+when = "projectile.has_struck"
+
+[phases.passes]
+endures = ["strikes"]
+is_pulled = false
+
+[phases.passes.enter]
+"own.seeks" = "projectile.has_target"
+"own.stop" = "projectile.extra.stop"
+follows = "false"
+
+[phases.passes.tick]
+"own.growth" = "min(own.growth + projectile.extra.growth, projectile.extra.largest)"
+size = "own.size * own.growth"
+"own.held" = "if projectile.has_struck { projectile.extra.stop } else { own.stop }"
+turn = "if own.held > 0 { projectile.turn } else { projectile.turn + vector(0.0, projectile.extra.spin, 0.0) }"
+"own.stop" = "max(own.held - 1, 0)"
+
+[phases.passes.transitions.over]
+to = "flies"
+when = "projectile.phase_ticks >= projectile.extra.straight"

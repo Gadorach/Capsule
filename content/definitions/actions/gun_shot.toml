@@ -1,0 +1,66 @@
+# A machine turns its nearest gun to the target, shoots a burst, then waits, while the legs go on.
+layer = "upper"
+stance = "shooting"
+legs = ["standing", "running", "stepping", "landing", "jumping", "airborne", "boosting"]
+
+[enter]
+"memory.settings" = "if borg.extra.contains(unit.role) { borg.extra[unit.role] } else { borg.extra.gun }"
+"memory.gun" = "if memory.settings.contains(\"gun\") { memory.settings.gun } else { unit.nearest_gun }"
+# A gun without any time to aim shoots at once.
+"memory.phase" = "if memory.settings.aim_ticks == 0 { \"shoots\" } else { \"aims\" }"
+"memory.fires" = "false"
+"memory.is_held" = "false"
+"memory.shots" = "0"
+"memory.reload" = "0"
+"memory.rest" = "0"
+
+[tick]
+# The button held between two shots makes the burst longer, or the button pressed again for some machines.
+"memory.is_held" = """
+let is_held = if memory.settings.contains("counts_presses") {
+    unit.ticks > 0 && input.attack_pressed
+} else {
+    input.attack
+};
+is_held || memory.is_held && !memory.fires
+"""
+"memory.fires" = "memory.phase == \"shoots\" && memory.reload == 0"
+fire = """
+if !memory.fires {
+    ""
+} else if memory.settings.contains("shot") {
+    memory.settings.shot
+} else {
+    borg.guns[memory.gun].shot
+}
+"""
+"memory.shots" = "if memory.fires { memory.shots + 1 } else { memory.shots }"
+"memory.reload" = "if memory.fires { memory.settings.reload } else { max(memory.reload - 1, 0) }"
+"memory.phase" = """
+let gun = memory.settings;
+let is_ready = unit.has_aimed_gun && !gun.waits_to_aim || unit.ticks >= gun.aim_ticks;
+let last = if memory.is_held { gun.held_shots } else { gun.shots };
+if memory.phase == "aims" {
+    if is_ready { "shoots" } else { "aims" }
+} else if memory.phase == "shoots" && !(memory.fires && memory.shots >= last) {
+    "shoots"
+} else {
+    "rests"
+}
+"""
+"memory.rest" = "if memory.phase == \"rests\" { memory.rest + 1 } else { 0 }"
+# The nearest gun shoots, and comes back once the rest is over.
+"memory.gun" = "if memory.settings.changes && memory.phase != \"rests\" { unit.nearest_gun } else { memory.gun }"
+# Some guns only turn from a later tick than the first one.
+"memory.is_early" = "memory.settings.contains(\"turns_from\") && unit.ticks < memory.settings.turns_from"
+gun = "if memory.is_early || memory.rest > memory.settings.rest { \"\" } else { memory.gun }"
+holds_gun = "memory.phase == \"rests\" || memory.phase == \"shoots\" && !memory.settings.follows"
+
+[leave]
+"memory.recovery" = "memory.settings.recovery + 1"
+
+[transitions.end]
+to = "end"
+when = "memory.rest > memory.settings.rest"
+priority = 10
+is_end = true

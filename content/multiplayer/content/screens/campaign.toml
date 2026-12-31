@@ -1,0 +1,2 @@
+# The names of the accounts are the ones that are shown.
+uses = { add = ["online_names"] }

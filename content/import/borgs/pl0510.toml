@@ -1,0 +1,13 @@
+# Borg whose actions it shares.
+based_on = "pl0504"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "held_ray", volleys = [[6]], changes = { joint = 5, offset = [-50.0, 0.0, 0.0], lifetime = 43, ray = { follow_ticks = 19 } } }
+shot_right = { table = "held_ray", volleys = [[6]], ammunition = "shot", changes = { joint = 8, offset = [50.0, 0.0, 0.0], lifetime = 43, ray = { follow_ticks = 19 } } }
+special = { table = "breath_of_flames", volleys = [[18]], ammunition = "special" }
+special_charged = { table = "black_hole", volleys = [[1]] }
+
+# What hangs from it.
+[chains]
+tail = { kind = "tail", table = "armoured_dragon_tails", first = 5, joints = 5, clearance = 50 }

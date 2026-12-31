@@ -1,0 +1,17 @@
+# A speck that something draws in.
+# `extra` gives how far it comes from, how far it goes in a tick, and how much more of it is seen at each tick.
+first = "goes_in"
+
+[phases.goes_in]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.goes_in.enter]
+is_still = "true"
+opacity = "0.0"
+"own.left" = "projectile.extra.distance"
+
+[phases.goes_in.tick]
+"own.left" = "own.left - projectile.extra.speed"
+position = "projectile.position + projectile.direction * projectile.extra.speed"
+opacity = "min(projectile.opacity + projectile.extra.brightening, 1.0)"
+is_gone = "own.left < 1.0"

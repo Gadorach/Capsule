@@ -1,0 +1,47 @@
+# Three borgs drawn at random, then a new one after each victory. The rivals grow until they win.
+
+name = { en = "Roguelike", fr = "Roguelike", de = "Roguelike", ja = "ローグライク" }
+# The menu it is in, and the campaign under way from which it is open.
+menu = "challenge"
+play = 1
+counts = "battles"
+# Whether the borgs that are defeated come back for the next battle.
+comes_back = true
+
+[story]
+en = """
+Three random borgs, a new one after each
+victory. One defeat ends it all."""
+fr = """
+Trois borgs au hasard, un nouveau à chaque
+victoire. Une défaite et tout est à refaire."""
+de = """
+Drei zufällige Borgs, ein neuer nach jedem
+Sieg. Eine Niederlage beendet alles."""
+ja = """
+３たいのボーグで スタート。
+かつたびに １たい えらべる。"""
+
+# What the player starts with: how many borgs, the energy each of them can cost and their level.
+[team]
+count = 3
+costs = [200, 400]
+level = 0
+
+# What a victory gives: one borg among some, dearer and stronger from one battle to the next one.
+[reward]
+kinds = ["borg", "borg", "borg"]
+words = { en = "CHOOSE A BORG", fr = "CHOISIS UN BORG", de = "WÄHLE EINEN BORG", ja = "ボーグをえらべ" }
+least = { from = 200, step = 15, most = 600 }
+dearest = { from = 450, step = 60, most = 2000 }
+level = { from = 0, step = 0.34, most = 9 }
+
+# The rivals, from the first battle on.
+[rivals]
+# How many lead them, and how well they play.
+commanders = { from = 1, step = 0.34, most = 3 }
+skill = { from = 1, step = 0.75, most = 15 }
+# The energy they share, what a borg can cost and its level.
+energy = { from = 500, step = 170, most = 9000 }
+dearest = { from = 350, step = 70, most = 3000 }
+level = { from = 0, step = 0.4, most = 9 }

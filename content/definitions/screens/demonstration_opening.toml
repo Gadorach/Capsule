@@ -1,0 +1,26 @@
+# Who fights whom in the battle that is shown when nobody touches the title.
+
+name = { en = "Demonstration", fr = "Démonstration", de = "Demo", ja = "デモ" }
+uses = [
+    "battle_opening",
+    "opening_background",
+    "opening_title",
+    "opening_fighters",
+    "opening_names",
+    "opening_players",
+    "battle_names",
+    "battle_starts",
+    "demonstration_plan",
+    "pieces",
+]
+
+[scenes]
+versus = { file = "brif00_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+next = "demonstration"
+# Where a player who presses Start goes.
+title = "title"

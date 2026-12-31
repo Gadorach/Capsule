@@ -1,0 +1,9 @@
+# Who fights in a battle of a mode, shown over the stage.
+based_on = "battle_opening"
+name = { en = "Modes: arrival", fr = "Modes : arrivée", de = "Modi: Auftritt", ja = "モードの始まり" }
+uses = { add = ["commander_pictures", "mode_fighters", "battle_names"] }
+
+# Three players or more on the same side, and how far each one is from the place of the first one.
+[values.crowd]
+least = 3
+shifts = [[31.0, 47.0], [0.0, 8.0], [31.0, -31.0], [0.0, -70.0]]

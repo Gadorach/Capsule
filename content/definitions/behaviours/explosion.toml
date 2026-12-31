@@ -1,0 +1,36 @@
+# An explosion turns and grows until its last size, strikes a little longer, then something shows it fading.
+# `extra` gives its sizes, for the size of what explodes.
+first = "grows"
+
+[phases.grows]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.grows.enter]
+"own.unit" = "projectile.size"
+"own.reached" = "projectile.extra.first"
+size = "own.unit * own.reached"
+direction = "forward(projectile.random(256) * 1.40625)"
+sound = "projectile.extra.sound"
+leaves = "[#{ name: projectile.extra.ring, direction: vector(0, 0, 1), size: own.unit }]"
+
+[phases.grows.tick]
+"own.reached" = "min(own.reached + projectile.extra.growth, projectile.extra.last)"
+size = "own.unit * own.reached"
+direction = "turned_around(projectile.direction, vector(0, 1, 0), 11.25)"
+
+[phases.grows.transitions.full]
+to = "holds"
+when = "own.reached >= projectile.extra.last"
+
+[phases.holds]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.holds.tick]
+direction = "turned_around(projectile.direction, vector(0, 1, 0), 11.25)"
+
+[phases.holds.leave]
+leaves = "[projectile.extra.fading]"
+
+[phases.holds.transitions.over]
+to = "end"
+when = "projectile.phase_ticks + 1 >= projectile.extra.hold"

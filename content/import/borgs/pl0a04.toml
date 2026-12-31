@@ -1,0 +1,44 @@
+based_on = ["fourth_wing_strikes", "wing_shot_charged"]
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "clear_joint_part", table = "fourth_wing_parts", record = 0x0 }
+
+# Its poses follow the way it goes: none, ahead, to the left, back and to the right.
+[actions]
+shot = "strafe_shot"
+shot_moving = "strafe_shot"
+shot_in_air = "strafe_shot"
+
+[extra.strafe]
+aims = ["shot_0", "shot_1", "shot_2", "shot_3", "shot_4"]
+aim_ticks = 12
+turn_ticks = 12
+starts_again = true
+wings = { clip = "shot_26", blend_ticks = 8 }
+shots = 3
+reload = 6
+recovery = 12
+
+# It turns and tilts to its target all along, and its sequence launches what it throws.
+[plans.shot_charged]
+raises_dust = false
+recovery = 0
+
+[[plans.shot_charged.stages]]
+sequence = "special_1"
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+glide = 0.95
+exits = [{ finished = true, stops = true, over = "fall" }]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "swirl", volleys = [[0]] }
+shot_charged = { table = "swirl", volleys = [[1]] }
+
+# What its sequences launch at a moment of their own, by the number they give it.
+[launches]
+shot_charged = { call = 4 }

@@ -1,0 +1,154 @@
+# Something at the end of a link, which holds the unit it strikes and pulls both units together until it comes back.
+# `extra` gives how far it goes, the length its link winds up to and how much of it at each tick, how long it holds and what
+# each press of its prey takes from that, how much stronger than its prey its unit is, how it turns on its way back, and
+# what is heard while it holds and once it is back.
+sees_units = true
+first = "flies"
+
+[phases.flies]
+endures = ["strikes", "walls", "limits", "time", "health", "pull"]
+
+# Two units that already hold one another do not do it twice.
+[phases.flies.transitions.catches]
+to = "holds"
+when = "projectile.struck_unit != () && !projectile.struck_unit.is_linked_to(projectile.owner)"
+priority = 10
+
+[phases.flies.transitions.back]
+to = "returns"
+when = """
+projectile.has_struck || projectile.has_met_wall || projectile.is_outside || projectile.is_swallowed
+    || projectile.health < 1.0 || (projectile.position - projectile.link_place).length >= projectile.extra.reach
+"""
+
+[phases.holds]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.holds.enter]
+is_still = "true"
+swing = "\"\""
+grips = "true"
+locks_aim = "projectile.extra.contains(\"camera\")"
+"unit.camera" = "if projectile.extra.contains(\"camera\") { projectile.extra.camera }"
+"own.left" = "projectile.extra.ticks"
+"own.unit_ticks" = "unit.ticks"
+"own.has_new_action" = "false"
+"own.rope" = "(projectile.position - projectile.link_place).length"
+
+[phases.holds.transitions.over]
+to = "returns"
+when = """
+!projectile.owner.is_fighting || projectile.owner.is_nowhere || !projectile.held.can_be_held
+    || projectile.is_called && own.has_new_action
+    || (projectile.held_place - projectile.link_place).length <= 0.0
+    || own.left <= 1 + projectile.extra.presses * projectile.held.presses
+"""
+
+[phases.holds.tick]
+position = "projectile.held_place"
+held_sound = "projectile.extra.held_sound"
+# Its unit only lets go with an attack that it has started since then.
+"own.has_new_action" = "own.has_new_action || unit.ticks < own.unit_ticks"
+"own.unit_ticks" = "unit.ticks"
+"own.starts" = "projectile.phase_ticks == 0"
+"own.left" = "if own.starts { own.left } else { own.left - 1 - projectile.extra.presses * projectile.held.presses }"
+"own.distance" = "(projectile.position - projectile.link_place).length"
+# It winds up unless something keeps the two units apart.
+"own.rope" = """
+let owner = projectile.owner;
+let held = projectile.held;
+if own.starts {
+    own.rope
+} else if owner.is_crowded && held.is_crowded {
+    if dot(owner.crowding, held.crowding) < 0.0 { own.distance } else { own.rope }
+} else if own.rope <= projectile.extra.shortest {
+    projectile.extra.shortest
+} else {
+    own.rope - projectile.extra.winding
+}
+"""
+# Each unit resists by its weight and by how far it has gone in two ticks, twice as much when it is in the air and the
+# other one is not, or when it is the higher one of two that are in the air.
+"own.share" = """
+let owner = projectile.owner;
+let held = projectile.held;
+let ours = projectile.extra.strength * owner.weight * max((owner.movement + owner.last_movement).length, 1.0);
+let theirs = held.weight * max((held.movement + held.last_movement).length, 1.0);
+let are_up = !owner.grounded && !held.grounded;
+let is_ahead = !owner.grounded && held.grounded || are_up && owner.y > held.y;
+let is_behind = !held.grounded && owner.grounded || are_up && owner.y < held.y;
+if is_ahead {
+    theirs / (2.0 * ours + theirs)
+} else if is_behind {
+    2.0 * theirs / (ours + 2.0 * theirs)
+} else {
+    theirs / (ours + theirs)
+}
+"""
+# The one right under the other one leaves the ground, and does not fall when both are in the air.
+pushes = """
+let owner = projectile.owner;
+let held = projectile.held;
+let excess = own.distance - own.rope;
+let way = (projectile.position - projectile.link_place).normalized;
+let are_up = !owner.grounded && !held.grounded;
+let lifts_owner = owner.grounded && !held.grounded && way.y >= 0.99 || are_up && owner.y < held.y && way.y >= 0.95;
+let lifts_held = held.grounded && !owner.grounded && way.y <= -0.99 || are_up && owner.y > held.y && way.y <= -0.95;
+let is_heavy = held.weight >= rules.immovable_weight;
+let share = if is_heavy { 1.0 } else { own.share };
+if own.starts || excess <= 0.0 {
+    []
+} else {
+    [
+        #{
+            unit: owner,
+            by: way * (excess * share),
+            lifts: lifts_owner,
+            vertical_speed: if lifts_owner && are_up { 0.0 },
+        },
+        #{
+            unit: held,
+            by: way * (excess * (share - 1.0)),
+            lifts: lifts_held,
+            vertical_speed: if lifts_held && are_up { 0.0 },
+        },
+    ]
+}
+"""
+
+# It strikes no more, and leaves from as far as its link goes.
+[phases.returns]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.returns.enter]
+is_still = "true"
+swing = "\"\""
+grips = "false"
+locks_aim = "false"
+"unit.camera" = "if projectile.extra.contains(\"camera\") { \"\" }"
+position = """
+let way = projectile.position - projectile.link_place;
+projectile.link_place + way.normalized * min(way.length, projectile.extra.reach)
+"""
+"own.way" = "projectile.link_place - projectile.position"
+
+[phases.returns.tick]
+"own.way" = "turned_to(own.way, projectile.link_place - projectile.position, projectile.extra.turn)"
+position = """
+let step = if projectile.phase_ticks > 0 { projectile.speed } else { 0.0 };
+projectile.position + own.way.normalized * step
+"""
+
+[phases.returns.transitions.home]
+to = "arrives"
+when = "projectile.phase_ticks > 0 && (projectile.link_place - projectile.position).length < projectile.speed"
+
+[phases.arrives]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.arrives.enter]
+sound = "projectile.extra.end_sound"
+
+[phases.arrives.transitions.now]
+to = "end"
+when = "true"

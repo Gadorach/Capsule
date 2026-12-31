@@ -1,0 +1,33 @@
+# Something that grows and shows itself at a joint of its unit while the unit prepares an attack.
+# `extra` gives what its size and its opacity gain in a tick and where they stop, the ammunition without which it is not there,
+# and the mark and the link at which the attack leaves.
+first = "gathers"
+
+[phases.gathers]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.gathers.enter]
+is_still = "true"
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+stretch = "vector(projectile.extra.growth, projectile.extra.growth, projectile.extra.growth)"
+opacity = "projectile.extra.brightening"
+
+[phases.gathers.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+stretch = """
+let size = min(projectile.stretch.x + projectile.extra.growth, projectile.extra.size);
+vector(size, size, size)
+"""
+opacity = "min(projectile.opacity + projectile.extra.brightening, projectile.extra.opacity)"
+
+[phases.gathers.transitions.over]
+to = "end"
+when = """
+!unit.role.starts_with("special")
+    || unit.ammunition[projectile.extra.ammunition] == 0
+    || unit.mark == projectile.extra.mark && unit.link == projectile.extra.link
+"""

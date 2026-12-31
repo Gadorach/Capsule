@@ -1,0 +1,34 @@
+# A unit that hovers slows down where it is, and falls when it has been away from the floor for a moment.
+stance = "standing"
+motion = "air"
+
+[enter]
+acceleration = "0"
+gravity = "0"
+jets = "[]"
+"memory.hover_ticks" = "20"
+
+[tick]
+speed = "unit.speed * 0.9"
+vertical_speed = "unit.vertical_speed * 0.9"
+"memory.hover_ticks" = "if unit.grounded { 20 } else { memory.hover_ticks - 1 }"
+
+[transitions.jump]
+to = "prepare_jump"
+when = "input.jump && input.jump_asked"
+priority = 40
+
+[transitions.dash]
+to = "dash"
+when = "input.moves_anew && unit.upper_action == \"\""
+priority = 30
+
+[transitions.walk]
+to = "walk"
+when = "input.moves"
+priority = 20
+
+[transitions.fall]
+to = "fall"
+when = "memory.hover_ticks < 0"
+priority = 10

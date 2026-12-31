@@ -1,0 +1,56 @@
+stance = "airborne"
+motion = "air"
+is_limited = true
+
+[enter]
+# The last jump turns the unit over the way it is pushed, unless its upper body does something else.
+"memory.flip" = """
+if unit.air_jumps != borg.movement.air_jump.maximum || unit.upper_action != "" {
+    ""
+} else if !input.moves {
+    "_last"
+} else {
+    let turn = angle_between(unit.facing, input.heading);
+    if abs(turn) >= 157.5 {
+        "_back"
+    } else if turn >= 67.5 {
+        "_side"
+    } else if turn < -67.5 {
+        "_other_side"
+    } else {
+        "_ahead"
+    }
+}
+"""
+sequence = "\"air_jump\" + memory.flip"
+"memory.length" = "borg.movement.air_jump.ticks"
+"memory.action_time" = "0.0"
+gravity = "borg.movement.gravity.rising"
+speed = "if input.moves { borg.movement.jump.forward_speed * 0.5 } else { 0 }"
+vertical_speed = "borg.movement.air_jump.speed - unit.gravity * memory.length"
+heading = "if input.moves { input.heading } else { unit.facing }"
+sound = "if borg.movement.is_on_jets { () } else { \"jump\" }"
+jets = "if borg.movement.is_on_jets { [0] } else { [] }"
+
+[tick]
+# The bigger the unit has grown, the longer its jump lasts.
+"memory.action_time" = "memory.action_time + unit.clip_time"
+
+[leave]
+"memory.falls_as" = "\"second_fall\" + memory.flip"
+
+[transitions.boost]
+to = "boost_start"
+when = "input.moves_anew && unit.gauge > 0 && unit.upper_action == \"\""
+priority = 30
+
+[transitions.fall]
+to = "fall"
+when = "memory.action_time >= memory.length"
+priority = 10
+
+# Only the borgs with wings have this step.
+[transitions.soar_dash]
+to = "soar_dash"
+when = "input.moves_anew"
+priority = 31

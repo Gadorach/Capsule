@@ -1,0 +1,45 @@
+# Settings of the server, which reads them when it starts.
+
+[network]
+# The computers of the players find the server through these relays, and talk to it directly afterwards.
+relays = [
+    "https://euc1-1.relay.n0.iroh.link./",
+    "https://use1-1.relay.n0.iroh.link./",
+    "https://usw1-1.relay.n0.iroh.link./",
+    "https://aps1-1.relay.n0.iroh.link./",
+]
+# The public directory that tells where the server is.
+directory = "https://dns.iroh.link/pkarr"
+
+[ranking]
+# Points of a player before the first battle, and most points that a battle can give.
+first = 1000
+step = 32
+# Players that everybody sees in the ranking.
+shown = 100
+
+# What the ranked battles are played with: the energy of each side, the seconds a battle lasts and the level of every borg.
+[ranking.rules]
+energy = 2000
+seconds = 600
+level = 4
+
+# How many seconds everybody waits for somebody else.
+[patience]
+# For both players to be where a battle starts.
+meeting = 60
+# The same in a tournament, whose players may be elsewhere in the game.
+tournament = 180
+# For the end of a battle to come from the second player once the first one has told it.
+report = 30
+# For a battle without any end.
+battle = 3600
+# During which a tournament that is over still shows who has won it.
+glory = 1800
+
+# How the releases of the game are given, which are in the folder `updates`.
+[updates]
+# Downloads at once, the next ones waiting for their turn.
+downloads = 6
+# Kilobytes that each of them takes in a second, so that the battles do not wait.
+speed = 4000

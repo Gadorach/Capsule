@@ -1,0 +1,58 @@
+# The same ninja with other weapons.
+based_on = "pl0000"
+# Its movements are the ones made for its weapons.
+movement_group = 1
+
+# It calls a double, which stays beside it until it is thrown.
+routines = ["standing_double"]
+measured_joints = [0]
+
+# What it shows besides its body.
+[parts]
+blade = { layout = "held_weapon", record = [2, 0], changes = { drawn = { weapons = [0, 2], growth = 1.0 } } }
+sheathed_blade = { layout = "sheathed_weapon", record = [2, 0], changes = { drawn = { weapons = [1], growth = 1.0 } } }
+second_blade = { layout = "held_weapon", record = [3, 1] }
+blade_of_double = { layout = "held_weapon", record = [4, 0], changes = { bearer = "double", drawn = { weapons = [0, 2], growth = 1.0 } } }
+sheathed_blade_of_double = { layout = "sheathed_weapon", record = [4, 0], changes = { bearer = "double", drawn = { weapons = [1], growth = 1.0 } } }
+second_blade_of_double = { layout = "held_weapon", record = [5, 1], changes = { bearer = "double" } }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot.volleys = [[0, 2]]
+special.volleys = [[1, 2]]
+
+# Its sequences that go on once its double is there.
+[continuations]
+special_2 = 1
+special_3 = 1
+
+[actions]
+special_charged = "planned_special"
+special_charged_in_air = "planned_special"
+
+# It joins its hands to call its double.
+[[plans.special_charged.stages]]
+sequence = "special_2"
+sequences = { airborne = "special_3", boosting = "special_3" }
+glide = 0.95
+keeps_ground = true
+exits = [{ finished_ticks = 10 }]
+
+[[plans.special_charged.stages]]
+name = "double"
+glide = 0.95
+keeps_ground = true
+exits = [{ ticks = 15 }]
+
+[[plans.special_charged.stages]]
+start = { goes_on = true }
+glide = 0.95
+keeps_ground = true
+exits = [{ finished = true, over = "end" }]
+
+[extra]
+closed_with_double = ["special_charged"]
+double = { attack = "special_charged", stage = "double", joint = 0, ticks = 15, distance = 150.0, opacity = 0.4 }
+
+[plans.special_charged_in_air]
+like = "special_charged"

@@ -1,0 +1,68 @@
+based_on = ["girl_shot", "girl_near", "girl_throw", "heavy_shot"]
+routines = ["kept_weapon", "gliding_parts", "turning_parts"]
+guard_effect = "barrier_flash"
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "clear_part", changes = { part = 8, joint = 7, drawn = { weapons = [0, 2] } } }
+spinner = { layout = "string_spinner", record = 0x0 }
+spinner_blade = { layout = "string_spinner", record = 0x1 }
+
+# What its plans count.
+[extra]
+series = 3
+following_shots = 2
+special_blend = 6
+# Its guard never breaks.
+holds_guard = true
+
+# It raises its barrier without turning to its target, and falls as soon as the sequence lets it go.
+[plans.special]
+raises_dust = false
+recovery = 8
+
+[[plans.special.stages]]
+sequence = "special_0"
+start = { blend_ticks = "special_blend", waits = true, plays_at_once = true }
+glide = 0.95
+falls_when_free = true
+exits = [{ mark = "positive" }]
+
+[[plans.special.stages]]
+glide = 0.95
+falls_when_free = true
+start = { fires = "special" }
+exits = [
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, over = "end", recovery = 0 },
+]
+
+[plans.special_in_air]
+recovery = 8
+
+[[plans.special_in_air.stages]]
+sequence = "special_1"
+start = { blend_ticks = "special_blend", waits = true, plays_at_once = true }
+glide = 0.95
+falls_when_free = true
+exits = [{ mark = "positive" }]
+
+[[plans.special_in_air.stages]]
+glide = 0.95
+falls_when_free = true
+start = { fires = "special" }
+exits = [
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, over = "end", recovery = 0 },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x1c]] }
+shot_charged = { table = "object", volleys = [[0x1f]] }
+special = { table = "barrier", volleys = [[0]] }
+
+# The weapon it has at first, which it keeps until its sequences name another one, and the numbers that name none.
+[extra.kept_weapon]
+first = 2
+none = [0, 255]

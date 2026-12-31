@@ -1,0 +1,11 @@
+# A unit that floats slides until it is still.
+based_on = "hover_stop"
+
+[tick]
+speed = "unit.speed * 0.95"
+
+[transitions.jump]
+remove = true
+
+[transitions.dash]
+remove = true

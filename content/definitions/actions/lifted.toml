@@ -1,0 +1,54 @@
+# A beam squeezes the unit into a thread, which goes away and comes out where the one who struck it leads it.
+stance = "hurt"
+motion = "air"
+
+[enter]
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+pitch = "0"
+tilt = "0"
+roll = "0"
+is_untouchable = "true"
+sound = "0xf2"
+glow = "\"white\""
+
+[tick]
+"memory.width" = """
+let ticks = if unit.ticks <= 20 { 20 - unit.ticks } else { max(unit.ticks - 26, 0) };
+0.1 + 0.9 * sine(4.5 * ticks)
+"""
+joint_sizes = """
+let sizes = unit.joint_sizes;
+let height = if unit.ticks <= 20 { 5.0 - 4.0 * memory.width } else { 20.0 - 19.0 * memory.width };
+sizes["0"] = [memory.width, height, memory.width];
+sizes
+"""
+is_hidden = "unit.ticks >= 20 && unit.ticks < 26"
+is_passing = "unit.is_hidden"
+passes_walls = "unit.is_hidden"
+position = "if unit.ticks == 23 { memory.landing_place } else { unit.position }"
+# The light stands a little farther than the unit from the one who leads it there.
+heading = "if unit.ticks == 23 { memory.landing_heading } else { unit.heading }"
+effect = "if unit.ticks == 23 { \"landing_light\" }"
+glow = "if unit.ticks == 26 { \"arrival\" }"
+
+[leave]
+joint_sizes = """
+let sizes = unit.joint_sizes;
+sizes["0"] = 1.0;
+sizes
+"""
+is_hidden = "false"
+is_untouchable = "false"
+# Nothing hits the unit of a player for a moment.
+safe_ticks = "if unit.hit.taker.is_machine { unit.safe_ticks } else { 120 }"
+
+[transitions.falls]
+to = "fall"
+when = "unit.ticks >= 46 && borg.resilience.reaction != \"unmoved\""
+
+[transitions.ends]
+to = "idle"
+when = "unit.ticks >= 46 && borg.resilience.reaction == \"unmoved\""

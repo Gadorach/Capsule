@@ -1,0 +1,112 @@
+based_on = "pl0900"
+
+# She holds no syringe.
+[parts]
+syringe = { remove = true }
+
+# Its actions, by role.
+[actions]
+special = "planned_strike"
+special_in_air = "planned_strike"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x68]] }
+special = { table = "guarding_shield", volleys = [[0]] }
+
+# It turns to its target with the speed it had, then slides back as it lets its shield go.
+[plans.special]
+keeps_speed = true
+
+[[plans.special.stages]]
+sequence = "special_0"
+sequences = { airborne = "special_1", boosting = "special_1" }
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+pace = { linked = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special.stages]]
+heading = "back"
+start = { speed = 15, vertical_speed = 0 }
+exits = [{ stances = ["stepping"], to = ["slows"] }, { stances = ["standing", "landing"], to = ["slides"] }, {}]
+
+[[plans.special.stages]]
+name = "floats"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+start = { vertical_speed = 0, gravity = 0 }
+exits = [
+    { mark = 1, link = 1, lacks = "special", landed = true, over = "fall", recovery = 15 },
+    { mark = 1, link = 1, lacks = "special", over = "fall", recovery = 60 },
+    { mark = 1, link = 1, to = ["throws"] },
+]
+
+[[plans.special.stages]]
+name = "slows"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+start = { acceleration = -0.2 }
+exits = [
+    { mark = 1, link = 1, lacks = "special", landed = true, over = "fall", recovery = 15 },
+    { mark = 1, link = 1, lacks = "special", over = "fall", recovery = 60 },
+    { mark = 1, link = 1, to = ["throws"] },
+]
+
+[[plans.special.stages]]
+name = "slides"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+exits = [
+    { mark = 1, link = 1, lacks = "special", landed = true, over = "fall", recovery = 15 },
+    { mark = 1, link = 1, lacks = "special", over = "fall", recovery = 60 },
+    { mark = 1, link = 1 },
+]
+
+[[plans.special.stages]]
+heading = "kept"
+start = { fires = "special", acceleration = -0.4 }
+exits = [
+    { mark = 1, link = 4, to = ["stands"] },
+    { airborne = true, link = 5, to = ["drops"], moves_at_once = true },
+    { airborne = true, finished = true, to = ["drops"], moves_at_once = true },
+    { finished = true, over = "end" },
+]
+
+[[plans.special.stages]]
+name = "throws"
+heading = "kept"
+start = { fires = "special" }
+exits = [
+    { mark = 1, link = 4, to = ["stands"] },
+    { airborne = true, link = 5, to = ["drops"], moves_at_once = true },
+    { airborne = true, finished = true, to = ["drops"], moves_at_once = true },
+    { finished = true, over = "end" },
+]
+
+[[plans.special.stages]]
+name = "stands"
+start = { speed = 0, acceleration = 0 }
+exits = [{ airborne = true, finished = true, to = ["drops"], moves_at_once = true }, { finished = true, over = "end" }]
+
+[[plans.special.stages]]
+# It has gone its way when it starts to fall.
+name = "drops"
+heading = "kept"
+start = { gravity = -7 }
+exits = [{ over = "fall", recovery = 60 }]
+
+[plans.special_in_air]
+like = "special"
+keeps_speed = true
+
+# Its skirt goes through its legs.
+[chains]
+skirt_1 = { table = "ghost_witch_skirts", walls = { remove = true } }
+skirt_2 = { table = "ghost_witch_skirts", walls = { remove = true } }
+skirt_3 = { table = "ghost_witch_skirts", walls = { remove = true } }
+skirt_4 = { table = "ghost_witch_skirts", walls = { remove = true } }

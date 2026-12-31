@@ -1,0 +1,4 @@
+# What is shown over the battle for a territory, whose end changes the conquest.
+based_on = "mode_battle"
+name = { en = "Modes: siege", fr = "Modes : siège", de = "Modi: Belagerung", ja = "モードの攻城戦" }
+uses = { add = ["mode_commanders", "mode_conquest"] }

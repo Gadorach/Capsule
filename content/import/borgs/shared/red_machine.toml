@@ -1,0 +1,63 @@
+# How the red machines fight: a gun, a blade, and a power that leaves while they float.
+based_on = ["floating_power", "single_shots"]
+routines = ["usual_hand"]
+
+[actions]
+near = "near_uppercut"
+near_in_step = "near_combo"
+near_landing = "near_combo"
+near_in_air = "near_dive"
+near_after_leap = "near_flight"
+near_in_boost = "near_dive"
+special = "planned_special"
+special_in_air = "planned_special"
+
+# Sequence of each attack.
+[attacks]
+floating_power = "special_0"
+near = "near_1"
+near_2 = "near_2"
+near_in_step = "near_3"
+near_landing = "near_12"
+near_in_air = "near_4"
+near_in_air_2 = "near_5"
+near_in_boost = "near_6"
+near_after_leap = "near_7"
+near_after_leap_2 = "near_8"
+near_after_leap_3 = "near_9"
+
+# What its actions read.
+[extra]
+shot_rest = 8
+near_in_step = { reach = 300.0, ticks = 20, slowdown = 0.95 }
+near_landing = { reach = 300.0, ticks = 20, slowdown = 0.9 }
+near_in_air = { tilts = true, speed = 100.0, reach = 1000.0, glide_ticks = 16, bounce = { speed = 0.0, lift = 30.0 } }
+near_in_boost = { tilts = false, speed = 80.0, reach = 500.0, glide_ticks = 8, bounce = { speed = 15.0, lift = 30.0 } }
+
+# After a jump that cuts its strike short, it flies to its target before each of its strikes, then strikes as it does in the air.
+[extra.near_after_leap]
+flies_again = true
+shows_each_flight = true
+starts_over = true
+turn_ticks = 60
+turn_slowdown = 0.95
+speed = 100.0
+reach = 500.0
+ticks = 20
+glide_slowdown = 0.25
+slowdown = 0.95
+
+[plans.special]
+like = "floating_power"
+
+[plans.special_in_air]
+like = "floating_power"
+
+# Where it goes to be one with a machine of the other colour.
+[fusion]
+leads = true
+place = { heights = 5.1 }
+
+# When its left hand stays the usual one.
+[extra.usual_hand]
+between_attacks = true

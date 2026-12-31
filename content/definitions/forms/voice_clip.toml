@@ -1,0 +1,3 @@
+# Something that someone says.
+fields = [{ at = "file", file = { sort = "sound" } }, { at = "mouth" }]
+shows = ["file"]

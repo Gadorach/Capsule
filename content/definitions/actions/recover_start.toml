@@ -1,0 +1,18 @@
+# The unit finds its balance in the middle of a fall.
+clip = "air_jump_start"
+stance = "airborne"
+motion = "air"
+
+[enter]
+effect = "\"boost_ring\""
+speed = "unit.speed * 0.6"
+vertical_speed = "0"
+acceleration = "0"
+gravity = "borg.movement.gravity.falling"
+safe_ticks = "0"
+glow = "\"recovery\""
+
+[transitions.rise]
+to = "recover"
+when = "unit.sequence_finished"
+priority = 10

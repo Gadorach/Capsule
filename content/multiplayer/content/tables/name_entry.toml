@@ -1,0 +1,29 @@
+# What a player writes with a gamepad to sign in.
+
+[kinds.account]
+title = 3
+prompt = 28
+most_letters = 16
+x = 128
+name = { y = 90, size = 1.1, advance = 32, colour = 5 }
+can_leave = true
+
+[kinds.password]
+caption = { words = { en = "PASSWORD", fr = "MOT DE PASSE", de = "PASSWORT", ja = "パスワード" }, style = "online_wide_titles", size = 2.4 }
+title = 3
+prompt = 28
+most_letters = 32
+x = 128
+name = { y = 98, size = 0.7, advance = 26, colour = 5 }
+can_leave = true
+# Only the last letter can be read.
+hidden = "*"
+
+[kinds.talk]
+caption = { words = { en = "MESSAGE", fr = "MESSAGE", de = "NACHRICHT", ja = "メッセージ" }, style = "online_wide_titles", size = 2.4 }
+title = 3
+prompt = 28
+most_letters = 60
+x = 128
+name = { y = 98, size = 0.7, advance = 26, colour = 5 }
+can_leave = true

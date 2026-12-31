@@ -1,0 +1,70 @@
+# The server keeps the parties, and the computers of the players talk to each other directly when it is not there.
+# Nobody has a port to open.
+# They find each other through these public relays, one of which passes what is said when two of them cannot reach each other.
+relays = [
+    "https://euc1-1.relay.n0.iroh.link./",
+    "https://use1-1.relay.n0.iroh.link./",
+    "https://usw1-1.relay.n0.iroh.link./",
+    "https://aps1-1.relay.n0.iroh.link./",
+]
+# The public directory that tells where everybody is, and where the server is.
+directory = "https://dns.iroh.link/pkarr"
+# The server that keeps the accounts, the friends, the parties, the ranking and the tournaments, which everybody finds by its key.
+server = { key = "93a85cc72e385ce9a7809bc9d0073256bb4dbcd2a120016305982dee03a200cf" }
+# Where the player finds their friends, and the first screen of the game that a party plays.
+screen = "online"
+first = "online_games"
+# What this game shows instead of the menus of one player.
+instead = { title = "online_games", opening = "online_games" }
+# The first screen of a battle that counts for the server.
+contest = "online_contest"
+# Where the menus can come back as they are once the borgs won online are there, or gone with the connection.
+quiet = ["title", "online"]
+# Parts of the save that the others need, which are also those the host keeps of the game.
+shares = ["campaign", "modes", "mode_hardcore", "mode_randomizer"]
+# Letters that every line of a scene counts for when the players do not read the same language.
+text_length = 48
+# What the friends read of a player who is on none of the screens below.
+elsewhere = "menus"
+
+# What the friends read, and most players of the games during which somebody can still come in, which are the ones with `seats`.
+[activities.menus]
+name = { en = "In the menus", fr = "Dans les menus", de = "In den Menüs", ja = "メニュー" }
+
+[activities.party]
+name = { en = "Online", fr = "En ligne", de = "Online", ja = "オンライン" }
+seats = 16
+screens = ["online", "online_games"]
+
+[activities.story]
+name = { en = "In the story", fr = "En histoire", de = "In der Story", ja = "ストーリー" }
+seats = 4
+screens = ["story", "save_choice", "prologue", "campaign", "campaign_battle", "campaign_records", "campaign_rewards", "campaign_versus", "force_choice", "coop_players", "full_stock", "ending"]
+
+[activities.garage]
+name = { en = "In the garage", fr = "Au garage", de = "In der Garage", ja = "ガレージ" }
+screens = ["garage", "collection", "borg_sheet", "trade"]
+
+[activities.versus]
+name = { en = "In a versus", fr = "En duel", de = "Im Duell", ja = "対戦中" }
+seats = 4
+screens = ["versus", "versus_battle", "online_forces", "online_battle"]
+
+[activities.giant_battle]
+name = { en = "In a giant battle", fr = "En mêlée géante", de = "In einer Riesenschlacht", ja = "ジャイアントバトル中" }
+seats = 16
+screens = ["giant_players", "giant_fight"]
+
+[activities.contest]
+name = { en = "In a match", fr = "En match", de = "Im Match", ja = "マッチ中" }
+screens = ["online_contest", "online_contest_battle"]
+
+[activities.challenge]
+name = { en = "In a challenge", fr = "En défi", de = "In einer Herausforderung", ja = "チャレンジ中" }
+seats = 2
+screens = ["challenge", "challenge_battle", "challenge_end"]
+
+[activities.modes]
+name = { en = "In a mode", fr = "Dans un mode", de = "In einem Modus", ja = "モード中" }
+seats = 4
+screens = ["mode_choice", "mode_stories", "mode_players", "mode_join", "mode_match", "mode_versus", "mode_battle", "mode_camp", "mode_conquest", "mode_end", "mode_invasion", "mode_reward", "mode_siege", "mode_tournament"]

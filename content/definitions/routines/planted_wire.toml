@@ -1,0 +1,26 @@
+# A wire that a unit bends once more at each press of its special button, until it throws its end.
+# Only the attacks that the attack button starts as it is pressed keep it from doing so.
+# `wire` in `borg.extra` gives what it shoots, the ammunition this takes and the ticks between two presses.
+
+[start]
+"memory.wire_wait" = "0.0"
+"memory.wire_is_thrown" = "false"
+
+[tick]
+# The time between two presses only passes while the unit does not attack, and it attacks no sooner.
+"memory.wire_attacks" = "unit.stance in [\"attacking\", \"shooting\", \"striking\"] || unit.upper_action != \"\""
+"memory.wire_left" = "if memory.wire_attacks { memory.wire_wait } else { max(memory.wire_wait - unit.tempo, 0.0) }"
+# Nothing answers the button from the attack that calls the wire until this one is over.
+"memory.wire_is_thrown" = """
+let throws = unit.role.starts_with("shot_charged") && memory.stage.start.calls == borg.extra.wire.shot;
+unit.launched.contains(borg.extra.wire.shot) && (memory.wire_is_thrown || throws)
+"""
+"memory.wire_is_asked" = """
+input.special_pressed && !memory.wire_is_thrown && memory.wire_left <= 0.0 && memory.recovery == 0
+    && (!memory.wire_attacks || unit.role.starts_with("shot_charged"))
+"""
+"memory.wire_wait" = "if memory.wire_is_asked { borg.extra.wire.wait + unit.tempo } else { memory.wire_left }"
+"memory.recovery" = "if memory.wire_is_asked { borg.extra.wire.wait + 1 } else { memory.recovery }"
+"memory.wire_grows" = "memory.wire_is_asked && unit.ammunition[borg.extra.wire.ammunition] > 0"
+missed_ammunition = "if memory.wire_is_asked && !memory.wire_grows { borg.extra.wire.ammunition }"
+fire = "if memory.wire_grows { borg.extra.wire.shot } else { \"\" }"

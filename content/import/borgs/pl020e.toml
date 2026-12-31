@@ -1,0 +1,131 @@
+# The same knight with other weapons.
+based_on = "pl0208"
+parts.shield.record = 0x1
+
+# Its lances leave the four corners of its shield in turn, always towards its target.
+[projectiles.shot]
+table = "thrown_arm"
+volleys = [[[2, 4]], [[2, 5]], [[2, 6]], [[2, 7]]]
+
+[projectiles.shot.changes]
+aim_angle = 180.0
+unaimed = { joint = 1 }
+other_pieces = { glow = { scene = { file = "efct00_mdl.arc" }, piece = 60, stretch = [0.4, 0.4, 0.4], spin = [0.0, 36.0, 0.0] } }
+
+# Its mines go around it.
+[projectiles.special]
+table = "mine"
+volleys = [[[1, 4], [1, 5], [1, 6], [1, 7], [1, 8], [1, 9]]]
+sound = 0xeb
+
+# It rests less between its shots, and shoots one more.
+[plans.shot]
+raises_dust = false
+
+[[plans.shot.stages]]
+name = "aim"
+sequence = "shot_6"
+sequences = { standing = "shot_0", walk = "shot_0", running = "shot_3", stepping = "shot_12" }
+turns = "always"
+pace = { unaimed = 0.0 }
+exits = [
+    { behind = true, airborne = true, over = "shot_behind_in_air" },
+    { behind = true, over = "shot_behind" },
+    { ticks = 20, airborne = true, over = "shot_behind_in_air" },
+    { ticks = 20, over = "shot_behind" },
+    { mark = "any", to = ["raised"] },
+]
+
+# It shoots in the tick after its arm is up.
+[[plans.shot.stages]]
+name = "raised"
+turns = "always"
+pace = { unaimed = 0.0 }
+exits = [
+    { behind = true, airborne = true, over = "shot_behind_in_air" },
+    { behind = true, over = "shot_behind" },
+    { aimed = true, to = ["fire"] },
+]
+
+[[plans.shot.stages]]
+name = "again"
+like = "aim"
+sequence = "shot_7"
+sequences = { standing = "shot_1", walk = "shot_1", running = "shot_4", stepping = "shot_13" }
+exits = [
+    { behind = true, airborne = true, over = "shot_behind_in_air" },
+    { behind = true, over = "shot_behind" },
+    { ticks = 20, airborne = true, over = "shot_behind_in_air" },
+    { ticks = 20, over = "shot_behind" },
+    { mark = "any", aimed = true, to = ["fire"] },
+]
+
+[[plans.shot.stages]]
+name = "fire"
+turns = "always"
+start = { fires = "shot" }
+exits = [
+    { ticks = 7, held = true, has = "shot", times = 3, to = ["again"] },
+    { ticks = 7, held = true, lacks = "shot", times = 3, over = "end" },
+    { moves = true, over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.shot.stages]]
+name = "rest"
+exits = [
+    { held = true, has = "shot", times = 3, to = ["again"] },
+    { held = true, lacks = "shot", times = 3, over = "end" },
+    { moves = true, over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.shot.stages]]
+name = "long_rest"
+turns = "always"
+legs_turn = "always"
+exits = [
+    { ticks = 7, held = true, has = "shot", times = 3, to = ["again"] },
+    { ticks = 7, held = true, lacks = "shot", times = 3, over = "end" },
+    { moves = true, over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.shot_behind.stages]]
+sequence = "shot_0"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+pace = { marked = 0.0 }
+exits = [{ aimed = true }, { ticks = 20 }]
+
+[[plans.shot_behind.stages]]
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+start = { fires = "shot" }
+exits = [{ ticks = 6, over = "rest" }]
+
+# It throws several things around it.
+[plans.special]
+recovery = 8
+
+[[plans.special.stages]]
+sequence = "shot_15"
+sequences = { airborne = "shot_16", boosting = "shot_16" }
+turns = "always"
+pitches = "always"
+tilts = true
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+exits = [{ mark = "any" }]
+
+[[plans.special.stages]]
+glide = 0.95
+keeps_ground = true
+start = { fires = "special" }
+falls_when_free = true
+tilts = true
+marked_pitch_damping = 0.9
+exits = [{ moves = true }, { finished = true }]

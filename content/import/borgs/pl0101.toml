@@ -1,0 +1,135 @@
+based_on = ["pl0100", "pl0105"]
+
+# It carries its guns on its back.
+[parts]
+gun = { layout = "turning_gun", record = 0x0 }
+second_gun = { layout = "turning_gun", record = 0x1 }
+
+[actions]
+special_charged = "planned_special"
+special_charged_in_air = "planned_special"
+
+# The arm that shoots is raised to the height of its target as the shot leaves, then comes down.
+[guns.arm]
+raised = { by = ["shot"] }
+joints = [
+    { joint = 7, holder = 1, mirrored = 11, pitch = [-180.0, 180.0], tilt_axis = "-y", measured_from = "ground", kept_turn = 0.0, kept_in = { shooting = 0.96 } },
+]
+
+# Its other arm mirrors the one it raises on the ground as it throws.
+[guns.throwing_arms]
+joints = [
+    { joint = 7, holder = 7, pitch = [-180.0, 180.0], tilt_axis = "-y", measured_from = "arm", ahead_axis = "-x", kept_turn = 0.0, kept_in = { shooting = 0.96 }, followers = [11], followers_share = -1.0 },
+]
+
+[projectiles]
+shot = { table = "object", volleys = [[0x27, 0x28]], mirrored = "shot_mirrored" }
+# The same with its other hand.
+shot_mirrored = { table = "object", volleys = [[0x29, 0x2a]], ammunition = "shot" }
+special = { table = "scatter", volleys = [[0, 1, 2, 3]] }
+special_charged = { table = "ball", volleys = [[8, 9, 6, 7]], is_free = true }
+
+# What it throws pushes it back, further than the others.
+[plans.special]
+recovery = 1
+
+[[plans.special.stages]]
+sequence = "special_0"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+exits = [{ link = "positive" }]
+
+[[plans.special.stages]]
+heading = "back"
+start = { fires = "special", speed = 20, acceleration = -0.3, vertical_speed = 10, falls = true }
+exits = [{ landed = true }, { finished = true, over = "end" }]
+
+[[plans.special.stages]]
+heading = "back"
+damping = 0.9
+exits = [{ landed = true, mark = "negative" }, { finished = true }]
+
+[plans.special_in_air]
+halves_tilt = true
+recovery = 1
+
+[[plans.special_in_air.stages]]
+sequence = "special_1"
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+glide = 0.95
+keeps_ground = true
+exits = [{ link = "positive" }]
+
+[[plans.special_in_air.stages]]
+pitch_damping = 0.9
+tilts = true
+heading = "back"
+start = { fires = "special", speed = 20, acceleration = -0.3, vertical_speed = 10, falls = true }
+exits = [{ landed = true }, { finished = true, over = "end" }]
+
+[[plans.special_in_air.stages]]
+pitch_damping = 0.9
+tilts = true
+heading = "back"
+damping = 0.9
+exits = [
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, landed = true, over = "land" },
+    { finished = true },
+]
+
+# The strong attack throws something else.
+[plans.special_charged]
+recovery = 1
+
+[[plans.special_charged.stages]]
+sequence = "special_0"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+exits = [{ link = "positive" }]
+
+[[plans.special_charged.stages]]
+heading = "back"
+start = { fires = "special_charged", sound = 6, speed = 20, acceleration = -0.3, vertical_speed = 10, falls = true }
+exits = [{ landed = true }, { finished = true, over = "end" }]
+
+[[plans.special_charged.stages]]
+heading = "back"
+damping = 0.9
+exits = [{ landed = true, mark = "negative" }, { finished = true }]
+
+[plans.special_charged_in_air]
+recovery = 1
+
+[[plans.special_charged_in_air.stages]]
+sequence = "special_1"
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+glide = 0.95
+exits = [{ link = "positive" }]
+
+[[plans.special_charged_in_air.stages]]
+pitch_damping = 0.9
+tilts = true
+heading = "back"
+start = { fires = "special_charged", sound = 6, speed = 20, acceleration = -0.3, vertical_speed = 10, falls = true }
+exits = [{ landed = true }, { finished = true, over = "end" }]
+
+[[plans.special_charged_in_air.stages]]
+pitch_damping = 0.9
+tilts = true
+heading = "back"
+damping = 0.9
+exits = [
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, landed = true, over = "land" },
+    { finished = true },
+]

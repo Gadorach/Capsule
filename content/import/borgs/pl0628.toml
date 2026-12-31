@@ -1,0 +1,37 @@
+routines = ["rolling_parts"]
+measured_joints = [0]
+
+# Its actions, by role.
+[actions]
+shot = "burst_shot"
+shot_moving = "burst_shot"
+shot_in_air = "burst_shot"
+special = "burst_shot"
+special_moving = "burst_shot"
+special_in_air = "burst_shot"
+
+# What it shows besides its body.
+[parts]
+left_fist = { layout = "tank_limb", record = 0x0 }
+right_fist = { layout = "tank_limb", record = 0x1 }
+left_foot = { layout = "tank_limb", record = 0x2 }
+right_foot = { layout = "tank_limb", record = 0x3 }
+
+# What its actions read.
+[extra]
+burst = { gun = "cannons", shot = "shot", aim = 10, shots = 5, reload = 4, recovery = 4, stops_to_move = false, stops_empty = true }
+special = { gun = "cannons", shot = "special", aim = 10, shots = 1, reload = 16, recovery = 4, stops_to_move = false }
+special_moving = { gun = "cannons", shot = "special", aim = 10, shots = 1, reload = 16, recovery = 4, stops_to_move = false }
+special_in_air = { gun = "cannons", shot = "special", aim = 10, shots = 1, reload = 16, recovery = 4, stops_to_move = false }
+
+# The cannons turn together, as the front of the tank is away from the target.
+[guns.cannons]
+shot = "shot"
+joints = [
+    { joint = 27, holder = 0, upright_axis = "z", measured_from = "body", yaw = [-180.0, 180.0], pitch = [-45.0, 45.0], speed = 1.0, largest_turn = 16.875, kept_turn = 0.96, is_reset = false },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x4f, 0x50]] }
+special = { table = "beam", volleys = [[0x51, 0x52]] }

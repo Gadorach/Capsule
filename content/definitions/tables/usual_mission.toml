@@ -1,0 +1,22 @@
+# What a mission is when it does not tell.
+unlock = []
+unlist = []
+before = []
+after_win = []
+after_loss = []
+dialogue = []
+# Which of the obstacles of the stage stand there.
+obstacles = 0
+# How the map shows it: the stars of the list, and the faces over the place.
+stars = 0
+marks = 0
+# The levels of difficulty that have it, one bit each.
+difficulties = 255
+# Energy of the force, or less than zero for the one of the player.
+budget = -1
+panel = 0
+picture = 1
+# Who fights: the player alone.
+sides = 0
+ally = 0
+ally_skill = 0

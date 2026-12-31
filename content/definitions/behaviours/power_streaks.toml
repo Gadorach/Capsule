@@ -1,0 +1,39 @@
+# The streaks around a sword as long as its unit is powerful.
+# `extra` gives how many ticks after that they stay, the ticks before each one starts, and how long each one lasts.
+first = "shines"
+
+[phases.shines]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.shines.enter]
+is_still = "true"
+
+[phases.shines.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+
+[phases.shines.transitions.over]
+to = "goes_out"
+when = "memory.power < 1.0"
+
+[phases.goes_out]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.goes_out.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+# None of them starts any more.
+pieces = """
+let shown = #{};
+for name in projectile.extra.starts.keys() {
+    let moment = (projectile.ticks - projectile.extra.starts[name]) % projectile.extra.life;
+    shown[name] = #{ is_hidden: moment < projectile.phase_ticks };
+}
+shown
+"""
+
+[phases.goes_out.transitions.out]
+to = "end"
+when = "projectile.phase_ticks >= projectile.extra.shrinking"

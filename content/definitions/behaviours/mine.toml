@@ -1,0 +1,62 @@
+# Something that slows down as it leaves, then floats until its time is over or its unit sets it off.
+# It strikes neither its unit nor what this one shoots before it floats.
+# `extra` gives how much it slows down in a tick, how long it lasts and the ticks luck adds to it, how high it floats, how
+# far it goes up and down and at what pace, how fast it comes down, how much it straightens up in a tick, and how it
+# explodes.
+first = "slides"
+
+[phases.slides]
+
+[phases.slides.enter]
+spares_owner = "true"
+"own.life" = "projectile.extra.life + projectile.random(projectile.extra.chance)"
+"own.stops" = "projectile.speed + projectile.extra.slowdown <= 0.0"
+
+[phases.slides.tick]
+"own.stops" = "projectile.speed + projectile.extra.slowdown <= 0.0"
+height = "projectile.height + (vector(0, 1, 0) - projectile.height) * projectile.extra.straightening"
+
+[phases.slides.transitions.called]
+to = "bursts"
+when = "projectile.is_called || projectile.ticks >= own.life"
+priority = 10
+
+[phases.slides.transitions.stops]
+to = "floats"
+when = "own.stops"
+
+# What pulls it only moves it away from its place for a tick.
+[phases.floats]
+is_pulled = true
+
+[phases.floats.enter]
+spares_owner = "false"
+is_still = "true"
+"own.turn" = "projectile.random(16) * 22.5"
+"own.place" = "projectile.position"
+"own.base" = "own.place.y - projectile.extra.rise * sine(own.turn)"
+"own.ground" = "stage.floor(projectile.position, projectile.extra.rise) + projectile.extra.hover"
+
+[phases.floats.tick]
+"own.turn" = "if projectile.phase_ticks > 0 { (own.turn + projectile.extra.pace) % 360.0 } else { own.turn }"
+position = "vector(own.place.x, own.base + projectile.extra.rise * sine(own.turn), own.place.z)"
+"own.base" = """
+if projectile.phase_ticks > 0 && own.ground < own.base { own.base - projectile.extra.fall } else { own.base }
+"""
+height = "projectile.height + (vector(0, 1, 0) - projectile.height) * projectile.extra.straightening"
+
+[phases.floats.transitions.called]
+to = "bursts"
+when = "projectile.is_called || projectile.ticks >= own.life"
+
+[phases.bursts]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.bursts.enter]
+is_still = "true"
+swing = "\"\""
+leaves = "[#{ name: projectile.extra.explosion }]"
+
+[phases.bursts.transitions.now]
+to = "end"
+when = "true"

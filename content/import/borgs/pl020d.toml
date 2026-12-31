@@ -1,0 +1,61 @@
+based_on = "pl0204"
+
+# Its blade throws no wave.
+[launches]
+remove = true
+
+# What it shows besides its body.
+[parts]
+axe.record = 0x2
+second_axe.record = 0x3
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot_charged = { volleys = [[1]] }
+
+# It flies less far than the other one unless buttons are pressed.
+[plans.special]
+range = "special"
+recovery = 8
+
+[[plans.special.stages]]
+sequence = "special_0"
+sequences = { airborne = "special_3", boosting = "special_3" }
+start = { blend_ticks = 6, waits = true }
+turns = "always"
+stands = true
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special.stages]]
+turns = "always"
+stands = true
+exits = [{ finished = true }]
+
+[[plans.special.stages]]
+name = "fly"
+sequence = "special_1"
+sequences = { airborne = "special_4", boosting = "special_4" }
+turns = "always"
+pitches = "always"
+tilts = true
+motion = "rising"
+flight = { speed = 30, gain = 2 }
+mash = { gains = [8, 7, 6, 5, 4, 3, 2], most = 50, loop_parts = 10 }
+exits = [{ loops = 1 }]
+
+[[plans.special.stages]]
+name = "slow"
+sequence = "special_2"
+sequences = { airborne = "special_5", boosting = "special_5" }
+pitch_damping = 0.9
+tilts = true
+damping = 0.9
+pace = { marked = 0.25 }
+exits = [{ speed = 0.5, landed = true, over = "end" }, { speed = 0.5 }]
+
+[[plans.special.stages]]
+pitch_damping = 0.9
+tilts = true
+start = { falls = true }
+exits = [{ landed = true, over = "land" }, { ticks = 120, over = "fall" }]

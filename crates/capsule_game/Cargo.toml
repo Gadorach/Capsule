@@ -1,0 +1,75 @@
+[package]
+name = "capsule_game"
+description = "The game itself: window, renderer, input and tools"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+default-run = "capsule"
+
+[[bin]]
+name = "capsule"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+capsule_audio.workspace = true
+capsule_authoring.workspace = true
+capsule_content.workspace = true
+capsule_disc.workspace = true
+capsule_film.workspace = true
+capsule_model.workspace = true
+capsule_modelling.workspace = true
+capsule_network.workspace = true
+capsule_render.workspace = true
+capsule_screen.workspace = true
+capsule_script.workspace = true
+capsule_simulation.workspace = true
+capsule_update.workspace = true
+clap.workspace = true
+crc32fast.workspace = true
+directories.workspace = true
+discord-rich-presence.workspace = true
+egui.workspace = true
+egui_system_font_provider.workspace = true
+egui-wgpu.workspace = true
+egui-winit.workspace = true
+fastrand.workspace = true
+gilrs.workspace = true
+glam.workspace = true
+image.workspace = true
+jiff.workspace = true
+nusb.workspace = true
+pollster.workspace = true
+postcard.workspace = true
+rfd.workspace = true
+rhai.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+similar.workspace = true
+sys-locale.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+toml_edit.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+wgpu.workspace = true
+winit.workspace = true
+
+[dev-dependencies]
+capsule_meeting.workspace = true
+capsule_rehearsal.workspace = true
+capsule_server.workspace = true
+tokio.workspace = true
+
+[build-dependencies]
+crc32fast.workspace = true
+winresource.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-registry.workspace = true
+winsafe.workspace = true
+
+[lints]
+workspace = true

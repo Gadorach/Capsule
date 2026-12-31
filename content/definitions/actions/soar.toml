@@ -1,0 +1,35 @@
+# A borg with wings beats them to stay where it is, while the jump button is held.
+clip = "soar"
+stance = "airborne"
+motion = "air"
+lands_in_pose = true
+is_limited = true
+
+[enter]
+acceleration = "0"
+gravity = "0"
+
+[tick]
+speed = "unit.speed * 0.9"
+vertical_speed = "unit.vertical_speed * 0.9"
+
+[transitions.land]
+to = "land"
+when = "unit.grounded"
+priority = 100
+is_end = true
+
+[transitions.dash]
+to = "soar_dash"
+when = "input.moves_anew"
+priority = 30
+
+[transitions.start]
+to = "soar_start"
+when = "input.moves"
+priority = 20
+
+[transitions.fall]
+to = "fall"
+when = "!input.jump"
+priority = 40

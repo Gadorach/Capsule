@@ -1,0 +1,11 @@
+# What it shares with other borgs.
+based_on = ["pl0501", "small_worm"]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "worm_beam", volleys = [[1]], changes = { piece = { stretch = [0.5, 0.5, 1.0] }, runners = { size = 0.5 } } }
+special = { table = "worm_fence", volleys = [[1]], is_free = true, changes = { piece = { stretch = [0.5, 0.5, 1.0] }, runners = { size = 0.5 } } }
+
+# What hangs from it.
+[chains]
+tail = { kind = "tail", table = "worm_tails", first = 5, joints = 5, clearance = 5 }

@@ -1,0 +1,52 @@
+based_on = "robot_throw"
+
+# What it shows besides its body.
+[parts]
+launcher = { layout = "launcher", record = 0x2 }
+second_launcher = { layout = "launcher", record = 0x3 }
+
+# Its actions, by role.
+[actions]
+shot = "arm_shot"
+shot_moving = "arm_shot"
+shot_in_air = "arm_shot"
+near = "near_slide"
+near_in_step = "near_charge"
+near_landing = "near_dash"
+near_in_air = "near_swoop"
+
+# Sequence of each attack.
+[attacks]
+shot = "shot_3"
+shot_fire = "shot_4"
+shot_end = "shot_5"
+near = "near_0"
+near_2 = "near_1"
+near_3 = "near_2"
+near_in_step = "near_4"
+near_in_step_end = "near_5"
+near_landing = "near_3"
+near_in_air = "near_6"
+near_in_air_end = "near_7"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x47, 0x48]] }
+special = { table = "falling_box", volleys = [[[1, 1]]], gives_back = true }
+
+# What its actions read.
+[extra.burst]
+reload = 4
+shots = 5
+
+[extra.near_landing]
+momentum = 0.0
+plays_early = false
+ticks = 30
+share = 1.5
+reach = 0.0
+slowdown = 0.95
+marked_rate = 0.0
+follows = false
+leaves_touched = false
+strike_slowdown = 0.9

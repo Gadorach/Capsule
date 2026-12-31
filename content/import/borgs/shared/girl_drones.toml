@@ -1,0 +1,55 @@
+# How the girls send what flies around them, one after the other as long as the button is held.
+[actions]
+special = "planned_special"
+special_in_air = "planned_special"
+
+[plans.special]
+recovery = 12
+
+[[plans.special.stages]]
+sequence = "special_0"
+sequences = { airborne = "special_2", boosting = "special_2" }
+start = { plays_at_once = true }
+turns = "aims"
+glide = 0.95
+keeps_ground = true
+exits = [{ finished = true, carries = "drones" }, { finished = true, over = "end", recovery = 0 }]
+
+[[plans.special.stages]]
+name = "draw"
+sequence = "special_1"
+sequences = { airborne = "special_3", boosting = "special_3" }
+turns = "aims"
+glide = 0.95
+keeps_ground = true
+exits = [{ mark = "positive", blended = true, to = ["send"] }]
+
+[[plans.special.stages]]
+name = "next"
+like = "draw"
+sequence = "special_1"
+sequences = { airborne = "special_3", boosting = "special_3" }
+keeps_ground = true
+start = { blend_ticks = 10, waits = false }
+
+[[plans.special.stages]]
+name = "send"
+turns = "aims"
+glide = 0.95
+keeps_ground = true
+start = { fires = "special" }
+exits = [{ mark = "negative" }]
+
+[[plans.special.stages]]
+turns = "aims"
+glide = 0.95
+keeps_ground = true
+button = "special"
+exits = [
+    { held = true, carries = "drones", times = 3, to = ["next"] },
+    { finished = true, over = "end" },
+]
+
+[plans.special_in_air]
+like = "special"
+recovery = 12

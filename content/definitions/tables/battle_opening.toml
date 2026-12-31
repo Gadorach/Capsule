@@ -1,0 +1,157 @@
+# How those who fight are shown over the stage before a battle.
+
+scene = "versus"
+messages = "messages"
+field_of_view = 41
+music = 5
+# Ticks before the battle starts, whatever the players do.
+patience = 180
+fade = 32
+skips = ["confirm", "cancel", "start", "extra", "other", "previous", "next", "detail"]
+sounds = { open = 0x174, burst = 0x175 }
+
+# The stage, seen from high above, without its sky.
+[stage]
+eye = [-10000.0, 8500.0, 10000.0]
+focus = [0.0, -2000.0, 0.0]
+field_of_view = 41
+sky = 1
+
+# What turns behind the stage, in degrees at each tick.
+[background]
+still = { piece = 18, place = [0.0, 0.0, -3161.0] }
+turning = [
+    { piece = 16, place = [0.0, 0.0, -1675.0], turn = 0.703125 },
+    { piece = 17, place = [0.0, 0.0, -1675.0], turn = -0.87890625 },
+]
+look_speed = 0.1
+last_look = 59.0
+
+[lightning]
+piece = 21
+place = [0.0, 0.0, -400.0]
+turn = 5.99853515625
+# Bit of the time that makes the lightning small, and its size then.
+blink = 2
+small = 0.8
+# Ticks between two flashes.
+delay = 8
+flash = 20
+flash_turn_x = 11.25
+flash_turn_z = 11.25
+draws = 32
+# Tick, width, height and depth of a flash.
+sizes = [
+    [0, 0.5, 1.0, 1.0],
+    [2, 0.6, 1.5, -1.5],
+    [4, 0.7, 0.5, -0.5],
+    [6, 0.8, -2.0, 2.0],
+    [8, 0.9, -1.0, 1.0],
+    [10, 1.0, 0.5, 0.5],
+]
+
+# Rays that come from the middle of the picture.
+[rays]
+piece = 19
+each_tick = 4
+depth = -800.0
+directions = 128
+direction_turn = 2.8125
+# Ticks a ray lasts, one being drawn.
+lives = [160, 160, 120, 120, 100, 80, 60, 60]
+speeds = [100.0, 180.0]
+growth = 8.0
+thickness = 0.1
+length = 120.0
+
+# The two letters, then what bursts behind them.
+[title]
+piece = 2
+burst = 3
+from = -75.0
+to = -300.0
+burst_depth = -301.0
+# Ticks of each of its three moments.
+ticks = 10
+blink = 2
+small = 0.9
+
+# The number of the battle, which comes from the players. Its figures follow one another from the first place.
+[number]
+# How far it goes with the sides of a picture of another shape than the original, across then upwards.
+hold = [-1.0, 1.0]
+piece = 0
+digit = 1
+most = 99
+place = [-127.848, 90.0291]
+from = -185.0
+to = -300.0
+ticks = 15
+digits = [31.2142, 42.1272]
+digit_place = [-0.150398, 0.25]
+
+# Those who fight come from the sides, those of the second team being the reflection of the others.
+[fighters]
+ticks = 15
+disks = { far = 200.0, depth = -308.0 }
+pictures = { far = 70.0, depth = -299.75 }
+borgs = { size = 0.4, far = 200.0, depth = -302.0 }
+# Rows of a force.
+rows = { length = 5, step = [-20.75, 15.32], shift = -18.95 }
+
+# Where everybody is in the campaign, three of the first team and five of the other.
+# A commander has a picture, from the first to the last number that has one, and a player has the whole force further.
+# Those who play with the first player have their names further too, the first one having it on the disk.
+[campaign]
+teams = [
+    [[-79.8974, -74.1059], [-110.492, -5.0161], [-81.9151, 32.3982]],
+    [[86.6954, 43.8741], [38.3782, 61.204], [116.076, 14.1493], [107.2388, -26.8228], [78.6608, -62.9266]],
+]
+force_shift = [15.4274, -4.8434]
+name_shift = [18.521, -11.962]
+# The same for a player who is a commander, whose own name is there too.
+second_name_shift = [18.521, -17.0]
+disks = { player = 22, others = [24, 25] }
+pictures = { piece = 26, last = 13, place = [8.7914, -5.0826] }
+
+# Where everybody is when the players have chosen how many they are.
+# Each one has a disk, a sign with the number of the player or the one of the machine, a force and its name.
+[players]
+disks = [
+    [[-110.927, 1.916], [-79.8974, -74.1059], [-110.927, -74.1059]],
+    [[79.8974, 58.097], [110.927, -17.9249], [79.8974, -17.9249]],
+]
+signs = [
+    [[-127.491, 4.571], [-96.462, -71.451], [-127.491, -71.451]],
+    [[96.462, 60.752], [127.491, -15.27], [96.462, -15.27]],
+]
+names = [
+    [[-92.406, -10.046], [-61.376, -86.068], [-92.406, -86.068]],
+    [[61.376, 46.252], [92.406, -29.7], [61.376, -29.7]],
+]
+forces = [
+    [[-95.5, -2.927], [-64.47, -78.9493], [-64.47, -78.9493]],
+    [[64.47, 53.371], [95.5, -22.581], [95.5, -22.581]],
+]
+disk_pieces = [22, 23]
+sign_pieces = [4, 5, 6, 7]
+machine = 15
+
+# The names of the forces, with the lights that shine behind them. Those of the second team end where the others start.
+[name]
+piece = 14
+depth = -301.0
+looks = 8
+colours = [2, 3]
+start = -94
+end = 95
+height = 12
+size = 1.0
+advance = 21
+# Wide letters there is room for, a longer name being written smaller.
+room = 10.0
+# Ticks a light takes to come and go, and the longest wait before the first one.
+ticks = 120
+waits = [8, 8]
+shakes = [10.0, 2.0]
+draws = 32

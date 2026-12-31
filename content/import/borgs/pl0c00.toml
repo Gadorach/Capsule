@@ -1,0 +1,97 @@
+# How it moves the parts of its body, and the joints they follow.
+routines = ["rolling_parts"]
+measured_joints = [12, 13]
+
+# Its body leans with the ground.
+support = [50.0, 50.0]
+
+# What it shows besides its body.
+[parts]
+treads = { layout = "tread", record = 0x0 }
+second_treads = { layout = "tread", record = 0x1 }
+
+# Its actions, by role.
+[actions]
+shot = "gun_shot"
+shot_moving = "gun_shot"
+shot_in_air = "gun_shot"
+special = "planned_special"
+special_in_air = "planned_special"
+
+# Guns that turn to the target by themselves.
+[guns.left]
+shot = "shot"
+joints = [
+    { joint = 6, holder = 2, yaw = [0.0, 0.0], pitch = [-45.0, 45.0], speed = 0.2 },
+    { joint = 7, holder = 6, yaw = [-33.75, 90.0], pitch = [0.0, 0.0], speed = 0.2 },
+]
+
+[guns.right]
+shot = "shot_right"
+joints = [
+    { joint = 8, holder = 2, yaw = [0.0, 0.0], pitch = [-45.0, 45.0], speed = 0.2 },
+    { joint = 9, holder = 8, yaw = [-90.0, 33.75], pitch = [0.0, 0.0], speed = 0.2 },
+]
+
+# What throws its special attack: it lies back when nothing uses it.
+[guns.mortar]
+joints = [
+    { joint = 5, holder = 4, pitch = [-78.75, 33.75], largest_turn = 2.109375, kept_turn = 1.0, lift = { projectile = "special", last_turn = 3.1640625 }, rest = { pitch = -28.125, turn = 1.0546875, held_in = ["hurt", "down"] }, followers = [4], followers_share = 0.33333334 },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x3]] }
+shot_right = { table = "object", volleys = [[0x2]], ammunition = "shot" }
+special = { table = "lobbed", volleys = [[0x2]] }
+
+# What its actions read.
+[extra]
+gun = { turns_from = 1, aim_ticks = 11, waits_to_aim = false, changes = true, follows = true, shots = 3, held_shots = 5, reload = 5, rest = 30, recovery = 0 }
+
+# The whole unit turns to its target and raises its mortar from the second tick on, then throws.
+[[plans.special.stages]]
+sequence = "special_0"
+turns = "always"
+turn_speed = "aim"
+pace = { blended = 0.0 }
+exits = [{ ticks = 1 }]
+
+[[plans.special.stages]]
+turns = "always"
+turn_speed = "aim"
+pace = { blended = 0.0 }
+gun = "mortar"
+exits = [{ aimed = true, gun_aimed = true }, { ticks = 30 }]
+
+[[plans.special.stages]]
+start = { fires = "special" }
+exits = [{ mark = 1, over = "end" }, { finished = true, over = "end" }]
+
+# In the air it goes on as it was, then the throw pushes it back.
+[plans.special_in_air]
+keeps_speed = true
+
+[[plans.special_in_air.stages]]
+sequence = "special_0"
+turns = "always"
+turn_speed = "aim"
+motion = "air"
+pace = { blended = 0.0 }
+landed_jets = [0]
+exits = [{ ticks = 1 }]
+
+[[plans.special_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+motion = "air"
+pace = { blended = 0.0 }
+gun = "mortar"
+landed_jets = [0]
+exits = [{ aimed = true, gun_aimed = true }, { ticks = 30 }]
+
+[[plans.special_in_air.stages]]
+heading = "back"
+motion = "air"
+start = { fires = "special", speed = 10, acceleration = -0.3, vertical_speed = 10, falls = true }
+exits = [{ landed = true, over = "land" }, { finished = true, over = "fall" }]

@@ -1,0 +1,63 @@
+# A hit makes the unit step back.
+stance = "hurt"
+
+[enter]
+"memory.quarter" = "((unit.hit.side / 90.0).round().to_int() + 4) % 4"
+"memory.is_behind" = "abs(unit.hit.side) > 90.0"
+sequence = """
+if memory.keeps_guard {
+    "flinch_13"
+} else if memory.is_special {
+    "flinch_4"
+} else if memory.is_sideways {
+    "flinch_" + (9 + if memory.is_behind { 2 } else { 0 } + if unit.hit.across < 0.0 { 1 } else { 0 })
+} else {
+    "flinch_" + (memory.quarter + if memory.is_low { 5 } else { 0 })
+}
+"""
+facing = """
+if memory.keeps_guard {
+    unit.hit.heading + 180.0
+} else if memory.is_special {
+    unit.facing
+} else if memory.is_sideways {
+    turn(unit.facing, unit.facing + unit.hit.side + if memory.is_behind { 180.0 } else { 0.0 }, 1.0)
+} else {
+    turn(unit.facing, unit.facing + unit.hit.side - memory.quarter * 90.0, 1.0)
+}
+"""
+# A bigger attacker pushes harder.
+speed = "7.0 * memory.push * unit.hit.scale / unit.hit.taker.scale"
+"memory.friction" = "unit.speed / 20.0"
+acceleration = "-memory.friction"
+"memory.slide" = "unit.speed"
+"memory.slides" = "true"
+"memory.steps" = "false"
+moves_with_clip = "false"
+vertical_speed = "0"
+gravity = "0"
+heading = "unit.hit.heading"
+
+# The hit pushes the unit, even while it holds it, until its own steps are faster.
+[tick]
+"memory.slide" = "if memory.slides { unit.speed } else { memory.slide }"
+"memory.steps" = "memory.steps || memory.push != 0 && memory.slide < unit.clip_speed"
+moves_with_clip = "memory.steps"
+"memory.slides" = "!memory.steps && unit.clip_speed > 0.0"
+speed = "if memory.slides { memory.slide } else { 0.0 }"
+heading = "if memory.steps { unit.facing } else { unit.hit.heading }"
+acceleration = "if memory.slides { -memory.friction } else { 0.0 }"
+
+# Once it has recovered, it can be hit again.
+[leave]
+safe_ticks = "if unit.hit.is_forced { 0 } else { unit.safe_ticks }"
+
+[transitions.slip]
+to = "slip"
+when = "!unit.grounded"
+priority = 100
+
+[transitions.end]
+to = "idle"
+when = "unit.sequence_finished"
+priority = 10

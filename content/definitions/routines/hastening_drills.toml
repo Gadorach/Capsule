@@ -1,0 +1,36 @@
+# Drills that turn faster and faster while the equipment is in use, and slow down after it.
+# `borg.extra.drills` says what their speed gains in a tick, the share it keeps, and its limits.
+# `drill` of a part gives the axis it turns around, and whether it turns the other way.
+
+[start]
+"memory.drills" = "#{ speed: 0.0, turn: 0.0 }"
+part_changes = "#{}"
+
+[tick]
+"memory.drills" = """
+let rule = borg.extra.drills;
+let drills = memory.drills;
+drills.speed = if unit.equipment > 0 {
+    min(drills.speed + rule.gain, rule.fastest)
+} else {
+    max(drills.speed * rule.kept, rule.slowest)
+};
+drills.turn = (drills.turn + drills.speed * unit.tempo) % 360.0;
+drills
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("drill") {
+        continue;
+    }
+    let drill = part.extra.drill;
+    let change = if changes.contains(name) { changes[name] } else { #{} };
+    change.rotation = part.rotation;
+    change.rotation[drill.axis] += if drill.is_reversed { -memory.drills.turn } else { memory.drills.turn };
+    changes[name] = change;
+}
+changes
+"""
+held_sound = "if unit.equipment > 0 { borg.extra.drills.sound } else { () }"

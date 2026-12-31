@@ -1,0 +1,19 @@
+# Something that turns around its height as it flies, from the way its unit faces, and goes through what it strikes a few
+# times.
+# `extra` gives how it turns in each tick, and how many ticks in which it strikes something it lasts.
+first = "flies"
+
+[phases.flies]
+endures = ["strikes"]
+
+[phases.flies.enter]
+"own.strikes" = "0"
+turn = "vector(0.0, unit.facing + projectile.extra.spin, 0.0)"
+
+[phases.flies.tick]
+"own.strikes" = "if projectile.has_struck { own.strikes + 1 } else { own.strikes }"
+turn = "projectile.turn + vector(0.0, projectile.extra.spin, 0.0)"
+
+[phases.flies.transitions.over]
+to = "end"
+when = "projectile.has_struck && own.strikes + 1 >= projectile.extra.strikes"

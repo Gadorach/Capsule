@@ -1,0 +1,44 @@
+# Something nothing shows that leaves others along a path, one after the other as the sequence of its unit goes on.
+# `extra` gives the path, each of its places being a time of the sequence, the place itself and another one it goes
+# towards, both along the axes of the joint. It also gives what is left there, and what is heard with the first one of
+# each group of so many.
+first = "goes_on"
+
+[phases.goes_on]
+endures = ["strikes", "walls", "limits"]
+
+[phases.goes_on.enter]
+is_still = "true"
+"own.next" = "0"
+"own.sequence" = "unit.sequence"
+
+[phases.goes_on.tick]
+position = "projectile.home"
+"own.first" = "own.next"
+"own.next" = """
+let next = own.next;
+while unit.sequence == own.sequence && next < projectile.extra.path.len()
+    && projectile.extra.path[next][0] < unit.clip_frame
+{
+    next += 1;
+}
+next
+"""
+leaves = """
+let left = [];
+for index in own.first..own.next {
+    let place = projectile.extra.path[index];
+    let from = projectile.at_home(vector(place[1], place[2], place[3]));
+    let towards = projectile.at_home(vector(place[4], place[5], place[6]));
+    left.push(#{ name: projectile.extra.leaves, position: from, direction: towards - from });
+}
+left
+"""
+sound = """
+let sounding = projectile.extra.sounding;
+if (own.next + sounding - 1) / sounding > (own.first + sounding - 1) / sounding { projectile.extra.sound }
+"""
+
+[phases.goes_on.transitions.over]
+to = "end"
+when = "unit.sequence != own.sequence || own.next >= projectile.extra.path.len()"

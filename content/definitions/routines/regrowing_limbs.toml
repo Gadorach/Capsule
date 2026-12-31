@@ -1,0 +1,53 @@
+# Limbs a borg launches and that grow again at once, and what covers them while it strikes.
+# `regrows` of a part gives the attack that launches it, and the share of its size it gains in a tick.
+# `covers` gives the part it is on, which it goes away with, and the stances it is seen in.
+
+[start]
+"memory.regrowths" = "#{}"
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.parts.keys() {
+    if borg.parts[name].contains("extra") && borg.parts[name].extra.contains("covers") {
+        changes[name] = #{ size: 0.0 };
+    }
+}
+changes
+"""
+
+[tick]
+"memory.regrowths" = """
+let regrowths = memory.regrowths;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("regrows") {
+        continue;
+    }
+    let rule = part.extra.regrows;
+    let regrowth = if name in regrowths { regrowths[name] } else { #{ size: 1.0, is_away: false } };
+    let is_away = unit.launched.contains(rule.launch);
+    if is_away && !regrowth.is_away {
+        regrowth.size = 0.0;
+    }
+    regrowth.is_away = is_away;
+    regrowth.size = min(regrowth.size + rule.step * unit.tempo, 1.0);
+    regrowths[name] = regrowth;
+}
+regrowths
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in memory.regrowths.keys() {
+    changes[name] = #{ size: memory.regrowths[name].size };
+}
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("covers") {
+        continue;
+    }
+    let rule = part.extra.covers;
+    let is_seen = unit.stance in rule.stances && !unit.missing_parts.contains(rule.part);
+    let size = if rule.part in memory.regrowths { memory.regrowths[rule.part].size } else { 1.0 };
+    changes[name] = #{ size: if is_seen { size } else { 0.0 } };
+}
+changes
+"""

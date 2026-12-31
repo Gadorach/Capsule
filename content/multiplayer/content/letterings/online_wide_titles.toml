@@ -1,0 +1,3 @@
+# What is over the online menus where the letters of the titles lack: those of a font that Windows has.
+based_on = "menus"
+fonts = [{ installed = "Yu Gothic", weight = 1.0 }, { installed = "MS Gothic", weight = 1.0 }, { file = "boogaloo.ttf" }]

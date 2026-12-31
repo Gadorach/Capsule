@@ -1,0 +1,20 @@
+# The waves that the blade of a knight throws as it strikes.
+[projectiles]
+slash_0 = { table = "flying_slash", volleys = [[0x00]] }
+slash_1 = { table = "flying_slash", volleys = [[0x01]] }
+slash_2 = { table = "flying_slash", volleys = [[0x02]] }
+slash_3 = { table = "flying_slash", volleys = [[0x03]] }
+slash_4 = { table = "flying_slash", volleys = [[0x04]] }
+slash_5 = { table = "flying_slash", volleys = [[0x05]] }
+slash_6 = { table = "flying_slash", volleys = [[0x06]] }
+slash_7 = { table = "flying_slash", volleys = [[0x07]] }
+
+[launches]
+slash_0 = { call = 1, value = 0 }
+slash_1 = { call = 1, value = 1 }
+slash_2 = { call = 1, value = 2 }
+slash_3 = { call = 1, value = 3 }
+slash_4 = { call = 1, value = 4 }
+slash_5 = { call = 1, value = 5 }
+slash_6 = { call = 1, value = 6 }
+slash_7 = { call = 1, value = 7 }

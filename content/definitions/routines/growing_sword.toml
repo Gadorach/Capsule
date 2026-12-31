@@ -1,0 +1,40 @@
+# A sword that is longer after each strike, and that a stronger one replaces while the borg is powered.
+# `borg.extra.growing_sword` gives its joint, the signal of the sequences that makes it grow, by how much
+# and how far, how far it strikes for each length, and the ticks of power that double the ranges of the borg.
+
+[start]
+"memory.sword" = "#{ length: 1.0, signals: 0 }"
+
+[tick]
+"memory.sword" = """
+let rule = borg.extra.growing_sword;
+let sword = memory.sword;
+let signals = 0;
+for signal in unit.signals {
+    if signal == rule.signal {
+        signals += 1;
+    }
+}
+if signals > sword.signals {
+    sword.length = min(sword.length + rule.growth, rule.longest);
+}
+sword.signals = signals;
+sword
+"""
+joint_sizes = """
+let sizes = unit.joint_sizes;
+sizes[borg.extra.growing_sword.joint.to_string()] = [1.0, 1.0, if memory.power > 0.0 { 0.0 } else { memory.sword.length }];
+sizes
+"""
+ranges = """
+let rule = borg.extra.growing_sword;
+let ranges = borg.ranges;
+for name in ["near", "near_in_air", "near_in_boost"] {
+    ranges[name] = if memory.power > 0.0 {
+        ranges[name] * (1.0 + memory.power / rule.doubled)
+    } else {
+        max(ranges[name], rule.reach * memory.sword.length)
+    };
+}
+ranges
+"""

@@ -1,0 +1,55 @@
+# A unit that hovers goes up while the jump button is held, then stays where it is.
+# It only leaves the floor in the tick after the one that ends its preparation.
+based_on = "jetpack"
+
+[enter]
+"memory.takeoff_speed" = "if input.moves { max(unit.speed, borg.movement.jump.forward_speed) } else { unit.speed }"
+vertical_speed = "0"
+speed = "unit.speed"
+heading = "unit.heading"
+
+[tick]
+"memory.turns" = "memory.turns && unit.ticks <= memory.turn_ticks"
+vertical_speed = "if unit.ticks == 1 { borg.movement.jump.speed } else { unit.vertical_speed }"
+gravity = """
+if unit.ticks == 0 {
+    0.0
+} else {
+    borg.movement.jetpack.thrust * cosine(memory.lean) + borg.movement.gravity.rising
+}
+"""
+speed = """
+if unit.ticks == 0 {
+    unit.speed * 0.94
+} else if unit.ticks == 1 {
+    memory.takeoff_speed
+} else if memory.moves {
+    unit.speed
+} else {
+    unit.speed * 0.98
+}
+"""
+facing = """
+if unit.ticks == 0 {
+    unit.facing
+} else if memory.turns {
+    approach(unit.facing, memory.target, memory.angle / memory.turn_ticks)
+} else if input.moves {
+    turn(unit.facing, input.heading, borg.movement.jetpack.turn_rate)
+} else {
+    unit.facing
+}
+"""
+heading = """
+if unit.ticks == 0 { unit.heading } else if memory.turns { memory.target } else { unit.facing }
+"""
+
+[transitions.fall]
+to = "idle"
+when = "!input.jump || unit.gauge <= 0"
+priority = 10
+
+[transitions.walk]
+to = "walk"
+when = "input.moves"
+priority = 5

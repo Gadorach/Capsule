@@ -1,0 +1,57 @@
+# The end of a run: how many battles were won, against how many borgs, and for how long.
+
+name = { en = "Modes: end", fr = "Modes : fin", de = "Modi: Ende", ja = "モードの終わり" }
+preview = { needs_game = true }
+uses = ["mode_run", "mode_board", "menu_words", "accepting", "pieces"]
+palette = "letters"
+
+[scenes]
+menu = { file = "vsel01_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+music = 20
+fade = 32
+sounds = { accept = 122 }
+ticks_by_second = 60
+
+[values.board]
+scene = "menu"
+field_of_view = 41
+back = { piece = 98, ticks = 120, look = 2.0 }
+hints = { rows = [1], places = [0.0] }
+
+[values.heading]
+style = "menus"
+place = [0.0, 90.0, -300.0]
+size = 0.75
+most = 270.0
+
+# The numbers, one under the other, what they are being on their left.
+[values.numbers]
+style = "mode_player"
+size = 0.95
+# Widest words and numbers.
+most = 150.0
+labels = -45.0
+values = 85.0
+height = 48.0
+step = -27.0
+depth = -300.0
+rows = [
+    { value = "won", words = { battles = { en = "BATTLES WON", fr = "COMBATS GAGNÉS", de = "SIEGE", ja = "かったかいすう" }, waves = { en = "WAVES HELD", fr = "VAGUES REPOUSSÉES", de = "WELLEN", ja = "たえたウェーブ" }, territories = { en = "TERRITORIES TAKEN", fr = "TERRITOIRES CONQUIS", de = "GEBIETE EROBERT", ja = "とったエリア" }, places = { en = "RESULT", fr = "RÉSULTAT", de = "ERGEBNIS", ja = "けっか" } } },
+    { value = "defeated", words = { en = "BORGS DEFEATED", fr = "BORGS VAINCUS", de = "BESIEGTE BORGS", ja = "たおしたボーグ" } },
+    { value = "points", words = { en = "POINTS", fr = "POINTS", de = "PUNKTE", ja = "ポイント" } },
+    { value = "time", words = { en = "TIME", fr = "DURÉE", de = "ZEIT", ja = "タイム" } },
+]
+
+[values.best]
+style = "menus"
+words = { en = "NEW RECORD!", fr = "NOUVEAU RECORD !", de = "NEUER REKORD!", ja = "しんきろく！" }
+place = [0.0, -66.0, -300.0]
+size = 0.5
+most = 250.0
+growth = 0.12
+pulse = 6.0

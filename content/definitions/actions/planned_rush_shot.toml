@@ -1,0 +1,5 @@
+# A shot of the upper body during a rush, which gives way at once when that rush has not left yet.
+based_on = "planned_upper_shot"
+
+[enter]
+"memory.leaves_at_once" = "true"

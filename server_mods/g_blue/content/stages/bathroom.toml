@@ -1,0 +1,14 @@
+model = { file = "bathroom.glb" }
+sky = 1
+floor = { file = "bathroom_floor.glb" }
+walls = { file = "bathroom_walls.glb" }
+ceiling = { file = "bathroom_ceiling.glb" }
+
+[name]
+de = "Badezimmer"
+en = "Bathroom"
+fr = "Salle de bain"
+
+[bounds]
+minimum = [-5000.0, 0.0, -5000.0]
+maximum = [5000.0, 6000.0, 5000.0]

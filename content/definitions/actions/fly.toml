@@ -1,0 +1,48 @@
+# A plane never stops: the stick turns it and points it up or down.
+clip = "idle"
+stance = "airborne"
+motion = "air"
+
+[enter]
+gravity = "0"
+jets = "if borg.movement.is_on_jets { [0] } else { [] }"
+"memory.aim" = "if memory.last_action in [\"fly\", \"fly_boost\"] { memory.aim } else { 0.0 }"
+"memory.flight_pitch" = "if memory.last_action in [\"fly\", \"fly_boost\"] { memory.flight_pitch } else { unit.pitch }"
+"memory.flight_roll" = "if memory.last_action in [\"fly\", \"fly_boost\"] { memory.flight_roll } else { unit.roll }"
+# Some planes straighten up by themselves.
+"memory.flight_damping" = "if borg.extra.contains(\"flight_damping\") { borg.extra.flight_damping } else { 1.0 }"
+
+[tick]
+effect = "if unit.grounded { \"slide_dust\" }"
+"memory.side" = "if input.side != 0.0 { 90.0 * input.side } else { memory.aim * 0.9 }"
+"memory.level" = "memory.flight_pitch * memory.flight_damping * if unit.grounded { 0.8 } else { 1.0 }"
+"memory.flight_pitch" = """
+if input.ahead != 0.0 {
+    memory.level + (-22.5 * input.ahead - memory.level) * 0.05
+} else {
+    memory.level * 0.9
+}
+"""
+"memory.flight_roll" = "memory.flight_roll * memory.flight_damping * 7.0 / 8.0 - memory.side / 64.0"
+pitch = "memory.flight_pitch"
+roll = "memory.flight_roll"
+# A plane that is too fast comes back to its usual speed.
+acceleration = """
+let usual = borg.movement.run.speed;
+let next = if unit.speed > usual {
+    max(unit.speed * 0.9, usual)
+} else {
+    min(unit.speed + borg.movement.jetpack.thrust * cosine(unit.pitch), usual)
+};
+next - unit.speed
+"""
+vertical_speed = "borg.movement.limits.rise * sine(unit.pitch)"
+"memory.turn" = "memory.side * borg.movement.jetpack.turn_rate"
+"memory.aim" = "memory.side - memory.turn"
+facing = "unit.facing + memory.turn"
+heading = "unit.facing"
+
+[transitions.boost]
+to = "fly_boost"
+when = "input.jump_pressed && unit.gauge > 0 && unit.upper_action == \"\""
+priority = 50

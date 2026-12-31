@@ -1,0 +1,110 @@
+# The unit turns to its target, dashes to it, then ends its strike.
+stance = "striking"
+
+[enter]
+"memory.name" = "if memory.stance == \"stepping\" { \"near_in_step\" } else { \"near_landing\" }"
+"memory.dash" = "borg.extra[memory.name]"
+sequence = "borg.attacks[memory.name]"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+# A target out of range is left alone: the unit then turns to where its step takes it.
+"memory.has_target" = "unit.has_target && unit.target_distance <= unit.ranges.near"
+"memory.aim" = "if memory.stance == \"stepping\" { unit.heading } else { unit.facing }"
+"memory.phase" = "\"turns\""
+"memory.phase_ticks" = "0"
+"memory.is_aimed" = "false"
+"memory.is_there" = "false"
+"memory.dash_speed" = "0.0"
+
+# It is there as soon as its last movement has taken it there, and its strike goes on from this tick.
+[begin]
+"memory.is_there" = """
+memory.phase == "dashes" && (memory.phase_ticks >= memory.dash.ticks
+    || memory.has_target && unit.has_target && (unit.was_touching_target || unit.target_distance <= memory.dash.reach))
+"""
+pace = "if memory.is_there { 1.0 } else { unit.pace }"
+
+[tick]
+# The end of the strike no longer follows the target.
+"memory.has_target" = """
+memory.has_target && unit.has_target
+    && (memory.phase != "strikes" || unit.mark >= 0 && !(memory.dash.leaves_touched && unit.has_touched))
+"""
+"memory.last_phase" = "memory.phase"
+"memory.end" = "memory.name + \"_end\""
+"memory.phase" = """
+if memory.phase == "turns" && (memory.is_aimed || unit.ticks > 60) {
+    "dashes"
+} else if memory.is_there {
+    "strikes"
+} else if memory.phase == "strikes" && unit.sequence_finished && borg.attacks.contains(memory.end) {
+    "ends"
+} else {
+    memory.phase
+}
+"""
+"memory.changes" = "memory.phase != memory.last_phase"
+"memory.phase_ticks" = "if memory.changes { 1 } else { memory.phase_ticks + 1 }"
+sequence = "if memory.changes && memory.phase == \"ends\" { borg.attacks[memory.end] } else { \"\" }"
+# It glides on before it turns, except as it starts to.
+"memory.aim" = """
+if !memory.has_target {
+    memory.aim
+} else if memory.phase == "turns" && unit.ticks > 0 {
+    unit.target_heading_after_glide
+} else {
+    unit.target_heading
+}
+"""
+facing = """
+if memory.phase != "ends" && (memory.phase != "strikes" || memory.dash.follows) {
+    approach(unit.facing, memory.aim, borg.aim.strike_turn_rate)
+} else {
+    unit.facing
+}
+"""
+"memory.is_aimed" = "unit.ticks > 0 && abs(angle_between(unit.facing, memory.aim)) < 1.0"
+# The unit keeps its momentum while it turns.
+glide = "if memory.phase == \"turns\" { memory.dash.momentum } else { 0.0 }"
+heading = "if memory.phase == \"turns\" { unit.heading } else { unit.facing }"
+"memory.is_close" = """
+(memory.phase == "strikes" || memory.phase == "ends") && memory.has_target && unit.target_gap <= memory.dash.reach
+"""
+"memory.dash_speed" = """
+if memory.is_close {
+    memory.dash_speed
+} else if memory.phase == "turns" {
+    0.0
+} else if memory.phase == "dashes" && memory.changes {
+    let way = if memory.has_target { max(unit.ranges.near, unit.target_gap) } else { unit.ranges.near };
+    way * memory.dash.share / memory.dash.ticks * memory.dash.slowdown
+} else if memory.phase == "dashes" {
+    memory.dash_speed * memory.dash.slowdown
+} else if memory.phase == "strikes" {
+    memory.dash_speed * memory.dash.strike_slowdown
+} else {
+    memory.dash_speed * memory.dash.end_slowdown
+}
+"""
+speed = "if memory.is_close { 0.0 } else { memory.dash_speed }"
+# Nothing moves the unit any more next to its target.
+moves_with_clip = "unit.moves_with_clip && !memory.is_close"
+# Once marked, the clip either waits for the end of the dash or plays faster.
+"memory.is_dashing" = "memory.phase == \"turns\" || memory.phase == \"dashes\""
+pace = "if memory.is_dashing && unit.mark != 0 { memory.dash.marked_rate } else { 1.0 }"
+is_paused = "memory.phase == \"turns\" && !memory.is_aimed && (!memory.dash.plays_early || unit.mark != 0)"
+# The dash raises dust as it starts, then as the unit slides.
+effect = """
+if memory.changes && memory.phase == "dashes" {
+    "dash_dust"
+} else if memory.raises_dust && unit.speed > memory.dust_speed {
+    "slide_dust"
+}
+"""
+
+[transitions.end]
+to = "idle"
+when = "unit.sequence_over && (memory.phase == \"ends\" || memory.phase == \"strikes\" && !borg.attacks.contains(memory.end))"
+priority = 10
+is_end = true

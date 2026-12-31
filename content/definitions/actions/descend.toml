@@ -1,0 +1,15 @@
+# A bomb that never stops going ahead as it comes down, its nose on its way: the stick only turns it.
+stance = "airborne"
+motion = "air"
+
+[enter]
+acceleration = "0"
+gravity = "borg.movement.gravity.falling"
+"memory.nose" = "unit.pitch"
+
+[tick]
+facing = "if input.moves { turn(unit.facing, input.heading, borg.movement.jetpack.turn_rate) } else { unit.facing }"
+heading = "unit.facing"
+speed = "(unit.speed * 0.9 + borg.movement.run.speed * 0.1) * 0.99"
+"memory.nose" = "max(memory.nose * 0.9 + climb_angle(unit.vertical_speed, unit.speed) * 0.1, -78.75)"
+pitch = "memory.nose"

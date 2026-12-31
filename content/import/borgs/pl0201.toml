@@ -1,0 +1,140 @@
+# Its round saw turns faster while it strikes.
+routines = ["turning_parts"]
+
+# What it shows besides its body.
+[parts]
+chainsaw = { layout = "clear_part", changes = { part = 6, joint = 7, extra = { running = { paces = [0.5, 1.4, 1.5, 0.0] } } } }
+saw_holder = { layout = "clear_part", changes = { part = 5, joint = 11 } }
+round_saw = { layout = "clear_part", changes = { part = 7, joint = 11, extra = { turning = { axis = 0, speeds = [22.5, 45.0, 56.25, 0.0] } } } }
+
+# Its actions, by role.
+[actions]
+near = "planned_strike"
+near_landing = "planned_strike"
+near_in_air = "planned_strike"
+special = "planned_special"
+special_in_air = "planned_special"
+
+# It strikes up to three times when the button is pressed again, going forward each time.
+[plans.near]
+range = "near"
+
+[[plans.near.stages]]
+sequence = "near_0"
+turns = "always"
+pace = { usual = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near.stages]]
+name = "strike"
+turns = "aims"
+start = { way_ticks = 20, way = "range", way_share = 0.6, driven = true, after_blending = true }
+damping = 0.95
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "end" }]
+
+[[plans.near.stages]]
+name = "second"
+like = "strike"
+sequence = "near_1"
+start = { way_ticks = 20, way = "range", way_share = 0.6, driven = true, after_blending = true }
+
+[[plans.near.stages]]
+like = "strike"
+sequence = "near_2"
+start = { way_ticks = 20, way = "range", way_share = 0.6, driven = true, after_blending = true }
+
+[plans.near_landing]
+range = "near"
+like = "near"
+
+# It aims at its target, then dives at it.
+[plans.near_in_air]
+dash_effect = "none"
+range = "near_in_air"
+range_in_space = true
+recovery = 1
+
+[[plans.near_in_air.stages]]
+sequence = "near_3"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.9
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.9
+pace = { marked = 0.0 }
+exits = [{ ticks = 20 }]
+
+[[plans.near_in_air.stages]]
+tilts = true
+start = { thrust = 30, falls = true }
+damping = 0.95
+exits = [{ landed = true, mark = "negative", over = "land" }, { finished = true, recovery = 0 }]
+
+# It turns to its target as it goes on where it went.
+[plans.special]
+raises_dust = false
+keeps_speed = true
+
+[[plans.special.stages]]
+sequence = "special_0"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+start = { gravity = 0 }
+damping = 0.95
+keeps_ground = true
+exits = [
+    { missed = true, mark = "negative", to = ["release"] },
+    { missed = true, mark = "any", to = ["pull"] },
+    { mark = "positive", has = "special" },
+    { mark = "negative", airborne = true, over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.special.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+start = { fires = "special" }
+damping = 0.95
+keeps_ground = true
+exits = [{ mark = "negative", airborne = true }, { finished = true }]
+
+# Its claw is still away.
+[[plans.special.stages]]
+name = "pull"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+damping = 0.95
+exits = [{ mark = "negative", to = ["release"] }, { finished = true, over = "end" }]
+
+# What it held before goes free when it does the same again.
+[[plans.special.stages]]
+name = "release"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+start = { calls = "special" }
+damping = 0.95
+exits = [{ mark = "negative", airborne = true }, { finished = true }]
+
+[plans.special_in_air]
+keeps_speed = true
+like = "special"
+
+# The hits it takes while it attacks do not wear its poise.
+[extra]
+withstands = "attacks"
+
+[projectiles]
+# It shoots its claw again once it is back.
+special = { table = "tether", volleys = [[0]], ammunition = "special", gives_back = true, changes = { answers = "special" } }

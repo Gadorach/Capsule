@@ -1,0 +1,27 @@
+# What some robots throw from where they stand, or while they fall.
+[actions]
+special = "planned_special"
+special_in_air = "planned_special"
+
+[plans.special]
+raises_dust = false
+
+[[plans.special.stages]]
+sequence = "special_0"
+sequences = { airborne = "special_1", boosting = "special_1" }
+glide = 0.95
+start = { speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ mark = "positive", moves_at_once = true }]
+
+[[plans.special.stages]]
+glide = 0.95
+start = { fires = "special", falls = true, vain_sound = 36, sound_needs = "special" }
+exits = [{ finished = true, landed = true, over = "end" }, { finished = true }]
+
+[[plans.special.stages]]
+glide = 0.95
+start = { falls = true }
+exits = [{ landed = true, over = "land", recovery = 4 }, { ticks = 120, over = "fall" }]
+
+[plans.special_in_air]
+like = "special"

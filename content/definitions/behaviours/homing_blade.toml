@@ -1,0 +1,161 @@
+# A blade of the body that flies to the target of its unit and grows on its way, then comes back to where it was.
+# It faces its target whichever way it goes.
+# `extra` gives how it grows in each tick and what its size is multiplied by at most, how it turns to its target, how it
+# slows down once it has flown enough, the ticks it waits and the ones it comes back in, the share of the way to its size
+# it then goes in a tick, and how long its disc has turned.
+# `sparks` in `extra` gives the effect it leaves behind it once in a number of ticks, if it leaves one.
+first = "flies"
+
+[phases.flies]
+endures = ["strikes", "walls", "limits", "time", "health", "pull"]
+
+[phases.flies.enter]
+"own.growth" = "1.0"
+"own.disc" = "projectile.extra.disc.to_float()"
+facing = "projectile.home_direction"
+spun = "own.disc"
+
+[phases.flies.tick]
+effect = """
+let extra = projectile.extra;
+if extra.contains("sparks") && projectile.ticks % extra.sparks.every == 1 { [extra.sparks.effect] } else { [] }
+"""
+"own.growth" = "min(own.growth + projectile.extra.growth, projectile.extra.reach)"
+stretch = "vector(own.growth, own.growth, own.growth)"
+facing = """
+if projectile.has_target {
+    raised_to(projectile.facing, projectile.target_point - projectile.position, projectile.extra.facing_turn)
+} else {
+    projectile.facing
+}
+"""
+
+[phases.flies.transitions.stops]
+to = "waits"
+when = """
+projectile.has_struck || projectile.has_met_wall || projectile.is_outside || projectile.is_swallowed
+    || projectile.health < 1.0
+"""
+priority = 10
+
+[phases.flies.transitions.over]
+to = "brakes"
+when = "projectile.is_over"
+
+# It strikes no more once it stops.
+# The tick it ends its flight in is still a tick of this flight.
+[phases.brakes]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.brakes.enter]
+is_still = "true"
+swing = "\"\""
+"own.wait" = "projectile.extra.wait"
+
+[phases.brakes.tick]
+effect = """
+let extra = projectile.extra;
+if extra.contains("sparks") && projectile.ticks % extra.sparks.every == 1 { [extra.sparks.effect] } else { [] }
+"""
+"own.is_braking" = "projectile.phase_ticks > 0"
+facing = """
+if projectile.has_target && !own.is_braking {
+    raised_to(projectile.facing, projectile.target_point - projectile.position, projectile.extra.facing_turn)
+} else {
+    projectile.facing
+}
+"""
+size = """
+if own.is_braking {
+    projectile.size + (1.0 - projectile.size) * projectile.extra.recovery
+} else {
+    projectile.size
+}
+"""
+speed = "if own.is_braking { projectile.speed - projectile.extra.brake } else { projectile.speed }"
+position = """
+if own.is_braking {
+    projectile.position + projectile.direction * max(projectile.speed, 0.0)
+} else {
+    projectile.position
+}
+"""
+"own.growth" = """
+if own.is_braking {
+    max(own.growth - projectile.extra.growth, 1.0)
+} else {
+    min(own.growth + projectile.extra.growth, projectile.extra.reach)
+}
+"""
+stretch = "vector(own.growth, own.growth, own.growth)"
+"own.disc" = "if own.is_braking { own.disc + 1.0 } else { own.disc }"
+spun = "own.disc"
+
+[phases.brakes.transitions.stopped]
+to = "waits"
+when = "projectile.speed <= 0.0"
+
+[phases.waits]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.waits.enter]
+is_still = "true"
+swing = "\"\""
+"own.wait" = "if own.contains(\"wait\") { own.wait } else { projectile.extra.wait + 1 }"
+
+[phases.waits.tick]
+effect = """
+let extra = projectile.extra;
+if extra.contains("sparks") && projectile.ticks % extra.sparks.every == 1 { [extra.sparks.effect] } else { [] }
+"""
+"own.is_flying" = "projectile.phase_ticks == 0 && own.wait > projectile.extra.wait"
+facing = """
+if projectile.has_target && own.is_flying {
+    raised_to(projectile.facing, projectile.target_point - projectile.position, projectile.extra.facing_turn)
+} else {
+    projectile.facing
+}
+"""
+size = """
+if own.is_flying {
+    projectile.size
+} else {
+    projectile.size + (1.0 - projectile.size) * projectile.extra.recovery
+}
+"""
+"own.growth" = """
+if own.is_flying {
+    min(own.growth + projectile.extra.growth, projectile.extra.reach)
+} else {
+    max(own.growth - projectile.extra.growth, 1.0)
+}
+"""
+stretch = "vector(own.growth, own.growth, own.growth)"
+"own.disc" = "if own.is_flying { own.disc } else { own.disc + 1.0 }"
+spun = "own.disc"
+
+[phases.waits.transitions.over]
+to = "returns"
+when = "projectile.phase_ticks >= own.wait"
+
+# It goes straight back, its disc turning twice as fast.
+[phases.returns]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.returns.enter]
+"own.start" = "projectile.position"
+"own.left" = "projectile.extra.way_back"
+
+[phases.returns.tick]
+effect = """
+let extra = projectile.extra;
+if extra.contains("sparks") && projectile.ticks % extra.sparks.every == 1 { [extra.sparks.effect] } else { [] }
+"""
+"own.left" = "own.left - 1"
+size = "projectile.size + (1.0 - projectile.size) * projectile.extra.recovery"
+"own.growth" = "max(own.growth - projectile.extra.growth, 1.0)"
+stretch = "vector(own.growth, own.growth, own.growth)"
+"own.disc" = "own.disc + 2.0"
+spun = "own.disc"
+position = "towards(projectile.home, own.start, own.left.to_float() / projectile.extra.way_back)"
+is_gone = "own.left <= 0"

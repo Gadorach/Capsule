@@ -1,0 +1,300 @@
+# What the players do together, and what the menus say of it.
+
+# Letters of a name that the panels of the games have room for.
+letters = 12
+
+# Under this name the player keeps their card and their rules.
+memory = "online"
+
+# What can be played, in the order it is listed in, by how many `sides` of how many `seats`, and by how many players at `most`.
+# One that `has_rules` is prepared by the party before it starts.
+[games.versus]
+order = 1
+most = 4
+sides = 2
+seats = 2
+screen = "online_forces"
+has_rules = true
+arguments = {}
+name = { en = "VERSUS", fr = "DUEL", de = "VERSUS", ja = "対戦" }
+
+[games.challenge]
+order = 2
+most = 2
+sides = 1
+seats = 2
+screen = "challenge"
+has_rules = false
+arguments = {}
+name = { en = "CHALLENGE", fr = "DÉFI", de = "HERAUSFORDERUNG", ja = "チャレンジ" }
+
+[games.story]
+order = 3
+most = 4
+sides = 1
+seats = 4
+screen = "story"
+has_rules = false
+arguments = {}
+name = { en = "STORY", fr = "HISTOIRE", de = "STORY", ja = "ストーリー" }
+
+[games.giant_battle]
+order = 4
+most = 16
+sides = 2
+seats = 8
+screen = "giant_players"
+has_rules = false
+arguments = {}
+name = { en = "GIANT BATTLE", fr = "MÊLÉE GÉANTE", de = "RIESENSCHLACHT", ja = "ジャイアントバトル" }
+
+# What the player writes, and what sends it.
+[forms]
+sign_in = { fields = ["name", "password"], sends = "enter" }
+sign_up = { fields = ["name", "password", "again"], sends = "create" }
+add = { fields = ["friend"], sends = "ask" }
+
+# Each thing that is written: how the letters are chosen with a gamepad, and what tells its greatest length.
+[fields]
+name = { kind = "account", most = "longest_name" }
+friend = { kind = "account", most = "longest_name" }
+password = { kind = "password", most = "longest_password", hidden = "*" }
+again = { kind = "password", most = "longest_password", hidden = "*" }
+talk = { kind = "talk" }
+
+# What the menus say, `%s` being a name or a number.
+[words]
+title = { en = "ONLINE", fr = "EN LIGNE", de = "ONLINE", ja = "オンライン" }
+friends_title = { en = "FRIENDS", fr = "AMIS", de = "FREUNDE", ja = "フレンド" }
+sign_in = { en = "SIGN IN", fr = "SE CONNECTER", de = "ANMELDEN", ja = "ログイン" }
+sign_up = { en = "CREATE AN ACCOUNT", fr = "CRÉER UN COMPTE", de = "KONTO ERSTELLEN", ja = "アカウント作成" }
+name = { en = "NICKNAME", fr = "PSEUDO", de = "NAME", ja = "名前" }
+password = { en = "PASSWORD", fr = "MOT DE PASSE", de = "PASSWORT", ja = "パスワード" }
+again = { en = "ONCE MORE", fr = "ENCORE UNE FOIS", de = "NOCHMAL", ja = "もう一度" }
+friend = { en = "NICKNAME", fr = "PSEUDO", de = "NAME", ja = "名前" }
+enter = { en = "SIGN IN", fr = "SE CONNECTER", de = "ANMELDEN", ja = "ログイン" }
+create = { en = "CREATE", fr = "CRÉER", de = "ERSTELLEN", ja = "作成" }
+ask = { en = "ADD", fr = "AJOUTER", de = "HINZUFÜGEN", ja = "追加" }
+retry = { en = "Nobody answers. Is the Internet on?", fr = "Rien ne répond. Internet marche ?", de = "Keine Antwort. Ist das Internet an?", ja = "応答がありません。ネットを確認してね。" }
+play = { en = "PLAY", fr = "JOUER", de = "SPIELEN", ja = "プレイ" }
+friends = { en = "FRIENDS", fr = "AMIS", de = "FREUNDE", ja = "フレンド" }
+waiting_friends = { en = "FRIENDS (%s)", fr = "AMIS (%s)", de = "FREUNDE (%s)", ja = "フレンド（%s）" }
+come_in = { en = "JOIN THE GAME", fr = "REJOINDRE LA PARTIE", de = "MITSPIELEN", ja = "ゲームに入る" }
+leave = { en = "LEAVE THE LOBBY", fr = "QUITTER LE SALON", de = "LOBBY VERLASSEN", ja = "ロビーを出る" }
+sign_out = { en = "SIGN OUT", fr = "SE DÉCONNECTER", de = "ABMELDEN", ja = "ログアウト" }
+free = { en = "FREE", fr = "LIBRE", de = "FREI", ja = "空き" }
+add = { en = "ADD A FRIEND", fr = "AJOUTER UN AMI", de = "FREUND HINZUFÜGEN", ja = "フレンド追加" }
+accept = { en = "ACCEPT", fr = "ACCEPTER", de = "ANNEHMEN", ja = "承認" }
+refuse = { en = "REFUSE", fr = "REFUSER", de = "ABLEHNEN", ja = "拒否" }
+join = { en = "JOIN", fr = "REJOINDRE", de = "BEITRETEN", ja = "参加" }
+decline = { en = "NOT NOW", fr = "PAS MAINTENANT", de = "NICHT JETZT", ja = "あとで" }
+invite = { en = "INVITE", fr = "INVITER", de = "EINLADEN", ja = "招待" }
+remove = { en = "REMOVE", fr = "RETIRER", de = "ENTFERNEN", ja = "削除" }
+withdraw = { en = "CANCEL THE REQUEST", fr = "ANNULER LA DEMANDE", de = "ANFRAGE ZURÜCKZIEHEN", ja = "申請を取り消す" }
+quit = { en = "QUIT", fr = "QUITTER", de = "BEENDEN", ja = "終了" }
+arena = { en = "COMPETITION", fr = "COMPÉTITION", de = "WETTKAMPF", ja = "競技" }
+ranked = { en = "RANKED MATCH", fr = "MATCH CLASSÉ", de = "RANGLISTENMATCH", ja = "ランクマッチ" }
+tournaments = { en = "TOURNAMENTS", fr = "TOURNOIS", de = "TURNIERE", ja = "トーナメント" }
+own_tournaments = { en = "TOURNAMENTS (%s)", fr = "TOURNOIS (%s)", de = "TURNIERE (%s)", ja = "トーナメント（%s）" }
+ranking = { en = "RANKING", fr = "CLASSEMENT", de = "RANGLISTE", ja = "ランキング" }
+stop = { en = "STOP", fr = "ARRÊTER", de = "ABBRECHEN", ja = "やめる" }
+go_on = { en = "CONTINUE", fr = "CONTINUER", de = "WEITER", ja = "つづける" }
+step_in = { en = "ENTER", fr = "S'INSCRIRE", de = "TEILNEHMEN", ja = "参加する" }
+step_out = { en = "WITHDRAW", fr = "SE DÉSINSCRIRE", de = "ABSAGEN", ja = "参加をやめる" }
+won = { en = "VICTORY!", fr = "VICTOIRE !", de = "SIEG!", ja = "勝ち！" }
+lost = { en = "DEFEAT", fr = "DÉFAITE", de = "NIEDERLAGE", ja = "負け…" }
+drawn = { en = "DRAW", fr = "ÉGALITÉ", de = "UNENTSCHIEDEN", ja = "引き分け" }
+void = { en = "MATCH CANCELLED", fr = "MATCH ANNULÉ", de = "MATCH UNGÜLTIG", ja = "ノーゲーム" }
+
+lobby = { en = "LOBBY", fr = "SALON", de = "LOBBY", ja = "ロビー" }
+parties = { en = "GAMES", fr = "PARTIES", de = "SPIELE", ja = "ゲーム" }
+profile = { en = "PROFILE", fr = "PROFIL", de = "PROFIL", ja = "プロフィール" }
+rules = { en = "SETTINGS", fr = "RÉGLAGES", de = "REGELN", ja = "ルール" }
+side = { en = "TEAM", fr = "ÉQUIPE", de = "TEAM", ja = "チーム" }
+green = { en = "GREEN", fr = "VERTE", de = "GRÜN", ja = "みどり" }
+red = { en = "RED", fr = "ROUGE", de = "ROT", ja = "あか" }
+green_side = { en = "GREEN TEAM", fr = "ÉQUIPE VERTE", de = "TEAM GRÜN", ja = "みどりチーム" }
+red_side = { en = "RED TEAM", fr = "ÉQUIPE ROUGE", de = "TEAM ROT", ja = "あかチーム" }
+only_side = { en = "TEAM", fr = "ÉQUIPE", de = "TEAM", ja = "チーム" }
+computer = { en = "COMPUTER", fr = "ORDINATEUR", de = "COMPUTER", ja = "コンピュータ" }
+talk = { en = "WRITE TO ALL", fr = "ÉCRIRE À TOUS", de = "AN ALLE SCHREIBEN", ja = "みんなに書く" }
+you = { en = "YOU", fr = "TOI", de = "DU", ja = "あなた" }
+host = { en = "HOST", fr = "HÔTE", de = "HOST", ja = "ホスト" }
+away = { en = "AWAY", fr = "ABSENT", de = "WEG", ja = "離席中" }
+in_game = { en = "PLAYING", fr = "EN JEU", de = "SPIELT", ja = "プレイ中" }
+expel = { en = "SEND AWAY", fr = "EXCLURE", de = "RAUSWERFEN", ja = "追い出す" }
+befriend = { en = "ADD AS A FRIEND", fr = "AJOUTER EN AMI", de = "ALS FREUND", ja = "フレンド申請" }
+back_picture = { en = "BACKGROUND", fr = "FOND", de = "HINTERGRUND", ja = "背景" }
+figure = { en = "CHARACTER", fr = "PERSONNAGE", de = "FIGUR", ja = "キャラクター" }
+game = { en = "GAME", fr = "JEU", de = "SPIEL", ja = "ゲーム" }
+green_energy = { en = "GREEN ENERGY", fr = "ÉNERGIE VERTE", de = "ENERGIE GRÜN", ja = "みどりのエナジー" }
+red_energy = { en = "RED ENERGY", fr = "ÉNERGIE ROUGE", de = "ENERGIE ROT", ja = "あかのエナジー" }
+time = { en = "TIME", fr = "TEMPS", de = "ZEIT", ja = "時間" }
+fills = { en = "COMPUTER", fr = "ORDINATEUR", de = "COMPUTER", ja = "コンピュータ" }
+level = { en = "BORG LEVEL", fr = "NIVEAU BORG", de = "BORG-LEVEL", ja = "レベル" }
+stage = { en = "MAP", fr = "CARTE", de = "KARTE", ja = "ステージ" }
+rounds = { en = "BATTLES", fr = "COMBATS", de = "KÄMPFE", ja = "バトル数" }
+audience = { en = "OPEN TO", fr = "OUVERT À", de = "OFFEN FÜR", ja = "参加" }
+only_friends = { en = "FRIENDS", fr = "AMIS", de = "FREUNDE", ja = "フレンド" }
+everybody = { en = "EVERYBODY", fr = "TOUS", de = "ALLE", ja = "だれでも" }
+yes = { en = "ON", fr = "OUI", de = "AN", ja = "オン" }
+no = { en = "OFF", fr = "NON", de = "AUS", ja = "オフ" }
+no_limit = { en = "NO LIMIT", fr = "SANS LIMITE", de = "OHNE LIMIT", ja = "むせいげん" }
+minutes = { en = "%s MIN", fr = "%s MIN", de = "%s MIN", ja = "%s分" }
+own_levels = { en = "THEIR OWN", fr = "LE SIEN", de = "EIGENER", ja = "そのまま" }
+same_levels = { en = "ALL AT %s", fr = "TOUS NIV. %s", de = "ALLE LV. %s", ja = "全員LV%s" }
+any_stage = { en = "RANDOM", fr = "AU HASARD", de = "ZUFALL", ja = "ランダム" }
+delay = { en = "%s MS", fr = "%s MS", de = "%s MS", ja = "%s ms" }
+none = { en = "NONE", fr = "AUCUNE", de = "KEINE", ja = "なし" }
+versus_sign = { en = "VS", fr = "VS", de = "VS", ja = "VS" }
+random_force = { en = "RANDOM", fr = "AU HASARD", de = "ZUFALL", ja = "ランダム" }
+ready = { en = "READY!", fr = "PRÊT !", de = "BEREIT!", ja = "OK！" }
+battle_count = { en = "Battle %s of %s", fr = "Combat %s sur %s", de = "Kampf %s von %s", ja = "バトル %s／%s" }
+starts_in = { en = "Starts in %s s", fr = "Départ dans %s s", de = "Start in %s s", ja = "開始まで %s秒" }
+hero = { en = "HERO", fr = "HÉROS", de = "HELD", ja = "主人公" }
+your_force = { en = "CHOOSE YOUR FORCE", fr = "CHOISIS TA FORCE", de = "WÄHLE DEINE FORCE", ja = "フォースをえらべ" }
+page = { en = "PAGE", fr = "PAGE", de = "SEITE", ja = "ページ" }
+choose = { en = "CHOOSE", fr = "CHOISIR", de = "WÄHLEN", ja = "決定" }
+change = { en = "CHANGE", fr = "CHANGER", de = "ÄNDERN", ja = "変更" }
+send = { en = "SEND", fr = "ENVOYER", de = "SENDEN", ja = "送信" }
+back = { en = "BACK", fr = "RETOUR", de = "ZURÜCK", ja = "もどる" }
+
+# What the friends are doing, beside their name.
+[states]
+asks = { en = "Wants to be your friend", fr = "Veut être ton ami", de = "Will dein Freund sein", ja = "申請が来ています" }
+asked = { en = "Request sent", fr = "Demande envoyée", de = "Anfrage gesendet", ja = "申請中" }
+invites = { en = "Invites you!", fr = "T'invite !", de = "Lädt dich ein!", ja = "招待が来ています" }
+together = { en = "In your lobby", fr = "Dans ton salon", de = "In deiner Lobby", ja = "同じロビー" }
+offline = { en = "Offline", fr = "Hors ligne", de = "Offline", ja = "オフライン" }
+
+# What becomes of the tournaments and of their matches.
+entered = { en = "You are in", fr = "Inscrit", de = "Dabei", ja = "参加中" }
+playing = { en = "Under way", fr = "En cours", de = "Läuft", ja = "開催中" }
+over = { en = "Over", fr = "Terminé", de = "Vorbei", ja = "終了" }
+fights = { en = "Playing now", fr = "En train de jouer", de = "Spielen gerade", ja = "対戦中" }
+wins = { en = "%s wins", fr = "%s gagne", de = "%s gewinnt", ja = "%sの勝ち" }
+goes_on = { en = "Goes through", fr = "Passe d'office", de = "Kampflos weiter", ja = "不戦勝" }
+
+# What the menus tell of a page or of its chosen line.
+[stories]
+password = { en = "%s characters or more.", fr = "%s caractères ou plus.", de = "%s Zeichen oder mehr.", ja = "%s文字以上。" }
+waiting = { en = "Connecting...", fr = "Connexion...", de = "Verbindung...", ja = "接続中…" }
+retry = { en = "No answer. Try again?", fr = "Pas de réponse. Réessayer ?", de = "Keine Antwort. Noch einmal?", ja = "応答がありません。もう一度？" }
+closed = { en = "Online play is off.", fr = "Le jeu en ligne est coupé.", de = "Das Online-Spiel ist aus.", ja = "オンラインはオフです。" }
+server_away = { en = "Under maintenance.\nBack soon, everything else works.", fr = "Serveur en maintenance.\nIl revient bientôt, le reste marche.", de = "Wartungsarbeiten.\nBald zurück, alles andere geht.", ja = "メンテナンス中です。\nしばらくお待ちください。" }
+maintenance = { en = "Maintenance in %s min.", fr = "Maintenance dans %s min.", de = "Wartung in %s Min.", ja = "%s分後にメンテナンスです。" }
+seeking = { en = "Looking for an opponent...", fr = "Recherche d'un adversaire...", de = "Suche nach einem Gegner...", ja = "対戦相手を探しています…" }
+meeting = { en = "An opponent is found!", fr = "Un adversaire est trouvé !", de = "Ein Gegner ist gefunden!", ja = "対戦相手が見つかりました！" }
+meeting_round = { en = "Against %s!", fr = "Contre %s !", de = "Gegen %s!", ja = "%sとの対戦！" }
+judging = { en = "The match is over.\nCounting the points...", fr = "Le match est fini.\nLes points arrivent...", de = "Das Match ist vorbei.\nDie Punkte kommen...", ja = "結果を集計しています…" }
+counted = { en = "Against %s\n%s points (%s)", fr = "Contre %s\n%s points (%s)", de = "Gegen %s\n%s Punkte (%s)", ja = "%s戦：%s点（%s）" }
+against = { en = "Against %s", fr = "Contre %s", de = "Gegen %s", ja = "%s戦" }
+loading = { en = "One moment...", fr = "Un instant...", de = "Einen Moment...", ja = "お待ちください…" }
+nobody = { en = "Nobody is ranked yet.", fr = "Personne n'est classé.", de = "Noch niemand hat einen Rang.", ja = "まだだれもいません。" }
+standing = { en = "Won: %s  Lost: %s\nDrawn: %s", fr = "Gagnés : %s  Perdus : %s\nNuls : %s", de = "Gewonnen: %s  Verloren: %s\nUnentschieden: %s", ja = "%s勝 %s敗 %s分" }
+no_party = { en = "No open game for now.", fr = "Aucune partie ouverte.", de = "Zurzeit kein offenes Spiel.", ja = "公開中のゲームはありません。" }
+no_tournament = { en = "No tournament for now.", fr = "Aucun tournoi pour l'instant.", de = "Zurzeit kein Turnier.", ja = "開催予定はありません。" }
+prize = { en = "To win: %s", fr = "À gagner : %s", de = "Zu gewinnen: %s", ja = "賞品：%s" }
+no_prize = { en = "For the glory!", fr = "Pour la gloire !", de = "Für den Ruhm!", ja = "名誉をかけて！" }
+rules = { en = "%s energy, %s min, level %s", fr = "Énergie %s, %s min, niveau %s", de = "%s Energie, %s Min., Level %s", ja = "エナジー%s・%s分・レベル%s" }
+
+# The rounds of a tournament, by the number of players who are in them.
+[rounds]
+other = { en = "Round of %s", fr = "Tour à %s joueurs", de = "Runde der letzten %s", ja = "ベスト%s" }
+
+[rounds.known]
+2 = { en = "Final", fr = "Finale", de = "Finale", ja = "決勝" }
+4 = { en = "Semi-final", fr = "Demi-finale", de = "Halbfinale", ja = "準決勝" }
+8 = { en = "Quarter-final", fr = "Quart de finale", de = "Viertelfinale", ja = "準々決勝" }
+
+# When a tournament starts, the parts of a day coming in their `order`, then the hour and the minutes.
+[dates]
+order = { en = "month day", fr = "day month", de = "day month", ja = "month day" }
+today = { en = "Starts at %s:%s", fr = "Début à %s:%s", de = "Beginnt um %s:%s", ja = "%s:%sに開始" }
+later = { en = "Starts on %s/%s at %s:%s", fr = "Début le %s/%s à %s:%s", de = "Beginnt am %s.%s. um %s:%s", ja = "%s/%s %s:%sに開始" }
+
+# What happens.
+[news]
+alone = { en = "Invite a friend to play.", fr = "Invite un ami pour jouer.", de = "Lade einen Freund ein.", ja = "フレンドを招待しよう。" }
+awaited = { en = "Waiting for %s", fr = "En attente de %s", de = "Warten auf %s", ja = "%sを待っています" }
+ready = { en = "Everybody is here!", fr = "Tout le monde est là !", de = "Alle sind da!", ja = "全員そろいました！" }
+plays = { en = "%s is playing!", fr = "%s est en train de jouer !", de = "%s spielt gerade!", ja = "%sがプレイ中です！" }
+plays_alone = { en = "Nobody can join this game.", fr = "Cette partie n'a plus de place.", de = "In diesem Spiel ist kein Platz.", ja = "このゲームには入れません。" }
+guest = { en = "%s starts the game.", fr = "%s lance la partie.", de = "%s startet das Spiel.", ja = "%sが開始します。" }
+starting = { en = "Here we go!", fr = "C'est parti !", de = "Los geht's!", ja = "スタート！" }
+invites = { en = "%s invites you!", fr = "%s t'invite !", de = "%s lädt dich ein!", ja = "%sが招待しています！" }
+asks = { en = "%s wants to be your friend.", fr = "%s veut être ton ami.", de = "%s will dein Freund sein.", ja = "%sから申請が来ています。" }
+invited = { en = "%s is invited.", fr = "Invitation envoyée : %s", de = "%s ist eingeladen.", ja = "%sを招待しました。" }
+asked = { en = "The request is sent.", fr = "La demande est envoyée.", de = "Die Anfrage ist gesendet.", ja = "申請しました。" }
+different = { en = "Not the same password twice.", fr = "Les mots de passe diffèrent.", de = "Die Passwörter sind verschieden.", ja = "パスワードが一致しません。" }
+gets_ready = { en = "Getting ready...", fr = "Préparation...", de = "Vorbereitung...", ja = "準備中…" }
+rank = { en = "Rank %s, %s points", fr = "Rang %s, %s points", de = "Rang %s, %s Punkte", ja = "%s位・%s点" }
+no_rank = { en = "You have no rank yet.", fr = "Tu n'as pas encore de rang.", de = "Du hast noch keinen Rang.", ja = "まだ順位がありません。" }
+not_counted = { en = "It does not count.", fr = "Il ne compte pas.", de = "Es zählt nicht.", ja = "記録されません。" }
+champion = { en = "You win the tournament!", fr = "Tu gagnes le tournoi !", de = "Du gewinnst das Turnier!", ja = "優勝しました！" }
+champion_of = { en = "You win the tournament and %s!", fr = "Tournoi gagné, avec %s !", de = "Turnier gewonnen, mit %s!", ja = "優勝！%sを手に入れました！" }
+goes_on = { en = "On to the next round!", fr = "Au tour suivant !", de = "Weiter in die nächste Runde!", ja = "次の回戦へ！" }
+is_out = { en = "The tournament is over for you.", fr = "Le tournoi s'arrête là.", de = "Das Turnier ist für dich vorbei.", ja = "トーナメント敗退です。" }
+again = { en = "The match is played again.", fr = "Le match est à rejouer.", de = "Das Match wird wiederholt.", ja = "再試合です。" }
+winner = { en = "%s has won!", fr = "%s a gagné !", de = "%s hat gewonnen!", ja = "%sが優勝！" }
+playing = { en = "Under way", fr = "En cours", de = "Läuft gerade", ja = "開催中" }
+when_full = { en = "Starts as soon as it is full.", fr = "Commence dès qu'il est complet.", de = "Beginnt, sobald es voll ist.", ja = "満員になると始まります。" }
+enters = { en = "The entry is sent.", fr = "Inscription envoyée.", de = "Die Anmeldung ist gesendet.", ja = "参加を申し込みました。" }
+
+arrives = { en = "%s is here.", fr = "%s arrive.", de = "%s ist da.", ja = "%sが来ました。" }
+goes = { en = "%s has left.", fr = "%s a quitté le salon.", de = "%s ist weg.", ja = "%sが抜けました。" }
+crowd = { en = "Too many players for this game.", fr = "Trop de joueurs pour ce jeu.", de = "Zu viele Spieler für dieses Spiel.", ja = "人数が多すぎます。" }
+
+# Why something is not done, `%s` being a mod.
+[troubles]
+no_relay = { en = "Online play is off.", fr = "Le jeu en ligne est coupé.", de = "Das Online-Spiel ist aus.", ja = "オンラインはオフです。" }
+bad_name = { en = "3 to 16 letters or figures.", fr = "3 à 16 lettres ou chiffres.", de = "3 bis 16 Buchstaben oder Ziffern.", ja = "3～16文字の英数字などです。" }
+bad_password = { en = "This password is too short.", fr = "Ce mot de passe est trop court.", de = "Dieses Passwort ist zu kurz.", ja = "パスワードが短すぎます。" }
+unknown_account = { en = "No account has this nickname.", fr = "Aucun compte n'a ce pseudo.", de = "Kein Konto hat diesen Namen.", ja = "この名前のアカウントはありません。" }
+wrong_password = { en = "Not the right password.", fr = "Ce n'est pas le bon mot de passe.", de = "Das falsche Passwort.", ja = "パスワードが違います。" }
+taken_name = { en = "This nickname is taken.", fr = "Ce pseudo est déjà pris.", de = "Dieser Name ist vergeben.", ja = "この名前は使われています。" }
+used_elsewhere = { en = "Signed in on another computer.", fr = "Connecté sur un autre ordinateur.", de = "Auf einem anderen Computer angemeldet.", ja = "別のPCでログインしました。" }
+unreachable = { en = "Nobody answers. Is the Internet on?", fr = "Rien ne répond. Internet marche ?", de = "Keine Antwort. Ist das Internet an?", ja = "応答がありません。ネットを確認してね。" }
+lost = { en = "The connection is lost.", fr = "La connexion est perdue.", de = "Die Verbindung ist weg.", ja = "接続が切れました。" }
+unknown_player = { en = "Nobody has this nickname.", fr = "Personne n'a ce pseudo.", de = "Niemand hat diesen Namen.", ja = "この名前の人はいません。" }
+no_answer = { en = "No answer, try again.", fr = "Pas de réponse, réessaie.", de = "Keine Antwort, versuch es noch einmal.", ja = "応答がありません。もう一度どうぞ。" }
+own_name = { en = "That is you!", fr = "C'est toi !", de = "Das bist du!", ja = "自分の名前です！" }
+full_list = { en = "This list of friends is full.", fr = "Cette liste d'amis est pleine.", de = "Diese Freundesliste ist voll.", ja = "フレンドがいっぱいです。" }
+offline = { en = "They are no longer online.", fr = "Ton ami n'est plus en ligne.", de = "Nicht mehr online.", ja = "オフラインになりました。" }
+expelled = { en = "You were sent away.", fr = "On t'a fait sortir du salon.", de = "Du wurdest rausgeschickt.", ja = "ロビーから外されました。" }
+gone_party = { en = "This lobby is gone.", fr = "Ce salon n'existe plus.", de = "Diese Lobby gibt es nicht mehr.", ja = "このロビーはもうありません。" }
+full_party = { en = "The lobby is full.", fr = "Le salon est plein.", de = "Die Lobby ist voll.", ja = "ロビーが満員です。" }
+other_version = { en = "Not the same version of the game.", fr = "Pas la même version du jeu.", de = "Nicht dieselbe Spielversion.", ja = "ゲームのバージョンが違います。" }
+other_disc = { en = "One of the discs is modified.", fr = "Un des disques est modifié.", de = "Eine der Discs ist verändert.", ja = "改造されたディスクがあります。" }
+other_content = { en = "Not the same content.", fr = "Pas le même contenu.", de = "Nicht derselbe Inhalt.", ja = "内容が違います。" }
+cancelled = { en = "Somebody has left.", fr = "Quelqu'un est parti.", de = "Jemand ist gegangen.", ja = "だれかが抜けました。" }
+states_differ = { en = "The games no longer match.", fr = "Les parties ne se suivent plus.", de = "Die Spiele laufen auseinander.", ja = "同期が取れなくなりました。" }
+crowded = { en = "Too many people, try again soon.", fr = "Trop de monde, réessaie bientôt.", de = "Zu viele Leute, versuch es gleich noch einmal.", ja = "混み合っています。またあとで。" }
+already_playing = { en = "You already have a match.", fr = "Tu as déjà un match.", de = "Du hast schon ein Match.", ja = "すでに対戦があります。" }
+unknown_tournament = { en = "This tournament is gone.", fr = "Ce tournoi n'existe plus.", de = "Dieses Turnier gibt es nicht mehr.", ja = "このトーナメントはもうありません。" }
+closed_tournament = { en = "It is too late to enter.", fr = "Les inscriptions sont closes.", de = "Die Anmeldung ist geschlossen.", ja = "受付は終了しました。" }
+full_tournament = { en = "The tournament is full.", fr = "Le tournoi est complet.", de = "Das Turnier ist voll.", ja = "満員です。" }
+other_tournament_game = { en = "Not the version of the others.", fr = "Pas la version des autres.", de = "Nicht die Version der anderen.", ja = "ほかの人とバージョンが違います。" }
+server_away = { en = "The server is under maintenance.", fr = "Le serveur est en maintenance.", de = "Der Server wird gewartet.", ja = "サーバーはメンテナンス中です。" }
+maintenance = { en = "Maintenance is about to start.", fr = "La maintenance va commencer.", de = "Die Wartung beginnt gleich.", ja = "まもなくメンテナンスです。" }
+forgotten = { en = "The match is cancelled.", fr = "Le match est annulé.", de = "Das Match ist abgesagt.", ja = "対戦は中止になりました。" }
+deserted = { en = "Your opponent has left.", fr = "Ton adversaire est parti.", de = "Dein Gegner ist gegangen.", ja = "相手がいなくなりました。" }
+failed = { en = "It did not work.", fr = "Ça n'a pas marché.", de = "Es hat nicht geklappt.", ja = "失敗しました。" }
+
+# What the party can choose for a versus, and what it has before anybody chooses.
+[rules]
+energies = [500, 1000, 1500, 2000, 2500, 3000, 4000, 5000, 7500, 10000]
+# Seconds, 0 standing for no limit.
+times = [0, 180, 300, 600, 900]
+# Levels that every borg can be given, as they are written.
+levels = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+rounds = [1, 2, 3, 4, 5, 7, 10]
+first = { game = "versus", energies = [2000, 2000], time = 0, fills = true, rounds = 1 }
+
+# What the players write to each other: how many of their own lines each one keeps, how long a line is, and most of them that are read.
+[talk]
+kept = 8
+letters = 60
+most = 12
+# What happens in the room comes after what was written at the same moment, whose writers have lower numbers.
+events = 100

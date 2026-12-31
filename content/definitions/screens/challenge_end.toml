@@ -1,0 +1,96 @@
+# The end of a course of the challenge: how long it has lasted, the points of each player and the borgs they have defeated.
+
+name = { en = "Challenge: end", fr = "Défi : fin", de = "Herausforderung: Ende", ja = "チャレンジの終わり" }
+preview = { needs_game = true }
+uses = ["accepting", "challenge_end_board", "challenge_end_borgs", "results_prompt", "parts", "pieces"]
+
+[scenes]
+course_0 = { file = "rpot20_mdl.arc" }
+course_1 = { file = "rpot21_mdl.arc" }
+course_2 = { file = "rpot22_mdl.arc" }
+lost = { file = "rpot23_mdl.arc" }
+
+[values]
+next = "opening"
+scenes = ["course_0", "course_1", "course_2"]
+lost = "lost"
+musics = { won = 22, lost = 20 }
+fade = 32
+field_of_view = 30.0
+# Ticks before the picture changes, then the ticks it takes.
+waiting = 60
+changing = 60
+# Corner of a picture of another shape the button goes with.
+button_hold = [1.0, -1.0]
+# Height that a picture of the original shape shows where the borgs are.
+sight = 343.0
+# The longest time that is told.
+ticks_by_second = 60
+last_second = 359999
+
+# The picture, then the one it becomes while a word goes away. A bar is between two players.
+[values.pictures]
+first = 0
+second = 1
+word = 20
+bar = 15
+
+# The view of one player, then those of two players, one above the other, whose pieces are stretched.
+# A board goes up and down by a step from its height to its bottom, which is lower for each row of borgs from a row on.
+[[values.views]]
+parts = [[0.0, 0.0, 1.0, 1.0]]
+stretch = 1.0
+size = [1.0, 1.0]
+height = 0.0
+bottom = { from = 1, first = 29.0, step = 56.0 }
+step = 4.0
+leaving = 20.0
+button = [188.0, -145.32, -600.0]
+
+[[values.views]]
+parts = [[0.0, 0.0, 1.0, 0.5], [0.0, 0.5, 1.0, 0.5]]
+stretch = 2.0
+size = [1.0, 2.0]
+height = -100.0
+bottom = { from = 0, first = 185.0, step = 112.0 }
+step = 8.0
+leaving = 40.0
+button = [188.0, -125.32, -600.0]
+
+# The plates come from below, one after the other.
+[values.plates]
+# Where they open on a wide picture, between their words and their numbers.
+seam = 0.15
+below = 300.0
+ticks = 30
+digit = 13
+minus = 12
+most = 9999999
+least = -999999
+# Whether what is 0 is written in a time, after a number that is not.
+shows_zeros = false
+
+# The borgs a player has defeated come one by one, then all the others at once.
+[values.borgs]
+columns = 7
+first = [-165.0, -85.0, -640.0]
+step = [55.0, -56.0]
+size = 0.6
+ticks = 4
+one_by_one = 20
+
+# How many they are, which is written from the right to the left under them.
+[values.borgs.number]
+piece = 6
+place = [179.0, -140.62, -640.0]
+digit = 13
+step = -23.4
+title = 5
+title_step = -5.0
+most = 999
+
+[values.arrows]
+piece = 14
+heights = [134.0, -134.0]
+depth = -638.0
+beat = 16

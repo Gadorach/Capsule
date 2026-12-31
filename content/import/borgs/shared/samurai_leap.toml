@@ -1,0 +1,36 @@
+# How two samurai strike in a quick step.
+[actions]
+near_in_step = "planned_strike"
+
+# It dashes to its target, leaps over it and strikes as it comes down.
+[plans.near_in_step]
+raises_dust = false
+range = "near"
+
+[[plans.near_in_step.stages]]
+sequence = "near_6"
+turns = "always"
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+start = { way_ticks = 20, way = "farthest_gap" }
+damping = 0.95
+exits = [{ ticks = 20 }, { reach = 200 }, { blind = true }]
+
+[[plans.near_in_step.stages]]
+sequence = "near_7"
+turns = "always"
+damping = 0.99
+exits = [{ drive = "any" }]
+
+[[plans.near_in_step.stages]]
+start = { vertical_speed = 32, gravity = "leap_gravity" }
+damping = 0.95
+exits = [{ landed = true }]
+
+[[plans.near_in_step.stages]]
+sequence = "near_8"
+motion = "ground"
+damping = 0.95
+exits = [{ finished = true }]

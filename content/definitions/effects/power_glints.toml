@@ -1,0 +1,12 @@
+# The light that shines on the body of a unit as long as it has its power.
+scene = { file = "efct00_mdl.arc" }
+goes_on = true
+keeps_axes = true
+spot = { counts_bulk = true, follows = true }
+
+[[pieces]]
+piece = 139
+is_on_points = true
+any_turn = [true, true, false]
+turns_anew = true
+pulse = [[1.0, 1.0, 1.0], [0.8, 0.8, 0.8]]

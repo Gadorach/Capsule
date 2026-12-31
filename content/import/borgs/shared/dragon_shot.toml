@@ -1,0 +1,145 @@
+# How the dragon and its brother shoot from both hands.
+# Its actions, by role.
+[actions]
+shot = "planned_shot"
+shot_moving = "planned_shot"
+shot_in_step = "planned_shot"
+shot_in_air = "planned_shot"
+shot_in_boost = "planned_shot"
+
+# It stops and shoots with its whole body.
+[plans.shot]
+raises_dust = false
+
+[[plans.shot.stages]]
+sequence = "shot_0"
+turns = "always"
+turn_speed = "aim"
+turns_one_way = true
+heading = "kept"
+limited = true
+keeps_ground = true
+exits = [{ mark = 3, link = 1 }]
+
+[[plans.shot.stages]]
+turns = "always"
+turn_speed = "aim"
+turns_one_way = true
+heading = "kept"
+limited = true
+keeps_ground = true
+start = { fires = "shot" }
+exits = [{ mark = "negative" }]
+
+# It can already do something else.
+[[plans.shot.stages]]
+turns = "always"
+turn_speed = "aim"
+turns_one_way = true
+heading = "kept"
+limited = true
+keeps_ground = true
+lets_act = true
+exits = [
+    { moves = true, over = "end" },
+    { jumps = true, over = "end" },
+    { finished = true, over = "end" },
+]
+
+# It slides on as it shoots.
+[plans.shot_moving]
+keeps_speed = true
+
+[[plans.shot_moving.stages]]
+sequence = "shot_1"
+turns = "always"
+turn_speed = "aim"
+turns_one_way = true
+heading = "kept"
+start = { vertical_speed = 0, gravity = 0 }
+exits = [{ mark = 3, link = 1 }]
+
+[[plans.shot_moving.stages]]
+turns = "always"
+turn_speed = "aim"
+turns_one_way = true
+heading = "kept"
+start = { fires = "shot" }
+exits = [{ mark = "negative", over = "end" }, { finished = true, over = "end" }]
+
+[plans.shot_in_step]
+keeps_speed = true
+
+[[plans.shot_in_step.stages]]
+sequence = "shot_1"
+turns = "always"
+turn_speed = "aim"
+turns_one_way = true
+heading = "kept"
+start = { vertical_speed = 0, gravity = 0, acceleration = -1 }
+least_speed = 7.9
+exits = [{ mark = 3, link = 1 }]
+
+[[plans.shot_in_step.stages]]
+turns = "always"
+turn_speed = "aim"
+turns_one_way = true
+heading = "kept"
+least_speed = 7.9
+start = { fires = "shot" }
+exits = [{ mark = "negative", over = "end" }, { finished = true, over = "end" }]
+
+# It goes on as it falls.
+[plans.shot_in_air]
+keeps_speed = true
+
+[[plans.shot_in_air.stages]]
+sequence = "shot_2"
+turns = "always"
+turn_speed = "aim"
+turns_one_way = true
+heading = "kept"
+start = { falls = true }
+exits = [{ landed = true, over = "fall" }, { mark = 3, link = 1 }]
+
+[[plans.shot_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+turns_one_way = true
+heading = "kept"
+start = { fires = "shot", falls = true }
+exits = [{ landed = true, over = "fall" }, { mark = "negative" }]
+
+[[plans.shot_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+turns_one_way = true
+heading = "kept"
+exits = [{ landed = true, over = "fall" }, { finished = true, over = "fall" }]
+
+# It only falls once it has shot.
+[plans.shot_in_boost]
+keeps_speed = true
+
+[[plans.shot_in_boost.stages]]
+sequence = "shot_2"
+turns = "always"
+turn_speed = "aim"
+turns_one_way = true
+heading = "kept"
+exits = [{ landed = true, over = "fall" }, { mark = 3, link = 1 }]
+
+[[plans.shot_in_boost.stages]]
+turns = "always"
+turn_speed = "aim"
+turns_one_way = true
+heading = "kept"
+start = { fires = "shot", falls = true }
+exits = [{ landed = true, over = "fall" }, { mark = "negative" }]
+
+[[plans.shot_in_boost.stages]]
+turns = "always"
+turn_speed = "aim"
+turns_one_way = true
+heading = "kept"
+exits = [{ landed = true, over = "fall" }, { finished = true, over = "fall" }]

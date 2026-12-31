@@ -1,0 +1,4 @@
+# Hands that always glow.
+
+[tick]
+effect = '["left_hand_glow", "right_hand_glow"]'

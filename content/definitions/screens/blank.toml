@@ -1,0 +1,17 @@
+# A screen that only has its contents, which every new one of the editor is a copy of.
+
+name = { en = "Empty screen", fr = "Écran vide", de = "Leerer Bildschirm", ja = "空の画面" }
+uses = ["contents_menu", "accepting"]
+follows = ["choices", "music", "back"]
+
+[values]
+# Ticks of the fades, and their colour.
+fade = 16
+veil = [0.0, 0.0, 0.0]
+sounds = { move = 119, accept = 122, cancel = 123 }
+# Light of what is not chosen, how much what is chosen grows, how far this goes at each tick, in degrees, and the screen
+# that going back leads to when this one came over nothing.
+menu = { dim = 0.55, growth = 0.08, pulse = 6.0, home = "title" }
+
+[contents]
+back = "close"

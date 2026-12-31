@@ -1,0 +1,207 @@
+based_on = ["dragon_shot", "dragon_strikes"]
+# It opens the weapons on its arms to strike.
+routines = ["drawn_weapons"]
+
+# What it shows besides its body.
+[parts]
+left_blade = { layout = "clear_part", changes = { part = 7, joint = 7, extra = { turns = { led_by = "weapon", axis = 2, first = 0, width = 2, angle = 0, step = 1, rows = [0.0, 7.03125, 90.0, 22.5] } } } }
+right_blade = { layout = "clear_part", changes = { part = 8, joint = 11, extra = { turns = { led_by = "weapon", axis = 2, first = 0, width = 2, angle = 0, step = 1, is_reversed = true, rows = [0.0, 7.03125, 90.0, 22.5] } } } }
+
+# Its actions, by role.
+[actions]
+near_landing = "planned_strike"
+special = "planned_special"
+special_in_air = "planned_special"
+
+[extra]
+strike_reach = 100
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0xc]] }
+slash_16 = { table = "flying_slash", volleys = [[0x10]] }
+
+[launches]
+slash_16 = { slash = 16 }
+
+[plans.near_landing]
+range = "near"
+like = "near"
+
+# It dashes to its target and strikes once.
+[plans.near_in_step]
+range = "near"
+follows_way = true
+keeps_speed = true
+
+[[plans.near_in_step.stages]]
+sequence = "near_0"
+turns = "always"
+heading = "kept"
+motion = "ground"
+damping = 0.99
+pace = { usual = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+motion = "ground"
+start = { way_ticks = 30, way = "farthest", way_share = 1.7, acceleration = 0 }
+exits = [{ ticks = 30 }, { reach = 300 }]
+
+[[plans.near_in_step.stages]]
+sequence = "near_10"
+turns = "always"
+motion = "ground"
+damping = 0.9
+exits = [{ finished = true }]
+
+# It rolls to its target, spins as it goes through it, then slows down until it stands.
+[plans.special]
+range = "special"
+
+[[plans.special.stages]]
+sequence = "special_0"
+turns = "always"
+turn_speed = "at_once"
+turn_ticks = 60
+stands = true
+start = { speed = 8, acceleration = 0.9, gravity = 0 }
+exits = [{ mark = 4, link = 1 }, { touched = true, to = ["hit"] }]
+
+[[plans.special.stages]]
+heading = "homing"
+limited = true
+loses_within = 60
+start = { gravity = -0.15 }
+exits = [{ attack_ticks = 40, to = ["settle"] }, { touched = true, to = ["hit"] }, { finished = true }]
+
+[[plans.special.stages]]
+heading = "homing"
+limited = true
+loses_within = 60
+free_spin = 67.5
+effects = ["blade_whirl"]
+held_sound = "held_22"
+exits = [{ attack_ticks = 40, to = ["settle"] }, { touched = true }]
+
+[[plans.special.stages]]
+name = "hit"
+heading = "kept"
+limited = true
+free_spin = 67.5
+effects = ["blade_whirl"]
+held_sound = "held_22"
+start = { speed = 7, acceleration = 0, vertical_speed = 7, gravity = 0.6, loses_target = true }
+mash = { gains = [1], most = 10 }
+exits = [{ attack_ticks = 40 }]
+
+[[plans.special.stages]]
+name = "settle"
+heading = "kept"
+limited = true
+start = { slows_over = 60, gravity = -0.7 }
+settles = { spin = 67.5, turns = 6, ticks = 60 }
+effects = ["blade_whirl"]
+held_sound = "held_22"
+exits = [{ ticks = 15 }]
+
+[[plans.special.stages]]
+sequence = "special_1"
+heading = "kept"
+limited = true
+settles = { spin = 67.5, turns = 6, ticks = 60 }
+exits = [{ ticks = 46, landed = true }, { ticks = 46, to = ["down"] }]
+
+[[plans.special.stages]]
+sequence = "special_2"
+heading = "kept"
+limited = true
+exits = [{ finished = true, over = "end" }]
+
+[[plans.special.stages]]
+name = "down"
+heading = "kept"
+start = { clip = "drop", blend_ticks = 20, waits = true }
+exits = [{ landed = true, over = "fall" }, { finished = true, over = "fall" }]
+
+# It dives at its target, then does the same.
+[plans.special_in_air]
+range = "special"
+
+[[plans.special_in_air.stages]]
+sequence = "special_3"
+start = { speed = 8, acceleration = 0.9, vertical_speed = 0, gravity = 0 }
+exits = [{ blind = true, to = ["goes_ahead"] }, {}]
+
+[[plans.special_in_air.stages]]
+heading = "homing"
+limited = true
+start = { way_ticks = 8, renews = true, blind_share = 0.8, acceleration_share = -0.03125 }
+climbs = { share = 0.125, above = 30, highest = 40 }
+loses_gap = 200
+exits = [
+    { attack_ticks = 40, to = ["settle"] },
+    { finished = true, blind = true, to = ["whirls_ahead"] },
+    { finished = true },
+]
+
+[[plans.special_in_air.stages]]
+heading = "homing"
+limited = true
+start = { way_ticks = 8, renews = true, blind_share = 0.8, acceleration_share = -0.03125 }
+climbs = { share = 0.125, above = 30, highest = 40 }
+loses_gap = 200
+free_spin = 67.5
+effects = ["blade_whirl"]
+held_sound = "held_22"
+exits = [{ attack_ticks = 40, to = ["settle"] }]
+
+# Without a target near enough, it goes faster and faster straight ahead.
+[[plans.special_in_air.stages]]
+name = "goes_ahead"
+heading = "kept"
+limited = true
+exits = [{ attack_ticks = 40, to = ["settle"] }, { finished = true }]
+
+[[plans.special_in_air.stages]]
+name = "whirls_ahead"
+heading = "kept"
+limited = true
+free_spin = 67.5
+effects = ["blade_whirl"]
+held_sound = "held_22"
+exits = [{ attack_ticks = 40 }]
+
+[[plans.special_in_air.stages]]
+name = "settle"
+heading = "kept"
+limited = true
+start = { slows_over = 60, falls = true }
+settles = { spin = 67.5, turns = 6, ticks = 60 }
+effects = ["blade_whirl"]
+held_sound = "held_22"
+exits = [{ ticks = 15 }]
+
+[[plans.special_in_air.stages]]
+sequence = "special_4"
+heading = "kept"
+limited = true
+settles = { spin = 67.5, turns = 6, ticks = 60 }
+exits = [{ ticks = 46, landed = true }, { ticks = 46, to = ["down"] }]
+
+[[plans.special_in_air.stages]]
+sequence = "special_2"
+heading = "kept"
+limited = true
+exits = [{ finished = true, over = "end" }]
+
+[[plans.special_in_air.stages]]
+name = "down"
+heading = "kept"
+limited = true
+start = { clip = "drop", blend_ticks = 20, waits = true }
+exits = [{ landed = true, over = "fall" }, { finished = true, over = "fall" }]
+
+[chains]
+braid = { kind = "scarf", table = "master_braids", joints = 5 }

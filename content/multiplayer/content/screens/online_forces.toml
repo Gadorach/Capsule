@@ -1,0 +1,60 @@
+# The players of a party choose their forces, all at once, before each battle of a versus whose rules the room has given.
+
+name = { en = "Online: choice of the forces", fr = "En ligne : choix des forces", de = "Online: Wahl der Forces", ja = "オンラインのフォース選択" }
+preview = { arguments = { players = [{ port = 0 }, { port = 1 }] } }
+uses = [
+    "window_sheet",
+    "window_frame",
+    "window_rows",
+    "window_mouse",
+    "window_board",
+    "online_board",
+    "online_lines",
+    "online_cards",
+    "online_room",
+    "online_notes",
+    "online_lobby",
+    "online_picks",
+    "versus_deployment",
+    "versus_files",
+    "brought_files",
+    "battle_names",
+    "battle_starts",
+    "player_names",
+    "campaign_records",
+    "campaign_rules",
+    "stock_rules",
+    "missions",
+    "accepting",
+    "pieces",
+    "wording",
+    "online_names",
+    # Its rules replace those of the versus of the disc.
+    "online_forces",
+]
+palette = "letters"
+
+[scenes]
+window_shapes = { file = "window_shapes.glb" }
+
+[texts]
+
+[values]
+opening = "battle_opening"
+battle = "online_battle"
+campaign = "campaign"
+music = 21
+fade = 30
+ticks_by_second = 60
+# Places of a versus, and most players who share a screen in bands.
+seats = 4
+bands = 2
+# How well the machine plays.
+skill = 4
+# Time the players have to choose, after which everybody fights with what they are on.
+seconds = 60
+
+[values.forces]
+most_units = 30
+# Shares of the energy of a borg a player and the machine pay.
+shares = { joined = [1, 1], computer = [2, 3] }

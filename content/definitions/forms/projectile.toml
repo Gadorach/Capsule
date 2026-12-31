@@ -1,0 +1,14 @@
+# What a gun fires.
+shows = ["speed", "swing"]
+fields = [
+    { at = "ammunition", from = [{ keys = "ammunition" }] },
+    { at = "swing", from = [{ keys = "swings" }] },
+    { at = "speed", range = [0, 999] },
+    { at = "acceleration" },
+    { at = "maximum_speed", range = [0, 999] },
+    { at = "size", range = [0, 99] },
+    { at = "lifetime", unit = "ticks" },
+    { at = "homing" },
+    { at = "sound" },
+    { at = "crosses_walls" },
+]

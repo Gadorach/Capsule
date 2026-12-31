@@ -1,0 +1,6 @@
+# The words with a line around them.
+based_on = "window_words"
+height = 24.0
+edge = 3.0
+edge_colour = [16, 10, 48]
+density = 4.0

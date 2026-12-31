@@ -1,0 +1,4 @@
+# What spreads where a unit is thrown against a side of the stage.
+[spot]
+joint = 1
+side = { before = 25.0 }

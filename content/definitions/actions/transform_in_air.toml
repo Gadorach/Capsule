@@ -1,0 +1,42 @@
+# The unit stays in the air while it turns into the borg `forms.air` tells, then has again the speeds it had.
+# One that skims the floor turns into the borg `forms.ground` tells, as if it stood.
+stance = "attacking"
+motion = "air"
+
+[enter]
+"memory.skims_floor" = "unit.grounded"
+sequence = "if memory.skims_floor { borg.attacks.special } else { borg.attacks.special_in_air }"
+"memory.speed" = "unit.speed"
+"memory.vertical_speed" = "unit.vertical_speed"
+# What it did before carries it on, less and less.
+glide = "0.98"
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+sound = "\"transform\""
+
+[leave]
+speed = "memory.speed"
+vertical_speed = "memory.vertical_speed"
+
+[transitions.fly]
+to = "fly"
+form = "if memory.skims_floor { borg.forms.ground } else { borg.forms.air }"
+when = "unit.sequence_over"
+priority = 30
+is_end = true
+
+[transitions.stand]
+to = "idle"
+form = "if memory.skims_floor { borg.forms.ground } else { borg.forms.air }"
+when = "unit.sequence_over && unit.grounded"
+priority = 20
+is_end = true
+
+[transitions.fall]
+to = "fall"
+form = "if memory.skims_floor { borg.forms.ground } else { borg.forms.air }"
+when = "unit.sequence_over"
+priority = 10
+is_end = true

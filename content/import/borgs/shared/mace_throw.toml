@@ -1,0 +1,109 @@
+# How a knight throws its mace.
+[actions]
+shot = "planned_shot"
+shot_moving = "planned_shot"
+shot_in_step = "planned_shot"
+shot_in_air = "planned_shot"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "chained_mace", volleys = [[0]], takes = [["mace"]], gives_back = true }
+
+# It throws its mace, which comes back to it.
+[[plans.shot.stages]]
+name = "throw"
+sequence = "shot_0"
+turns = "aims"
+turn_speed = "aim"
+heading = "kept"
+limited = true
+start = { sound = 217, sound_needs = "shot" }
+exits = [
+    { mark = "positive", has = "shot" },
+    { finished = true, airborne = true, over = "fall" },
+    { finished = true, to = ["rest"] },
+]
+
+[[plans.shot.stages]]
+turns = "aims"
+turn_speed = "aim"
+heading = "kept"
+limited = true
+start = { fires = "shot", sound = 218 }
+exits = [{ finished = true, airborne = true, over = "fall" }, { finished = true }]
+
+[[plans.shot.stages]]
+name = "rest"
+sequence = "shot_1"
+stands = true
+hangs = true
+exits = [{ finished = true, over = "land", recovery = 1 }]
+
+[plans.shot_moving]
+keeps_speed = true
+
+[[plans.shot_moving.stages]]
+sequence = "shot_0"
+turns = "aims"
+turn_speed = "aim"
+heading = "kept"
+start = { vertical_speed = 0, gravity = 0, sound = 217, sound_needs = "shot" }
+exits = [
+    { mark = "positive", has = "shot" },
+    { finished = true, airborne = true, over = "fall" },
+    { finished = true, to = ["rest"] },
+]
+
+[[plans.shot_moving.stages]]
+turns = "aims"
+turn_speed = "aim"
+heading = "kept"
+start = { fires = "shot", sound = 218 }
+exits = [{ finished = true, airborne = true, over = "fall" }, { finished = true }]
+
+[[plans.shot_moving.stages]]
+name = "rest"
+sequence = "shot_1"
+stands = true
+hangs = true
+exits = [{ finished = true, over = "land", recovery = 1 }]
+
+# It slides on over the floor as it falls.
+[plans.shot_in_step]
+keeps_speed = true
+
+[[plans.shot_in_step.stages]]
+sequence = "shot_0"
+turns = "aims"
+turn_speed = "aim"
+heading = "kept"
+limited = true
+start = { falls = true, sound = 217, sound_needs = "shot" }
+exits = [
+    { mark = "positive", has = "shot" },
+    { finished = true, airborne = true, over = "fall" },
+    { finished = true, to = ["rest"] },
+]
+
+[[plans.shot_in_step.stages]]
+turns = "aims"
+turn_speed = "aim"
+heading = "kept"
+limited = true
+start = { fires = "shot", sound = 218 }
+exits = [{ finished = true, airborne = true, over = "fall" }, { finished = true }]
+
+[[plans.shot_in_step.stages]]
+name = "rest"
+sequence = "shot_1"
+stands = true
+hangs = true
+exits = [{ finished = true, over = "land", recovery = 1 }]
+
+[plans.shot_in_air]
+keeps_speed = true
+like = "shot"
+
+# The hits it takes during its special do not wear its poise.
+[extra]
+withstands = "special"

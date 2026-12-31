@@ -1,0 +1,43 @@
+# How the girls throw or raise something: they stop, even in the air, and what they throw leaves as the sequence tells it.
+[actions]
+special = "planned_special"
+special_in_air = "planned_special"
+
+# Ticks the pose before takes to leave.
+[extra]
+special_blend = 8
+
+[plans.special]
+raises_dust = false
+
+[[plans.special.stages]]
+sequence = "special_0"
+start = { blend_ticks = "special_blend", waits = true }
+turns = "aims"
+glide = 0.95
+exits = [{ mark = "positive", lacks = "special", over = "end" }, { mark = "positive" }]
+
+[[plans.special.stages]]
+turns = "aims"
+glide = 0.95
+start = { fires = "special" }
+exits = [{ finished = true, over = "end" }]
+
+[plans.special_in_air]
+recovery = 1
+
+[[plans.special_in_air.stages]]
+sequence = "special_1"
+start = { blend_ticks = "special_blend", waits = true }
+turns = "aims"
+glide = 0.95
+exits = [{ mark = "positive", lacks = "special", over = "end" }, { mark = "positive" }]
+
+[[plans.special_in_air.stages]]
+turns = "aims"
+glide = 0.95
+start = { fires = "special" }
+exits = [
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, over = "end", recovery = 0 },
+]

@@ -1,0 +1,28 @@
+# A campaign of its own, whose battles have other borgs each time.
+
+name = { en = "Randomizer", fr = "Randomizer", de = "Randomizer", ja = "ランダマイザー" }
+menu = "story"
+play = 1
+counts = "battles"
+screen = "story"
+
+[story]
+en = """
+The enemies of the story are drawn at random,
+and rare borgs come far more often."""
+fr = """
+Les ennemis de l'histoire sont tirés au sort,
+et les borgs rares sortent bien plus souvent."""
+de = """
+Die Gegner der Story werden ausgelost,
+und seltene Borgs kommen viel öfter."""
+ja = """
+ストーリーの てきが ランダムになる。
+レアなボーグも よくでるぞ。"""
+
+[campaign]
+# What a drawn borg costs, from the energy of the one it takes the place of, in hundredths.
+costs = [60, 160]
+# Energy from which a borg is rare, and how many out of a hundred are drawn among those.
+rare = 900
+rare_share = { from = 12, step = 0, most = 12 }

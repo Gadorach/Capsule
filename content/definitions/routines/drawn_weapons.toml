@@ -1,0 +1,50 @@
+# Weapons the borg puts away and turns in its hands, as its parts say.
+# `places` are the other places of a part, each one with the weapons it is for, by the numbers of the sequences,
+# which are others when the pose is turned to its other side.
+# `turns`, in what a part adds, gives how it turns around one of its axes for each number of the equipment, in rows of `width` numbers:
+# the angle is one of them, and what it turns in a tick another one.
+# The numbers are those of the weapons instead when it is `led_by` them.
+# Before the `first` number, or when the part is not in one of its other places, it lies at once as its place says.
+
+[start]
+part_changes = "#{}"
+
+[tick]
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    let has_turns = part.contains("extra") && part.extra.contains("turns");
+    if !part.contains("places") && !has_turns {
+        continue;
+    }
+    let place = #{ joint: part.joint, translation: part.translation, rotation: part.rotation };
+    let is_drawn = !part.contains("places");
+    if !is_drawn {
+        for other in part.places.values() {
+            let is_turned = unit.is_mirrored && other.contains("mirrored_weapons");
+            let weapons = if is_turned { other.mirrored_weapons } else { other.weapons };
+            if unit.weapon in weapons {
+                place = #{ joint: other.joint, translation: other.translation, rotation: other.rotation };
+                is_drawn = true;
+            }
+        }
+    }
+    let number = unit.equipment;
+    if has_turns && part.extra.turns.contains("led_by") && part.extra.turns.led_by == "weapon" {
+        number = unit.weapon;
+    }
+    if is_drawn && has_turns && number >= part.extra.turns.first {
+        let turns = part.extra.turns;
+        let row = number * turns.width;
+        let goal = turns.rows[row + turns.angle];
+        if turns.contains("is_reversed") && turns.is_reversed {
+            goal = -goal;
+        }
+        let angle = if name in changes { changes[name].rotation[turns.axis] } else { part.rotation[turns.axis] };
+        place.rotation[turns.axis] = approach(angle, goal, turns.rows[row + turns.step]);
+    }
+    changes[name] = place;
+}
+changes
+"""

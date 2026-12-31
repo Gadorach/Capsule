@@ -1,0 +1,10 @@
+# Dust left all along a slide, under one of the two feet.
+keeps_unit_time = true
+has_any_heading = true
+again = { ticks = 4.0, distance = 100.0 }
+
+[spot]
+joint = 0
+offset = [-50.0, 0.0, 50.0]
+is_on_floor = true
+counts_bulk = true

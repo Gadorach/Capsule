@@ -1,0 +1,8 @@
+# The choice of the save before the campaign, the original having only the one of the memory card.
+is_on = true
+
+[name]
+en = "Save selection"
+fr = "Choix de la sauvegarde"
+de = "Spielstandwahl"
+ja = "セーブせんたく"

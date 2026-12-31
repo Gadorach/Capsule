@@ -1,0 +1,18 @@
+# The battles of the challenge, whatever the course.
+
+# Places of a battle, and how many of them each side fills.
+places = 6
+fighters = 2
+# Times of the day a stage can have, one of which is drawn.
+times = 3
+# A battle that lasts too long is lost.
+ticks = 18000
+# Groups one of which is drawn for each borg of a battle.
+draws = 4
+# Share of its energy a borg of the machine costs.
+share = [2, 3]
+# Tables of the machines of each side.
+sides = [
+    { counts = "challenge_ally_counts", energies = "challenge_ally_energies", groups = "challenge_ally_groups" },
+    { counts = "challenge_rival_counts", energies = "challenge_rival_energies", groups = "challenge_rival_groups" },
+]

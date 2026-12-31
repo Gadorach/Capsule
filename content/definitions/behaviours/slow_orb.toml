@@ -1,0 +1,46 @@
+# A ball that slows down, then swells where it stops until enough things have struck it.
+# `extra` gives how it turns in each tick, what its size is multiplied by there and the largest one, how many ticks with
+# strikes it stands, and what it leaves then.
+first = "flies"
+
+[phases.flies]
+endures = ["strikes", "time"]
+
+[phases.flies.enter]
+"own.swing" = "projectile.swing"
+"own.count" = "0"
+swing = "\"\""
+turn = "vector(0, projectile.random(256) * 1.40625, 0)"
+
+[phases.flies.tick]
+turn = "projectile.turn + vector(0, projectile.extra.turn, 0)"
+
+[phases.flies.transitions.stops]
+to = "rests"
+when = "projectile.speed <= 0.0"
+
+[phases.rests]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.rests.enter]
+is_still = "true"
+swing = "own.swing"
+
+[phases.rests.tick]
+turn = "projectile.turn + vector(0, projectile.extra.turn, 0)"
+size = """
+if projectile.phase_ticks > 0 {
+    min(projectile.size * projectile.extra.growth, projectile.extra.last)
+} else {
+    projectile.size
+}
+"""
+"own.count" = "if projectile.is_struck { own.count + 1 } else { own.count }"
+leaves = """
+if own.count >= projectile.extra.strikes {
+    [#{ name: projectile.extra.fading, direction: turned_around(projectile.direction, vector(0, 1, 0), projectile.turn.y) }]
+} else {
+    []
+}
+"""
+is_gone = "own.count >= projectile.extra.strikes"

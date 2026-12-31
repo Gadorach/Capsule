@@ -1,0 +1,5 @@
+# The gauges of the players who share the screen.
+
+[scenes]
+panel_two = { file = "ckpt01_mdl.arc" }
+panel_four = { file = "ckpt02_mdl.arc" }

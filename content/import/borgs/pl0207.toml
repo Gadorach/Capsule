@@ -1,0 +1,209 @@
+based_on = ["knight_strikes", "knight_slashes"]
+
+# The head of its staff glows.
+routines = ["pulsing_parts"]
+
+# The poses it glides in, where it is and to somewhere.
+[movement_sequences]
+glide = 0x2a
+glide_ahead = 0x2b
+
+# What it shows besides its body.
+[parts]
+head_of_staff = { layout = "own_part", changes = { part = 3, joint = 11, translation = [43.0, 0.0, 0.0], rotation = [0.0, 0.0, -90.0], guard = "swing_8", extra = { lighting = { roles = ["special", "special_in_air"], ticks = 4, frame = 1.0 } } } }
+glow_of_staff = { layout = "own_part", changes = { part = 4, joint = 11, translation = [43.0, 0.0, 0.0], faces_camera = true, extra = { pulsing = { gain = 0.5, ticks = 32, times = 2, rest = 64 } } } }
+
+# What its sequences show.
+[sights]
+blade_gleam = { call = 2 }
+
+# Its actions, by role.
+[actions]
+fall = "glide"
+shot = "planned_shot"
+shot_again = "planned_shot"
+shot_behind_in_boost = "planned_shot"
+shot_moving = "planned_upper_shot"
+shot_in_step = "planned_upper_shot"
+shot_in_air = "planned_upper_shot"
+shot_rest_in_air = "planned_upper_shot"
+special = "planned_special"
+special_in_air = "planned_special"
+
+# The arm that shoots is raised to the height of its target as the shot leaves, then comes down.
+[guns.arm]
+raised = { by = ["shot"] }
+joints = [
+    { joint = 11, holder = 11, pitch = [-180.0, 180.0], tilt_axis = "-y", measured_from = "arm", ahead_axis = "-x", kept_in = { shooting = 0.96 } },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "staff_light", volleys = [[0]] }
+special = { table = "slow_orb", volleys = [[2]] }
+
+# The upper body aims while the legs stand, and shoots again at each press of the button.
+[plans.shot]
+after_shot = "again"
+series = 100
+
+[[plans.shot.stages]]
+name = "aim"
+sequence = "shot_0"
+legs_clip = "idle"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+pace = { marked = 0.0 }
+exits = [{ mark = "any", aimed = true, to = ["fire"] }, { mark = "any", ticks = 20, to = ["fire"] }]
+
+[[plans.shot.stages]]
+name = "again"
+like = "aim"
+sequence = "shot_1"
+
+[[plans.shot.stages]]
+name = "fire"
+glide = 0.95
+keeps_ground = true
+pace = { usual = 0.0 }
+start = { fires = "shot" }
+exits = [
+    { ticks = 17, attacks = true, has = "shot", airborne = true, over = "shot_in_air" },
+    { ticks = 17, attacks = true, has = "shot", to = ["again"] },
+    { ticks = 17, attacks = true, over = "end" },
+    { moves = true, over = "end" },
+    { jumps = true, over = "end" },
+    { ticks = 17 },
+]
+
+[[plans.shot.stages]]
+glide = 0.95
+keeps_ground = true
+exits = [
+    { attacks = true, has = "shot", airborne = true, over = "shot_in_air" },
+    { attacks = true, has = "shot", to = ["again"] },
+    { attacks = true, over = "end" },
+    { moves = true, over = "end" },
+    { jumps = true, over = "end" },
+    { finished = true, over = "end" },
+]
+
+[plans.shot_again]
+like = "shot"
+goes_on = true
+first = "again"
+
+# The upper body shoots while the legs go on.
+[plans.shot_moving]
+after_shot = "again"
+series = 100
+recovery = 0
+
+[[plans.shot_moving.stages]]
+name = "aim"
+sequence = "shot_6"
+sequences = { running = "shot_3", stepping = "shot_0", boosting = "shot_9" }
+turns = "always"
+exits = [
+    { behind = true, airborne = true, over = "shot_behind_in_boost" },
+    { behind = true, over = "shot" },
+    { mark = "any", aimed = true, to = ["fire"] },
+    { mark = "any", ticks = 20, to = ["fire"] },
+]
+
+[[plans.shot_moving.stages]]
+name = "again"
+like = "aim"
+sequence = "shot_7"
+sequences = { running = "shot_4", stepping = "shot_1", boosting = "shot_10" }
+
+[[plans.shot_moving.stages]]
+name = "fire"
+pace = { usual = 0.0 }
+start = { fires = "shot" }
+exits = [
+    { ticks = 17, attacks = true, has = "shot", stances = ["standing", "landing"], over = "shot_again" },
+    { ticks = 17, attacks = true, has = "shot", to = ["again"] },
+    { ticks = 17, attacks = true, over = "end" },
+    { moves = true, over = "end" },
+    { ticks = 17, to = ["settle"] },
+]
+
+[[plans.shot_moving.stages]]
+name = "rest"
+pace = { usual = 0.0 }
+exits = [
+    { ticks = 16, attacks = true, has = "shot", stances = ["standing", "landing"], over = "shot_again" },
+    { ticks = 16, attacks = true, has = "shot", to = ["again"] },
+    { ticks = 16, attacks = true, over = "end" },
+    { moves = true, over = "end" },
+    { ticks = 16 },
+]
+
+[[plans.shot_moving.stages]]
+name = "settle"
+exits = [
+    { attacks = true, has = "shot", stances = ["standing", "landing"], over = "shot_again" },
+    { attacks = true, has = "shot", to = ["again"] },
+    { attacks = true, over = "end" },
+    { moves = true, over = "end" },
+    { finished = true, over = "end" },
+]
+
+[plans.shot_in_step]
+recovery = 0
+like = "shot_moving"
+
+[plans.shot_in_air]
+recovery = 0
+like = "shot_moving"
+
+[plans.shot_rest_in_air]
+recovery = 0
+like = "shot_moving"
+goes_on = true
+first = "rest"
+
+# The whole unit turns to a target that is behind in the air, and a boost ends there.
+[plans.shot_behind_in_boost]
+keeps_speed = true
+
+[[plans.shot_behind_in_boost.stages]]
+sequence = "shot_6"
+legs_clip = "fall"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+pace = { marked = 0.0 }
+exits = [{ mark = "any", aimed = true }, { mark = "any", ticks = 20 }]
+
+[[plans.shot_behind_in_boost.stages]]
+heading = "kept"
+start = { fires = "shot", over = "rest_in_air" }
+
+# It throws something at its feet and leaps back.
+[plans.special]
+raises_dust = false
+recovery = 1
+
+[[plans.special.stages]]
+sequence = "special_0"
+turns = "aims"
+pitches = "aims"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+exits = [{ mark = "positive", moves_at_once = true }]
+
+[[plans.special.stages]]
+heading = "back"
+glide = 0.95
+keeps_ground = true
+start = { fires = "special", speed = 40, acceleration = -1, vertical_speed = 20, gravity = -1 }
+exits = [{ landed = true, mark = "negative", over = "land" }, { finished = true, over = "fall" }]
+
+[plans.special_in_air]
+recovery = 1
+like = "special"

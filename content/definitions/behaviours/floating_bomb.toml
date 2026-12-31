@@ -1,0 +1,38 @@
+# A bomb that stays where it was left and throbs, bobbing when its unit was in the air, then lights up and explodes.
+# It lights up once it strikes something, or after some ticks.
+# `extra` gives its ticks and those of its light, how it grows, the ticks its colours take to go from one end to the
+# other and where they start for each team, how it bobs, how it lights up in a tick, and what it becomes.
+first = "waits"
+
+[phases.waits]
+endures = ["strikes", "walls", "limits", "time"]
+is_pulled = true
+
+[phases.waits.enter]
+is_still = "true"
+"own.sway" = "vector(0, 0, 0)"
+"own.size" = "projectile.size"
+"own.team" = "unit.team * projectile.extra.colours"
+"own.bobs" = "!unit.grounded"
+"own.lit" = "0"
+
+[phases.waits.tick]
+size = "own.size * min((projectile.phase_ticks + 1.0) / projectile.extra.growing_ticks, 1.0)"
+pieces = """
+let share = (projectile.phase_ticks * 1.0 / projectile.extra.throbbing_ticks) % 2.0;
+#{ piece: #{ frame: own.team + if share > 1.0 { 2.0 - share } else { share } } }
+"""
+"own.place" = "projectile.position - own.sway"
+"own.sway" = """
+let sway = projectile.extra.sway * sine(projectile.phase_ticks * projectile.extra.sway_step);
+vector(0, if own.bobs { sway } else { 0.0 }, 0)
+"""
+position = "own.place + own.sway"
+"own.lit" = """
+if own.lit > 0 || projectile.has_struck || projectile.phase_ticks >= projectile.extra.ticks { own.lit + 1 } else { 0 }
+"""
+"own.light" = "max(own.lit - 2, 0) * projectile.extra.glow"
+glow = "vector(own.light, own.light, own.light)"
+"own.bursts" = "own.lit > projectile.extra.lighting_ticks + 1"
+leaves = "if own.bursts { [projectile.extra.blast] } else { [] }"
+is_gone = "own.bursts"

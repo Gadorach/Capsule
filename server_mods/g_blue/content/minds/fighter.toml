@@ -1,0 +1,2 @@
+[values.charge]
+through_walls = { add = ["g_blue"] }

@@ -1,0 +1,144 @@
+# The unit flies to its target, gathers itself, throws itself at it, and bounces back when it hits.
+# Its sequences are the attack its role names, then the same name followed by `_2` once it gathers itself.
+# The borg gives in `extra`, under the name of the role: whether its body `tilts`, `speed` and `reach` of the flight,
+# `glide_ticks` of its end, and the `bounce`: its `speed` backwards and its `lift`.
+stance = "striking"
+motion = "air"
+
+[enter]
+"memory.dive" = "borg.extra[unit.role]"
+"memory.second" = "unit.role + \"_2\""
+sequence = "borg.attacks[unit.role]"
+acceleration = "0"
+"memory.first_gravity" = "unit.gravity"
+gravity = "0"
+"memory.phase" = "\"turn\""
+"memory.phase_ticks" = "0"
+"memory.climb" = "0.0"
+"memory.is_pressed" = "false"
+"memory.has_bounced" = "false"
+"memory.goes_back" = "false"
+"memory.is_aimed" = "false"
+"memory.is_marked" = "false"
+"memory.strikes" = "false"
+# A target that is too far is not attacked: the unit goes straight ahead.
+"memory.sees" = "unit.has_target && unit.target_gap <= unit.ranges.near_in_air"
+
+# The end of the last tick tells whether it lands: its clip no longer moves it then.
+# Its strike goes on from the tick in which it throws itself.
+[begin]
+"memory.is_marked" = "unit.mark < 0"
+"memory.strikes" = "memory.phase == \"glide\" && memory.phase_ticks + 1 >= memory.dive.glide_ticks"
+is_paused = """
+unit.is_paused && !memory.strikes || memory.phase == "strike" && unit.grounded && memory.is_marked
+"""
+
+[tick]
+"memory.sees" = "memory.sees && unit.has_target"
+"memory.is_pressed" = "memory.is_pressed || memory.phase == \"strike\" && input.attack_pressed"
+"memory.follows" = "memory.sees && memory.phase != \"strike\""
+facing = "if memory.follows { approach(unit.facing, unit.target_heading, borg.aim.strike_turn_rate) } else { unit.facing }"
+"memory.climb" = "if memory.follows { approach(memory.climb, if memory.dive.tilts { unit.target_tilt } else { unit.target_pitch }, borg.aim.strike_turn_rate) } else { memory.climb }"
+tilt = """
+if !memory.dive.tilts || memory.phase == "strike" && unit.drive < 0.0 {
+    unit.tilt * 0.9
+} else {
+    memory.climb
+}
+"""
+"memory.waited" = "memory.phase_ticks + 1"
+"memory.was_aimed" = "memory.is_aimed"
+"memory.is_aimed" = "!memory.sees || abs(angle_between(unit.facing, unit.target_heading)) < 1.0"
+"memory.last_phase" = "memory.phase"
+# It takes its pose for a tick at least, and leaves in the one that comes after its turn.
+"memory.phase" = """
+if memory.phase == "turn" && unit.ticks > 1 && (memory.was_aimed || memory.waited > 61) {
+    "fly"
+} else if memory.phase == "fly" && (memory.waited >= 20
+    || memory.sees && (unit.was_touching_target || unit.target_gap <= memory.dive.reach)) {
+    "glide"
+} else if memory.strikes {
+    "strike"
+} else {
+    memory.phase
+}
+"""
+"memory.changes" = "memory.phase != memory.last_phase"
+"memory.phase_ticks" = "if memory.changes { 0 } else { memory.waited }"
+sequence = """
+if memory.changes && memory.phase == "glide" && borg.attacks.contains(memory.second) { borg.attacks[memory.second] } else { "" }
+"""
+# Each thing it hits turns its way around.
+"memory.bounces" = "memory.phase == \"strike\" && unit.has_just_touched"
+"memory.has_bounced" = "memory.has_bounced || memory.bounces"
+"memory.goes_back" = "memory.goes_back != memory.bounces"
+heading = """
+if memory.phase == "turn" {
+    unit.heading
+} else if memory.goes_back {
+    unit.facing + 180.0
+} else {
+    unit.facing
+}
+"""
+"memory.throws" = "memory.phase == \"fly\" || memory.phase == \"strike\" && memory.changes"
+"memory.slowdown" = "switch memory.phase { \"turn\" => 0.95, \"fly\" => 1.0, \"glide\" => 0.5, _ => 0.99 }"
+speed = """
+memory.slowdown * if memory.bounces {
+    memory.dive.bounce.speed
+} else if memory.throws {
+    memory.dive.speed * cosine(memory.climb)
+} else {
+    unit.speed
+}
+"""
+vertical_speed = """
+memory.slowdown * if memory.bounces {
+    memory.dive.bounce.lift
+} else if memory.throws {
+    memory.dive.speed * sine(memory.climb)
+} else {
+    unit.vertical_speed
+}
+"""
+gravity = """
+if memory.has_bounced {
+    -0.9
+} else if memory.phase == "strike" {
+    borg.movement.gravity.falling
+} else if memory.phase == "turn" {
+    0.0
+} else {
+    memory.first_gravity
+}
+"""
+# While it turns, it holds the pose it has once the one before has left.
+# The strike waits for the end of the flight, and its last pose for the bounce.
+is_paused = """
+if memory.phase == "turn" {
+    !memory.is_aimed && !unit.blending
+} else if memory.phase == "strike" {
+    unit.mark < 0 && memory.phase_ticks < 20 && !memory.has_bounced
+} else {
+    unit.mark != 0
+}
+"""
+effect = "if memory.changes && memory.phase == \"fly\" { \"boost_ring\" }"
+
+# Pressing again after a hit starts the flight again.
+[transitions.again]
+to = "near_in_air"
+when = "unit.role != \"near_in_air\" && memory.has_bounced && memory.is_pressed && memory.is_marked"
+priority = 110
+
+[transitions.land]
+to = "land"
+when = "unit.grounded && memory.phase == \"strike\" && memory.is_marked"
+priority = 100
+is_end = true
+
+[transitions.fall]
+to = "fall"
+when = "memory.phase == \"strike\" && unit.sequence_over"
+priority = 10
+is_end = true

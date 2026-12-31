@@ -1,0 +1,10 @@
+# What those who fight are when a battle does not tell.
+
+# Someone who leads borgs from the start.
+[commander]
+is_player = false
+squad = []
+repeats = false
+level = 0
+skill = 0
+manner = 0

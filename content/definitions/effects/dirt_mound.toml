@@ -1,0 +1,6 @@
+# A mound where something has gone into the floor or out of it.
+keeps_unit_time = true
+
+[spot]
+is_on_floor = true
+floor_reach = 100.0

@@ -1,0 +1,44 @@
+# The unit gathers itself in the air before it shoots forward.
+clip = "boost_start"
+stance = "airborne"
+motion = "air"
+spends_push = true
+
+[enter]
+air_jumps = "if unit.air_jumps == 0 { 1 } else { unit.air_jumps }"
+"memory.speed" = "unit.speed * 0.5"
+"memory.vertical_speed" = "unit.vertical_speed * 0.5"
+speed = "0"
+vertical_speed = "0"
+acceleration = "0"
+gravity = "0"
+"memory.target" = "input.push_heading"
+"memory.angle" = "abs(angle_between(unit.facing, memory.target))"
+"memory.action_time" = "0.0"
+"memory.length" = "borg.movement.walk.turn_ticks[direction(memory.angle, 5)] / 2"
+sound = "\"boost\""
+
+[tick]
+# The sequences of a boost say when the unit starts the attacks of a boost.
+stance = "if unit.boosts == true { \"boosting\" } else { \"airborne\" }"
+# The bigger the unit has grown, the longer it gathers itself.
+"memory.action_time" = "if unit.ticks == 0 { 0.0 } else { memory.action_time + unit.clip_time }"
+facing = """
+if unit.ticks == 0 {
+    unit.facing
+} else {
+    approach(unit.facing, memory.target, memory.angle / memory.length * unit.clip_time)
+}
+"""
+# It only moves from its second tick on.
+speed = "if unit.ticks == 1 { memory.speed } else { unit.speed }"
+vertical_speed = "if unit.ticks == 1 { memory.vertical_speed } else { unit.vertical_speed }"
+gravity = "if unit.ticks == 0 { 0 } else { borg.movement.boost.gravity }"
+
+[leave]
+gauge = "unit.gauge - borg.movement.gauge.boost_start_cost"
+
+[transitions.boost]
+to = "boost"
+when = "unit.ticks > 0 && memory.action_time >= memory.length"
+priority = 10

@@ -1,0 +1,15 @@
+kind = "musics"
+order = 8
+
+[start]
+base = "music_00"
+copy_without = ["number"]
+
+[preview]
+screen = "listening"
+arguments = { what = "music", name = "{id}" }
+is_only_heard = true
+
+[[pages]]
+name = "music"
+fields = [{ at = "file", file = { sort = "sound" } }, { at = "number", range = [0, 9999] }]

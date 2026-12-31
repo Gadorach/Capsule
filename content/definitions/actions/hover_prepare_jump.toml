@@ -1,0 +1,8 @@
+# A unit that hovers prepares its jump wherever it is, and never falls while it does.
+based_on = "prepare_jump"
+motion = "air"
+
+[transitions.fall]
+to = "fall"
+when = "false"
+priority = 100

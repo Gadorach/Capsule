@@ -1,0 +1,45 @@
+# A blast that rises from the ground where it appears, then goes down.
+# `extra` gives its ticks, its width and its height, its sizes and its opacities by tick, and how high the ground can be,
+# which is the height of the ankles of its unit without it.
+# With `share`, it is that much as large as its unit, whose bulk counts, and with `keeps_unit_time` it goes on as fast as its
+# unit.
+first = "rises"
+
+[phases.rises]
+endures = ["strikes", "walls", "limits", "time"]
+is_pulled = true
+
+[phases.rises.enter]
+is_still = "true"
+size = """
+if projectile.extra.contains("share") { projectile.size * projectile.extra.share * projectile.bulk } else { projectile.size }
+"""
+position = """
+let step = if projectile.extra.contains("step") { projectile.extra.step } else { borg.body.ankle_height * unit.size };
+vector(projectile.position.x, stage.floor(projectile.position, step), projectile.position.z)
+"""
+direction = "forward(projectile.random(256) * 1.40625)"
+"own.size" = "vector(projectile.extra.width, projectile.extra.height, projectile.extra.width)"
+"own.time" = "0.0"
+stretch = "track(projectile.extra.sizes, 0) * own.size"
+opacity = "track(projectile.extra.opacities, 0)"
+
+[phases.rises.tick]
+"own.time" = """
+if projectile.phase_ticks == 0 {
+    own.time
+} else if projectile.extra.contains("keeps_unit_time") {
+    own.time + unit.tempo
+} else {
+    own.time + 1.0
+}
+"""
+stretch = "track(projectile.extra.sizes, own.time) * own.size"
+opacity = "track(projectile.extra.opacities, own.time)"
+
+[phases.rises.transitions.over]
+to = "end"
+when = """
+let pace = if projectile.extra.contains("keeps_unit_time") { unit.tempo } else { 1.0 };
+own.time + pace >= projectile.extra.ticks
+"""

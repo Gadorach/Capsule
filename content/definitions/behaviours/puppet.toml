@@ -1,0 +1,289 @@
+# A puppet that its unit calls over its head, then sends around its target, where it spins before it rushes at it, and
+# that comes back to its place.
+# `extra` gives where it waits along the axes of a joint, the ticks it takes to go there and how it spins, how it flies,
+# where it goes around a target or in front of its unit without any, how long it spins there, how it rushes, how long it
+# stops, how it comes back, what it gives a shot back to, and what is heard when it is called and sent.
+first = "rises"
+sees_units = true
+
+[phases.rises]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.rises.enter]
+is_still = "true"
+"own.over" = "vector(projectile.extra.over[0], projectile.extra.over[1], projectile.extra.over[2])"
+"own.goal" = "projectile.owner.at_joint(projectile.extra.over_joint, own.over)"
+"own.left" = "projectile.extra.rise.to_float()"
+"own.angle" = "0.0"
+"own.yaw" = "projectile.extra.first_yaw"
+"own.heading" = "0.0"
+"own.is_sent" = "false"
+"own.seeks" = "projectile.has_target"
+"own.is_prompt" = "false"
+"own.is_lost" = "false"
+
+[phases.rises.tick]
+"own.left" = "max(own.left - projectile.owner.tempo, 0.0)"
+"own.angle" = "(own.angle + projectile.extra.spin * projectile.owner.tempo) % 360.0"
+position = "own.goal.towards(projectile.position, own.left / projectile.extra.rise)"
+turn = "vector(0, 0, own.angle)"
+glow = """
+let glow = own.left / projectile.extra.rise;
+vector(glow, glow, glow)
+"""
+sound = "if projectile.phase_ticks == 1 { projectile.extra.sound } else { () }"
+# It goes to the side the stick was held to when the attack started.
+"own.heading" = """
+if own.is_sent {
+    own.heading
+} else if memory.started_side > 0.0 {
+    unit.facing + 90.0
+} else if memory.started_side < 0.0 {
+    unit.facing - 90.0
+} else if memory.started_ahead < 0.0 {
+    unit.facing + 180.0
+} else {
+    unit.facing
+}
+"""
+"own.is_sent" = "own.is_sent || projectile.is_called"
+"own.is_lost" = """
+unit.stance == "hurt" || unit.stance == "down"
+    || own.seeks && (!projectile.has_target || !projectile.target.is_fighting)
+"""
+"own.is_prompt" = "own.is_lost"
+
+[phases.rises.transitions.lost]
+to = "returns"
+when = "own.is_lost"
+priority = 10
+
+[phases.rises.transitions.sent]
+to = "flies"
+when = "own.is_sent"
+
+# It goes over a place around its target, or in front of its unit.
+[phases.flies]
+endures = ["strikes", "walls", "limits", "time", "pull"]
+is_pulled = true
+ignores_calls = true
+
+[phases.flies.enter]
+swing = "projectile.extra.swing"
+sound = "projectile.extra.sent_sound"
+turn = "vector(0, 0, 0)"
+height = "vector(0, 1, 0)"
+speed = "projectile.extra.first_speed"
+"own.left" = "projectile.extra.ticks"
+"own.stops" = "false"
+"own.arrives" = "false"
+"own.goal" = """
+let owner = projectile.owner;
+let rise = projectile.extra.ahead[1] + owner.height * owner.scale - projectile.extra.lower * projectile.extra.rank;
+owner.at_joint(0, vector(projectile.extra.ahead[0], rise, projectile.extra.ahead[2]))
+"""
+
+[phases.flies.tick]
+"own.is_lost" = """
+unit.stance == "hurt" || unit.stance == "down"
+    || own.seeks && (!projectile.has_target || !projectile.target.is_fighting)
+"""
+"own.moves" = "projectile.phase_ticks > 0 && !own.is_lost"
+"own.goal" = """
+if own.moves && own.seeks {
+    let target = projectile.target;
+    let feet = target.joint(0);
+    vector(feet.x, target.position.y + target.height * target.scale + projectile.extra.above, feet.z)
+        + forward(own.heading) * (projectile.extra.around + target.width * target.scale)
+} else {
+    own.goal
+}
+"""
+"own.way" = "own.goal - projectile.position"
+speed = """
+if !own.moves {
+    projectile.speed
+} else if projectile.phase_ticks <= projectile.extra.acceleration_ticks {
+    min(projectile.speed + projectile.extra.acceleration, projectile.extra.fastest)
+} else {
+    min(own.way.length * projectile.extra.share, projectile.extra.fastest)
+}
+"""
+"own.left" = "if own.moves { own.left - 1 } else { own.left }"
+"own.arrives" = "own.moves && (own.way.length <= projectile.extra.near || own.left < 1)"
+"own.goes" = "own.moves && !own.arrives"
+direction = """
+if own.goes { turned_to(projectile.direction, own.way, projectile.extra.turn) } else { projectile.direction }
+"""
+"own.next" = """
+if own.goes { projectile.position + projectile.direction * projectile.speed } else { projectile.position }
+"""
+"own.wall" = "if own.goes { stage.crossing(projectile.position, own.next) } else { () }"
+"own.stops" = "own.wall != () || projectile.phase_ticks > 0 && (projectile.has_struck || projectile.is_outside)"
+"own.is_prompt" = "own.is_lost || own.arrives && !own.seeks"
+position = "if own.wall != () { own.wall.place } else { own.next }"
+
+[phases.flies.transitions.lost]
+to = "returns"
+when = "own.is_lost"
+priority = 20
+
+[phases.flies.transitions.stops]
+to = "stops"
+when = "own.stops"
+priority = 10
+
+[phases.flies.transitions.there]
+to = "spins"
+when = "own.arrives && own.seeks"
+
+[phases.flies.transitions.over]
+to = "returns"
+when = "own.arrives && !own.seeks"
+
+# It spins where it is, then turns to its target.
+[phases.spins]
+endures = ["strikes", "walls", "limits", "time"]
+ignores_calls = true
+
+[phases.spins.enter]
+"own.is_ready" = "false"
+"own.yaw" = "0.0"
+
+[phases.spins.tick]
+"own.is_lost" = """
+unit.stance == "hurt" || unit.stance == "down" || !projectile.has_target || !projectile.target.is_fighting
+"""
+"own.is_ready" = "projectile.phase_ticks >= projectile.extra.spin_ticks"
+"own.yaw" = "if own.is_ready { 0.0 } else { (own.yaw + projectile.extra.aim_spin) % 360.0 }"
+turn = "vector(0, own.yaw, 0)"
+direction = """
+if own.is_ready && !own.is_lost {
+    (projectile.target_point - projectile.position).normalized
+} else {
+    projectile.direction
+}
+"""
+"own.is_prompt" = "own.is_lost"
+
+[phases.spins.transitions.lost]
+to = "returns"
+when = "own.is_lost"
+priority = 10
+
+[phases.spins.transitions.over]
+to = "rushes"
+when = "own.is_ready"
+
+# It goes straight to where its target was.
+[phases.rushes]
+endures = ["strikes", "walls", "limits", "time", "pull"]
+is_pulled = true
+ignores_calls = true
+
+[phases.rushes.enter]
+"own.stops" = "false"
+"own.reach" = "projectile.target_point - projectile.position"
+speed = "own.reach.length * projectile.extra.share"
+"own.left" = """
+if projectile.speed > projectile.extra.fastest {
+    (projectile.extra.rush_least + projectile.extra.rush_share * projectile.speed / projectile.extra.fastest).to_int()
+} else {
+    projectile.extra.rush_ticks
+}
+"""
+"own.way" = "own.reach.normalized * min(projectile.speed, projectile.extra.fastest)"
+"own.angle" = "0.0"
+"own.arrives" = "false"
+
+[phases.rushes.tick]
+"own.is_lost" = """
+unit.stance == "hurt" || unit.stance == "down" || !projectile.has_target || !projectile.target.is_fighting
+"""
+"own.next" = "if own.is_lost { projectile.position } else { projectile.position + own.way }"
+"own.wall" = "if own.is_lost { () } else { stage.crossing(projectile.position, own.next) }"
+"own.stops" = "own.wall != () || projectile.has_struck || projectile.is_outside"
+position = "if own.wall != () { own.wall.place } else { own.next }"
+"own.angle" = "(own.angle + projectile.extra.roll) % 360.0"
+"own.yaw" = "(own.yaw + projectile.extra.hidden_spin) % 360.0"
+"own.left" = "if own.stops { own.left } else { own.left - 1 }"
+"own.arrives" = "own.left < 0"
+"own.is_prompt" = "own.is_lost || own.arrives"
+turn = "if own.arrives { vector(0, 0, 0) } else { vector(0, 0, own.angle) }"
+
+[phases.rushes.transitions.lost]
+to = "returns"
+when = "own.is_lost"
+priority = 20
+
+[phases.rushes.transitions.stops]
+to = "stops"
+when = "own.stops"
+priority = 10
+
+[phases.rushes.transitions.over]
+to = "returns"
+when = "own.arrives"
+
+[phases.stops]
+endures = ["strikes", "walls", "limits", "time"]
+ignores_calls = true
+
+[phases.stops.tick]
+"own.is_lost" = """
+unit.stance == "hurt" || unit.stance == "down"
+    || own.seeks && (!projectile.has_target || !projectile.target.is_fighting)
+"""
+"own.is_prompt" = "own.is_lost"
+
+[phases.stops.transitions.over]
+to = "returns"
+when = "own.is_lost || projectile.phase_ticks >= projectile.extra.stop"
+
+# It strikes no more, and floats back over its unit.
+[phases.returns]
+endures = ["strikes", "walls", "limits", "time", "pull"]
+is_pulled = true
+ignores_calls = true
+
+[phases.returns.enter]
+swing = "\"\""
+glow = "vector(0, 0, 0)"
+turn = "vector(0, 0, 0)"
+height = "vector(0, 1, 0)"
+"own.yaw" = "if own.is_prompt { 0.0 } else { own.yaw }"
+"own.sway" = "0.0"
+"own.place" = "projectile.position"
+"own.arrives" = "false"
+
+[phases.returns.tick]
+"own.moves" = "own.is_prompt || projectile.phase_ticks > 0"
+"own.goal" = """
+let owner = projectile.owner;
+owner.joint(0) + vector(0, owner.height * owner.scale + projectile.extra.return_height * owner.scale, 0)
+"""
+"own.way" = "own.goal - own.place"
+"own.place" = """
+if own.moves { own.place + own.way.normalized * projectile.extra.return_speed } else { own.place }
+"""
+"own.sway" = "if own.moves { (own.sway + projectile.extra.sway_step) % 360.0 } else { own.sway }"
+"own.yaw" = "if own.moves { (own.yaw + projectile.extra.return_spin) % 360.0 } else { own.yaw }"
+position = "own.place + vector(0, projectile.extra.sway * projectile.owner.scale * sine(own.sway), 0)"
+direction = "if own.moves { forward(own.yaw) } else { projectile.direction }"
+"own.arrives" = "own.moves && (own.goal - own.place).length <= projectile.extra.return_near"
+
+[phases.returns.transitions.there]
+to = "docks"
+when = "own.arrives"
+
+# It glides to its place, and can be called again once it is there.
+[phases.docks]
+endures = ["strikes", "walls", "limits", "time"]
+ignores_calls = true
+
+[phases.docks.tick]
+"own.share" = "(projectile.extra.dock - projectile.phase_ticks) / projectile.extra.dock.to_float()"
+position = "projectile.home.towards(projectile.position, own.share)"
+direction = "projectile.home_direction.towards(projectile.direction, own.share)"
+regains = "if projectile.phase_ticks >= projectile.extra.dock { [projectile.extra.ammunition] } else { [] }"
+is_gone = "projectile.phase_ticks >= projectile.extra.dock"

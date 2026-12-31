@@ -1,0 +1,10 @@
+# Something that flies and leaves something else behind it, again and again.
+# `extra` gives what it leaves and the ticks from one to the next.
+first = "flies"
+
+[phases.flies]
+
+[phases.flies.tick]
+leaves = """
+if (projectile.phase_ticks - 1) % projectile.extra.period == 0 { [projectile.extra.leaves] } else { [] }
+"""

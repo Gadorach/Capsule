@@ -1,0 +1,63 @@
+# Its body keeps the materials of a frame of the movement of its model.
+body_frame = 0.0
+
+# What it shows besides its body.
+# The clips never change its hands.
+[parts]
+left_hand = { layout = "own_part", changes = { part = 1, joint = 7 } }
+right_hand = { layout = "own_part", changes = { part = 2, joint = 11 } }
+bomb = { layout = "hand_bomb", record = 0x0, changes = { drawn = { growth = 0.05, needs = { ammunition = "shot", count = 1 }, returns = "at_once" } } }
+second_bomb = { layout = "hand_bomb", record = 0x1, changes = { drawn = { growth = 0.05, needs = { ammunition = "shot", count = 2 }, returns = "at_once" } } }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "mine", volleys = [[[3, 11]], [[3, 12]]], is_counted = true, sound = 0xaa, gives_back = true }
+
+# The bombs it drops are no attack.
+[extra]
+aside = { button = "shot", tells_lack = false }
+
+# Its actions, by role.
+[actions]
+shot = "planned_upper_shot"
+shot_moving = "planned_upper_shot"
+shot_in_step = "planned_upper_shot"
+shot_in_air = "planned_upper_shot"
+special = "planned_upper_shot"
+special_in_air = "planned_upper_shot"
+
+# It drops a bomb whatever it does.
+[plans.shot]
+recovery = 4
+
+[[plans.shot.stages]]
+turns = "never"
+start = { fires = "shot", over = "end" }
+
+[plans.shot_moving]
+recovery = 4
+like = "shot"
+
+[plans.shot_in_step]
+recovery = 4
+like = "shot"
+
+[plans.shot_in_air]
+recovery = 4
+like = "shot"
+
+# It sets its bombs off while the legs go on.
+[plans.special]
+recovery = 0
+covers_legs = true
+
+[[plans.special.stages]]
+sequence = "special_2"
+sequences = { running = "special_4", airborne = "special_3", boosting = "special_3" }
+turns = "never"
+start = { calls = "mine" }
+exits = [{ finished = true, over = "end" }]
+
+[plans.special_in_air]
+recovery = 0
+like = "special"

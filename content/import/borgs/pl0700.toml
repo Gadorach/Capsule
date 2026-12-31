@@ -1,0 +1,12 @@
+based_on = ["samurai_shot", "samurai_strikes", "samurai_leap", "samurai_whirl"]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "blade_wave", volleys = [[0]] }
+
+[extra]
+strike_speed = 40
+leap_gravity = -2.37037
+whirl_loops = 4
+whirl_most = 40
+whirl_glide = 0.95

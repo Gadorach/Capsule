@@ -1,0 +1,15 @@
+# Its actions, by role.
+[actions]
+shot = "arm_shot"
+shot_moving = "arm_shot"
+shot_in_air = "arm_shot"
+
+# Sequence of each attack.
+[attacks]
+shot = "shot_6"
+shot_fire = "shot_7"
+shot_end = "shot_8"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x5f, 0x60]] }

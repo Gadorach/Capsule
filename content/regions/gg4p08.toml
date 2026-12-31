@@ -1,0 +1,757 @@
+# Where the European disc keeps its tables, as addresses in the memory of the console.
+game_id = "GG4P08"
+archive = "afs_data.afs"
+family_count = 16
+letter_width = 0.5
+language_archives = [
+    { language = "en", archive = "afs_data_a.afs" },
+    { language = "fr", archive = "afs_data_f.afs" },
+    { language = "de", archive = "afs_data_g.afs" },
+]
+
+[tables]
+variant_counts = 0x802c9480
+borg_setups = 0x802d9384
+energy_costs = 0x802e3764
+icons = 0x803571bc
+statistics = 0x802f8d38
+colour_rows = 0x8043d038
+growths = 0x802f9dc8
+growth_levels = 0x802f9e08
+affinities = 0x802f91d8
+rarities = 0x802f9cbc
+affinity_chart = 0x802cbde8
+combo_resistance = 0x802cdd28
+commander_gains = 0x802cde28
+common_strikes = 0x802ca7e8
+shown_borgs = 0x802d9410
+small_constants = 0x80448080
+return_distances = 0x802e4df0
+stage_files = 0x802d6724
+rumble_patterns = 0x8032bf94
+camera_shots = 0x802e3c90
+camera_shot_groups = 0x802e4230
+light_fades = 0x802d631c
+glows = 0x802c9790
+stage_floors = 0x802e10b8
+stage_ceilings = 0x802e1070
+stage_returns = 0x802e4730
+stage_decor = 0x802e0c20
+stage_decor_volumes = 0x802e1028
+obstacle_files = 0x802d6900
+obstacles = 0x802ddcf0
+victories = 0x802e38b0
+part_lists = 0x802d86c4
+shadow_lists = 0x802d0398
+borg_shadows = 0x802d0484
+power_points = 0x8031c3a4
+fusions = 0x802d968c
+
+[campaign]
+missions = 0x8035fa04
+events = 0x80361a74
+dialogues = 0x80362028
+battles = 0x803864c8
+waves = 0x803832c8
+opponents = 0x803867e8
+opponent_squads = 0x8038705c
+squads = 0x80361f78
+groups = 0x803876fc
+recipes = 0x8036218c
+borg_places = 0x802f8fc8
+letter_colours = 0x802e2a68
+
+[campaign.others]
+map_ways = 0x8036203c
+map_views = 0x80381a08
+
+[campaign.commander_names.en]
+table = 0x803620b4
+
+[campaign.commander_names.de]
+table = 0x803620fc
+
+[campaign.commander_names.fr]
+table = 0x80362144
+
+[names.en]
+table = 0x80357ca0
+
+[names.de]
+table = 0x80357ce0
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+[names.fr]
+table = 0x80357d20
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+# What the choices of the beginning of the campaign do, two lines for each one.
+[texts.campaign_choices]
+count = 6
+
+[texts.campaign_choices.languages.en]
+table = 0x80392478
+
+[texts.campaign_choices.languages.de]
+table = 0x80392490
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+[texts.campaign_choices.languages.fr]
+table = 0x803924a8
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+# Letters a name is written with, fifteen to a line, by page.
+[texts.name_letters]
+count = 2
+is_alphabet = true
+
+[texts.name_letters.languages.en]
+table = 0x803912f8
+
+[texts.name_letters.languages.de]
+table = 0x80391300
+
+[texts.name_letters.languages.fr]
+table = 0x80391308
+
+# Those who made the game, whose accents are letters of their own.
+[texts.staff_roll]
+count = 140
+
+[texts.staff_roll.languages.en]
+table = 0x803a8cf0
+
+[texts.staff_roll.languages.de]
+table = 0x803a8f1c
+
+[texts.staff_roll.languages.fr]
+table = 0x803a9148
+
+# Affinities of the borgs.
+[texts.affinity_names]
+count = 20
+
+[texts.affinity_names.languages.en]
+table = 0x80398584
+
+[texts.affinity_names.languages.de]
+table = 0x803985d4
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+[texts.affinity_names.languages.fr]
+table = 0x80398624
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+# Ways to fight of the borgs.
+[texts.borg_styles]
+count = 5
+
+[texts.borg_styles.languages.en]
+table = 0x80398680
+
+[texts.borg_styles.languages.de]
+table = 0x80398694
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+[texts.borg_styles.languages.fr]
+table = 0x803986a8
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+# Ways to jump of the borgs.
+[texts.borg_jumps]
+count = 5
+
+[texts.borg_jumps.languages.en]
+table = 0x803986c8
+
+[texts.borg_jumps.languages.de]
+table = 0x803986dc
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+[texts.borg_jumps.languages.fr]
+table = 0x803986f0
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+# What the list of the collection is sorted by, after the words before it.
+[texts.collection_orders]
+count = 5
+
+[texts.collection_orders.languages.en]
+table = 0x803a87a8
+
+[texts.collection_orders.languages.de]
+table = 0x803a87bc
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+[texts.collection_orders.languages.fr]
+table = 0x803a87d0
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+# Letters of the colours, of the figures, then of the parts.
+[texts.crystal_letters]
+count = 21
+
+[texts.crystal_letters.languages.en]
+table = 0x80397d08
+
+# Name of a force the player has not named, whose last letter changes.
+[phrases.force_name.en]
+places = [0x802b8464]
+
+[phrases.force_name.de]
+places = [0x802b847c]
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+[phrases.force_name.fr]
+places = [0x802b849c]
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+# Name of the first force of a player.
+[phrases.first_force_name.en]
+places = [0x802b84e8]
+
+[phrases.first_force_name.de]
+places = [0x802b851c]
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+[phrases.first_force_name.fr]
+places = [0x802b8558]
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+# Beginning of the name of a part of a borg.
+[phrases.crystal_name.en]
+places = [0x802b941c]
+
+[phrases.crystal_name.de]
+places = [0x802b9438]
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+[phrases.crystal_name.fr]
+places = [0x802b9458]
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+# Lines of the page of a part, with a number of parts then the name of the borg they make.
+[phrases.crystal_page.en]
+places = [0x802b92cc, 0x802b934c, 0x80445928]
+
+[phrases.crystal_page.de]
+places = [0x802b92f4, 0x802b9368, 0x80445930, 0x802b93ac]
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+[phrases.crystal_page.fr]
+places = [0x802b9320, 0x802b937c, 0x80445928]
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+# What a number of parts becomes, on the panel of the parts, then the end of a longer line.
+[phrases.crystal_panel.en]
+places = [0x802b94b4, 0x802b94e8, 0x802b9500]
+
+[phrases.crystal_panel.de]
+places = [0x802b951c, 0x802b9560, 0x802b9580]
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+[phrases.crystal_panel.fr]
+places = [0x802b95a4, 0x802b95e8, 0x802b9608]
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+# What a player without any force has to do.
+[phrases.no_force.en]
+places = [0x802b9660, 0x802b9684]
+
+[phrases.no_force.de]
+places = [0x802b96b4, 0x802b96e8]
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+[phrases.no_force.fr]
+places = [0x802b9730, 0x802b9758]
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+# What stands for the name of a borg never seen.
+[phrases.unknown_borg.en]
+places = [0x802b98b4]
+
+# Names of the players of the versus who write none, whose last letter changes, then the one of the machine.
+[phrases.versus_names.en]
+places = [0x802b2a68]
+is_alphabet = true
+
+[phrases.versus_names.de]
+places = [0x802b2a7c]
+is_alphabet = true
+
+[phrases.versus_names.fr]
+places = [0x802b2a90]
+is_alphabet = true
+
+[phrases.computer_name.en]
+places = [0x80440550]
+is_alphabet = true
+
+[phrases.random_name.en]
+places = [0x802b3e18]
+is_alphabet = true
+
+# What a force of borgs drawn at random is called.
+[phrases.random_force.en]
+places = [0x802b8258]
+
+[phrases.random_force.de]
+places = [0x802b8274]
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+[phrases.random_force.fr]
+places = [0x802b8294]
+accents = { "`" = "\u0300", "'" = "\u0301", "^" = "\u0302", "\"" = "\u0308", "!" = "\u0327" }
+
+# Letters the players of the versus write their names with.
+[letter_grids.versus_letters]
+pages = 1
+languages = { en = 0x80358428, de = 0x80358430, fr = 0x80358438 }
+
+# Where the parts of the screens are.
+[layouts]
+garage_ring_radii = 0x8038c1d4
+garage_ring_angles = 0x8038c24c
+garage_ring_links = 0x8038c288
+garage_hints = 0x8038be68
+garage_hints_de = 0x8038c048
+garage_hints_fr = 0x8038c098
+borg_sheet = 0x80397db0
+collection_frame = 0x803a8578
+collection_line = 0x803a86e0
+score_gains = 0x80314938
+score_losses = 0x80314b28
+versus_hints = 0x80332414
+versus_choice_hints = 0x80356334
+versus_votes = 0x8035662c
+versus_stands = 0x80358514
+versus_sides = 0x80358544
+versus_boxes = 0x80332668
+versus_board = 0x803326e8
+versus_numbers = 0x80332774
+menu_question = 0x8033289c
+versus_arrows = 0x80332810
+versus_ways = 0x80332890
+versus_stages = 0x80358440
+versus_times = 0x8035864c
+versus_starts = 0x802e42b0
+demonstration_stages = 0x802cab88
+demonstration_absent = 0x802cab98
+demonstration_rare = 0x802cac10
+borg_family_sizes = 0x802c9480
+burst_slides = 0x803187f8
+challenge_words = 0x80375d14
+challenge_hints = 0x80375d54
+challenge_number = 0x80375df4
+challenge_course_parts = 0x80375e04
+challenge_energy_digits = 0x80375eb8
+challenge_energy_places = 0x80375ee0
+challenge_course_arrows = 0x80375f04
+challenge_ways = 0x80375f68
+challenge_players = 0x80375f74
+challenge_player_arrows = 0x80375ff4
+challenge_box = 0x80376014
+challenge_marks = 0x803760f4
+challenge_rounds = 0x8043ed20
+challenge_energies = 0x803763f4
+challenge_handicaps = 0x8043ed34
+challenge_skills = 0x8043ed3c
+challenge_stages = 0x803763e8
+challenge_ally_counts = 0x803762ac
+challenge_rival_counts = 0x803762d4
+challenge_ally_energies = 0x80376358
+challenge_rival_energies = 0x803763dc
+challenge_ally_groups = 0x80376200
+challenge_rival_groups = 0x80376284
+challenge_end_plates = 0x803aa028
+challenge_end_numbers = 0x8043f25c
+challenge_end_columns = 0x803aa12c
+challenge_end_button = 0x8043f26c
+challenge_end_button_places = 0x803aa13c
+staff_letters = 0x803a9378
+staff_gaps = 0x8043f218
+staff_pictures = 0x8043f220
+trade_side = 0x80397698
+trade_row = 0x803978dc
+trade_middle = 0x803979f4
+
+# What the machine plays with.
+[minds.waits]
+idle = 0x802d1430
+shot = 0x802d2278
+quick_shot = 0x802d30c0
+strike = 0x802d3f08
+quick_strike = 0x802d4d50
+dodge = 0x802d5b98
+
+[minds.lists]
+places = 0x802d05d0
+places_behind = 0x802d05f0
+places_around = 0x802d0610
+escapes = 0x802d5ccc
+strike_jumps = 0x802d5c04
+jumps_on_foot = 0x802d5c14
+jumps_with_engine = 0x802d5c24
+target_waits = 0x802d5c34
+hop_heights = 0x802d5cdc
+
+# What each level of the conditions of the units changes.
+[levels]
+slow = 0x802e3930
+fast = 0x802e3940
+sizes = [0x802e3950, 0x802e3ad0]
+
+# What changes the damage of the hits, by who leads each side of them.
+[damage.players]
+attack_handicap = 0x802cac28
+attack_health = 0x802cb528
+attack_energy = 0x802cbd68
+defence_handicap = 0x802ccc28
+defence_health = 0x802cd468
+defence_energy = 0x802cdca8
+
+[damage.machine]
+attack_handicap = 0x802caca8
+attack_health = 0x802cb548
+attack_energy = 0x802cbd88
+defence_handicap = 0x802ccc48
+defence_health = 0x802cd488
+defence_energy = 0x802cdcc8
+
+# What the borgs shoot.
+[unit_sounds]
+treads = 0x80321c94
+tread_sounds = 0x8043da60
+falls = 0x80321cd4
+hits = 0x80321d14
+held = 0x80321b34
+
+# The jets the bodies carry.
+[jets]
+jets = 0x8030d748
+maker = 0x800c8050
+
+[trails]
+trails = 0x802ce338
+pictures = 0x802d0158
+tints = 0x802d0168
+tint_blends = 0x8043cc90
+
+[projectile_tables]
+thrown = 0x802d9b10
+beam = 0x803095b8
+object = 0x802dde70
+lobbed = 0x802dfab8
+
+# Tables whose records are described in the content.
+[layout_tables]
+helicopter_hook_flights = 0x803253ac
+helicopter_hook_places = 0x80325388
+fighter_rings = 0x80332100
+attacker_rings = 0x80332240
+great_blasts = 0x80307e90
+spread_shots = 0x80303d00
+growing_shots = 0x80341090
+held_balls = 0x80332b40
+strung_ball_flights = 0x80353930
+strung_ball_places = 0x80353900
+tethers = 0x8030b680
+puppets = 0x802fd2b0
+puppet_swings = 0x802fd310
+ice_pillars = 0x80341290
+grabs = 0x80317710
+hand_lines = 0x80316dc0
+sparking_hand_flights = 0x80317298
+sparking_hand_places = 0x80317238
+magnets = 0x803188e0
+gales = 0x803413b0
+tops = 0x80392518
+top_places = 0x803924d0
+balls = 0x802dcec8
+scatters = 0x80356b10
+mines = 0x8031d504
+thrown_bombs = 0x80389378
+boxes = 0x8032e948
+box_places = 0x8032e918
+mine_places = 0x8031d398
+ninja_scarves = 0x80344848
+ninja_scarf_balls = 0x80344948
+gunner_hair = 0x803291f8
+cannon_hair = 0x8033d0c8
+dragon_tails = 0x802db448
+worm_tails = 0x80331800
+winged_dragon_tails = 0x80341710
+machine_dragon_tails = 0x803054d8
+armoured_dragon_tails = 0x8032b650
+master_braids = 0x802dbf48
+elder_ribbons = 0x802fe110
+hero_scarves = 0x8033fc90
+hero_scarf_balls = 0x8033fd90
+metal_hero_scarves = 0x8038a7c8
+metal_hero_scarf_balls = 0x8038a8c8
+witch_skirts = 0x802dc4d0
+witch_skirt_walls = 0x802dc6e0
+insect_witch_ribbons = 0x803470e8
+puppet_witch_skirts = 0x8034ee98
+ghost_witch_skirts = 0x80348188
+honey_witch_skirts = 0x803397f0
+honey_witch_skirt_walls = 0x80339a00
+last_witch_skirts = 0x80388438
+notes = 0x80346358
+singing_instruments = 0x80309528
+blade_waves = 0x80324ef0
+slashes = 0x802fa188
+blade_wave_places = 0x80324e18
+flying_hands = 0x802dd248
+flying_hand_places = 0x802dd188
+flying_drills = 0x802fb180
+flying_drill_places = 0x802fb148
+rolling_shells = 0x80363090
+rolling_shell_places = 0x80363020
+climbed_wires = 0x80329798
+wire_claws = 0x8033fbb8
+wire_flights = 0x8033fbe8
+wire_posts = 0x8033fc28
+wire_fists = 0x80387bb0
+guarding_shields = 0x803483e0
+black_holes = 0x802e08c0
+thrown_shields = 0x802dd108
+charge_beams = 0x8035674c
+drone_places = 0x8033ca00
+drones = 0x8033cda8
+drone_ways = 0x8033cec0
+falling_bombs = 0x803252b8
+falling_bomb_places = 0x803251e0
+fighter_bomb_flights = 0x80323800
+fighter_bomb_places = 0x803237a0
+helicopter_bomb_flights = 0x80327b90
+helicopter_bomb_places = 0x80327b60
+attacker_bomb_flights = 0x80324d98
+attacker_bomb_places = 0x80324d68
+sector_towers = 0x803aa460
+garrison_fighters = 0x803aa318
+core_shots = 0x80395338
+thrown_rings = 0x803437d0
+fortress_barriers = 0x803aa918
+climbing_missiles = 0x803aa540
+turret_beams = 0x803a9748
+cannon_beams = 0x803a9ca0
+turret_lights = 0x803aaa60
+cannon_lights = 0x803aab40
+launched_fighters = 0x803a9ed0
+pouring_lights = 0x803a96d8
+ground_blasts = 0x80325000
+placed_swings = 0x80356690
+barriers = 0x802fe3b0
+returning_hand_flights = 0x8031d664
+returning_hand_places = 0x8031d568
+missiles = 0x80325420
+missile_places = 0x803253d8
+rider_missiles = 0x8034cdd8
+rider_missile_places = 0x8034cd78
+bow_wave_swings = 0x80347408
+great_cannon = 0x80321660
+bow_wave_pieces = 0x80347468
+slow_orbs = 0x802e0388
+thrown_blades = 0x80336d3c
+climbing_balls = 0x80348440
+hunting_blades = 0x803596e0
+homing_blades = 0x8034a148
+homing_blade_pieces = 0x8034a138
+hunting_blade_ways = 0x803597e0
+ring_shots = 0x80356ca0
+great_rays = 0x80375af0
+swirls = 0x803254e8
+tornadoes = 0x80345238
+ring_circles = 0x80354a18
+flame_rings = 0x80363150
+foot_rings = 0x803a8918
+thrown_arms = 0x80336fa8
+thrown_arm_places = 0x80336e88
+explosions = 0x802e0418
+fireballs = 0x80307f68
+worm_shots = 0x80393ff8
+breaths = 0x8031d6e8
+breath_flames = 0x8031dae8
+dragon_breaths = 0x802f9e50
+rushing_auras = 0x803484f0
+held_rays = 0x803988b8
+worm_beams = 0x8033fb50
+power_blade = 0x80362ed0
+power_streak_sizes = 0x80362fe4
+beam_glows = 0x80330d00
+line_spark_steps = 0x8031c604
+worm_fences = 0x80331fe8
+roaming_gun_flights = 0x80363560
+roaming_gun_places = 0x80363260
+roaming_gun_angles = 0x803635a0
+swelling_parts = 0x8030c2d8
+fire_trails = 0x80363138
+fire_trail_places = 0x803630d8
+flame_paths = 0x8030c2c8
+flame_path_parts = 0x8043d188
+spells = 0x803436f0
+bug_spells = 0x803473a0
+thrown_lances = 0x80335eb8
+thrown_swords = 0x80336e04
+thrown_axes = 0x803176c0
+chained_mace_places = 0x8031ed98
+chained_mace_flights = 0x8031edd0
+crossing_lights = 0x803a9ea8
+ringed_shots = 0x80303ed8
+staff_lights = 0x80330b10
+gun_missile_places = 0x80303ca0
+gun_missile_flights = 0x80303cd0
+cannon_missile_places = 0x8031ef50
+cannon_missile_flights = 0x8031ef80
+tall_missile_places = 0x80303e88
+tall_missile_flights = 0x80303ea0
+floating_bombs = 0x803aa438
+weapon_parts = 0x803383e0
+held_weapon_models = 0x802d6f48
+held_weapon_joints = 0x8043cd00
+held_weapon_offsets = 0x802d6f5c
+held_weapon_rotations = 0x802d70c4
+holstered_gun_models = 0x8043cd0c
+holstered_gun_joints = 0x8043cd08
+holstered_gun_offsets = 0x802d70f8
+holstered_gun_rotations = 0x802d7128
+turning_gun_models = 0x8043cffc
+turning_gun_joints = 0x8043cff8
+turning_gun_offsets = 0x802e2c50
+turning_gun_rotations = 0x802e2c80
+turning_gun_turns = 0x802e2c98
+grenade_models = 0x8043dc90
+grenade_joints = 0x8043dc94
+grenade_offsets = 0x8033fa60
+grenade_rotations = 0x8043dc98
+gunman_parts = 0x8033b278
+exchanged_gun_joints = 0x8043cfd0
+exchanged_gun_offsets = 0x802e2a30
+exchanged_gun_rotations = 0x802e2a48
+fan_blade_models = 0x802fb0d8
+fan_blade_offsets = 0x802fb0f0
+fan_blade_turns = 0x802fb114
+carried_shuriken_joints = 0x8043cfe0
+carried_shuriken_places = 0x802e2bb0
+carried_shuriken_tilts = 0x802e2c04
+carried_shuriken_spins = 0x8043cfe4
+carried_shuriken_speeds = 0x802e2c14
+carried_shuriken_looks = 0x802e2c24
+ring_blade_offsets = 0x8031ee80
+ring_blade_rotations = 0x8031eee0
+spinning_disc_joints = 0x8043d0d0
+spinning_disc_places = 0x80300dd8
+spinning_disc_spins = 0x80300e20
+spinning_disc_looks = 0x80300e4c
+spiked_shields = 0x8031db88
+spiked_maces = 0x8031dbc8
+spiked_balls = 0x803a8868
+axes = 0x803080d8
+sheathed_weapon_joints = 0x8043cd02
+sheathed_weapon_offsets = 0x802d6fd4
+sheathed_weapon_rotations = 0x802d70d0
+drawn_weapon_models = 0x80364490
+drawn_weapon_joints = 0x803644b4
+drawn_weapon_offsets = 0x803644d8
+drawn_weapon_rotations = 0x80364664
+king_weapon_models = 0x80364390
+king_weapon_joints = 0x8043ecb0
+king_weapon_offsets = 0x8036439c
+king_weapon_rotations = 0x803643c0
+king_weapon_turns = 0x803643d4
+wire_spools = 0x803284d0
+tank_limb_places = 0x80369f38
+heavy_weapon_models = 0x8043ecb8
+heavy_weapon_joints = 0x8043ecbc
+heavy_weapon_offsets = 0x803647c0
+heavy_weapon_rotations = 0x803647f0
+claws = 0x80309218
+drill_hands = 0x803092e8
+body_drills = 0x8033fad8
+carried_bombs = 0x80380208
+worm_part_offsets = 0x8033f488
+worm_part_joints = 0x8043dc40
+worm_part_turns = 0x8033f500
+worm_part_poses = 0x8033f55c
+syringe_offsets = 0x802d7240
+syringe_rotations = 0x802d7264
+floating_speakers = 0x803094f8
+syringe_joints = 0x8043cd20
+syringe_looks = 0x802d7278
+launchers = 0x8032bfd0
+hand_bombs = 0x80390f48
+wheels = 0x803450f8
+half_shields = 0x8031ee38
+half_shield_models = 0x8031ee28
+arm_shields = 0x80307f28
+flying_arms = 0x8033f418
+shoulder_parts = 0x8033f820
+paired_parts = 0x8034cd08
+returning_hands = 0x80319c88
+knight_shields = 0x802d7150
+belt_hammers = 0x80319d28
+thunder_hands = 0x80314728
+girl_parts = 0x8033c900
+mechanical_dragon_parts = 0x80359990
+winged_dragon_guns = 0x803426f0
+ninja_wheels = 0x8031db48
+treads = 0x802d72a0
+demon_wing_parts = 0x8033fb10
+beam_wing_parts = 0x8031efb0
+fourth_wing_parts = 0x8031dc08
+gatling_shells = 0x80309358
+gatling_barrels = 0x803473e0
+beam_barrels = 0x803284a8
+cannon_shells = 0x8031ef10
+tank_missiles = 0x80309330
+fighter_bombs = 0x80323730
+fighter_shells = 0x80323640
+attacker_bombs = 0x803236b0
+helicopter_parts = 0x80323618
+armour_parts = 0x80332900
+master_cards = 0x802fd2b0
+helicopter_bombs = 0x803236f0
+
+# The pieces of what is only seen.
+[effect_tables]
+star_sparks = 0x802ce094
+slash_sparks = 0x802ce1d8
+crystal_sparks = 0x802ce27c
+spark_ranges = 0x802ce2f4
+muzzles = 0x80301378
+guards = 0x803186b0
+gale_rings = 0x803549f0
+left_hand_glow = 0x80380158
+right_hand_glow = 0x80380170
+ice_pillar_pieces = 0x80341364
+ice_pillar_shards = 0x80381730
+pillar_shard_speeds = 0x80381840
+shard_speeds = 0x80302950
+dust = 0x80302bc0
+dirt = 0x8032d898
+blade_sparks = 0x8043edb0
+unit_effects = 0x802e2900
+explosions = 0x803094b8
+fusion_flashes = 0x803231a0
+power_flashes = 0x80303e48
+state_flashes = 0x803598e0
+
+# What is heard.
+[audio]
+archive = "poq_adx_pal.afs"
+musics = 0x80320514
+voices = 0x8038fdd0
+mouths = 0x80390094
+voice_lines = 0x803201cc
+voice_occasions = 0x80320238
+release_rates = 0x803216b0
+films = 0x80389020
+# The music of the last battle of a course.
+final_music = 31
+
+# Lists of music that luck chooses from.
+[audio.drawn_musics]
+battle_musics = 0x803204d8
+challenge_musics = 0x803204fc
+challenge_period_musics = 0x8043da50

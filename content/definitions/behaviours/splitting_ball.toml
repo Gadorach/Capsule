@@ -1,0 +1,14 @@
+# Something that splits once it is near the unit it follows.
+# `extra` gives how near, for a target of the usual size, and what it becomes.
+sees_units = true
+first = "flies"
+
+[phases.flies.transitions.splits]
+to = "end"
+when = """
+projectile.has_target
+    && (projectile.target_point - projectile.position).length < projectile.extra.near * projectile.target.scale
+"""
+
+[phases.flies.leave]
+leaves = "[projectile.extra.pieces]"

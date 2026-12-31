@@ -1,0 +1,18 @@
+# A bubble that flies away from the centre of a ball that is over, and fades once it is out of it.
+# `extra` gives this centre, the radius of the ball, how far the bubble goes in a tick, the share of it that is seen and
+# what it loses of it in each tick outside.
+first = "flies"
+
+[phases.flies]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.flies.enter]
+is_still = "true"
+direction = "vector(0, 0, 1)"
+opacity = "projectile.extra.opacity"
+
+[phases.flies.tick]
+position = "projectile.position + projectile.extra.step"
+"own.is_out" = "(projectile.position - projectile.extra.centre).length > projectile.extra.reach"
+opacity = "if own.is_out { projectile.opacity - projectile.extra.fading } else { projectile.opacity }"
+is_gone = "projectile.opacity <= 0.0"

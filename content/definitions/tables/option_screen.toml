@@ -1,0 +1,93 @@
+# The screen of the options: its pages, what is on them and what is written there.
+
+# The pages, and those that are there when the computer is not known, as in a game that other computers play too.
+pages = ["image", "sound", "keys", "mods", "extras"]
+pages_alone = ["sound", "mods", "extras"]
+# Pages behind which the room is seen.
+clear_pages = ["image"]
+
+[[hints]]
+buttons = ["previous", "next"]
+word = "page"
+
+[[hints]]
+buttons = ["confirm"]
+word = "change"
+
+[[hints]]
+buttons = ["extra"]
+word = "clear"
+page = "keys"
+
+[[hints]]
+buttons = ["cancel"]
+word = "back"
+
+# How the game is shown when nothing has been chosen, but for the window that stays as it is.
+[usual]
+fills_window = true
+vertical_sync = true
+resolution = 100
+samples = 4
+counts_pictures = false
+
+# The page of the keys: what the player holds, over two lists beside each other.
+[keys]
+step = 16.2
+width = 330.0
+margin = 10.0
+gap = 14.0
+inside = 7.0
+device = { height = 20.0, width = 170.0, gap = 6.0, room = 34.0 }
+word = { style = "window_words", size = 0.68, side = 24.0 }
+heading = { style = "window_words", size = 0.72, side = 12.0, colour = "sun" }
+# Most keys of a control that are seen, and the share of a list they take.
+cells = 4
+cell = { height = 12.5, gap = 3.0, share = 0.6, round = 3.5, room = 5.0, outline = 1.3, style = "window_middle", size = 0.6 }
+screw = { size = 5.5, side = 13.0 }
+# What the keys of each list are for.
+columns = [["battle", "window"], ["screens"]]
+# Ticks a place waits for a key, and those its sign blinks for.
+patience = 300
+blink = 16
+
+# Hundredths a step of a volume is.
+[volume]
+step = 5
+
+[texts]
+title = { en = "OPTIONS", fr = "OPTIONS", de = "OPTIONEN", ja = "オプション" }
+image = { en = "PICTURE", fr = "IMAGE", de = "BILD", ja = "映像" }
+sound = { en = "SOUND", fr = "SON", de = "TON", ja = "音" }
+keys = { en = "CONTROLS", fr = "COMMANDES", de = "STEUERUNG", ja = "操作" }
+mods = { en = "MODS", fr = "MODS", de = "MODS", ja = "モッド" }
+extras = { en = "EXTRAS", fr = "EXTRAS", de = "EXTRAS", ja = "その他" }
+full_screen = { en = "DISPLAY", fr = "AFFICHAGE", de = "ANZEIGE", ja = "表示" }
+window = { en = "WINDOW", fr = "FENÊTRE", de = "FENSTER", ja = "ウィンドウ" }
+covered = { en = "FULL SCREEN", fr = "PLEIN ÉCRAN", de = "VOLLBILD", ja = "全画面" }
+fills_window = { en = "SHAPE", fr = "FORMAT", de = "FORMAT", ja = "画面比率" }
+original_shape = { en = "4:3", fr = "4:3", de = "4:3", ja = "4:3" }
+resolution = { en = "SHARPNESS", fr = "NETTETÉ", de = "SCHÄRFE", ja = "解像度" }
+samples = { en = "SMOOTHING", fr = "LISSAGE", de = "GLÄTTUNG", ja = "なめらかさ" }
+none = { en = "NONE", fr = "AUCUN", de = "KEINE", ja = "なし" }
+vertical_sync = { en = "FRAME RATE", fr = "FLUIDITÉ", de = "BILDRATE", ja = "フレームレート" }
+display = { en = "DISPLAY", fr = "ÉCRAN", de = "MONITOR", ja = "画面" }
+unlimited = { en = "UNLIMITED", fr = "SANS LIMITE", de = "UNBEGRENZT", ja = "無制限" }
+counts_pictures = { en = "FPS COUNTER", fr = "COMPTEUR FPS", de = "FPS-ZÄHLER", ja = "FPS表示" }
+mono = { en = "SPEAKERS", fr = "SORTIE", de = "AUSGABE", ja = "出力" }
+stereo = { en = "STEREO", fr = "STÉRÉO", de = "STEREO", ja = "ステレオ" }
+single = { en = "MONO", fr = "MONO", de = "MONO", ja = "モノラル" }
+music = { en = "MUSIC", fr = "MUSIQUE", de = "MUSIK", ja = "音楽" }
+effects = { en = "EFFECTS", fr = "EFFETS", de = "EFFEKTE", ja = "効果音" }
+voices = { en = "VOICES", fr = "VOIX", de = "STIMMEN", ja = "ボイス" }
+vibration = { en = "VIBRATION P", fr = "VIBRATION J", de = "VIBRATION S", ja = "振動 P" }
+yes = { en = "ON", fr = "OUI", de = "AN", ja = "オン" }
+no = { en = "OFF", fr = "NON", de = "AUS", ja = "オフ" }
+reset = { en = "DEFAULTS", fr = "PAR DÉFAUT", de = "STANDARD", ja = "初期設定" }
+credits = { en = "CREDITS", fr = "GÉNÉRIQUE", de = "MITWIRKENDE", ja = "スタッフ" }
+battle = { en = "BATTLE", fr = "COMBAT", de = "KAMPF", ja = "バトル" }
+screens = { en = "MENUS", fr = "MENUS", de = "MENÜS", ja = "メニュー" }
+page = { en = "PAGE", fr = "PAGE", de = "SEITE", ja = "ページ" }
+back = { en = "BACK", fr = "RETOUR", de = "ZURÜCK", ja = "もどる" }
+change = { en = "CHANGE", fr = "CHANGER", de = "ÄNDERN", ja = "変更" }
+clear = { en = "CLEAR", fr = "EFFACER", de = "LÖSCHEN", ja = "消す" }

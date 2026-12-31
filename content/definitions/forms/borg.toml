@@ -1,0 +1,110 @@
+kind = "borgs"
+order = 0
+
+[start]
+named = "name"
+base = "pl0615"
+# The disc has no picture of its name, and no text about it.
+copy_values = { sheet = { like = "{base}" } }
+copy_without = ["name_pictures"]
+number = { taken = { kind = "tables", id = "borg_list" } }
+with = [
+    { to = { kind = "tables", id = "borg_list", at = "{id}" }, value = "{number}" },
+    { to = { kind = "tables", id = "borg_list", at = "rows" }, value = { borg = "{id}" } },
+    { to = { kind = "tables", id = "borg_recipes", at = "{id}" }, value = { parts = 3, points = [16, 16, 16, 16, 16, 16], number = "{number}" } },
+]
+
+[trial]
+screen = "trial_battle"
+arguments = { borg = "{id}" }
+
+[preview]
+screen = "borg_sheet"
+parts = ["normal", "alternate", "gold", "silver", "crystal", "black"]
+arguments = { thing = { borg = "{id}", colour = "{part}", level = 0, experience = 0 }, is_crystal = false, is_owner = true }
+
+[[pages]]
+name = "borg"
+fields = [
+    { at = "name", without = ["name_pictures"] },
+    { at = "affinity" },
+    { at = "family" },
+    { at = "sheet.strengths", range = [0, 10], items = ["shot", "strike_strength", "speed", "defence"] },
+    { at = "sheet.size" },
+    { at = "sheet.rise" },
+    { at = "icon" },
+]
+
+[[pages]]
+name = "sheet"
+fields = [
+    { at = "sheet.story", new = { en = "" } },
+    { at = "sheet.attack_names", items = ["attack"], new = { en = "" } },
+    { at = "sheet.attacks", name = "attack_marks", items = ["attack"] },
+]
+
+[[pages]]
+name = "obtaining"
+fields = [
+    { of = { kind = "tables", id = "borg_recipes" }, at = "{id}.parts", name = "capsules", range = [1, 8], new = 3 },
+    { of = { kind = "tables", id = "borg_recipes" }, at = "{id}.points", name = "points", range = [0, 999], items = ["normal", "alternate", "gold", "silver", "crystal", "black"], new = [16, 16, 16, 16, 16, 16] },
+    { of = { kind = "tables", id = "borg_list" }, at = "{id}", name = "collection_number", range = [1, 999] },
+    { at = "rarity", form = "colour_rarity" },
+    { at = "energy_cost", form = "colour_cost" },
+]
+
+[[pages]]
+name = "resistance"
+fields = [
+    { at = "health", form = "colour_health" },
+    { at = "resilience" },
+    { at = "experience", items = ["level"] },
+]
+
+[[pages]]
+name = "movement"
+fields = [
+    { at = "movement.walk" },
+    { at = "movement.run" },
+    { at = "movement.jump" },
+    { at = "movement.air_jump" },
+    { at = "movement.jetpack" },
+    { at = "movement.dash" },
+    { at = "movement.boost" },
+    { at = "movement.gauge" },
+    { at = "movement.gravity" },
+    { at = "movement.limits" },
+]
+
+[[pages]]
+name = "attacks"
+fields = [
+    { at = "ammunition", form = "ammunition", is_keyed = true },
+    { at = "strikes", form = "strike", is_keyed = true },
+    { at = "projectiles", form = "projectile", is_keyed = true },
+    { at = "swings", form = "swing", is_keyed = true },
+    { at = "plans" },
+    { at = "actions" },
+    { at = "attacks" },
+    { at = "guns" },
+    { at = "shells" },
+]
+
+[[pages]]
+name = "machine"
+fields = [
+    { at = "tactics" },
+    { at = "ranges" },
+    { at = "helps_allies" },
+]
+
+[[pages]]
+name = "look"
+fields = [
+    { at = "appearances" },
+    { at = "animations" },
+    { at = "body" },
+    { at = "sounds" },
+    { at = "jets" },
+    { at = "trails" },
+]

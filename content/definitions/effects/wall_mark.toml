@@ -1,0 +1,14 @@
+# The hole a bullet leaves in the stage.
+scene = { file = "efct.pzz", entry = 0 }
+part = { corner = [0, 32], size = [32, 32] }
+at_most = 16
+
+[spot]
+offset = [0.0, 0.0, 1.0]
+
+[[pieces]]
+piece = 0
+ticks = 270
+sizes = [[0.0, 1.0, 1.0, 1.0], [240.0, 1.0, 1.0, 1.0], [270.0, 0.5, 0.5, 1.0]]
+opacities = [[0.0, 1.0], [240.0, 1.0], [270.0, 0.0]]
+frame = 0.0

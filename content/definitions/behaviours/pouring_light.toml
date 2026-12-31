@@ -1,0 +1,45 @@
+# A piece of a light that pours from a joint of its unit.
+# `extra` gives how long it waits and lasts, the moment it starts at, its sizes and its opacities by tick, what its size
+# is multiplied by every other tick, how much it turns in each one, what is heard when it appears, if anything is, and
+# what is heard while it pours, but for some ticks at its end.
+first = "waits"
+
+[phases.waits]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.waits.enter]
+is_still = "true"
+opacity = "0.0"
+"own.turn" = "projectile.random(256) * 1.40625"
+near_sound = "if \"sound\" in projectile.extra { projectile.extra.sound }"
+
+[phases.waits.transitions.over]
+to = "pours"
+when = "projectile.phase_ticks >= projectile.extra.wait"
+
+[phases.pours]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.pours.enter]
+swing = "projectile.later_swing"
+
+[phases.pours.tick]
+"own.time" = "projectile.phase_ticks + projectile.extra.start"
+"own.turn" = "own.turn + projectile.extra.turn"
+"unit.held_sound" = """
+if projectile.extra.contains("held_sound") && own.time < projectile.extra.ticks - projectile.extra.silent_end {
+    projectile.extra.held_sound
+}
+"""
+position = "projectile.home"
+height = "projectile.along_home(vector(0, 1, 0))"
+direction = "projectile.along_home(vector(sine(own.turn), 0, cosine(own.turn)))"
+opacity = "track(projectile.extra.opacities, own.time)"
+stretch = """
+let size = track(projectile.extra.sizes, own.time);
+if own.time % 2 == 0 { size } else { size * vector(projectile.extra.flicker) }
+"""
+
+[phases.pours.transitions.over]
+to = "end"
+when = "projectile.phase_ticks + projectile.extra.start >= projectile.extra.ticks"

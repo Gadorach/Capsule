@@ -1,0 +1,12 @@
+based_on = "pl0806"
+
+# It goes off as soon as something strikes it or carries it.
+routines = ["floating_body", "kept_projectile"]
+
+[extra]
+kept_projectile = "fuse"
+
+[projectiles]
+fuse = { table = "fuse", volleys = [[0]], is_free = true, changes = { swing = "swing_1", extra = { waits = false, at_units = false, at_ground = false, at_carriers = true, ahead = 0.0, blast = "blast" } } }
+blast = { table = "great_blast", volleys = [[0]], is_free = true }
+special_charged = { table = "tether", volleys = [[1]], is_free = true, takes = [["charge"]] }

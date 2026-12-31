@@ -1,0 +1,15 @@
+based_on = "pl0506"
+
+# What it shows besides its body.
+[parts]
+first_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0xc }
+second_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0xd }
+third_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0xe }
+fourth_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0xf }
+
+# What it shoots.
+[projectiles]
+special = { table = "roaming_gun", volleys = [[[0, 12]], [[0, 13]], [[0, 14]], [[0, 15]]], is_free = true, first_there = true, takes = [["first_engine"], ["second_engine"], ["third_engine"], ["fourth_engine"]] }
+
+[chains]
+tail = { kind = "tail", table = "machine_dragon_tails", first = 5, joints = 5, clearance = 50 }

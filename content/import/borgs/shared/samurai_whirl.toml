@@ -1,0 +1,61 @@
+# How most samurai whirl.
+#
+# They do so for `whirl_loops` turns, and up to `whirl_most` tenths of a turn more.
+[actions]
+special = "planned_special"
+special_in_air = "planned_special"
+
+# It flies at its target as it whirls, longer when buttons are pressed.
+[plans.special]
+range = "special"
+recovery = 8
+
+[[plans.special.stages]]
+sequence = "special_0"
+sequences = { airborne = "special_3", boosting = "special_3" }
+turns = "always"
+pitches = "always"
+tilts = true
+glide = "whirl_glide"
+keeps_ground = true
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+glide = "whirl_glide"
+keeps_ground = true
+exits = [{ finished = true }]
+
+[[plans.special.stages]]
+sequence = "special_1"
+sequences = { airborne = "special_4", boosting = "special_4" }
+motion = "air"
+turns = "always"
+pitches = "always"
+tilts = true
+flight = { speed = 30, gain = 2 }
+mash = { gains = [8, 7, 6, 5, 4, 3, 2], loop_parts = 10, most = "whirl_most" }
+exits = [{ loops = "whirl_loops" }]
+
+[[plans.special.stages]]
+sequence = "special_2"
+sequences = { airborne = "special_5", boosting = "special_5" }
+pitch_damping = 0.9
+tilts = true
+damping = 0.9
+pace = { marked = 0.25 }
+exits = [{ speed = 0.5, airborne = true }, { speed = 0.5, over = "end" }]
+
+[[plans.special.stages]]
+pitch_damping = 0.9
+tilts = true
+start = { clip = "drop", blend_ticks = 20, waits = true, falls = true }
+exits = [{ landed = true, over = "land" }, { ticks = 120, over = "fall" }]
+
+[plans.special_in_air]
+range = "special"
+recovery = 8
+like = "special"

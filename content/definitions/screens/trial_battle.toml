@@ -1,0 +1,7 @@
+# The battle that the editor starts to try a borg, a commander or a stage.
+
+preview = { needs_game = true, is_tool = true }
+uses = ["trials", "stock_rules", "missions"]
+
+[values]
+next = "chosen_battle"

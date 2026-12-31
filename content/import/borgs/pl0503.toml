@@ -1,0 +1,162 @@
+based_on = ["dragon_breath", "roaming_guns", "stamped_ring"]
+
+# What it shows besides its body.
+[parts]
+first_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x0 }
+second_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x1 }
+third_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x2 }
+fourth_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x3 }
+
+# The hits never wear its poise.
+[extra]
+withstands = "always"
+
+# Its actions, by role.
+[actions]
+shot = "planned_strike"
+shot_moving = "planned_strike"
+shot_in_air = "planned_strike"
+shot_charged = "planned_strike"
+shot_charged_in_air = "planned_strike"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "held_ray", volleys = [[0]], changes = { joint = 12, offset = [200.0, 450.0, -150.0], lifetime = 54, ray = { follow_ticks = 20, shares_length = true, sweep = { angle = 90, step = 4.21875 } } } }
+second_shot = { table = "held_ray", volleys = [[0]], changes = { joint = 12, offset = [-200.0, 450.0, -150.0], lifetime = 54, ray = { follow_ticks = 20, shares_length = true, sweep = { angle = 90, step = 4.21875 } } } }
+special = { table = "roaming_gun", volleys = [[[0, 0]], [[0, 1]], [[0, 2]], [[0, 3]]], is_free = true, first_there = true, takes = [["first_engine"], ["second_engine"], ["third_engine"], ["fourth_engine"]] }
+blast = { table = "charge_beam", volleys = [[9, 10]] }
+right_blast = { table = "charge_beam", volleys = [[3]] }
+left_blast = { table = "charge_beam", volleys = [[6]] }
+second_right_blast = { table = "charge_beam", volleys = [[4]] }
+second_left_blast = { table = "charge_beam", volleys = [[7]] }
+last_right_blast = { table = "charge_beam", volleys = [[5]] }
+last_left_blast = { table = "charge_beam", volleys = [[8]] }
+
+# It stops, looks at its target, then two rays go up along the ground one after the other.
+[plans.shot]
+raises_dust = false
+
+[[plans.shot.stages]]
+turns = "always"
+turn_speed = "aim"
+start = { clip = "walk", blend_ticks = 10, waits = false, speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ aimed = true }, { ticks = 144 }]
+
+[[plans.shot.stages]]
+sequence = "shot_2"
+start = { waits = true }
+exits = [{ mark = "positive", lacks = "shot", to = ["rests"] }, { mark = "positive" }]
+
+[[plans.shot.stages]]
+start = { fires = "shot" }
+exits = [{ ticks = 72 }]
+
+[[plans.shot.stages]]
+start = { fires = "second_shot" }
+exits = [{ finished = true, over = "end" }]
+
+[[plans.shot.stages]]
+name = "rests"
+exits = [{ finished = true, over = "end" }]
+
+[plans.shot_moving]
+like = "shot"
+
+# In the air it slows down first.
+[plans.shot_in_air]
+
+[[plans.shot_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+glide = 0.95
+start = { clip = "air_jump", blend_ticks = 10, waits = false, speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ aimed = true }, { ticks = 144 }]
+
+[[plans.shot_in_air.stages]]
+sequence = "shot_3"
+start = { waits = true }
+glide = 0.95
+exits = [{ mark = "positive", lacks = "shot", to = ["rests"] }, { mark = "positive" }]
+
+[[plans.shot_in_air.stages]]
+glide = 0.95
+start = { fires = "shot" }
+exits = [{ ticks = 72 }]
+
+[[plans.shot_in_air.stages]]
+glide = 0.95
+start = { fires = "second_shot" }
+exits = [{ finished = true, over = "fall" }]
+
+[[plans.shot_in_air.stages]]
+name = "rests"
+glide = 0.95
+exits = [{ finished = true, over = "fall" }]
+
+# It turns to where the stick is held while its cannons shoot one after the other.
+[plans.shot_charged]
+raises_dust = false
+recovery = 20
+
+[[plans.shot_charged.stages]]
+sequence = "shot_0"
+sequences = { airborne = "shot_1", boosting = "shot_1" }
+steers = { like = "run" }
+fall_limit = 5.0
+glide = 0.95
+start = { speed = 0, vertical_speed = 0, falls = true }
+exits = [{ mark = "positive" }]
+
+[[plans.shot_charged.stages]]
+pace = { usual = 0.0 }
+steers = { like = "run" }
+fall_limit = 5.0
+glide = 0.95
+exits = [{ ticks = 1 }]
+
+[[plans.shot_charged.stages]]
+name = "volley"
+pace = { usual = 0.0 }
+steers = { like = "run" }
+fall_limit = 5.0
+glide = 0.95
+start = { fires = "blast" }
+exits = [{ ticks = 11 }]
+
+[[plans.shot_charged.stages]]
+like = "volley"
+start = { fires = "right_blast" }
+
+[[plans.shot_charged.stages]]
+like = "volley"
+start = { fires = "left_blast" }
+
+[[plans.shot_charged.stages]]
+like = "volley"
+start = { fires = "second_right_blast" }
+
+[[plans.shot_charged.stages]]
+like = "volley"
+start = { fires = "second_left_blast" }
+
+[[plans.shot_charged.stages]]
+like = "volley"
+start = { fires = "last_right_blast" }
+
+[[plans.shot_charged.stages]]
+like = "volley"
+start = { fires = "last_left_blast" }
+
+[[plans.shot_charged.stages]]
+steers = { like = "run" }
+fall_limit = 5.0
+glide = 0.95
+exits = [{ finished = true, ticks = 55, over = "end" }]
+
+[plans.shot_charged_in_air]
+like = "shot_charged"
+recovery = 20
+
+[chains]
+tail = { kind = "tail", table = "machine_dragon_tails", first = 0, joints = 5, clearance = 100 }

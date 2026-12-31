@@ -1,0 +1,8 @@
+# A line that falls from under a fortress, as wide as what strikes along it, and only shows by what runs along it.
+# `extra` also gives how far down it goes.
+based_on = "swelling_line"
+
+[phases.swells.enter]
+direction = "vector(0, -1, 0)"
+tail = "projectile.home"
+position = "projectile.home - vector(0, projectile.extra.reach, 0)"

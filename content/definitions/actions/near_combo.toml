@@ -1,0 +1,144 @@
+# The unit turns to its target, slides to it and strikes; pressing again after a hit chains the next strike.
+# Its sequences are the attack its role names, then the same name followed by `_2`, `_3` and so on.
+# The borg gives in `extra`, under the name of the role: `reach`, `ticks` and `slowdown`, and `rests_on_target` when the
+# clip no longer moves the unit against a target it has not hit yet.
+# A borg whose attacks name `near_upwards` goes up with it once its last strike has touched.
+stance = "striking"
+
+[enter]
+"memory.way" = "borg.extra[unit.role]"
+sequence = "borg.attacks[unit.role]"
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+"memory.phase" = "\"turn\""
+"memory.phase_ticks" = "0"
+"memory.strike_number" = "1"
+"memory.is_pressed" = "false"
+"memory.has_touched" = "false"
+"memory.drive_count" = "0"
+"memory.is_aimed" = "false"
+"memory.is_there" = "false"
+# A target that is too far is not attacked: the unit goes straight ahead.
+"memory.sees" = "unit.has_target && unit.target_distance <= unit.ranges.near"
+
+# What its place ends was over at the end of the last tick: the clip that waited for it takes the unit on before its turn.
+[begin]
+"memory.is_there" = """
+memory.phase == "slide" && memory.phase_ticks > 0 && memory.sees && unit.has_target
+    && (unit.was_touching_target || unit.target_gap <= memory.way.reach)
+"""
+is_paused = "unit.is_paused && !memory.is_there"
+clip_comes_last = "unit.clip_comes_last && !memory.is_there"
+
+[tick]
+"memory.follows" = "memory.sees && unit.has_target"
+"memory.waited" = "memory.phase_ticks + 1"
+# It has turned when it can end its turn in this tick, one after it has taken its pose at least.
+"memory.is_aimed" = """
+unit.ticks > 0
+    && (!memory.follows || abs(angle_between(unit.facing, unit.target_heading)) <= borg.aim.strike_turn_rate)
+"""
+# What its turn or its time ends is over at the end of this tick.
+"memory.strikes" = "memory.phase == \"strike\" || memory.is_there"
+"memory.reached" = """
+if memory.phase == "turn" && (memory.is_aimed || memory.waited > 60) {
+    "slide"
+} else if memory.is_there || memory.phase == "slide" && memory.waited >= memory.way.ticks {
+    "strike"
+} else {
+    memory.phase
+}
+"""
+"memory.changes" = "memory.reached != memory.phase"
+facing = """
+if memory.follows && (unit.aims || !memory.strikes) {
+    approach(unit.facing, unit.target_heading, borg.aim.strike_turn_rate)
+} else {
+    unit.facing
+}
+"""
+heading = "unit.facing"
+# Another strike needs a press and a hit since the last one.
+"memory.presses" = "memory.phase != \"turn\" && (memory.is_pressed || input.attack_pressed)"
+"memory.touches" = "memory.phase != \"turn\" && (memory.has_touched || unit.has_touched)"
+moves_with_clip = """
+let rests = memory.way.contains("rests_on_target") && memory.way.rests_on_target;
+unit.moves_with_clip && !(rests && memory.phase != "turn" && unit.touches_target && !memory.touches)
+"""
+"memory.next_strike" = "unit.role + \"_\" + (memory.strike_number + 1)"
+"memory.chains" = """
+memory.strikes && unit.link < 0 && memory.presses && memory.touches
+    && borg.attacks.contains(memory.next_strike)
+"""
+"memory.goes_up" = """
+memory.strikes && unit.link < 0 && memory.presses && memory.touches
+    && !borg.attacks.contains(memory.next_strike) && borg.attacks.contains("near_upwards")
+"""
+sequence = "if memory.chains { borg.attacks[memory.next_strike] } else { \"\" }"
+"memory.strike_number" = "if memory.chains { memory.strike_number + 1 } else { memory.strike_number }"
+"memory.is_pressed" = "memory.presses && !memory.chains"
+"memory.has_touched" = "memory.touches && !memory.chains"
+# The unit goes a share of the way to its target when a strike starts, or when the sequence tells it to.
+"memory.starts" = """
+unit.drive > 0.0 && unit.drive_count != memory.drive_count
+    && (memory.reached == "slide" && (memory.changes || memory.waited <= 1) || memory.strikes)
+"""
+"memory.drive_count" = "if memory.starts { unit.drive_count } else { memory.drive_count }"
+# It sets off in the tick after the one its turn ends in, and slows down from its first step.
+"memory.sets_off" = "memory.changes && memory.reached == \"slide\""
+stays_put = "memory.sets_off"
+speed = """
+let speed = unit.speed;
+if memory.starts {
+    let distance = if memory.follows { unit.target_gap * unit.drive } else { unit.ranges.near };
+    speed = distance / memory.way.ticks;
+}
+if memory.chains {
+    0.0
+} else if memory.sets_off {
+    speed
+} else if memory.strikes && memory.follows && unit.target_gap < memory.way.reach {
+    speed * memory.way.slowdown * 0.5
+} else {
+    speed * memory.way.slowdown
+}
+"""
+"memory.phase" = "if memory.chains { \"slide\" } else { memory.reached }"
+"memory.phase_ticks" = "if memory.chains { 0 } else if memory.changes { 0 } else { memory.waited }"
+# As it slides, it turns to its target before its clip takes it on.
+clip_comes_last = "memory.phase == \"slide\""
+# The unit takes its pose, then waits for the end of its turn and of its slide to strike.
+is_paused = """
+switch memory.phase {
+    "turn" => !unit.blending,
+    "strike" => false,
+    _ => unit.mark != 0 && !memory.chains,
+}
+"""
+# Each dash raises dust as it starts, then as the unit slides.
+effect = """
+if memory.chains || memory.changes && memory.phase == "slide" {
+    "dash_dust"
+} else if memory.raises_dust && unit.speed > memory.dust_speed {
+    "slide_dust"
+}
+"""
+
+[transitions.fall]
+to = "fall"
+when = "!unit.grounded"
+priority = 100
+is_end = true
+
+[transitions.upwards]
+to = "near_upwards"
+when = "memory.goes_up"
+priority = 90
+
+[transitions.end]
+to = "idle"
+when = "memory.phase == \"strike\" && unit.sequence_over"
+priority = 10
+is_end = true

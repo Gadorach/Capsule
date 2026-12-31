@@ -1,0 +1,54 @@
+# What is shown over a battle of the versus, from its first moment to the way back to its preparation.
+
+name = { en = "Versus: battle", fr = "Duel : combat", de = "Duell: Kampf", ja = "たいせんのバトル" }
+preview = { needs_game = true }
+uses = [
+    "battle_lead",
+    "battle_bars",
+    "battle_end",
+    "battle_panel",
+    "battle_gauges",
+    "battle_slide",
+    "battle_health",
+    "battle_weapons",
+    "battle_timer",
+    "battle_boost",
+    "battle_threats",
+    "battle_combo",
+    "battle_reticle",
+    "battle_burst",
+    "battle_plate",
+    "battle_alert",
+    "battle_reserve",
+    "battle_banner",
+    "battle_faces",
+    "battle_names",
+    "battle_pause",
+    "battle_results",
+    "results_board",
+    "results_rows",
+    "results_word",
+    "results_prompt",
+    "results_sums",
+    "results_medals",
+    "results_speakers",
+    "results_plate",
+    "battle_musics",
+    "story_scene",
+    "pieces",
+]
+palette = "letters"
+
+[scenes]
+panel_one = { file = "ckpt00_mdl.arc" }
+panel_two = { file = "ckpt01_mdl.arc" }
+panel_four = { file = "ckpt02_mdl.arc" }
+results = { file = "rpot00_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+next = "versus"
+fade = 32
+sounds = { start = 0x176 }

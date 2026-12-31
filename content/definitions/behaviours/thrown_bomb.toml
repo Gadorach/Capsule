@@ -1,0 +1,222 @@
+# A bomb that is lobbed at the target, falls once something stops it, and lies on the ground until its time is over.
+# A unit that carries such a bomb and has lost its own takes it back when it comes near.
+# `extra` gives the part of the body it is, whether it only drops, how high its middle is above the ground, its least
+# gravity once it falls, how much of the push of a wall it keeps and how fast it can then go, how long it falls and lies,
+# how far a unit and itself reach, the ticks it takes to come back, and what is heard near the end of them.
+sees_units = true
+first = "flies"
+
+[phases.flies]
+endures = ["strikes", "walls", "limits", "time", "pull"]
+
+[phases.flies.enter]
+is_lost = "true"
+facing = "forward(unit.facing)"
+position = "stage.inside(projectile.position)"
+"own.ends" = "if projectile.extra.is_dropped { \"falls\" } else { \"\" }"
+"own.way" = "vector(0, 0, 0)"
+"own.rise" = "min(0.0, projectile.velocity.y)"
+"own.gravity" = "max(projectile.gravity, projectile.extra.gravity)"
+
+[phases.flies.tick]
+is_harmless = "projectile.is_harmless || projectile.is_abandoned"
+has_target = "projectile.has_target && !projectile.is_abandoned"
+is_gone = "projectile.is_abandoned && projectile.kin.is_empty()"
+joins = "if projectile.is_abandoned && !projectile.kin.is_empty() { projectile.kin[0] } else { () }"
+"own.size" = "projectile.size * projectile.scale"
+"own.inside" = "stage.inside(projectile.position)"
+"own.is_out" = "own.inside.x != projectile.position.x || own.inside.z != projectile.position.z"
+"own.is_pushed" = """
+!own.is_out && (projectile.has_met_wall || projectile.is_against_wall || projectile.is_swallowed)
+"""
+"own.hover" = "projectile.extra.hover * own.size"
+"own.rest" = "stage.floor(own.inside, own.hover) + own.hover"
+"own.ends" = """
+if own.is_out || own.is_pushed || projectile.is_over || projectile.has_struck || projectile.is_struck {
+    "falls"
+} else if projectile.velocity.y <= 0.0 && (projectile.is_carried || own.inside.y < own.rest) {
+    "lies"
+} else {
+    ""
+}
+"""
+position = """
+if own.ends == "lies" && !projectile.is_carried {
+    vector(own.inside.x, own.rest, own.inside.z)
+} else {
+    own.inside
+}
+"""
+"own.push" = "projectile.wall_push * projectile.extra.push_share"
+"own.way" = """
+if own.is_pushed && own.push.length > projectile.extra.fastest_push * own.size {
+    (own.push.normalized * projectile.extra.fastest_push * own.size).level
+} else if own.is_pushed {
+    own.push.level
+} else {
+    vector(0, 0, 0)
+}
+"""
+"own.rise" = "min(0.0, if own.is_pushed { own.push.y } else { projectile.velocity.y })"
+"own.gravity" = "max(projectile.gravity, projectile.extra.gravity)"
+
+[phases.flies.transitions.leaves]
+to = "bursts"
+when = "stage.is_outside(stage.inside(projectile.position))"
+priority = 10
+
+[phases.flies.transitions.falls]
+to = "falls"
+when = "own.ends == \"falls\""
+
+[phases.flies.transitions.lies]
+to = "lies"
+when = "own.ends == \"lies\""
+
+[phases.falls]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.falls.enter]
+is_still = "true"
+is_harmless = "true"
+has_target = "false"
+"own.left" = "projectile.extra.falling_ticks"
+"own.lies" = "false"
+
+[phases.falls.tick]
+is_gone = "projectile.is_abandoned && projectile.kin.is_empty()"
+joins = "if projectile.is_abandoned && !projectile.kin.is_empty() { projectile.kin[0] } else { () }"
+"own.hover" = "projectile.extra.hover * projectile.size * projectile.scale"
+"own.next_rise" = "own.rise - own.gravity"
+"own.goal" = "stage.inside(projectile.position + own.way + vector(0, own.next_rise, 0))"
+"own.wall" = "stage.crossing(projectile.position, own.goal)"
+"own.place" = "if own.wall != () { own.wall.place } else { own.goal }"
+"own.push" = "projectile.wall_push * projectile.extra.push_share"
+"own.fastest" = "projectile.extra.fastest_push * projectile.size * projectile.scale"
+"own.way" = """
+if own.wall != () && own.push.length > own.fastest {
+    (own.push.normalized * own.fastest).level
+} else if own.wall != () {
+    own.push.level
+} else if projectile.is_struck {
+    vector(0, 0, 0)
+} else {
+    own.way
+}
+"""
+"own.rise" = "min(0.0, if own.wall != () { own.push.y } else { own.next_rise })"
+"own.rest" = "stage.floor(own.place, own.hover) + own.hover"
+"own.left" = "if own.wall != () || projectile.is_struck { projectile.extra.falling_ticks } else { own.left - 1 }"
+"own.lies" = "own.left < 1 || projectile.is_carried || own.place.y < own.rest"
+position = """
+if !projectile.is_carried && own.place.y < own.rest {
+    vector(own.place.x, own.rest, own.place.z)
+} else {
+    own.place
+}
+"""
+
+[phases.falls.transitions.leaves]
+to = "bursts"
+when = "stage.is_outside(projectile.position)"
+priority = 10
+
+[phases.falls.transitions.lies]
+to = "lies"
+when = "own.lies"
+
+[phases.lies]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.lies.enter]
+is_still = "true"
+is_harmless = "true"
+has_target = "false"
+"own.left" = "projectile.extra.lying_ticks"
+"own.gravity" = "projectile.extra.gravity"
+"own.way" = "vector(0, 0, 0)"
+"own.rise" = "0.0"
+"own.is_loose" = "false"
+"own.was_carried" = "projectile.is_carried"
+"own.taker" = "()"
+
+[phases.lies.tick]
+is_gone = "projectile.is_abandoned && projectile.kin.is_empty()"
+joins = "if projectile.is_abandoned && !projectile.kin.is_empty() { projectile.kin[0] } else { () }"
+"own.left" = "own.left - 1"
+"own.hover" = "projectile.extra.hover * projectile.size * projectile.scale"
+"own.place" = """
+if projectile.is_carried { projectile.position } else { projectile.position + vector(0, own.rise - own.gravity, 0) }
+"""
+"own.rest" = "stage.floor(own.place, own.hover) + own.hover"
+# It falls again once what it lies on is not there any more.
+"own.is_loose" = "!projectile.is_carried && (own.was_carried || own.place.y >= own.rest)"
+"own.was_carried" = "projectile.is_carried"
+"own.rise" = "if own.is_loose { own.rise - own.gravity } else { 0.0 }"
+position = """
+if projectile.is_carried { own.place } else { vector(own.place.x, max(own.place.y, own.rest), own.place.z) }
+"""
+"own.taker" = """
+let taker = ();
+for other in projectile.kin {
+    let reach = projectile.extra.unit_reach * other.scale + projectile.extra.reach * projectile.size * projectile.scale;
+    let is_near = (other.position - projectile.position).length < reach;
+    if is_near && other.is_fighting && other.missing_parts.contains(projectile.extra.part) {
+        taker = other;
+        break;
+    }
+}
+taker
+"""
+
+[phases.lies.transitions.over]
+to = "bursts"
+when = "own.left < 1"
+priority = 20
+
+[phases.lies.transitions.falls]
+to = "falls"
+when = "own.is_loose"
+priority = 10
+
+[phases.lies.transitions.taken]
+to = "returns"
+when = "own.taker != ()"
+
+# It comes to the back of the unit that takes it.
+[phases.returns]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.returns.enter]
+joins = "own.taker"
+swing = "\"\""
+"own.taker" = "()"
+"own.left" = "projectile.extra.ticks"
+"own.from" = "projectile.position"
+"own.front" = "projectile.facing"
+"own.height" = "projectile.height"
+"own.is_heard" = "false"
+
+[phases.returns.tick]
+joins = "if projectile.is_abandoned && !projectile.kin.is_empty() { projectile.kin[0] } else { () }"
+"own.share" = "own.left / projectile.extra.ticks"
+position = "projectile.home + (own.from - projectile.home) * own.share"
+facing = "projectile.home_direction + (own.front - projectile.home_direction) * own.share"
+height = "projectile.home_height + (own.height - projectile.home_height) * own.share"
+"own.left" = "own.left - projectile.owner.tempo"
+"own.sounds" = "!own.is_heard && own.left >= 0.0 && own.left <= projectile.extra.heard_ticks"
+"own.is_heard" = "own.is_heard || own.sounds"
+sound = "if own.sounds { projectile.extra.end_sound } else { () }"
+is_lost = "own.left >= 0.0"
+is_gone = "own.left < 0.0 || projectile.is_abandoned && projectile.kin.is_empty()"
+
+[phases.bursts]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.bursts.enter]
+swing = "\"\""
+leaves = "projectile.ends_as"
+
+[phases.bursts.transitions.now]
+to = "end"
+when = "true"

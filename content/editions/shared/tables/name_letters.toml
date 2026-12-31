@@ -1,0 +1,4 @@
+# The letters that every edition of the game can write, for players who do not have the same ones.
+rows = [
+    { text = { en = "ABCDEabcde12345FGHIJfghij67890KLMNOklmno!?&%@PQRSTpqrst+-×÷=UVWXYuvwxy・:,.'Z　　　　z　　　　　　　　　　　　　　　　　　　　　　　　" } },
+]

@@ -1,0 +1,14 @@
+based_on = ["pl0900", "theta_shots"]
+
+# She holds no syringe.
+[parts]
+syringe = { remove = true }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x6a]] }
+
+# What it has from the angel nurse does not concern its shots.
+[plans]
+shot_in_step = { keeps_speed = { remove = true } }
+shot_in_air = { stages = { remove = true } }

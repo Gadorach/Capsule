@@ -1,0 +1,39 @@
+# A line that goes from a joint of its unit to what the unit aims at, and reaches farther and farther.
+# `extra` also gives what it gains in each tick as long as it lasts, and the joint from which it can point up.
+based_on = "swelling_line"
+
+[phases.swells.tick]
+tail = "projectile.home"
+"own.aim" = """
+let aim = unit.aim_point;
+if projectile.joint == projectile.extra.free_joint { aim } else { vector(aim.x, min(aim.y, projectile.home.y), aim.z) }
+"""
+"own.way" = "(own.aim - projectile.home).normalized"
+direction = "own.way"
+position = """
+projectile.home + own.way * (projectile.extra.gain * min(own.time, projectile.extra.ticks)).to_float()
+"""
+
+[phases.shines.tick]
+tail = "projectile.home"
+"own.aim" = """
+let aim = unit.aim_point;
+if projectile.joint == projectile.extra.free_joint { aim } else { vector(aim.x, min(aim.y, projectile.home.y), aim.z) }
+"""
+"own.way" = "(own.aim - projectile.home).normalized"
+direction = "own.way"
+position = """
+projectile.home + own.way * (projectile.extra.gain * min(own.time, projectile.extra.ticks)).to_float()
+"""
+
+[phases.shrinks.tick]
+tail = "projectile.home"
+"own.aim" = """
+let aim = unit.aim_point;
+if projectile.joint == projectile.extra.free_joint { aim } else { vector(aim.x, min(aim.y, projectile.home.y), aim.z) }
+"""
+"own.way" = "(own.aim - projectile.home).normalized"
+direction = "own.way"
+position = """
+projectile.home + own.way * (projectile.extra.gain * min(own.time, projectile.extra.ticks)).to_float()
+"""

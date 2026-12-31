@@ -1,0 +1,11 @@
+shows = ["is_player", "commander", "squad"]
+fields = [
+    { at = "commander" },
+    { at = "is_player" },
+    { at = "squad", form = "squad_member", new = { borg = "pl0100" } },
+    { at = "level", range = [0, 9] },
+    { at = "skill", range = [0, 15] },
+    { at = "repeats" },
+    { at = "manner", range = [0, 1] },
+    { at = "start.place", items = ["x", "y", "z"] }, { at = "start.facing", choices = [{ value = "centre" }, { value = "player" }, { value = "ally" }] }, { at = "start.arrival", range = [0, 3] },
+]

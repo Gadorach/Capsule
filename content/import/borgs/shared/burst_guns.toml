@@ -1,0 +1,44 @@
+# Two guns that come closer to each other to shoot at the same place, five times by themselves.
+[actions]
+shot = "planned_upper_shot"
+shot_moving = "planned_upper_shot"
+shot_in_air = "planned_upper_shot"
+
+[plans.shot]
+gun = "guns"
+needs = "shot"
+covers_legs = true
+
+[[plans.shot.stages]]
+name = "aim"
+sequence = "shot_0"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 30 }]
+
+[[plans.shot.stages]]
+exits = [
+    { mark = "any", lacks = "shot", over = "end" },
+    { mark = "any", times = 4, to = ["fire"] },
+    { mark = "any", to = ["last"] },
+]
+
+[[plans.shot.stages]]
+name = "fire"
+start = { fires = "shot" }
+exits = [{ has = "shot", to = ["aim"] }, { over = "end" }]
+
+[[plans.shot.stages]]
+name = "last"
+start = { fires = "shot", over = "end" }
+
+[plans.shot_moving]
+like = "shot"
+gun = "guns"
+needs = "shot"
+covers_legs = true
+
+[plans.shot_in_air]
+like = "shot"
+gun = "guns"
+needs = "shot"
+covers_legs = true

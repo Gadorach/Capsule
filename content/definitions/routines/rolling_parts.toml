@@ -1,0 +1,67 @@
+# Treads and wheels that go with the unit.
+# `rolling` of a part gives the joint whose way it follows when it is not the one that holds it, the axis of this
+# joint, the share of the way it takes, the least and the greatest one that count, what it is multiplied by in a
+# dash or in the air, or the one it takes in the air whatever the unit does, and what it does when the unit is thrown
+# and when it lies: `first` for some ticks, then `second` until it starts again.
+# With `turn` the part turns around its first axis by so many degrees for each unit of its way.
+# Without it, it is its surface that runs, by as many frames.
+# `airborne_way` is what its way gains in the air before the share.
+# In another of its places, for some weapons, it goes on turning from the angle it has.
+
+[start]
+"memory.lying_ticks" = "0.0"
+part_changes = "#{}"
+
+[tick]
+"memory.lying_ticks" = "if unit.stance == \"down\" { memory.lying_ticks + unit.tempo } else { 0.0 }"
+part_changes = """
+let changes = unit.part_changes;
+let strides = unit.strides;
+let walks = unit.role == "walk" || unit.role == "run";
+let dashes = unit.stance == "stepping";
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("rolling") {
+        continue;
+    }
+    let rule = part.extra.rolling;
+    let joint = if "joint" in rule { rule.joint } else { part.joint };
+    let joint = joint.to_string();
+    let covered = if joint in strides { strides[joint][rule.axis] * rule.share } else { 0.0 };
+    if "airborne_way" in rule && !unit.grounded {
+        covered += (if covered < 0.0 { -rule.airborne_way } else { rule.airborne_way }) * rule.share;
+    }
+    let pace = if unit.stance == "down" {
+        if memory.lying_ticks % rule.lying.length < rule.lying.ticks { rule.lying.first } else { rule.lying.second }
+    } else if unit.stance == "hurt" && !unit.grounded {
+        rule.thrown
+    } else if unit.grounded && !walks && !dashes || abs(covered) < rule.least {
+        0.0
+    } else if !unit.grounded && "airborne" in rule {
+        rule.airborne
+    } else {
+        let hurry = if dashes || !unit.grounded { rule.faster } else { 1.0 };
+        max(min(covered, rule.greatest), -rule.greatest) * hurry
+    };
+    if "turn" in rule {
+        let rotation = if name in changes { changes[name].rotation } else { part.rotation };
+        rotation[0] = (rotation[0] + pace * rule.turn) % 360.0;
+        let change = #{ rotation: rotation };
+        if part.contains("places") {
+            let place = part;
+            for other in part.places.values() {
+                if unit.weapon in other.weapons {
+                    place = other;
+                }
+            }
+            change.joint = place.joint;
+            change.translation = place.translation;
+            change.rotation = [rotation[0], place.rotation[1], place.rotation[2]];
+        }
+        changes[name] = change;
+    } else {
+        changes[name] = #{ pace: pace };
+    }
+}
+changes
+"""

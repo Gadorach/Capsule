@@ -1,0 +1,34 @@
+# What Discord shows of the online pages, when the mod that tells it what the player does is on.
+
+# Others can come from Discord even when nobody is there yet.
+[screens.online]
+first = [{ en = "Online", fr = "En ligne", de = "Online" }]
+second = [{ en = "Waits for friends", fr = "Attend ses amis", de = "Wartet auf Freunde" }]
+pictures = [{ name = "capsule" }]
+waits_for_others = true
+
+[screens.online_games]
+first = [{ en = "Online", fr = "En ligne", de = "Online" }]
+second = [{ en = "Chooses a game", fr = "Choisit une partie", de = "Wählt ein Spiel" }]
+pictures = [{ name = "capsule" }]
+
+[screens.online_forces]
+first = [{ en = "Online versus", fr = "Duel en ligne", de = "Online-Duell" }]
+second = [{ en = "Chooses a force", fr = "Choisit une force", de = "Wählt eine Force" }]
+pictures = [{ name = "versus" }]
+
+[screens.online_battle]
+first = [{ en = "Online versus", fr = "Duel en ligne", de = "Online-Duell" }]
+second = [{ en = "Plays {borg}", fr = "Joue {borg}", de = "Spielt {borg}" }]
+pictures = [{ name = "arena_{stage}" }, { name = "versus" }]
+badge = { name = "versus" }
+
+[screens.online_contest]
+first = [{ en = "Online match", fr = "Match en ligne", de = "Online-Match" }]
+pictures = [{ name = "versus" }]
+
+[screens.online_contest_battle]
+first = [{ en = "Online match", fr = "Match en ligne", de = "Online-Match" }]
+second = [{ en = "Plays {borg}", fr = "Joue {borg}", de = "Spielt {borg}" }]
+pictures = [{ name = "arena_{stage}" }, { name = "versus" }]
+badge = { name = "versus" }

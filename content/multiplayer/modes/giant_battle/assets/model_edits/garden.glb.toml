@@ -1,0 +1,126 @@
+[materials.0]
+colour_source = "vertex"
+is_lit = false
+added_layers = [{ texture = 0, coordinates = "surface", placement = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], wrap = ["clamp", "clamp"], target = "diffuse", colour = "multiply", alpha = "keep", amount = 1.0 }]
+[materials.0.layers.0]
+placement = [10.0, 0.0, 0.0, 10.0, 0.0, 0.0]
+
+[materials.1]
+colour_source = "vertex"
+is_lit = false
+added_layers = [{ texture = 0, coordinates = "surface", placement = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], wrap = ["clamp", "clamp"], target = "diffuse", colour = "multiply", alpha = "keep", amount = 1.0 }]
+[materials.1.layers.0]
+placement = [8.8889, 0.0, 0.0, 8.8889, 0.0, 0.0]
+
+[materials.2]
+colour_source = "vertex"
+is_lit = false
+added_layers = [{ texture = 0, coordinates = "surface", placement = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], wrap = ["clamp", "clamp"], target = "diffuse", colour = "multiply", alpha = "keep", amount = 1.0 }]
+[materials.2.layers.0]
+placement = [21.3333, 0.0, 0.0, 21.3333, 0.0, 0.0]
+
+[materials.3]
+colour_source = "vertex"
+is_lit = false
+added_layers = [{ texture = 0, coordinates = "surface", placement = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], wrap = ["clamp", "clamp"], target = "diffuse", colour = "multiply", alpha = "keep", amount = 1.0 }]
+[materials.3.layers.0]
+placement = [21.3333, 0.0, 0.0, 21.3333, 0.0, 0.0]
+
+[materials.4]
+colour_source = "vertex"
+is_lit = false
+added_layers = [{ texture = 0, coordinates = "surface", placement = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], wrap = ["clamp", "clamp"], target = "diffuse", colour = "multiply", alpha = "keep", amount = 1.0 }]
+[materials.4.layers.0]
+placement = [13.3333, 0.0, 0.0, 13.3333, 0.0, 0.0]
+
+[materials.5]
+colour_source = "vertex"
+is_lit = false
+added_layers = [{ texture = 0, coordinates = "surface", placement = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], wrap = ["clamp", "clamp"], target = "diffuse", colour = "multiply", alpha = "keep", amount = 1.0 }]
+[materials.5.layers.0]
+placement = [21.3333, 0.0, 0.0, 21.3333, 0.0, 0.0]
+
+[materials.6]
+colour_source = "vertex"
+is_lit = false
+
+[materials.7]
+colour_source = "vertex"
+is_lit = false
+
+[materials.8]
+colour_source = "vertex"
+is_lit = false
+
+[materials.9]
+colour_source = "vertex"
+is_lit = false
+
+[materials.10]
+colour_source = "vertex"
+is_lit = false
+
+[materials.11]
+colour_source = "vertex"
+is_lit = false
+
+[materials.12]
+colour_source = "vertex"
+is_lit = false
+added_layers = [{ texture = 10, coordinates = "reflection", placement = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], wrap = ["clamp", "clamp"], target = "diffuse", colour = "add", alpha = "keep", amount = 0.85 }]
+
+[materials.13]
+colour_source = "vertex"
+is_lit = false
+
+[materials.14]
+colour_source = "vertex"
+is_lit = false
+
+[materials.15]
+colour_source = "vertex"
+is_lit = false
+
+[materials.16]
+colour_source = "vertex"
+is_lit = false
+
+[materials.17]
+colour_source = "vertex"
+is_lit = false
+
+[materials.18]
+colour_source = "vertex"
+is_lit = false
+
+[materials.19]
+colour_source = "vertex"
+is_lit = false
+
+[materials.20]
+colour_source = "vertex"
+is_lit = false
+
+[materials.21]
+colour_source = "vertex"
+is_lit = false
+
+[materials.22]
+colour_source = "vertex"
+is_lit = false
+
+[materials.23]
+colour_source = "vertex"
+is_lit = false
+
+[materials.24]
+colour_source = "vertex"
+is_lit = false
+
+[materials.25]
+colour_source = "vertex"
+is_lit = false
+
+[materials.26]
+colour_source = "vertex"
+is_lit = false

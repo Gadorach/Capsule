@@ -1,0 +1,49 @@
+# The unit gets up while it turns to where it is asked to go.
+stance = "down"
+
+[enter]
+"memory.front" = "unit.facing + if borg.resilience.roll == \"reversed\" { 180.0 } else { 0.0 }"
+"memory.asked" = "angle_between(memory.front, input.heading)"
+"memory.side" = "((memory.asked / 90.0).round().to_int() + 4) % 4"
+"memory.roll" = "memory.side + if memory.lies_on_front { 4 } else { 0 }"
+"memory.turn" = """
+switch borg.resilience.roll {
+    "facing" => memory.asked,
+    "reversed" => if memory.side % 2 == 0 { -90.0 } else { 0.0 },
+    _ => [0.0, 90.0, 0.0, -90.0, -90.0, 0.0, -90.0, 0.0][memory.roll],
+}
+"""
+"memory.roll_speed" = """
+if borg.resilience.roll == "facing" {
+    8.0
+} else {
+    [20.0, 16.15, 29.6, 16.15, 29.6, 16.15, 32.0, 16.15][memory.roll]
+}
+"""
+sequence = "\"downed_\" + (8 + memory.roll)"
+facing = "memory.front"
+heading = "memory.front + memory.turn"
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+speech = "\"recovery\""
+
+# The turn takes sixteen ticks.
+[tick]
+facing = "memory.front + memory.turn * min((unit.ticks + 1.0) / 16.0, 1.0)"
+speed = "if unit.link == 2 { memory.roll_speed } else { 0.0 }"
+
+# Once on its feet, it can be hit again.
+[leave]
+safe_ticks = "0"
+
+[transitions.end]
+to = "idle"
+when = "unit.sequence_over"
+priority = 10
+
+[transitions.slip]
+to = "slip"
+when = "!unit.grounded"
+priority = 100

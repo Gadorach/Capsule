@@ -1,0 +1,55 @@
+# Parts that sway around their axes, as legs that walk or feelers.
+# `sways` of a part gives each axis, how fast it turns around it in a tick, the angle it turns back at, the side
+# it starts to, and whether it only does so while the unit walks: it is then straight in the air.
+
+[start]
+"memory.sways" = """
+let sways = #{};
+for name in borg.parts.keys() {
+    if borg.parts[name].contains("extra") && borg.parts[name].extra.contains("sways") {
+        sways[name] = borg.parts[name].extra.sways.map(|sway| #{ turn: 0.0, speed: sway.speed });
+    }
+}
+sways
+"""
+part_changes = "#{}"
+
+[tick]
+"memory.sways" = """
+let sways = memory.sways;
+let walks = unit.role == "walk" || unit.role == "run";
+for name in sways.keys() {
+    let rules = borg.parts[name].extra.sways;
+    let states = sways[name];
+    for index in 0..rules.len() {
+        let rule = rules[index];
+        let state = states[index];
+        if !rule.walks || walks {
+            state.turn += state.speed * unit.tempo;
+            if abs(state.turn) > rule.limit {
+                state.turn = if state.turn > 0.0 { rule.limit } else { -rule.limit };
+                state.speed = if state.turn > 0.0 { -rule.speed } else { rule.speed };
+            }
+        }
+        if rule.walks && !unit.grounded {
+            state.turn = 0.0;
+        }
+        states[index] = state;
+    }
+    sways[name] = states;
+}
+sways
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in memory.sways.keys() {
+    let part = borg.parts[name];
+    let rotation = part.rotation;
+    for index in 0..part.extra.sways.len() {
+        let rule = part.extra.sways[index];
+        rotation[rule.axis] += memory.sways[name][index].turn * rule.side;
+    }
+    changes[name] = #{ rotation: rotation };
+}
+changes
+"""

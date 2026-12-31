@@ -1,0 +1,32 @@
+# It only has its sword.
+based_on = "knight_strikes"
+
+# What its sequences show.
+[sights]
+small_fist_gleam = { call = 2 }
+
+# What it shows besides its body.
+[parts]
+shield = { layout = "knight_shield", table = "knight_shields", record = 0x2 }
+
+[projectiles]
+slash_2 = { table = "flying_slash", volleys = [[0x37]], changes = { from_level = 9 } }
+slash_3 = { table = "flying_slash", volleys = [[0x38]], changes = { from_level = 9 } }
+slash_4 = { table = "flying_slash", volleys = [[0x39]], changes = { from_level = 9 } }
+slash_5 = { table = "flying_slash", volleys = [[0x3a]], changes = { from_level = 9 } }
+
+[launches]
+slash_2 = { call = 1, value = 2 }
+slash_3 = { call = 1, value = 3 }
+slash_4 = { call = 1, value = 4 }
+slash_5 = { call = 1, value = 5 }
+
+[plans.near_landing]
+raises_dust = false
+stages = []
+like = "near"
+
+[plans.near_in_step]
+raises_dust = false
+stages = []
+like = "near"

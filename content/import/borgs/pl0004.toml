@@ -1,0 +1,141 @@
+# What it shows besides its body.
+[parts]
+first_wheel = { layout = "limb_part", table = "ninja_wheels", record = 0x0 }
+second_wheel = { layout = "limb_part", table = "ninja_wheels", record = 0x1 }
+
+# Its actions, by role: its attack button always strikes.
+[actions]
+shot = "planned_shot"
+shot_moving = "planned_shot"
+shot_in_step = "planned_shot"
+shot_in_air = "planned_shot"
+shot_charged = "planned_shot"
+shot_charged_in_air = "planned_shot"
+special = "planned_special"
+special_in_air = "planned_special"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "hunting_slash", volleys = [[0x21, 0x22]] }
+shot_charged = { table = "hunting_slash", volleys = [[0x23, 0x24]] }
+
+[launches]
+shot = { call = 2 }
+
+# It turns to its target with its whole body, then strikes as it goes on where it went.
+[plans.shot]
+raises_dust = false
+recovery = 1
+
+[[plans.shot.stages]]
+sequence = "shot_0"
+turns = "always"
+heading = "kept"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+exits = [{ mark = "any" }]
+
+[[plans.shot.stages]]
+pitch_damping = 0.9
+tilts = true
+heading = "kept"
+start = { falls = true }
+damping = 0.97
+exits = [
+    { landed = true, mark = "negative", over = "land" },
+    { mark = "negative", moves = true, over = "end", recovery = 0, stops = true },
+    { touched = true, moves = true, over = "end", recovery = 0, stops = true },
+    { finished = true, over = "end", recovery = 0, stops = true },
+]
+
+[plans.shot_moving]
+keeps_speed = true
+recovery = 1
+like = "shot"
+
+[plans.shot_in_step]
+keeps_speed = true
+recovery = 1
+like = "shot"
+
+[plans.shot_in_air]
+keeps_speed = true
+recovery = 1
+like = "shot"
+
+# It rides where the stick says, until the button is pressed again or something stops it.
+[plans.special]
+raises_dust = false
+recovery = 8
+
+[[plans.special.stages]]
+sequence = "special_0"
+steers = { like = "boost" }
+start = { plays_at_once = true, falls = true, effects = ["dash_dust"], glow = "long_fade" }
+effects = ["slide_dust"]
+run_share = 3
+held_sound = "held_24"
+exits = [
+    { blocked = true, blocked_ticks = 10 },
+    { ticks = 20, specials = true },
+    { ticks = 20, jumps = true, over = "jump" },
+    { ticks = 3600 },
+]
+
+[[plans.special.stages]]
+sequence = "special_1"
+effects = ["first_skid_dust", "second_skid_dust"]
+damping = 0.95
+exits = [{ drive = "positive", stops = true, moves_at_once = true }, { finished = true, over = "end" }]
+
+[[plans.special.stages]]
+exits = [{ finished = true }]
+
+[plans.special_in_air]
+raises_dust = false
+recovery = 8
+like = "special"
+
+# It spins as it throws pairs of blades all around.
+[plans.shot_charged]
+raises_dust = false
+recovery = 4
+
+[[plans.shot_charged.stages]]
+name = "leap"
+sequence = "shot_1"
+heading = "kept"
+glide = 0.95
+start = { vertical_speed = 10, gravity = 0 }
+falls_when_free = true
+exits = [{ mark = "positive", to = ["spin"] }, { mark = "negative", to = ["fall"] }]
+
+[[plans.shot_charged.stages]]
+name = "draw"
+like = "leap"
+sequence = "shot_1"
+
+[[plans.shot_charged.stages]]
+name = "spin"
+glide = 0.95
+twirl = { joint = 1, turn = -68.571, during = "marked" }
+falls_when_free = true
+exits = [{ mark = "negative", to = ["fall"] }, { ticks = 3, times = 5, to = ["throw"] }]
+
+[[plans.shot_charged.stages]]
+name = "throw"
+glide = 0.95
+twirl = { joint = 1, turn = -68.571, during = "marked" }
+start = { fires = "shot_charged", sound = 10 }
+falls_when_free = true
+exits = [{ mark = "negative", to = ["fall"] }, { ticks = 4, times = 5, to = ["throw"] }]
+
+[[plans.shot_charged.stages]]
+name = "fall"
+exits = [{ landed = true, mark = "negative", over = "land", recovery = 1 }, { ticks = 180, over = "end" }]
+
+[plans.shot_charged_in_air]
+recovery = 4
+like = "shot_charged"
+first = "draw"

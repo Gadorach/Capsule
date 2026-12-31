@@ -1,0 +1,52 @@
+# Something that turns around the place it leaves as it goes away from it, and rises or falls to its target.
+# `extra` gives how far from that place it appears, how much farther it goes in each tick, how it speeds up, how fast it
+# changes its height, how it turns, and what fades in its place at the end.
+first = "circles"
+
+[phases.circles]
+endures = ["strikes", "walls", "limits", "time", "pull"]
+is_pulled = true
+
+[phases.circles.enter]
+is_still = "true"
+"own.radius" = "projectile.extra.radius"
+"own.centre" = "projectile.position - projectile.direction * own.radius"
+direction = "vector(0, 0, 1)"
+turn = "vector(90, 0, projectile.random(256) * 1.40625)"
+
+[phases.circles.tick]
+speed = "min(projectile.speed + projectile.extra.acceleration, projectile.extra.fastest)"
+"own.across" = "cross(vector(0, 1, 0), own.centre - projectile.position).normalized"
+"own.way" = "(projectile.position + own.across * projectile.speed - own.centre).normalized"
+"own.radius" = "own.radius + projectile.extra.growth"
+"own.place" = "own.centre + own.way * own.radius"
+"own.rise" = """
+if !projectile.has_target {
+    0.0
+} else if projectile.target_point.y < own.place.y {
+    -projectile.extra.rise
+} else {
+    projectile.extra.rise
+}
+"""
+"own.next" = "own.place + vector(0, own.rise, 0)"
+"own.ends" = """
+projectile.has_met_guard || projectile.has_struck_obstacle
+    || stage.crossing(projectile.position, own.next) != ()
+"""
+position = "own.next"
+turn = "projectile.turn + vector(0, 0, projectile.extra.turn)"
+is_gone = "own.ends"
+
+[phases.circles.leave]
+leaves = """
+[#{
+    name: projectile.extra.fading,
+    direction: vector(0, -1, 0),
+    height: turned_around(vector(0, 0, 1), vector(0, -1, 0), projectile.turn.z)
+}]
+"""
+
+[phases.circles.transitions.over]
+to = "end"
+when = "projectile.is_over || projectile.is_swallowed"

@@ -1,0 +1,93 @@
+# How it moves the parts of its body, and the joints they follow.
+routines = ["rolling_parts", "settling_joint"]
+measured_joints = [7, 8]
+
+# Its body leans with the ground.
+support = [50.0, 50.0]
+
+# What it shows besides its body.
+[parts]
+treads = { layout = "tread", record = 0x2 }
+second_treads = { layout = "tread", record = 0x3 }
+missile = { layout = "arm_part", table = "tank_missiles", record = 0x0, changes = { drawn = { growth = 0.1, returns = { full = "special" } } } }
+
+# Its actions, by role.
+[actions]
+shot = "gun_shot"
+shot_moving = "gun_shot"
+shot_in_air = "gun_shot"
+special = "planned_special"
+special_in_air = "planned_special"
+
+# Guns that turn to the target by themselves.
+[guns.left]
+shot = "shot"
+joints = [
+    { joint = 6, holder = 2, yaw = [-33.75, 90.0], pitch = [-33.75, 22.5], speed = 0.2 },
+]
+
+[guns.right]
+shot = "shot_right"
+joints = [
+    { joint = 5, holder = 2, yaw = [-90.0, 33.75], pitch = [-33.75, 22.5], speed = 0.2 },
+]
+
+# What launches its missile, upright.
+[guns.launcher]
+joints = [
+    { joint = 3, holder = 2, pitch = [-90.0, 0.0], largest_turn = 1.40625, lift = {} },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+special = { table = "tall_missile", volleys = [[0]], takes = [["missile"]] }
+shot = { table = "object", volleys = [[0x9]] }
+shot_right = { table = "object", volleys = [[0x8]], ammunition = "shot" }
+
+# What its actions read.
+[extra]
+# What launches its missile shakes once the next one is there.
+settling = { shot = "special", joint = 3, height = 5.625, wave = 1170.0, height_loss = 0.02, wave_loss = 0.04 }
+gun = { turns_from = 1, aim_ticks = 11, waits_to_aim = false, changes = true, follows = true, shots = 2, held_shots = 3, reload = 6, rest = 30, recovery = 0 }
+
+# The whole unit turns to its target and puts its launcher upright, however long it takes, then the missile leaves.
+[[plans.special.stages]]
+start = { sound = 190, sound_needs = "special" }
+turns = "always"
+turn_speed = "aim"
+pace = { usual = 0.0 }
+gun = "launcher"
+exits = [{ lacks = "special", over = "end" }, { aimed = true, gun_aimed = true }]
+
+[[plans.special.stages]]
+sequence = "special_0"
+start = { fires = "special" }
+exits = [{ mark = 1, over = "end" }, { finished = true, over = "end" }]
+
+# In the air it keeps 0.98 of its speed and 0.96 of its climb at each tick, and turns twice as fast.
+[plans.special_in_air]
+keeps_speed = true
+
+[[plans.special_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+turn_share = 2.0
+motion = "air"
+pace = { usual = 0.0 }
+gun = "launcher"
+start = { acceleration = 0, gravity = 0, sound = 190, sound_needs = "special" }
+damping = 0.96
+limited = true
+braking = 1.0208333
+jets = [0]
+exits = [{ lacks = "special", over = "fall" }, { aimed = true, gun_aimed = true }]
+
+[[plans.special_in_air.stages]]
+sequence = "special_0"
+heading = "kept"
+motion = "air"
+start = { fires = "special" }
+damping = 0.96
+limited = true
+braking = 1.0208333
+exits = [{ finished = true, over = "fall" }]

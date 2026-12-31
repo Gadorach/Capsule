@@ -1,0 +1,32 @@
+# Joints that breathe across their length, and grow with what the borg has gathered.
+# `borg.extra.swelling` gives their size across, how much and how fast it breathes, their growth in a tick,
+# and how much farther the borg strikes for each thing gathered, `memory.gathered` being 1 at first.
+
+[start]
+"memory.gathered" = "1.0"
+"memory.swelling" = "#{ turn: 0.0, length: 1.0 }"
+
+[tick]
+"memory.swelling" = """
+let swelling = memory.swelling;
+swelling.turn = (swelling.turn + borg.extra.swelling.turning) % 360.0;
+swelling.length = min(swelling.length + borg.extra.swelling.growth, memory.gathered);
+swelling
+"""
+joint_sizes = """
+let rule = borg.extra.swelling;
+let sizes = unit.joint_sizes;
+let breathing = rule.across + rule.breathing * sine(memory.swelling.turn);
+for joint in rule.joints {
+    sizes[joint.to_string()] = [rule.across, breathing, memory.swelling.length];
+}
+sizes
+"""
+ranges = """
+let ranges = borg.ranges;
+let more = borg.extra.swelling.reach * memory.gathered;
+for name in ["near", "near_in_air", "near_in_boost", "special"] {
+    ranges[name] += more;
+}
+ranges
+"""

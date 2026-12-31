@@ -1,0 +1,56 @@
+# The choice between going on with the campaign, beginning a new one and playing its battles again.
+
+name = { en = "Story: menu", fr = "Histoire : menu", de = "Story: Menü", ja = "ストーリーのメニュー" }
+uses = ["choice_menu", "pieces"]
+palette = "letters"
+
+[scenes]
+menu = { file = "story01_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+fade = 32
+# Colour the menu of the title leaves.
+arriving_colour = [0.878, 0.878, 0.878]
+title = "title"
+new_campaign = "opening_film"
+campaign = "campaign"
+
+[values.hints]
+piece = 6
+place = [0.0, -32.5, -200.0]
+# Table of the texts, one row for each line of each choice.
+table = "campaign_choices"
+lines = [[128, 330], [128, 360]]
+colour = 27
+advance = 20
+
+# Choices without and with battles to play again: the place of their labels, and of the cursor on them.
+[[values.menus]]
+clears = 0
+choices = [
+    { act = "continue", piece = 3, place = [4.5, 3.5, -198.5], cursor = 3.5 },
+    { act = "begin", piece = 4, place = [4.5, -3.5, -198.5], cursor = -3.5 },
+]
+
+[[values.menus]]
+clears = 2
+choices = [
+    { act = "continue", piece = 3, place = [4.5, 7.5, -198.5], cursor = 7.5 },
+    { act = "begin", piece = 4, place = [4.5, 0.5, -198.5], cursor = 0.0 },
+    { act = "replay", piece = 5, place = [4.5, -7.5, -198.5], cursor = -7.5 },
+]
+
+# The levels of difficulty, open as the player finishes the campaign.
+[values.levels]
+count = 8
+panel = { piece = 7, place = [15.0, -3.5, -198.0], opening = 20 }
+number = { piece = 8, place = [5.0, -3.5, -197.5] }
+word = { piece = 9, place = [25.0, -3.5, -197.5] }
+up = { piece = 10, place = [5.0, 2.0, -197.0] }
+down = { piece = 10, place = [5.0, -9.0, -197.0] }
+# Ticks of the arrows, and those when they show.
+beat = 71
+shown = 50

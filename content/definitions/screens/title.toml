@@ -1,0 +1,105 @@
+# The title screen, the main menu and the options, all in the same room.
+
+name = { en = "Main menu", fr = "Menu principal", de = "Hauptmenü", ja = "メインメニュー" }
+uses = [
+    "option_volumes",
+    "window_sheet",
+    "window_frame",
+    "window_rows",
+    "window_mouse",
+    "window_board",
+    "option_pages",
+    "option_keys",
+    "option_mouse",
+    "option_board",
+    "option_screen",
+    "content_choice",
+    "title_logo",
+    "title_rights",
+    "staff_roll",
+    "accepting",
+    "pieces",
+    "contents_menu",
+    "stock_rules",
+    "campaign_rules",
+    "campaign_records",
+    "missions",
+    "prizes",
+]
+follows = ["choices"]
+# A wide window shows more of the room.
+
+[scenes]
+title = { file = "stff.pzz", entry = 0 }
+logo = { file = "capsule_logo.glb" }
+room = { file = "tl00_mdl.arc" }
+window_shapes = { file = "window_shapes.glb" }
+staff = { file = "staff00_mdl.arc" }
+
+[values]
+# Music of the title.
+music = 29
+# Models of the room that never move, in the order they are drawn.
+room = [[0, 2], [69, 82], [3, 11], [15, 27]]
+# The logo, on the desk once the introduction is over: its pieces, where it lies and its size.
+logo = { scene = "logo", pieces = [1, 2, 3, 4, 5, 6, 7, 8, 9], place = [85.6, 0.0, 1147.0], size = 0.82 }
+# The gears among them, and what they turn by at each tick, in degrees.
+logo_gears = [{ piece = 1, turn = 0.75 }]
+cursor = 56
+cursor_frame = 3
+# Moments of the movement of the camera: far from the desk, on the menu, near the options, on the options.
+camera = { away = 400, menu = 449, near_options = 549, options = 589 }
+field_of_view = 41
+# How the camera comes nearer in a high picture: how much for a picture twice as high, the ticks it takes, how far from
+# the middle the chosen gear can be on a picture 640 wide, and the share of the way to it at each tick.
+closer = { share = 0.45, ticks = 40, middle = 320.0, side = 190.0, speed = 0.15 }
+# Ticks without any input before the machines fight, and the screen that shows it.
+patience = 1800
+demonstration = "demonstration_opening"
+# Screen of each choice, its gear, the text that turns around it and its flat label.
+# The next choices are those reached with up, down, left and right.
+# The chooser is the addition, and its screen, which comes before the screen of the choice while it is on.
+choices = [
+    { screen = "story", chooser = "save_choice", gear = 41, ring = 61, label = 40, next = [1, 0, 2, 3] },
+    { screen = "challenge", gear = 43, ring = 62, label = 42, next = [1, 0, 4, 5] },
+    { screen = "versus", gear = 35, ring = 63, label = 44, next = [4, 2, 6, 0] },
+    { screen = "garage", gear = 39, ring = 59, label = 36, next = [5, 0, 1, 3] },
+    { screen = "trade", gear = 45, ring = 64, label = 46, next = [4, 2, 6, 1] },
+    { gear = 37, ring = 60, label = 38, next = [5, 3, 1, 5] },
+    { screen = "collection", gear = 66, ring = 67, label = 68, next = [6, 2, 6, 4] },
+]
+# Screens that come in place of those of the choices, by the names of these.
+instead = {}
+# Look of the choices of the contents, which come besides the gears.
+added = { dim = 0.7, growth = 0.08, pulse = 6.0, home = "title" }
+# Choice that shows the options without leaving the room.
+options_choice = 5
+# Screen of the campaign, whose rules give what a player starts with.
+campaign = "campaign"
+# Turn of the gears and of the cursor at each tick, in degrees.
+gear_turn = 2.8125
+cursor_turn = 5.625
+fade = 32
+leaving_colour = [0.878, 0.878, 0.878]
+sounds = { move = 119, accept = 122, cancel = 123, confirm = 124, refuse = 125 }
+
+# The words around the logo after the introduction: a line in front of the camera and a mark in the room.
+[values.rights]
+line = 15
+place = [0.824, -154.857, -862.24]
+turn = 90
+field_of_view = 41
+mark = 16
+# Opacity they lose at each tick.
+fading = 0.0667
+
+# What the options change.
+[values.panel]
+usual_volume = 4
+# Share of the full volume of each step of a volume.
+volumes = [0.6, 0.7, 0.8, 0.9, 1.0]
+# Pattern a gamepad answers with when its vibration comes back, as a line of the table `rumble`.
+vibration = 5
+# Music of the credits, and ticks the one before it takes to go away.
+credits_music = 24
+music_fade = 32

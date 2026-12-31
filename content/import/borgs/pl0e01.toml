@@ -1,0 +1,63 @@
+# Some of its joints lie at an angle of their own.
+routines = ["turning_joints"]
+
+# What it does: the upper body acts alone, as the unit has neither arms nor legs.
+[actions]
+shot = "planned_upper_shot"
+shot_moving = "planned_upper_shot"
+shot_in_air = "planned_upper_shot"
+special = "planned_upper_shot"
+special_in_air = "planned_upper_shot"
+
+# What it shows besides its body.
+[parts]
+first_wing = { layout = "clear_joint_part", table = "shoulder_parts", record = 0x10 }
+second_wing = { layout = "clear_joint_part", table = "shoulder_parts", record = 0x11 }
+third_wing = { layout = "clear_joint_part", table = "shoulder_parts", record = 0x12 }
+fourth_wing = { layout = "clear_joint_part", table = "shoulder_parts", record = 0x13 }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam_drone", volleys = [[[6, 0x16]], [[6, 0x17]], [[6, 0x18]], [[6, 0x19]]], is_free = true, first_there = true, takes = [["first_wing"], ["second_wing"], ["third_wing"], ["fourth_wing"]] }
+special = { table = "pouring_light", volleys = [[[0, 0], [0, 1], [0, 2], [0, 3], [1, 0], [1, 1], [1, 2], [1, 3]]] }
+
+# A wing leaves, if one is still there.
+[plans.shot]
+
+[[plans.shot.stages]]
+turns = "never"
+exits = [{ lost = ["first_wing", "second_wing", "third_wing", "fourth_wing"], ticks = 11, over = "end" }, { ticks = 1, to = ["launches"] }]
+
+[[plans.shot.stages]]
+name = "launches"
+turns = "never"
+start = { fires = "shot" }
+exits = [{ ticks = 30, over = "end" }]
+
+[plans.shot_moving]
+like = "shot"
+
+[plans.shot_in_air]
+like = "shot"
+
+# Light gathers under it, then pours down.
+[plans.special]
+
+[[plans.special.stages]]
+turns = "never"
+exits = [{ lacks = "special", ticks = 11, over = "end" }, { has = "special", ticks = 1 }]
+
+[[plans.special.stages]]
+turns = "never"
+halts = ["special"]
+start = { fires = "special" }
+exits = [{ ticks = 180, over = "end" }]
+
+[plans.special_in_air]
+like = "special"
+
+[extra]
+# It cannot shoot while its wings are all away.
+closed_when_lost = { shot = ["first_wing", "second_wing", "third_wing", "fourth_wing"] }
+# What its routine reads.
+turning_joints = { 2 = { at = [45.0, 0.0, 0.0] }, 3 = { at = [45.0, 0.0, 0.0] } }

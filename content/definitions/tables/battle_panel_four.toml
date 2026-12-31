@@ -1,0 +1,316 @@
+# What the players read over a battle with a view in each quarter of the screen.
+
+views = 4
+scene = "panel_four"
+# What covers a quarter without any unit.
+cover = 80
+elements = ["gauges", "timer", "divider"]
+seat_elements = ["boost", "health", "weapons", "threats", "combo", "burst", "plate", "alert", "reserve"]
+
+# The light each piece gets with the one that comes from everywhere: the first one, unless it is in a group here, from
+# its first piece to its last one.
+[[lights]]
+light = 1
+pieces = [[0, 1], [14, 15], [22, 26], [32, 39], [48, 59], [61, 79], [81, 86], [88, 89], [113, 116]]
+
+[[lights]]
+light = 2
+pieces = [[104, 112], [117, 117]]
+
+[[lights]]
+light = 3
+pieces = [[80, 80]]
+
+# Each element has its `hold`: how far it goes with the sides of a picture of another shape than the original, across
+# then upwards, from one side at -1 to the other at 1, staying in the middle at 0.
+[common]
+divider = { hold = [0.0, 0.0], piece = 24, place = [0.0, 0.0, -890.0] }
+
+# The two gauges start from the middle of the screen, and each bar is there twice to be symmetrical.
+[common.gauges]
+hold = [0.0, 0.0]
+far = 0.0
+length = 130.0
+turns = [0.0, 180.0]
+spacing = 9.4
+loss = { colour = [1.0, 0.878, 0.0], shade = [1.0, 0.878, 0.0] }
+
+[[common.gauges.sides]]
+bar = 0
+place = [-25.0, 0.0, -640.0]
+way = -1
+label = 3
+label_place = [-25.0, 0.0, -634.0]
+digit = 2
+digits_from = -11.3402
+digits_step = 0.0
+
+[[common.gauges.sides]]
+bar = 1
+place = [25.0, 0.0, -640.0]
+way = 1
+label = 5
+label_place = [25.0, 0.0, -634.0]
+digit = 4
+digits_from = 1.9402
+digits_step = 9.4
+
+[common.timer]
+hold = [0.0, 0.0]
+place = [0.0, 0.0, -648.4]
+# What takes the place of the dial when the battle has no end.
+endless = 113
+
+[common.timer.digits]
+size = 0.72
+places = [
+    [[0.0, -0.4307, -640.0]],
+    [[-5.3315, -0.4307, -640.0], [7.0324, 0.9238, -640.0]],
+    [[-11.5017, -0.4307, -640.0], [0.8621, 0.9238, -640.0], [12.5807, -1.4228, -640.0]],
+]
+
+[common.health]
+slide = { far = 0.0, ticks = 10 }
+
+[common.health.digits]
+size = 0.6
+places = [[-11.233, -0.046, 0.1], [-0.575, 1.412, 0.1], [9.897, -1.296, 0.1], [20.633, 1.412, 0.1]]
+
+[common.weapons]
+slide = { far = 0.0, ticks = 10 }
+
+[common.weapons.digits]
+size = 0.6
+places = [[3.8365, 9.013, 1.0], [-7.0766, 9.013, 1.0], [-17.9897, 9.013, 1.0]]
+
+# Pieces of a weapon and their places, for what the borg does with it.
+[common.weapons.kinds.plain]
+back = { piece = 98, place = [0.0, 0.0, 0.0] }
+chamber = { place = [19.6459, 0.0, 0.25] }
+
+[common.weapons.kinds.counted]
+back = { piece = 97, place = [0.0, 0.0, 0.0] }
+chamber = { place = [19.6459, 0.0, 0.25] }
+bar = { piece = 29, place = [-7.4806, 3.5, 0.5] }
+dark_bar = { piece = 101, place = [-7.4806, 3.5, 0.5] }
+
+[common.weapons.kinds.charged]
+back = { piece = 98, place = [0.0, 0.0, 0.0] }
+label = { piece = 96, place = [-10.9898, -5.0, 0.0] }
+chamber = { place = [19.6459, 0.0, 0.25] }
+charge = { piece = 90, place = [-10.9898, -5.0, 0.5] }
+mark = { piece = 27, place = [-10.9898, -5.0, 1.0] }
+
+[common.weapons.kinds.counted_charged]
+back = { piece = 28, place = [0.0, 0.0, 0.0] }
+chamber = { place = [19.6459, 0.0, 0.25] }
+bar = { piece = 29, place = [-7.4806, 3.5, 0.5] }
+dark_bar = { piece = 101, place = [-7.4806, 3.5, 0.5] }
+charge = { piece = 90, place = [-5.2, -5.0, 0.5] }
+mark = { piece = 27, place = [-5.2, -5.0, 1.0] }
+
+# The mark of a strong attack that is ready.
+[common.weapons.mark]
+size = { middle = 1.25, swing = 0.25 }
+
+[common.boost.jumps]
+step = 7.487
+size = 0.8
+
+[common.combo.rows]
+enemies = { digits = [-20.1422, -33.5889, -47.0356], digits_rise = 5.3413, shakes = [4.0, -4.0, 2.0, -2.0] }
+allies = { digits = [-19.1468, -31.166, -43.1852], digits_rise = -17.7402, label_rise = -20.8361, start = { from = -3.0597, step = -12.0192 }, shakes = [2.0, -2.0, 1.0, -1.0] }
+
+[common.alert]
+sign_shift = -34.981
+
+# The number of the player, the sign of the last borg, and the word once nothing is left to play.
+[common.plate]
+players = [61, 62, 63, 64]
+machine = { piece = 65, size = 0.6 }
+last = { piece = 100, shift = [29.2, 1.29, 0.25], growth = 4, blink = 32 }
+defeat = { piece = 43, ticks = 180, fade = 60, opacity = 0.2, slope = 8.0 }
+
+[common.reticle]
+health = { place = [24.0, 24.0] }
+name = { place = [26.4, 27.0] }
+
+[[seats]]
+
+[seats.health]
+hold = [-1.0, 0.0]
+place = [-191.0, 23.56, -649.5]
+
+[seats.weapons]
+hold = [0.0, 0.0]
+slots = [{ place = [-35.8552, 23.56, -694.5] }, { place = [-35.8552, 53.56, -694.5] }]
+
+[seats.boost]
+hold = [-0.5, 0.0]
+gauge = { place = [-112.97, 19.239, -640.0] }
+jumps = { x = -112.97, sides = [{ y = 23.4312, turn = -40.0 }, { y = 17.235, turn = 40.0 }] }
+
+[seats.threats]
+sides = [
+    { hold = [-0.5, 1.0], places = { aim = [[-116.4, 154.0468], [-116.4, 154.0468]], shot = [[-116.4, 154.5841], [-116.4, 154.5841]] } },
+    { hold = [-1.0, 0.5], places = { aim = [[-202.076, 90.1952], [-220.0, 90.1952]], shot = [[-220.0, 90.1952], [-220.0, 90.1952]] } },
+    { hold = [-0.5, 0.0], places = { aim = [[-116.4, 27.9326], [-116.4, 10.65]], shot = [[-116.4, 10.65], [-116.4, 10.65]] } },
+    { hold = [0.0, 0.5], places = { aim = [[-25.64, 90.1952], [-8.7, 90.1952]], shot = [[-8.7, 90.1952], [-8.7, 90.1952]] } },
+]
+
+[seats.combo]
+hold = [0.0, 1.0]
+place = [-23.1922, 143.432, -639.75]
+
+[seats.burst]
+hold = [-1.0, 1.0]
+place = [-201.263, 140.1068, -641.0]
+
+[seats.plate]
+hold = [-1.0, 0.0]
+place = [-206.2, 42.71, -649.5]
+defeat = { hold = [-0.5, 0.5], shift = [148.9203, -1.41, 329.5] }
+
+[seats.reserve]
+hold = [-1.0, 1.0]
+place = [-149.0329, 140.3423, -640.0]
+icon = { place = [-149.0329, 128.6623, -640.0], size = 0.48 }
+
+[seats.alert]
+hold = [-0.5, 0.0]
+places = { shot = [-106.968, 40.6429, -640.0], special = [-106.968, 62.2344, -640.0] }
+
+[[seats]]
+
+[seats.health]
+hold = [0.0, 0.0]
+place = [40.0, 23.56, -649.5]
+
+[seats.weapons]
+hold = [1.0, 0.0]
+slots = [{ place = [196.3939, 23.56, -694.5] }, { place = [196.3939, 53.56, -694.5] }]
+
+[seats.boost]
+hold = [0.5, 0.0]
+gauge = { place = [112.97, 19.239, -640.0] }
+jumps = { x = 112.97, sides = [{ y = 23.4312, turn = -40.0 }, { y = 17.235, turn = 40.0 }] }
+
+[seats.threats]
+sides = [
+    { hold = [0.5, 1.0], places = { aim = [[116.4, 154.0468], [116.4, 154.0468]], shot = [[116.4, 154.5841], [116.4, 154.5841]] } },
+    { hold = [0.0, 0.5], places = { aim = [[25.64, 90.1952], [8.7, 90.1952]], shot = [[7.7, 90.1952], [8.7, 90.1952]] } },
+    { hold = [0.5, 0.0], places = { aim = [[116.4, 27.9326], [116.4, 10.65]], shot = [[116.4, 10.65], [116.4, 10.65]] } },
+    { hold = [1.0, 0.5], places = { aim = [[202.076, 90.1952], [220.0, 90.1952]], shot = [[220.0, 90.1952], [220.0, 90.1952]] } },
+]
+
+[seats.combo]
+hold = [1.0, 1.0]
+place = [205.4578, 143.432, -639.75]
+
+[seats.burst]
+hold = [0.0, 1.0]
+place = [28.7879, 140.1068, -641.0]
+
+[seats.plate]
+hold = [0.0, 0.0]
+place = [24.8, 42.71, -649.5]
+defeat = { hold = [0.5, 0.5], shift = [32.4797, -1.41, 329.5] }
+
+[seats.reserve]
+hold = [0.0, 1.0]
+place = [81.018, 140.3423, -640.0]
+icon = { place = [81.018, 128.6623, -640.0], size = 0.48 }
+
+[seats.alert]
+hold = [0.5, 0.0]
+places = { shot = [119.6876, 40.6429, -640.0], special = [119.6876, 62.2344, -640.0] }
+
+[[seats]]
+
+[seats.health]
+hold = [-1.0, -1.0]
+place = [-191.0, -151.0, -649.5]
+
+[seats.weapons]
+hold = [0.0, -1.0]
+slots = [{ place = [-35.8552, -151.0, -694.5] }, { place = [-35.8552, -121.0, -694.5] }]
+
+[seats.boost]
+hold = [-0.5, -1.0]
+gauge = { place = [-112.97, -152.476, -640.0] }
+jumps = { x = -112.97, sides = [{ y = -148.2838, turn = -40.0 }, { y = -154.48, turn = 40.0 }] }
+
+[seats.threats]
+sides = [
+    { hold = [-0.5, 0.0], places = { aim = [[-116.4, -18.6032], [-116.4, -18.6032]], shot = [[-116.4, -17.806], [-116.4, -17.806]] } },
+    { hold = [-1.0, -0.5], places = { aim = [[-202.076, -84.0], [-220.0, -84.0]], shot = [[-220.0, -84.0], [-220.0, -84.0]] } },
+    { hold = [-0.5, -1.0], places = { aim = [[-116.4, -141.203], [-116.4, -157.84]], shot = [[-116.4, -157.84], [-116.4, -157.84]] } },
+    { hold = [0.0, -0.5], places = { aim = [[-25.64, -84.0], [-8.7, -84.0]], shot = [[-8.7, -84.0], [-8.7, -84.0]] } },
+]
+
+[seats.combo]
+hold = [0.0, 0.0]
+place = [-23.1922, -28.917, -639.75]
+
+[seats.burst]
+hold = [-1.0, 0.0]
+place = [-201.263, -33.159, -641.0]
+
+[seats.plate]
+hold = [-1.0, -1.0]
+place = [-206.2, -131.85, -649.5]
+defeat = { hold = [-0.5, -0.5], shift = [148.9203, 87.63, 329.5] }
+
+[seats.reserve]
+hold = [-1.0, 0.0]
+place = [-149.0329, -32.9235, -640.0]
+icon = { place = [-149.0329, -44.6035, -640.0], size = 0.48 }
+
+[seats.alert]
+hold = [-0.5, -1.0]
+places = { shot = [-106.968, -130.27, -640.0], special = [-106.968, -108.679, -640.0] }
+
+[[seats]]
+
+[seats.health]
+hold = [0.0, -1.0]
+place = [40.0, -151.0, -649.5]
+
+[seats.weapons]
+hold = [1.0, -1.0]
+slots = [{ place = [196.3939, -151.0, -694.5] }, { place = [196.3939, -121.0, -694.5] }]
+
+[seats.boost]
+hold = [0.5, -1.0]
+gauge = { place = [112.97, -152.476, -640.0] }
+jumps = { x = 112.97, sides = [{ y = -148.2838, turn = -40.0 }, { y = -154.48, turn = 40.0 }] }
+
+[seats.threats]
+sides = [
+    { hold = [0.5, 0.0], places = { aim = [[116.4, -18.6032], [116.4, -18.6032]], shot = [[116.4, -17.806], [116.4, -17.806]] } },
+    { hold = [0.0, -0.5], places = { aim = [[25.64, -84.0], [8.7, -84.0]], shot = [[8.7, -84.0], [8.7, -84.0]] } },
+    { hold = [0.5, -1.0], places = { aim = [[116.4, -141.203], [116.4, -157.84]], shot = [[116.4, -157.84], [116.4, -157.84]] } },
+    { hold = [1.0, -0.5], places = { aim = [[202.076, -84.0], [220.0, -84.0]], shot = [[220.0, -84.0], [220.0, -84.0]] } },
+]
+
+[seats.combo]
+hold = [1.0, 0.0]
+place = [205.4578, -28.917, -639.75]
+
+[seats.burst]
+hold = [0.0, 0.0]
+place = [28.7879, -33.159, -641.0]
+
+[seats.plate]
+hold = [0.0, -1.0]
+place = [24.8, -131.85, -649.5]
+defeat = { hold = [0.5, -0.5], shift = [32.4797, 87.63, 329.5] }
+
+[seats.reserve]
+hold = [0.0, 0.0]
+place = [81.018, -32.9235, -640.0]
+icon = { place = [81.018, -44.6035, -640.0], size = 0.48 }
+
+[seats.alert]
+hold = [0.5, -1.0]
+places = { shot = [119.6876, -130.27, -640.0], special = [119.6876, -108.679, -640.0] }

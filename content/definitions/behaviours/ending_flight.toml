@@ -1,0 +1,13 @@
+# Something that leaves something in its place once it has lasted its ticks or leaves the stage, as it does when it strikes.
+# `extra` gives what it leaves.
+first = "flies"
+
+[phases.flies]
+endures = ["limits", "time"]
+
+[phases.flies.leave]
+leaves = "[#{ name: projectile.extra.end, direction: projectile.direction, height: projectile.height }]"
+
+[phases.flies.transitions.over]
+to = "end"
+when = "projectile.is_over || projectile.is_outside"

@@ -1,0 +1,48 @@
+based_on = ["burst_guns", "lobbed_pair"]
+
+# How it moves the parts of its body, and the joints they follow.
+routines = ["rolling_parts"]
+measured_joints = [28, 29]
+
+# What it shows besides its body.
+[parts]
+treads = { layout = "tread", record = 0xa, changes = { extra = { rolling = { axis = 1, share = -1.0 } } } }
+second_treads = { layout = "tread", record = 0xb, changes = { extra = { rolling = { axis = 1, share = -1.0 } } } }
+
+# Borgs it turns into: with its special attack, with its near attack, and when it is thrown to the ground.
+[forms]
+ground = "pl0626"
+air = "pl0626"
+
+# Its actions, by role.
+[actions]
+special = "transform"
+special_moving = "transform"
+special_in_air = "transform_in_air"
+shot_charged = "planned_shot"
+shot_charged_in_air = "planned_shot"
+
+# Sequence of each attack.
+[attacks]
+special = "special_1"
+special_in_air = "special_1"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x5b, 0x5c]] }
+shot_charged = { table = "lobbed", volleys = [[0x15, 0x16]] }
+
+[plans.shot_charged]
+like = "lobbed_pair"
+
+[plans.shot_charged_in_air]
+like = "lobbed_pair"
+
+# Its turret turns to the target, and its two cannons turn to each other.
+[guns.guns]
+shot = "shot"
+joints = [
+    { joint = 13, holder = 0, measured_from = "body", upright_axis = "-z", tilt_axis = "-x", yaw = [-180.0, 180.0], pitch = [-45.0, 45.0], speed = 1.0, largest_turn = 16.875, kept_turn = 0.96, is_reset = false },
+    { joint = 24, holder = 13, measured_from = "holder", ahead_axis = "-y", upright_axis = "z", yaw = [-45.0, 0.0], speed = 1.0, is_secondary = true, is_reset = false },
+    { joint = 26, holder = 13, measured_from = "holder", ahead_axis = "-y", upright_axis = "z", yaw = [0.0, 45.0], speed = 1.0, is_secondary = true, is_reset = false },
+]

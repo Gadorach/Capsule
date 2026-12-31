@@ -1,0 +1,71 @@
+# A missile that rises straight on, flies high over the middle of the way to its goal, then falls on it.
+# `extra` gives how far its goal is without a target, the ticks of its rise, how it speeds up then and how fast it goes,
+# how it turns over the middle of its way, how high that is, how near it goes and for how many ticks at most, how it
+# speeds up and turns as it falls, how high above the ground it bursts, and what is left where it bursts.
+# It also gives how high above its goal the mark that shows it is, and how fast the mark throbs.
+first = "rises"
+
+# Only a ceiling stops it.
+[phases.rises]
+endures = ["walls", "time"]
+
+[phases.rises.enter]
+"own.far" = """
+if projectile.has_target {
+    projectile.target_point
+} else {
+    stage.inside(projectile.position + forward(unit.facing) * projectile.extra.distance)
+}
+"""
+"own.goal" = "vector(own.far.x, stage.floor(own.far, projectile.extra.step), own.far.z)"
+"own.mark" = "own.goal + vector(0, projectile.extra.mark_height, 0)"
+"own.bursts" = "false"
+speed = "min(projectile.speed + projectile.extra.gain, projectile.extra.fastest)"
+
+[phases.rises.tick]
+"own.bursts" = """
+stage.crossing(projectile.position, projectile.position + projectile.direction * projectile.speed) != ()
+    && projectile.position.y + projectile.direction.y * projectile.speed
+        >= stage.ceiling(projectile.position, projectile.position.y)
+"""
+speed = "min(projectile.speed + projectile.extra.gain, projectile.extra.fastest)"
+leaves = "if own.bursts { [projectile.extra.blast] } else { [] }"
+pieces = "#{ mark: #{ position: own.mark, frame: 0.5 + 0.5 * sine(projectile.ticks * projectile.extra.mark_pace) } }"
+is_gone = "own.bursts"
+
+[phases.rises.transitions.over]
+to = "crosses"
+when = "projectile.phase_ticks >= projectile.extra.straight"
+
+[phases.crosses]
+endures = ["time"]
+
+[phases.crosses.enter]
+"own.middle" = """
+let way = own.goal - projectile.position;
+projectile.position + vector(way.x * 0.5, projectile.extra.height, way.z * 0.5)
+"""
+
+[phases.crosses.tick]
+direction = "turned_to(projectile.direction, own.middle - projectile.position, projectile.extra.turn)"
+pieces = "#{ mark: #{ position: own.mark, frame: 0.5 + 0.5 * sine(projectile.ticks * projectile.extra.mark_pace) } }"
+
+[phases.crosses.transitions.there]
+to = "falls"
+when = """
+(own.middle - projectile.position).length <= projectile.extra.near
+    || projectile.phase_ticks >= projectile.extra.longest
+"""
+
+[phases.falls]
+endures = ["time"]
+
+[phases.falls.tick]
+speed = "min(projectile.speed + projectile.extra.falling_gain, projectile.extra.fastest_fall)"
+direction = "turned_to(projectile.direction, own.goal - projectile.position, projectile.extra.falling_turn)"
+"own.lands" = """
+projectile.position.y <= stage.floor(projectile.position, projectile.extra.margin) + projectile.extra.margin
+"""
+leaves = "if own.lands { [projectile.extra.blast] } else { [] }"
+pieces = "#{ mark: #{ position: own.mark, frame: 0.5 + 0.5 * sine(projectile.ticks * projectile.extra.mark_pace) } }"
+is_gone = "own.lands"

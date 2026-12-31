@@ -1,0 +1,12 @@
+# The same knight in other colours.
+based_on = "pl0200"
+
+[parts]
+shield = { layout = "knight_shield", table = "knight_shields", record = 0x1 }
+
+[projectiles]
+special = { table = "thrown_shield", volleys = [[1]], sound = 0xbb, takes = [["shield"]], gives_back = true }
+
+# Its blade throws no wave.
+[launches]
+remove = true

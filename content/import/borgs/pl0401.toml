@@ -1,0 +1,155 @@
+# Its drills turn faster while they work, and those of its hands spring out when they come back.
+routines = ["springing_returns", "hastening_drills"]
+
+# What it shows besides its body.
+[parts]
+right_hand_of_drill = { layout = "drill_hand", record = 0x0, changes = { drawn = { returns = { full = "shot" } } } }
+right_drill = { layout = "hand_drill", record = 0x0, changes = { drawn = { returns = { full = "shot" } } } }
+left_hand_of_drill = { layout = "drill_hand", record = 0x1, changes = { drawn = { returns = { full = "shot" } } } }
+left_drill = { layout = "hand_drill", record = 0x1, changes = { drawn = { returns = { full = "shot" } } } }
+right_shoulder_drill = { layout = "body_drill", record = 0x1 }
+left_shoulder_drill = { layout = "body_drill", record = 0x0 }
+right_foot_drill = { layout = "body_drill", record = 0x3 }
+left_foot_drill = { layout = "body_drill", record = 0x2 }
+head_drill = { layout = "body_drill", record = 0x4 }
+
+# Its actions, by role.
+[actions]
+shot = "arm_shot"
+shot_moving = "arm_shot"
+shot_in_air = "arm_shot"
+near = "near_slide"
+near_in_step = "near_dash"
+near_landing = "near_dash"
+near_in_air = "planned_strike"
+special = "special_burrow"
+special_in_air = "special_burrow"
+
+# Sequence of each attack.
+[attacks]
+shot = "shot_0"
+shot_fire = "shot_1"
+shot_end = "shot_2"
+near = "near_0"
+near_2 = "near_1"
+near_3 = "near_2"
+near_in_step = "near_5"
+near_in_step_end = "near_6"
+near_landing = "near_3"
+near_landing_end = "near_4"
+special = "special_0"
+special_2 = "special_1"
+special_3 = "special_2"
+special_4 = "special_3"
+special_5 = "special_4"
+special_in_air = "special_0"
+special_in_air_2 = "special_1"
+special_in_air_3 = "special_2"
+special_in_air_4 = "special_3"
+special_in_air_5 = "special_4"
+
+# How its drills turn.
+[extra.drills]
+gain = 5.0
+kept = 0.96
+slowest = 2.0
+fastest = 45.0
+sound = "drill"
+
+# What its actions read.
+[extra.near_in_step]
+momentum = 0.98
+plays_early = true
+ticks = 20
+share = 1.0
+reach = 250.0
+slowdown = 0.98
+marked_rate = 0.0
+follows = true
+leaves_touched = false
+strike_slowdown = 0.98
+end_slowdown = 0.95
+
+[extra.near_landing]
+momentum = 0.98
+plays_early = true
+ticks = 20
+share = 1.0
+reach = 250.0
+slowdown = 0.98
+marked_rate = 0.0
+follows = true
+leaves_touched = false
+strike_slowdown = 0.98
+end_slowdown = 0.95
+
+# What its steps throw up as it runs.
+[extra]
+step_effects = ["dirt_first_step", "dirt_second_step"]
+
+# What its other steps throw up, by the number its sequences give for it.
+[sights]
+dirt_first_step = { call = 0 }
+dirt_second_step = { call = 1 }
+
+[extra.special_burrow]
+down = 20.0
+fall_ticks = 180
+depth = 400.0
+ticks = 48
+reach = 300.0
+out = 25.0
+least_climb = 45.0
+free_ticks = 10
+most_presses = 30
+slows = 20.0
+pitch = 0.96
+momentum = 0.95
+
+# What it shoots: the table of the disc, then the records of each shot in turn with the places they leave from.
+[projectiles]
+shot = { table = "flying_drill", volleys = [[[0, 0]], [[0, 1]]], takes = [["right_hand_of_drill", "right_drill"], ["left_hand_of_drill", "left_drill"]] }
+
+# It dives at a place above its target, then falls.
+[plans.near_in_air]
+range = "near_in_air"
+
+[[plans.near_in_air.stages]]
+sequence = "near_7"
+turns = "always"
+motion = "air"
+glide = 0.95
+pace = { blended = 0.0 }
+start = { speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [
+    { aimed = true, blind = true, to = ["dives_blindly"] },
+    { aimed = true },
+    { ticks = 59 },
+]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+seeks = { share = 0.083333336, above = 100, ahead = 0 }
+start = { gravity = 0 }
+exits = [
+    { touched = true, to = ["falls"] },
+    { gap = 1, to = ["falls"] },
+    { ticks = 60, to = ["falls"] },
+]
+
+[[plans.near_in_air.stages]]
+name = "dives_blindly"
+motion = "air"
+start = { way_ticks = 60, way_share = 2, falls = true }
+exits = [{ touched = true }, { ticks = 60 }]
+
+[[plans.near_in_air.stages]]
+name = "falls"
+motion = "air"
+start = { falls = true, acceleration_share = -0.03125 }
+exits = [{ landed = true, over = "land", recovery = 1 }, { finished = true }]
+
+[[plans.near_in_air.stages]]
+sequence = "near_8"
+motion = "air"
+exits = [{ landed = true, over = "land", recovery = 1 }, { finished = true, over = "fall" }]

@@ -1,0 +1,22 @@
+# A hit in the air pushes the unit back.
+stance = "hurt"
+motion = "air"
+
+[enter]
+sequence = "if memory.keeps_guard { \"flinch_14\" } else { \"flinch_13\" }"
+facing = "if memory.keeps_guard { unit.hit.heading + 180.0 } else { unit.facing }"
+speed = "7.0 * memory.push * unit.hit.scale / unit.hit.taker.scale"
+acceleration = "unit.speed / -20.0"
+vertical_speed = "0"
+gravity = "borg.movement.gravity.falling"
+heading = "unit.hit.heading"
+
+[transitions.recovers]
+to = "land"
+when = "unit.sequence_finished && memory.keeps_guard"
+priority = 11
+
+[transitions.end]
+to = "fall"
+when = "unit.sequence_finished"
+priority = 10

@@ -1,0 +1,128 @@
+# The unit keeps its momentum while it turns, dashes to its target, strikes and takes off.
+# The borg gives in `extra`, under the name of the role: `reach` and `ticks` of the dash, `speed` and `gravity` of the rise.
+# With `kicks`, it goes on with `near_kick` in the air once its strike has touched.
+stance = "striking"
+motion = "air"
+
+[enter]
+"memory.way" = "borg.extra[unit.role]"
+sequence = "borg.attacks[unit.role]"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+"memory.phase" = "\"turn\""
+"memory.phase_ticks" = "0"
+"memory.is_aimed" = "false"
+"memory.has_struck" = "false"
+"memory.is_there" = "false"
+"memory.dash_speed" = "0.0"
+"memory.is_pressed" = "false"
+"memory.has_touched" = "false"
+# A target that is too far is not attacked: the unit goes straight ahead.
+"memory.sees" = "unit.has_target && unit.target_distance <= unit.ranges.near"
+"memory.aim" = "unit.heading"
+
+# It takes off in the tick after the one its sequence says so in.
+# It is there as soon as its last movement has taken it there, and its strike goes on from this tick.
+[begin]
+"memory.has_struck" = "memory.phase == \"strike\" && unit.link > 0"
+"memory.is_there" = """
+memory.phase == "dash" && (memory.phase_ticks >= memory.way.ticks
+    || memory.sees && unit.has_target && (unit.was_touching_target || unit.target_distance <= memory.way.reach))
+"""
+is_paused = "unit.is_paused && !memory.is_there"
+
+[tick]
+"memory.follows" = "memory.sees && unit.has_target"
+"memory.waited" = "memory.phase_ticks + 1"
+"memory.last_phase" = "memory.phase"
+"memory.phase" = """
+if memory.phase == "turn" && (memory.is_aimed || memory.waited > 60 + 1) {
+    "dash"
+} else if memory.is_there {
+    "strike"
+} else if memory.has_struck {
+    "rise"
+} else {
+    memory.phase
+}
+"""
+"memory.changes" = "memory.phase != memory.last_phase"
+"memory.phase_ticks" = "if memory.changes { 1 } else { memory.waited }"
+# It glides on before it turns, except in its first tick, then turns before it moves.
+"memory.aim" = """
+if !memory.follows {
+    memory.aim
+} else if memory.phase == "turn" && unit.ticks > 0 {
+    unit.target_heading_after_glide
+} else {
+    unit.target_heading
+}
+"""
+"memory.is_aimed" = """
+unit.ticks > 0 && abs(angle_between(unit.facing, memory.aim)) <= borg.aim.strike_turn_rate
+"""
+facing = """
+if memory.phase == "turn" || memory.phase == "dash" {
+    approach(unit.facing, memory.aim, borg.aim.strike_turn_rate)
+} else {
+    unit.facing
+}
+"""
+# Another attack needs a press as it goes up, and a hit.
+"memory.is_pressed" = "memory.is_pressed || memory.phase == \"rise\" && input.attack_pressed"
+"memory.has_touched" = "memory.has_touched || memory.phase != \"turn\" && unit.has_touched"
+"memory.kicks" = """
+memory.phase == "rise" && unit.link < 0 && memory.is_pressed && memory.has_touched
+    && memory.way.contains("kicks") && memory.way.kicks
+"""
+# The way to cover is the one that is left as its turn ends.
+"memory.dash_speed" = """
+if memory.phase != "turn" {
+    memory.dash_speed
+} else if memory.follows {
+    unit.target_gap * unit.drive / memory.way.ticks
+} else {
+    unit.ranges.near / memory.way.ticks
+}
+"""
+glide = "if memory.phase == \"turn\" { 0.95 } else { 0.0 }"
+heading = "if memory.phase == \"turn\" { unit.heading } else { unit.facing }"
+speed = """
+switch memory.phase {
+    "turn" => 0.0,
+    "dash" if memory.changes => memory.dash_speed * 0.95,
+    "strike" if memory.changes => unit.speed * 0.25 * 0.95,
+    "rise" => 0.0,
+    _ => unit.speed * 0.95,
+}
+"""
+vertical_speed = "if memory.phase == \"rise\" && memory.changes { memory.way.speed } else { unit.vertical_speed }"
+gravity = "if memory.phase == \"rise\" { memory.way.gravity } else { 0.0 }"
+# The strike waits for the end of the dash.
+is_paused = "(memory.phase == \"turn\" || memory.phase == \"dash\") && unit.mark != 0 && !unit.blending"
+# It raises dust as it takes off, and as it slides.
+effect = """
+if memory.phase == "strike" && unit.link > 0 {
+    "dash_dust"
+} else if memory.raises_dust && unit.speed > memory.dust_speed {
+    "slide_dust"
+}
+"""
+
+[transitions.land]
+to = "land"
+when = "memory.phase == \"rise\" && unit.grounded && unit.vertical_speed < 0.0"
+priority = 100
+is_end = true
+
+[transitions.kick]
+to = "near_kick"
+when = "memory.kicks"
+priority = 90
+
+[transitions.end]
+to = "fall"
+when = "unit.sequence_over"
+priority = 10
+is_end = true

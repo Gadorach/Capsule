@@ -1,0 +1,194 @@
+# Lighter and faster than the one it comes from, with more shots, and beams that follow in place of the rush.
+based_on = "pl0615"
+experience = [10, 30, 60, 100, 150, 210, 280, 360, 450]
+name_pictures = { remove = true }
+# Its level and its colour do not change what it can shoot.
+ammunition_levels = { remove = true }
+
+[name]
+de = "G BLAU"
+en = "G BLUE"
+fr = "G BLEU"
+
+[sheet]
+strengths = [2, 5, 4, 8]
+# The last attack is not one of its own.
+attacks = [24, 4, 24, 24, -1]
+attack_names = [
+    { de = "BLAUE SALVE", en = "BLUE BURST", fr = "RAFALE BLEUE" },
+    { de = "BLITZFAUST", en = "FLASH PUNCH", fr = "POING ÉCLAIR" },
+    { de = "BLAUE BOMBE", en = "BLUE BOMB", fr = "BOMBE BLEUE" },
+    { de = "VIER STRAHLEN", en = "FOUR BEAMS", fr = "QUATRE RAYONS" },
+]
+
+# A line has twenty letters.
+[sheet.story]
+de = """
+G Blau trainiert
+heimlich am Rand der
+Badewanne.
+Er ist leichter als
+G Rot, läuft
+schneller und
+schießt länger.
+Seine vier Strahlen
+folgen ihrem Ziel
+ohne Pause!"""
+en = """
+G Blue trains in
+secret on the edge
+of the bathtub.
+Lighter than G Red,
+he runs faster and
+fires for longer.
+His four beams
+follow their target
+without rest!"""
+fr = """
+G Bleu s'entraîne
+en secret au bord de
+la baignoire.
+Plus léger que
+G Rouge, il court
+plus vite et tire
+plus longtemps.
+Ses quatre rayons
+suivent leur cible
+sans relâche !"""
+
+[icon.scene]
+dye = "g_blue"
+
+[health]
+normal = [180, 190, 200, 210, 220, 230, 240, 250, 260, 270]
+
+[appearances.normal]
+dye = "g_blue"
+
+[movement.run]
+speed = 14.0
+
+[movement.dash.forward]
+speed = 28.0
+
+[movement.dash.side]
+speed = 28.0
+
+[movement.dash.back]
+speed = 28.0
+
+[body]
+weight = 170.0
+
+[ammunition.shot]
+initial = 8
+maximum = 8
+reload_ticks = 150
+
+[ammunition.special]
+initial = 3
+maximum = 3
+reload = "when_empty"
+reload_ticks = 300
+
+[weapons.shot]
+charge = 45.0
+
+[ranges]
+special = 7000.0
+special_in_air = 7000.0
+special_in_boost = 7000.0
+
+[actions]
+special = "planned_special"
+special_in_air = "planned_special"
+
+[plans.special]
+like = "floating_beam"
+fires = "special"
+
+[plans.special_in_air]
+like = "floating_beam"
+fires = "special"
+
+[projectiles.shot.beam.picture.scene]
+dye = "g_blue"
+
+[projectiles.shot_charged.piece.scene]
+dye = "g_blue"
+
+# Four beams that spread before they follow their target.
+[projectiles.special]
+ammunition = "special"
+with = ["special_with_1", "special_with_2", "special_with_3"]
+joint = 3
+offset = [40.0, 20.0, 40.0]
+turn = [0.0, 28.0, 0.0]
+speed = 45.0
+acceleration = 1.0
+maximum_speed = 110.0
+size = 1.0
+lifetime = 240
+aim_angle = 180.0
+swing = "swing_0"
+sound = 185
+muzzle = 8
+is_pulled = true
+homing = { delay = 12, period = 1, turn = 1.4, release_distance = 150.0 }
+beam = { piece_length = 22.0, length = 700.0, picture = { piece = 0, scene = { file = "efct00_mdl.arc", dye = "g_blue" } } }
+
+[projectiles.special_with_1]
+joint = 3
+offset = [-40.0, 20.0, 40.0]
+turn = [0.0, -28.0, 0.0]
+speed = 45.0
+acceleration = 1.0
+maximum_speed = 110.0
+size = 1.0
+lifetime = 240
+aim_angle = 180.0
+swing = "swing_0"
+sound = 185
+muzzle = 8
+is_pulled = true
+homing = { delay = 12, period = 1, turn = 1.4, release_distance = 150.0 }
+beam = { piece_length = 22.0, length = 700.0, picture = { piece = 0, scene = { file = "efct00_mdl.arc", dye = "g_blue" } } }
+
+[projectiles.special_with_2]
+joint = 3
+offset = [40.0, 45.0, 30.0]
+turn = [-24.0, 12.0, 0.0]
+speed = 45.0
+acceleration = 1.0
+maximum_speed = 110.0
+size = 1.0
+lifetime = 240
+aim_angle = 180.0
+swing = "swing_0"
+sound = 185
+muzzle = 8
+is_pulled = true
+homing = { delay = 12, period = 1, turn = 1.4, release_distance = 150.0 }
+beam = { piece_length = 22.0, length = 700.0, picture = { piece = 0, scene = { file = "efct00_mdl.arc", dye = "g_blue" } } }
+
+[projectiles.special_with_3]
+joint = 3
+offset = [-40.0, 45.0, 30.0]
+turn = [-24.0, -12.0, 0.0]
+speed = 45.0
+acceleration = 1.0
+maximum_speed = 110.0
+size = 1.0
+lifetime = 240
+aim_angle = 180.0
+swing = "swing_0"
+sound = 185
+muzzle = 8
+is_pulled = true
+homing = { delay = 12, period = 1, turn = 1.4, release_distance = 150.0 }
+beam = { piece_length = 22.0, length = 700.0, picture = { piece = 0, scene = { file = "efct00_mdl.arc", dye = "g_blue" } } }
+
+[tactics.attacks.special]
+kind = "shot"
+press = "once"
+reach = 7000.0

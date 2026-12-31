@@ -1,0 +1,19 @@
+# The stars that go around the head of a dizzy unit.
+scene = { file = "efct00_mdl.arc" }
+keeps_axes = true
+spot = { joint = "head", counts_bulk = true, follows = true }
+
+[[pieces]]
+piece = 147
+facing = "camera"
+orbit = { offset = [0.0, 30.0, 100.0], start = 0.0, turn = 3.999, rise = 20.0, rise_turn = 8.998 }
+
+[[pieces]]
+piece = 148
+facing = "camera"
+orbit = { offset = [0.0, 30.0, 100.0], start = 120.0, turn = 3.999, rise = 20.0, rise_turn = 8.998 }
+
+[[pieces]]
+piece = 149
+facing = "camera"
+orbit = { offset = [0.0, 30.0, 100.0], start = 240.0, turn = 3.999, rise = 20.0, rise_turn = 8.998 }

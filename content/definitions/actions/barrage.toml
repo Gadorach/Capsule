@@ -1,0 +1,73 @@
+# A unit that the stick turns shoots with two guns at once, each in its own time.
+stance = "shooting"
+
+[enter]
+"memory.barrage" = "borg.extra.barrage"
+"memory.is_in_air" = "!unit.grounded"
+"memory.place" = "if memory.is_in_air { memory.barrage.air } else { memory.barrage.ground }"
+"memory.phase" = "\"shoots\""
+"memory.shots" = "0"
+"memory.wait" = "0"
+"memory.other_wait" = "0"
+"memory.was_held" = "false"
+"memory.rest" = "0"
+sequence = "memory.place.sequence"
+flies = "memory.is_in_air"
+speed = "if memory.is_in_air { unit.speed } else { 0.0 }"
+acceleration = "0"
+gravity = "0"
+
+[tick]
+speed = "unit.speed * memory.barrage.damping"
+vertical_speed = "unit.vertical_speed * memory.barrage.vertical_damping"
+"memory.shoots" = "unit.ticks > 0 && memory.phase == \"shoots\""
+facing = """
+if memory.shoots && input.moves {
+    turn(unit.facing, input.heading, borg.movement[memory.place.steers_like].turn_rate)
+} else {
+    unit.facing
+}
+"""
+"memory.fires" = "memory.shoots && memory.wait == 0"
+"memory.shots" = "if memory.fires { memory.shots + 1 } else { memory.shots }"
+# The button held between two shots makes the burst longer.
+"memory.most_shots" = "if memory.was_held { memory.barrage.held_shots } else { memory.barrage.shots }"
+"memory.is_empty" = "unit.ammunition.shot == 0"
+"memory.is_last" = "memory.fires && (memory.is_empty || memory.shots >= memory.most_shots)"
+"memory.was_held" = "!memory.fires && (memory.was_held || memory.shoots && input.attack)"
+# The other gun shoots as soon as it is in place.
+"memory.is_in_place" = "memory.shoots && !memory.is_last && unit.has_aimed_gun"
+"memory.fires_other" = "memory.is_in_place && memory.other_wait == 0"
+"memory.is_over" = "memory.is_last || memory.fires_other && memory.is_empty"
+"memory.wait" = "if memory.fires { memory.barrage.period - 1 } else { max(memory.wait - 1, 0) }"
+"memory.other_wait" = """
+if memory.fires_other {
+    memory.barrage.other_period - 1
+} else if memory.is_in_place {
+    memory.other_wait - 1
+} else {
+    memory.other_wait
+}
+"""
+fire = """
+let shots = [];
+if memory.fires { shots.push("shot"); }
+if memory.fires_other { shots.push("other_shot"); }
+shots
+"""
+"memory.rest" = "if memory.phase == \"rests\" { memory.rest + 1 } else { 0 }"
+"memory.phase" = "if memory.is_over { \"rests\" } else { memory.phase }"
+gun = "memory.place.gun"
+holds_gun = "memory.phase == \"rests\""
+
+[transitions.end]
+to = "idle"
+when = "memory.rest >= memory.barrage.rest && !memory.is_in_air"
+priority = 90
+is_end = true
+
+[transitions.fall]
+to = "fall"
+when = "memory.rest >= memory.barrage.rest && memory.is_in_air"
+priority = 90
+is_end = true

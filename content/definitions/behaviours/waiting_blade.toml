@@ -1,0 +1,69 @@
+# A blade that grows at a place around the target of its unit, stays there, then goes to it.
+# `extra` gives the angles of that place around the target, up or down then around, how far it is from its body, how the
+# blade grows in each tick, how long it waits at least and at most, and what it becomes.
+first = "appears"
+
+[phases.appears]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.appears.enter]
+is_still = "true"
+"own.share" = "projectile.extra.growth"
+"own.wait" = "projectile.extra.wait + projectile.random(projectile.extra.chance)"
+"own.side" = """
+turned_around(
+    turned_around(vector(0, 0, 1), vector(1, 0, 0), projectile.extra.around[0]),
+    vector(0, 1, 0),
+    projectile.extra.around[1]
+)
+"""
+stretch = "vector(own.share, own.share, own.share)"
+height = "own.side * -1.0"
+direction = "cross(cross(projectile.height, vector(0, 1, 0)), projectile.height).normalized"
+
+[phases.appears.transitions.there]
+to = "waits"
+when = "projectile.has_target"
+priority = 10
+
+[phases.appears.transitions.lost]
+to = "end"
+when = "true"
+
+# It stays at the same place from its target.
+[phases.waits]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.waits.enter]
+"own.away" = "own.side * (projectile.target_hip_height * projectile.extra.reach + projectile.extra.distance)"
+
+[phases.waits.tick]
+"own.share" = "min(own.share + projectile.extra.growth, 1.0)"
+stretch = "vector(own.share, own.share, own.share)"
+position = "if projectile.has_target { projectile.target_point + own.away } else { projectile.position }"
+"own.leaves" = "projectile.has_target && !projectile.is_outside && projectile.ticks + 1 >= own.wait"
+# Its height is the way it goes to its target.
+leaves = """
+if own.leaves {
+    [#{
+        name: projectile.extra.blade,
+        direction: projectile.height,
+        height: vector(projectile.height.y, projectile.height.z, projectile.height.x)
+    }]
+} else {
+    []
+}
+"""
+is_gone = "own.leaves"
+
+[phases.waits.transitions.lost]
+to = "shrinks"
+when = "!projectile.has_target || projectile.is_outside"
+
+[phases.shrinks]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.shrinks.tick]
+"own.share" = "own.share - projectile.extra.growth"
+stretch = "vector(max(own.share, 0.0), max(own.share, 0.0), max(own.share, 0.0))"
+is_gone = "own.share < 0.0"

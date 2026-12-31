@@ -1,0 +1,48 @@
+# A line that goes out of a joint of its unit and turns from under it to ahead, whatever its target does.
+# It strikes each unit once, all along from the start, and stops at the stage at its widest, where blasts rise.
+# `extra` also gives the angle under the joint it starts at, in degrees, how long it keeps it, what each tick takes from
+# it afterwards, the blast, and what flashes on what it strikes.
+based_on = "swelling_line"
+first = "turns"
+
+[phases.turns]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.turns.enter]
+is_still = "true"
+"own.widest" = "projectile.size"
+"own.share" = "0.0"
+"own.left" = "projectile.extra.swell"
+"own.time" = "0"
+swing = "projectile.later_swing"
+strikes_along = "true"
+
+[phases.turns.tick]
+"own.time" = "own.time + 1"
+"own.left" = "own.left - 1"
+"own.share" = "if own.left > 0 { min(own.share + 1.0 / own.left, 1.0) } else { 1.0 }"
+size = "own.widest * own.share"
+tail = "projectile.home"
+"own.angle" = """
+projectile.extra.angle - projectile.extra.step * max(own.time - projectile.extra.still, 0).to_float()
+"""
+"own.end" = "projectile.at_home(turned(vector(0, 0, 1), own.angle, 0.0, 0.0) * borg.ranges.shot)"
+"own.met" = "if own.share < 1.0 { () } else { stage.crossing(projectile.tail, own.end) }"
+position = "if own.met == () { own.end } else { own.met.place }"
+leaves = """
+let left = [];
+if own.met != () { left.push(#{ name: projectile.extra.blast, position: own.met.place }); }
+if own.share >= 1.0 && projectile.has_struck {
+    left.push(#{ name: projectile.extra.flash, position: projectile.contact });
+}
+left
+"""
+direction = "(projectile.position - projectile.home).normalized"
+
+[phases.turns.transitions.cut]
+to = "shrinks"
+when = "unit.stance == \"hurt\" || unit.stance == \"down\""
+
+[phases.turns.transitions.over]
+to = "shrinks"
+when = "own.time >= projectile.extra.ticks"

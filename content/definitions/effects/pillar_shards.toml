@@ -1,0 +1,5 @@
+# A pillar of ice, in pieces.
+keeps_size = true
+
+[spot]
+offset = [0.0, 200.0, 0.0]

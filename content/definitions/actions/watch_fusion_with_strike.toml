@@ -1,0 +1,5 @@
+# The unit is a part of the borg another one moves, which shows itself with one of its strikes.
+based_on = "watch_fusion"
+
+[enter]
+camera = "\"gathering\""

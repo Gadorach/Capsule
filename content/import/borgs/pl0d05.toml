@@ -1,0 +1,47 @@
+# It floats above the ground, and has rings that lift its allies onto it.
+routines = ["floating_body", "kept_projectile"]
+
+# What it shows besides its body.
+[parts]
+bomb = { layout = "joint_part", table = "attacker_bombs", record = 0x1, changes = { drawn = { growth = 0.1, returns = { full = "special" } } } }
+
+# Its actions, by role.
+[actions]
+shot = "gun_shot"
+shot_moving = "gun_shot"
+shot_in_air = "gun_shot"
+special = "planned_upper_shot"
+special_in_air = "planned_upper_shot"
+
+# Guns that turn to the target by themselves.
+[guns.nose]
+shot = "shot"
+joints = [
+    { joint = 8, holder = 1, yaw = [0.0, 0.0], pitch = [0.0, 90.0], speed = 0.2 },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x10], [0x11]] }
+special = { table = "attacker_bomb", volleys = [[1]], takes = [["bomb"]] }
+rings = { table = "lifting_rings", reads = "attacker_rings", volleys = [[1]], is_free = true }
+
+# What its actions read.
+[extra]
+floating = { height = 70.0 }
+kept_projectile = "rings"
+gun = { aim_ticks = 10, waits_to_aim = false, changes = false, follows = false, shots = 1, held_shots = 10, counts_presses = true, reload = 10, rest = 30, recovery = 0 }
+
+# It lets its bomb go.
+[plans.special]
+raises_dust = false
+
+[[plans.special.stages]]
+exits = [{ ticks = 1 }]
+
+[[plans.special.stages]]
+start = { fires = "special" }
+exits = [{ ticks = 30 }]
+
+[plans.special_in_air]
+like = "special"

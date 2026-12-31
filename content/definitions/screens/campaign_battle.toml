@@ -1,0 +1,168 @@
+# What is shown over a battle of the campaign, from its first moment to the way back to the map.
+
+name = { en = "Story: battle", fr = "Histoire : combat", de = "Story: Kampf", ja = "ストーリーのバトル" }
+preview = { needs_game = true }
+uses = [
+    "battle_lead",
+    "battle_bars",
+    "battle_defeats",
+    "battle_end",
+    "battle_panel",
+    "battle_gauges",
+    "battle_slide",
+    "battle_health",
+    "battle_weapons",
+    "battle_timer",
+    "battle_boost",
+    "battle_threats",
+    "battle_combo",
+    "battle_reticle",
+    "battle_burst",
+    "battle_plate",
+    "battle_alert",
+    "battle_reserve",
+    "battle_banner",
+    "battle_musics",
+    "battle_faces",
+    "battle_names",
+    "burst_portraits",
+    "battle_pause",
+    "battle_results",
+    "results_board",
+    "results_rows",
+    "results_word",
+    "results_prompt",
+    "results_sums",
+    "results_medals",
+    "results_speakers",
+    "results_plate",
+    "story_scene",
+    "lesson",
+    "pieces",
+    "missions",
+]
+palette = "letters"
+
+[scenes]
+panel_one = { file = "ckpt00_mdl.arc" }
+lesson = { file = "fmg00_mdl.arc" }
+results = { file = "rpot00_mdl.arc" }
+objective_00 = { file = "cnd000_mdl.arc" }
+objective_01 = { file = "cnd001_mdl.arc" }
+objective_02 = { file = "cnd002_mdl.arc" }
+# Commanders after the battle, by their numbers in base 16.
+joy_00 = { file = "face0003_mdl.arc" }
+joy_01 = { file = "face0103_mdl.arc" }
+joy_02 = { file = "face0203_mdl.arc" }
+joy_03 = { file = "face0303_mdl.arc" }
+joy_04 = { file = "face0403_mdl.arc" }
+joy_05 = { file = "face0503_mdl.arc" }
+joy_06 = { file = "face0603_mdl.arc" }
+joy_07 = { file = "face0703_mdl.arc" }
+joy_08 = { file = "face0803_mdl.arc" }
+joy_09 = { file = "face0903_mdl.arc" }
+joy_0a = { file = "face0a03_mdl.arc" }
+joy_0b = { file = "face0b03_mdl.arc" }
+joy_0c = { file = "face0c03_mdl.arc" }
+joy_0d = { file = "face0d03_mdl.arc" }
+sorrow_00 = { file = "face0004_mdl.arc" }
+sorrow_01 = { file = "face0104_mdl.arc" }
+sorrow_02 = { file = "face0204_mdl.arc" }
+sorrow_03 = { file = "face0304_mdl.arc" }
+sorrow_04 = { file = "face0404_mdl.arc" }
+sorrow_05 = { file = "face0504_mdl.arc" }
+sorrow_06 = { file = "face0604_mdl.arc" }
+sorrow_07 = { file = "face0704_mdl.arc" }
+sorrow_08 = { file = "face0804_mdl.arc" }
+sorrow_09 = { file = "face0904_mdl.arc" }
+sorrow_0a = { file = "face0a04_mdl.arc" }
+sorrow_0b = { file = "face0b04_mdl.arc" }
+sorrow_0c = { file = "face0c04_mdl.arc" }
+sorrow_0d = { file = "face0d04_mdl.arc" }
+calm_01 = { file = "face0100_mdl.arc" }
+calm_02 = { file = "face0200_mdl.arc" }
+calm_03 = { file = "face0300_mdl.arc" }
+calm_04 = { file = "face0400_mdl.arc" }
+calm_05 = { file = "face0500_mdl.arc" }
+calm_06 = { file = "face0600_mdl.arc" }
+calm_07 = { file = "face0700_mdl.arc" }
+calm_08 = { file = "face0800_mdl.arc" }
+calm_09 = { file = "face0900_mdl.arc" }
+calm_0a = { file = "face0a00_mdl.arc" }
+calm_0b = { file = "face0b00_mdl.arc" }
+calm_0c = { file = "face0c00_mdl.arc" }
+calm_0d = { file = "face0d00_mdl.arc" }
+dismay_01 = { file = "face0105_mdl.arc" }
+dismay_02 = { file = "face0205_mdl.arc" }
+dismay_03 = { file = "face0305_mdl.arc" }
+dismay_04 = { file = "face0405_mdl.arc" }
+dismay_05 = { file = "face0505_mdl.arc" }
+dismay_06 = { file = "face0605_mdl.arc" }
+dismay_07 = { file = "face0705_mdl.arc" }
+dismay_08 = { file = "face0805_mdl.arc" }
+dismay_09 = { file = "face0905_mdl.arc" }
+dismay_0a = { file = "face0a05_mdl.arc" }
+dismay_0b = { file = "face0b05_mdl.arc" }
+dismay_0c = { file = "face0c05_mdl.arc" }
+dismay_0d = { file = "face0d05_mdl.arc" }
+# Faces of those who speak in the battle.
+face_00 = { file = "face0002_mdl.arc" }
+face_01 = { file = "face0102_mdl.arc" }
+face_02 = { file = "face0202_mdl.arc" }
+face_03 = { file = "face0302_mdl.arc" }
+face_04 = { file = "face0402_mdl.arc" }
+face_05 = { file = "face0502_mdl.arc" }
+face_06 = { file = "face0602_mdl.arc" }
+face_07 = { file = "face0702_mdl.arc" }
+face_08 = { file = "face0802_mdl.arc" }
+face_09 = { file = "face0902_mdl.arc" }
+face_10 = { file = "face0a02_mdl.arc" }
+face_11 = { file = "face0b02_mdl.arc" }
+face_12 = { file = "face0c02_mdl.arc" }
+face_13 = { file = "face0d02_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+lessons = { file = "msg01.mdt" }
+
+[values]
+next = "campaign"
+fade = 32
+sounds = { start = 0x176 }
+# Ticks the music takes to go away before the one the battle asks for.
+music_fade = 32
+# The scenes of what must be done, in the order of the numbers of the objectives.
+objectives = ["objective_00", "objective_01", "objective_02"]
+# Borgs that count as those they are made of when they are defeated.
+made_of = { pl0503 = ["pl0505", "pl0506"] }
+# What the last enemy says before it falls, by the number of its voice and those of its sentences.
+last_words = { borg = "pl0e04", speaker = 18, clips = [19, 20, 21] }
+# Commanders who have a picture after the battle, the player having the number 0.
+speakers = { first = 1, last = 13, others = 2 }
+
+# The faces of those who speak, by the numbers of their voices, the second one under the first one.
+# A face grows and goes away by the same height in each tick, and a mouth without any known movement has a beat of its own.
+[values.faces]
+scenes = [
+    "face_00",
+    "face_01",
+    "face_02",
+    "face_03",
+    "face_04",
+    "face_05",
+    "face_06",
+    "face_07",
+    "face_08",
+    "face_09",
+    "face_10",
+    "face_11",
+    "face_12",
+    "face_13",
+]
+# How far they go with the sides of a picture of another shape than the original, across then upwards.
+hold = [1.0, 0.0]
+place = [170, 49, -620]
+step = -80
+size = 0.7
+growth = 0.175
+beat = 3

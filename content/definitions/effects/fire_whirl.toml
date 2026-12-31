@@ -1,0 +1,6 @@
+# The fire that covers a unit as it leaps, spinning.
+spot = { joint = 1, turns_with_joint = true, offset = [0.0, 100.0, 0.0], follows = true }
+
+[[pieces]]
+piece = 13
+frame = 0.0

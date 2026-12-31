@@ -1,0 +1,28 @@
+based_on = ["girl_shot", "girl_near", "girl_cannon"]
+routines = ["kept_weapon", "gliding_parts", "turning_parts"]
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "clear_part", changes = { part = 8, joint = 7, drawn = { weapons = [0, 2] } } }
+spinner = { layout = "string_spinner", record = 0x0 }
+spinner_blade = { layout = "string_spinner", record = 0x1 }
+
+[attacks]
+cannon = "special_2"
+cannon_in_air = "special_3"
+
+# What its plans count.
+[extra]
+series = 3
+following_shots = 0
+held_shots = 2
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x5a]] }
+special = { table = "charge_beam", volleys = [[0xf]] }
+
+# The weapon it has at first, which it keeps until its sequences name another one, and the numbers that name none.
+[extra.kept_weapon]
+first = 2
+none = [0, 255]

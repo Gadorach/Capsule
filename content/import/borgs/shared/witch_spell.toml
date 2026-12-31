@@ -1,0 +1,151 @@
+# The spell that follows its target, a special attack of the witches.
+[actions]
+special = "planned_strike"
+special_in_step = "planned_strike"
+special_in_air = "planned_strike"
+special_in_boost = "planned_strike"
+
+# It hops while it turns to its target, then lets its spell go.
+[plans.special]
+raises_dust = false
+recovery = 20
+
+[[plans.special.stages]]
+sequence = "special_0"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+braking = 0.95
+start = { vertical_speed = 5, gravity = -0.2 }
+pace = { linked = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+braking = 0.95
+exits = [{ mark = 1, link = 1, moves_at_once = true }]
+
+[[plans.special.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+braking = 0.95
+start = { fires = "special" }
+exits = [{ finished = true, over = "fall" }]
+
+[plans.special_in_step]
+like = "special"
+keeps_speed = true
+recovery = 20
+
+# In the air it goes up again if it has a spell left, and glides once it has let it go.
+[plans.special_in_air]
+keeps_speed = true
+recovery = 0
+
+[[plans.special_in_air.stages]]
+sequence = "special_1"
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+heading = "kept"
+tilts = true
+motion = "air"
+start = { lifts = [{ has = "special", adds = 7, gravity = -0.2 }, { above = 0, has = "special", adds = 15, gravity = -0.2 }] }
+pace = { linked = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special_in_air.stages]]
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+heading = "kept"
+tilts = true
+motion = "air"
+exits = [{ mark = 1, link = 1, moves_at_once = true }]
+
+[[plans.special_in_air.stages]]
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+heading = "kept"
+tilts = true
+motion = "air"
+start = { fires = "special", falls = true }
+exits = [{}]
+
+# It slows down from the tick after the one its spell leaves in.
+[[plans.special_in_air.stages]]
+name = "glides"
+pitch_damping = 0.8
+tilts = true
+heading = "kept"
+motion = "air"
+braking = 0.95
+exits = [{ landed = true, over = "fall" }, { mark = -1, moves_at_once = true }]
+
+# It can already do something else, or go on as it was down to the ground.
+[[plans.special_in_air.stages]]
+pitch_damping = 0.8
+tilts = true
+heading = "kept"
+motion = "air"
+braking = 0.95
+lets_act = true
+exits = [{ landed = true, over = "fall" }]
+
+# Its boost lifts it as much whatever its height was doing.
+[plans.special_in_boost]
+keeps_speed = true
+
+[[plans.special_in_boost.stages]]
+sequence = "special_1"
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+heading = "kept"
+motion = "air"
+start = { lifts = [{ has = "special", adds = 13, gravity = -0.2 }] }
+pace = { linked = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special_in_boost.stages]]
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+heading = "kept"
+motion = "air"
+exits = [{ mark = 1, link = 1, moves_at_once = true }]
+
+[[plans.special_in_boost.stages]]
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+heading = "kept"
+tilts = true
+motion = "air"
+start = { fires = "special", falls = true }
+exits = [{}]
+
+# It slows down from the tick after the one its spell leaves in.
+[[plans.special_in_boost.stages]]
+pitch_damping = 0.8
+tilts = true
+heading = "kept"
+motion = "air"
+braking = 0.95
+exits = [{ landed = true, over = "fall" }, { mark = -1, moves_at_once = true }]
+
+# It can already do something else, or go on as it was down to the ground.
+[[plans.special_in_boost.stages]]
+pitch_damping = 0.8
+tilts = true
+heading = "kept"
+motion = "air"
+braking = 0.95
+lets_act = true
+exits = [{ landed = true, over = "fall" }]

@@ -1,0 +1,24 @@
+# The jump that puts the unit back on its feet after a fall.
+clip = "air_jump"
+stance = "airborne"
+motion = "air"
+
+[enter]
+"memory.length" = "borg.movement.air_jump.ticks"
+"memory.action_time" = "0.0"
+gravity = "borg.movement.gravity.rising"
+speed = "if input.moves { borg.movement.jump.forward_speed * 0.5 } else { 0 }"
+vertical_speed = "borg.movement.air_jump.speed - unit.gravity * memory.length"
+heading = "if input.moves { input.heading } else { unit.facing }"
+
+[tick]
+# The bigger the unit has grown, the longer its jump lasts.
+"memory.action_time" = "memory.action_time + unit.clip_time"
+
+[leave]
+"memory.falls_as" = "\"second_fall\""
+
+[transitions.fall]
+to = "fall"
+when = "memory.action_time >= memory.length"
+priority = 10

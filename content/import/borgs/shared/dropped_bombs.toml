@@ -1,0 +1,9 @@
+# A machine drops what it carries while it goes on flying.
+[plans.dropped_bombs]
+
+[[plans.dropped_bombs.stages]]
+exits = [{ ticks = 1 }]
+
+[[plans.dropped_bombs.stages]]
+start = { fires = "bombs" }
+exits = [{ ticks = 30 }]

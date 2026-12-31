@@ -1,0 +1,16 @@
+# The guns of a machine dragon, which leave its body one after the other whatever its legs do.
+# Each one takes the ammunition itself when it shoots.
+[actions]
+special = "planned_upper_shot"
+special_in_air = "planned_upper_shot"
+
+[plans.special]
+recovery = 20
+
+[[plans.special.stages]]
+start = { fires = "special" }
+exits = [{ ticks = 1 }]
+
+[plans.special_in_air]
+like = "special"
+recovery = 20

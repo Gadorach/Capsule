@@ -1,0 +1,24 @@
+# A flame that stays at a joint of its unit for the ticks of `extra`, which gives its sizes by tick.
+# Chance turns it in one of the ways of `extra`, which share a turn.
+first = "burns"
+
+[phases.burns]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.burns.enter]
+is_still = "true"
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+turn = "vector(0.0, 0.0, projectile.random(projectile.extra.turns) * 360.0 / projectile.extra.turns)"
+stretch = "track(projectile.extra.sizes, 0)"
+
+[phases.burns.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+stretch = "track(projectile.extra.sizes, projectile.phase_ticks)"
+
+[phases.burns.transitions.over]
+to = "end"
+when = "projectile.phase_ticks > projectile.extra.ticks"

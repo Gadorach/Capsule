@@ -1,0 +1,13 @@
+# Something that grows and throbs as it flies, and leaves a flash where it appears.
+# `extra` gives its sizes by tick as it throbs, the ticks of a throb, how much it grows in a tick, and its flash.
+first = "flies"
+
+[phases.flies.enter]
+stretch = "vector(0, 0, 0)"
+leaves = "[#{ name: projectile.extra.flash, direction: projectile.direction, height: projectile.height }]"
+
+[phases.flies.tick]
+stretch = """
+track(projectile.extra.sizes, projectile.phase_ticks % projectile.extra.period)
+    * min(projectile.phase_ticks * projectile.extra.growth, 1.0)
+"""

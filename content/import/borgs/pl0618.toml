@@ -1,0 +1,86 @@
+based_on = "recoil"
+
+# How it moves the parts of its body.
+routines = ["turning_parts"]
+
+# What it shows besides its body.
+[parts]
+rotor = { layout = "tread", record = 0xc, changes = { extra = { turning = { axis = 0, usual = 2.0, hurried = 5.0 } } } }
+second_rotor = { layout = "tread", record = 0xd, changes = { extra = { turning = { axis = 0, usual = 2.0, hurried = 5.0 } } } }
+gun = { layout = "weapon_part", record = 0x6 }
+second_gun = { layout = "weapon_part", record = 0x7 }
+
+# Its actions, by role.
+[actions]
+shot = "burst_shot"
+shot_moving = "burst_shot"
+shot_in_air = "burst_shot"
+near = "near_combo"
+near_in_step = "near_combo"
+near_landing = "near_combo"
+near_in_air = "near_flight"
+near_in_boost = "near_flight"
+special = "planned_special"
+special_in_air = "planned_special"
+
+# Sequence of each attack.
+[attacks]
+near = "near_0"
+near_2 = "near_1"
+near_3 = "near_2"
+near_in_step = "near_3"
+near_landing = "near_0"
+near_landing_2 = "near_1"
+near_landing_3 = "near_2"
+near_in_air = "near_4"
+near_in_boost = "near_4"
+
+# Guns that turn to the target by themselves.
+[guns.turret]
+shot = "shot"
+joints = [
+    { joint = 12, holder = 0, yaw = [-101.25, 101.25], speed = 1.0, largest_turn = 5.625 },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x4b, 0x4c]] }
+special = { table = "rolling_shell", volleys = [[[1, 2], [1, 3]]], sound = 0xba }
+
+# What its actions read.
+[extra]
+burst = { gun = "turret", shot = "shot", aim = 0, shots = 5, reload = 6, recovery = 6, stops_to_move = true }
+near = { reach = 300.0, ticks = 20, slowdown = 0.95 }
+near_in_step = { reach = 300.0, ticks = 20, slowdown = 0.95 }
+near_landing = { reach = 300.0, ticks = 20, slowdown = 0.95 }
+
+[extra.near_in_air]
+turn_ticks = 30
+turn_slowdown = 0.95
+speed = 40.0
+reach = 300.0
+ticks = 20
+glide_ticks = 0
+glide_slowdown = 1.0
+slowdown = 0.9
+
+[extra.near_in_boost]
+turn_ticks = 30
+turn_slowdown = 0.95
+speed = 40.0
+reach = 300.0
+ticks = 20
+glide_ticks = 0
+glide_slowdown = 1.0
+slowdown = 0.9
+
+[plans.special]
+like = "recoil"
+fires = "special"
+recovery = 1
+
+[plans.special_in_air]
+halves_tilt = true
+like = "tilted_recoil"
+fires = "special"
+recovery = 1

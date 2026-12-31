@@ -1,0 +1,31 @@
+# What the player reads over a battle chosen without any screen, which goes on as long as the player wants.
+
+name = { en = "Chosen battle", fr = "Combat choisi", de = "Gewählter Kampf", ja = "えらんだバトル" }
+preview = { needs_game = true }
+uses = [
+    "battle_panel",
+    "battle_gauges",
+    "battle_slide",
+    "battle_health",
+    "battle_weapons",
+    "battle_timer",
+    "battle_boost",
+    "battle_threats",
+    "battle_combo",
+    "battle_reticle",
+    "battle_burst",
+    "battle_plate",
+    "battle_alert",
+    "battle_reserve",
+    "battle_banner",
+    "pieces",
+]
+palette = "letters"
+
+[scenes]
+panel_one = { file = "ckpt00_mdl.arc" }
+panel_two = { file = "ckpt01_mdl.arc" }
+panel_four = { file = "ckpt02_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }

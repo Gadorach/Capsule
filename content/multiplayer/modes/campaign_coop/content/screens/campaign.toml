@@ -1,0 +1,4 @@
+# The players gather before the battles that need no choice of a force.
+
+[values]
+battle = "coop_players"

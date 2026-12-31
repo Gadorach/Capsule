@@ -1,0 +1,19 @@
+kind = "sounds"
+order = 11
+
+[start]
+base = "sound_027"
+copy_without = ["number"]
+
+[preview]
+screen = "listening"
+arguments = { what = "sound", name = "{id}" }
+is_only_heard = true
+
+[[pages]]
+name = "sound"
+fields = [
+    { at = "layers", form = "sound_layer", items = ["layer"] },
+    { at = "ends" },
+    { at = "number", range = [0, 9999] },
+]

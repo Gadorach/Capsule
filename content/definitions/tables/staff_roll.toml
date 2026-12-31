@@ -1,0 +1,51 @@
+# How the names of those who made the game go up, their lines being on the disc.
+
+# The screen that is behind them.
+screen = 0
+speed = 2.0
+# Height where a line goes away.
+top = 836.0
+turn = -32.3108
+# Kind of the line that ends the roll.
+end = 9
+
+# The letters, from the first one of the longest line.
+[words]
+place = [658.193, 140.0, -410.583]
+step = [18.5927, 11.761]
+columns = 25
+# Code of the first letter of the list of the letters.
+first_code = 32
+# The line under the letters, which the disc does not have: the letter that is drawn in its place, and how much lower.
+low_line = { letter = "_", like = "-", drop = 13.0 }
+
+# The kinds that are pictures, from the first one.
+[pictures]
+first = 5
+place = [875.5, 140.0, -271.0]
+
+# The picture that stays at a height for some ticks once it is alone.
+[last]
+kind = 5
+height = 425.0
+ticks = 60
+
+# Those whom this version of the game owes something to, before the lines of the disc and written as they are.
+# The capital letter with an accent of the disc is `~`.
+[[own]]
+text = { en = "20MENUS", fr = "20MENUS", de = "20MENUES" }
+
+[[own]]
+text = { en = "12Cyber_mp4" }
+
+[[own]]
+text = { en = "20REVERSE ENGINEERING", fr = "20R~TRO-ING~NIERIE" }
+
+[[own]]
+text = { en = "11CrystalPixel" }
+
+[[own]]
+text = { en = "11GGLinnk" }
+
+[[own]]
+text = { en = "13Algoflash" }

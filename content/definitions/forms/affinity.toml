@@ -1,0 +1,3 @@
+kind = "affinities"
+order = 7
+called = { positions = { kind = "tables", id = "affinity_names", at = "rows" }, shows = "text" }

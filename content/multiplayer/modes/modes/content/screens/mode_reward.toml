@@ -1,0 +1,69 @@
+# What a player takes after a victory, each thing being shown with a borg.
+
+name = { en = "Modes: reward", fr = "Modes : récompense", de = "Modi: Belohnung", ja = "モードのほうび" }
+preview = { needs_game = true }
+uses = ["mode_run", "mode_board", "mode_bubble", "mode_offer", "mode_rewards", "menu_words", "accepting", "pieces"]
+palette = "letters"
+
+[scenes]
+menu = { file = "vsel01_mdl.arc" }
+story = { file = "story01_mdl.arc" }
+lights = { file = "deck00_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+music = 21
+fade = 30
+sounds = { move = 119, accept = 122, taken = 124 }
+sheet = "borg_sheet"
+# Ticks the borg that is taken is seen before the next battle.
+taking = 70
+
+[values.board]
+scene = "menu"
+field_of_view = 41
+back = { piece = 98, ticks = 120, look = 1.0 }
+hints = { rows = [9, 1], places = [-51.2569, 18.9526] }
+# The word of the button that shows the borg, in place of the one among the pieces of its hint.
+hint_word = 1
+words = [{ hint = 0, style = "mode_hints", size = 0.62, offset = [7.0, 0.0, 0.1], text = { en = "INFO", fr = "INFOS", de = "INFOS", ja = "くわしく" } }]
+
+[values.heading]
+style = "menus"
+place = [0.0, 94.0, -300.0]
+size = 0.62
+most = 270.0
+# Whose turn it is when there are two players, in front of the borgs.
+player = { style = "mode_player", place = [0.0, 35.4, -198.0], size = 0.38, most = 57.0 }
+
+# The borgs, side by side, each one in the middle of its place.
+[values.offers]
+lights = "lights"
+rules = "battle"
+clip = "idle"
+pose = "victory"
+field_of_view = 41
+distance = 400.0
+height = 40.0
+step = 118.0
+# Share of its sheet by which a borg goes down.
+sinking = 0.5
+# How a borg is seen from its place, and how much it turns in each tick once it is chosen.
+turn = 1.2
+size = { aside = 0.55, chosen = 0.75, share = 0.2 }
+cost = { en = "{0} GF   Lv {1}", fr = "{0} GF   Nv {1}", de = "{0} GF   St {1}", ja = "{0} GF　レベル {1}" }
+
+# The bubble that tells what the chosen one is.
+[values.told]
+scene = "story"
+field_of_view = 30
+bubble = { piece = 6, place = [0.0, -29.5, -200.0], scale = [1.0, 0.95] }
+advance = 20.0
+room = 384.0
+lines = [
+    { place = [128, 312], colour = 27, size = 1.0 },
+    { place = [128, 339], colour = 27, size = 0.85 },
+    { place = [128, 363], colour = 21, size = 0.85 },
+]

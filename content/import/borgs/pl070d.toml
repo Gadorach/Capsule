@@ -1,0 +1,11 @@
+based_on = "pl070c"
+
+# Its two blades face the same way as it does.
+[parts]
+blade.changes.follows.turning.remove = true
+second_blade.changes.follows.turning.remove = true
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+# Its blades shoot first, and stay where they are.
+shot = { table = "beam", volleys = [[0x62, 0x62, 0x61]], from = ["blade", "second_blade"], takes = [], gives_back = false }

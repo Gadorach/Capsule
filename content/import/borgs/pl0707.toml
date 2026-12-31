@@ -1,0 +1,44 @@
+based_on = "pl0704"
+
+# The hands of its clock turn, faster as it leaps in the air.
+routines = ["turning_parts"]
+
+# What it shows besides its body.
+[parts]
+hand = { layout = "own_part", changes = { part = 4, joint = 3, translation = [0.0, 47.0, -50.0], extra = { turning = { axis = 2, usual = 1.4996, hurried_in = ["air_jump_start"], hurried = 4.9988 } } } }
+second_hand = { layout = "own_part", changes = { part = 5, joint = 3, translation = [0.0, 8.5, -50.0], extra = { turning = { axis = 2, usual = 2.9993, hurried_in = ["air_jump_start"], hurried = 9.9976 } } } }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "blade_wave", volleys = [[4]] }
+
+[extra]
+closed_while_stopped = ["special_charged"]
+
+# It turns and tilts to its target, then stops the time for everyone else.
+[plans.special_charged]
+raises_dust = false
+recovery = 8
+
+[[plans.special_charged.stages]]
+sequence = "special_1"
+turns = "always"
+pitches = "always"
+tilts = true
+pace = { blended = 0.0 }
+glide = 0.95
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special_charged.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+exits = [{ link = "any" }]
+
+[[plans.special_charged.stages]]
+start = { stops_time = 300 }
+tilts = true
+pitch_damping = 0.9
+falls_when_free = true
+exits = [{ mark = "negative", airborne = true, over = "fall" }, { finished = true, over = "end" }]

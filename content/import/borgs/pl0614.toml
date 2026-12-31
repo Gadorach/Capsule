@@ -1,0 +1,65 @@
+routines = ["rolling_parts"]
+measured_joints = [0]
+
+# Its body leans with the ground.
+support = [50.0, 50.0]
+
+# What it shows besides its body.
+[parts]
+left_fist = { layout = "tank_limb", record = 0x0 }
+right_fist = { layout = "tank_limb", record = 0x1 }
+left_foot = { layout = "tank_limb", record = 0x2 }
+right_foot = { layout = "tank_limb", record = 0x3 }
+
+# Borgs it turns into: with its special attack, with its near attack, and when it is thrown to the ground.
+[forms]
+ground = "pl0613"
+air = "pl0613"
+near = "pl0613"
+base = "pl0613"
+
+# What its actions read.
+[extra]
+burst = { gun = "cannons", shot = "shot", aim = 10, shots = 5, reload = 4, recovery = 4, stops_to_move = false, stops_empty = true }
+shot_charged = { gun = "cannons", shot = "shot_charged", aim = 10, shots = 1, reload = 16, recovery = 4, stops_to_move = false }
+shot_charged_in_step = { gun = "cannons", shot = "shot_charged", aim = 10, shots = 1, reload = 16, recovery = 4, stops_to_move = false }
+shot_charged_landing = { gun = "cannons", shot = "shot_charged", aim = 10, shots = 1, reload = 16, recovery = 4, stops_to_move = false }
+shot_charged_in_air = { gun = "cannons", shot = "shot_charged", aim = 10, shots = 1, reload = 16, recovery = 4, stops_to_move = false }
+shot_charged_in_boost = { gun = "cannons", shot = "shot_charged", aim = 10, shots = 1, reload = 16, recovery = 4, stops_to_move = false }
+turns_back_in_silence = true
+
+# Its actions, by role.
+[actions]
+shot = "burst_shot"
+shot_moving = "burst_shot"
+shot_in_air = "burst_shot"
+shot_charged = "burst_shot"
+shot_charged_in_step = "burst_shot"
+shot_charged_landing = "burst_shot"
+shot_charged_in_air = "burst_shot"
+shot_charged_in_boost = "burst_shot"
+near = "turn_back"
+near_in_step = "turn_back"
+near_landing = "turn_back"
+near_in_air = "turn_back"
+near_in_boost = "turn_back"
+special = "transform"
+special_moving = "transform"
+special_in_air = "transform_in_air"
+
+# Sequence of each attack.
+[attacks]
+special = "special_0"
+special_in_air = "special_0"
+
+# The cannons turn together, as the front of the tank is away from the target.
+[guns.cannons]
+shot = "shot"
+joints = [
+    { joint = 27, holder = 0, upright_axis = "z", measured_from = "body", yaw = [-180.0, 180.0], pitch = [-45.0, 45.0], speed = 1.0, largest_turn = 16.875, kept_turn = 0.96, is_reset = false },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x34, 0x35]] }
+shot_charged = { table = "beam", volleys = [[0x31, 0x32]] }

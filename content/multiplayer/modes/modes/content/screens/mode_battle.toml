@@ -1,0 +1,4 @@
+# What is shown over a battle of a mode, whose results lead to what comes next in the run.
+based_on = "challenge_battle"
+name = { en = "Modes: battle", fr = "Modes : combat", de = "Modi: Kampf", ja = "モードのバトル" }
+uses = { add = ["mode_run", "mode_steps", "mode_rewards"] }

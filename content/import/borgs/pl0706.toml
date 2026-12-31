@@ -1,0 +1,207 @@
+# Its sword is longer after each strike.
+routines = ["growing_sword"]
+
+# What floats behind it.
+[parts]
+back_piece = { layout = "own_part", changes = { part = 3, joint = 1, translation = [0.0, 20.0, -45.0], rotation = [-30.0, 0.0, 0.0], follows = { share = 0.4, sway = 5.0, sway_step = 1.40625 } } }
+
+# The jet that comes out of what floats behind it.
+[part_jets]
+back_piece = 0x2a
+
+# Its actions, by role.
+[actions]
+near = "planned_strike"
+near_landing = "planned_strike"
+near_in_step = "planned_strike"
+near_in_air = "planned_strike"
+special = "planned_special"
+special_in_air = "planned_special"
+
+[extra]
+growing_sword = { joint = 20, signal = 6, growth = 0.25, longest = 10.0, reach = 500.0, doubled = 300.0 }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x25]] }
+power_blade = { table = "power_blade", volleys = [[0]], is_free = true }
+
+# It rushes to its target and strikes, up to three times.
+[plans.near]
+raises_dust = false
+range = "near"
+
+[[plans.near.stages]]
+sequence = "near_0"
+sequences = { powered = "near_6" }
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near.stages]]
+name = "strike"
+turns = "aims"
+start = { driven = true, way_ticks = 20, blind_share = 1, highest_speed = 40 }
+damping = 0.92
+near_damping = 0.5
+near_reach = 300
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "end" }]
+
+[[plans.near.stages]]
+like = "strike"
+sequence = "near_1"
+sequences = { powered = "near_7" }
+start = { driven = true, way_ticks = 20, blind_share = 1, highest_speed = 40 }
+
+[[plans.near.stages]]
+like = "strike"
+sequence = "near_2"
+sequences = { powered = "near_8" }
+start = { driven = true, way_ticks = 20, blind_share = 1, highest_speed = 40 }
+
+[plans.near_landing]
+raises_dust = false
+range = "near"
+
+[[plans.near_landing.stages]]
+sequence = "near_4"
+sequences = { powered = "near_10" }
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_landing.stages]]
+turns = "aims"
+start = { driven = true, way_ticks = 20, blind_share = 1, highest_speed = 40 }
+damping = 0.95
+near_damping = 0.5
+near_reach = 300
+exits = [{ drive = "negative", moves_at_once = true }, { finished = true, over = "end" }]
+
+[[plans.near_landing.stages]]
+start = { acceleration_share = -0.125 }
+damping = 0.95
+keeps_acceleration = true
+near_damping = 0.5
+near_reach = 300
+exits = [{ finished = true }]
+
+# It dashes to its target, without waiting when it is powerful, then leaps as it strikes.
+[plans.near_in_step]
+raises_dust = false
+range = "near"
+
+[[plans.near_in_step.stages]]
+sequence = "near_5"
+sequences = { powered = "near_11" }
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+start = { way_ticks = 20, way = "nearest_gap", highest_speed = 40 }
+damping = 0.95
+exits = [{ ticks = 1, powered = true }, { ticks = 20 }, { reach = 200 }, { blind = true }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+damping = 0.95
+exits = [{ link = "any" }]
+
+[[plans.near_in_step.stages]]
+start = { vertical_speed = 32, falls = true }
+damping = 0.95
+touched_damping = 0.0
+exits = [{ finished = true, over = "fall" }]
+
+# It flies straight to its target, then strikes twice.
+[plans.near_in_air]
+range = "near_in_air"
+
+[[plans.near_in_air.stages]]
+sequence = "near_3"
+sequences = { powered = "near_9" }
+turns = "always"
+pitches = "always"
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+pitches = "always"
+heading = "target"
+flight = { speed = 40 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 300 }]
+
+[[plans.near_in_air.stages]]
+pitches = "always"
+start = { speed_share = 0.25 }
+damping = 0.92
+exits = [{ drive = "negative", moves_at_once = true }]
+
+[[plans.near_in_air.stages]]
+start = { falls = true }
+damping = 0.92
+exits = [{ landed = true, mark = "negative", over = "land", recovery = 1 }, { finished = true, over = "fall" }]
+
+# It gives its sword a power that lasts, which makes it longer.
+[plans.special]
+raises_dust = false
+keeps_speed = true
+recovery = 4
+
+[[plans.special.stages]]
+sequence = "special_0"
+start = { speed = 0, acceleration = 0 }
+turns = "aims"
+turn_speed = "aim"
+hangs = true
+glide = 0.95
+keeps_ground = true
+renews_power = 300
+exits = [{ mark = "positive" }]
+
+[[plans.special.stages]]
+start = { power = 300, fires = "power_blade" }
+turns = "aims"
+turn_speed = "aim"
+hangs = true
+glide = 0.95
+keeps_ground = true
+renews_power = 300
+exits = [{ finished = true, landed = true, to = ["on_ground"] }, { finished = true, to = ["in_air"] }]
+
+[[plans.special.stages]]
+name = "on_ground"
+sequence = "special_1"
+start = { falls = true }
+glide = 0.95
+keeps_ground = true
+renews_power = 300
+exits = [
+    { finished = true, airborne = true, over = "fall" },
+    { finished = true, stances = ["airborne", "boosting"], over = "land" },
+    { finished = true, over = "end" },
+]
+
+[[plans.special.stages]]
+name = "in_air"
+sequence = "special_2"
+start = { falls = true }
+glide = 0.95
+keeps_ground = true
+renews_power = 300
+exits = [
+    { finished = true, airborne = true, over = "fall" },
+    { finished = true, stances = ["airborne", "boosting"], over = "land" },
+    { finished = true, over = "end" },
+]
+
+[plans.special_in_air]
+keeps_speed = true
+recovery = 4
+like = "special"

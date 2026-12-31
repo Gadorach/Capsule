@@ -1,0 +1,149 @@
+# Its actions, by role.
+[actions]
+near = "planned_strike"
+near_landing = "planned_strike"
+near_in_step = "planned_strike"
+near_in_air = "planned_strike"
+
+# It slides to its target and strikes, twice when the button is pressed again.
+[plans.near]
+range = "near"
+
+[[plans.near.stages]]
+sequence = "near_0"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near.stages]]
+name = "slide"
+turns = "always"
+start = { way_ticks = 20, way = "gap", driven = true, highest_speed = 50 }
+damping = 0.95
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 150 }, { blind = true }]
+
+[[plans.near.stages]]
+name = "strike"
+turns = "aims"
+start = { way_ticks = 20, way = "gap", driven = true, highest_speed = 50 }
+damping = 0.95
+near_damping = 0.8
+near_gap = 150
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "end" }]
+
+[[plans.near.stages]]
+like = "slide"
+sequence = "near_1"
+start = { way_ticks = 20, way = "gap", driven = true, highest_speed = 50 }
+
+[[plans.near.stages]]
+like = "strike"
+start = { way_ticks = 20, way = "gap", driven = true, highest_speed = 50 }
+
+# It slides and strikes once.
+[plans.near_landing]
+range = "near"
+
+[[plans.near_landing.stages]]
+sequence = "near_3"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_landing.stages]]
+turns = "always"
+start = { way_ticks = 20, way = "gap", driven = true, highest_speed = 50 }
+damping = 0.95
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 150 }, { blind = true }]
+
+[[plans.near_landing.stages]]
+turns = "aims"
+start = { way_ticks = 20, way = "gap", driven = true, highest_speed = 50 }
+damping = 0.95
+near_damping = 0.8
+near_gap = 150
+exits = [{ finished = true }]
+
+# It goes under its target and strikes as it leaps.
+[plans.near_in_step]
+range = "near"
+follows_way = true
+
+[[plans.near_in_step.stages]]
+sequence = "near_2"
+turns = "always"
+glide = 0.95
+pace = { marked = 0.0, after_blending = true }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+start = { way_ticks = 20, way = "gap", driven = true }
+damping = 0.95
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 150 }, { blind = true }]
+
+[[plans.near_in_step.stages]]
+start = { speed_share = 0.25 }
+damping = 0.95
+exits = [{ link = "any" }]
+
+[[plans.near_in_step.stages]]
+start = { speed = 0, vertical_speed = 60, gravity = -3 }
+exits = [{ finished = true, over = "fall" }]
+
+# It flies straight to its target, stops for a moment, then strikes and bounces back.
+[plans.near_in_air]
+range = "near_in_air"
+range_in_space = true
+keeps_acceleration = true
+
+[[plans.near_in_air.stages]]
+sequence = "near_4"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+flight = { speed = 60 }
+start = { weighs = true }
+exits = [{ ticks = 20 }, { gap = 400 }]
+
+[[plans.near_in_air.stages]]
+sequence = "near_5"
+turns = "always"
+pitches = "always"
+tilts = true
+damping = 0.5
+keeps_acceleration = true
+pace = { marked = 0.0 }
+exits = [{ ticks = 16 }]
+
+[[plans.near_in_air.stages]]
+tilts = true
+start = { thrust = 60, falls = true }
+damping = 0.99
+keeps_acceleration = true
+exits = [{ touched = true, moves_at_once = true }, { mark = "negative", to = ["down"], moves_at_once = true }]
+
+[[plans.near_in_air.stages]]
+tilts = true
+start = { speed = 0, vertical_speed = 10, gravity = -0.3 }
+damping = 0.99
+exits = [{ mark = "negative", moves_at_once = true }]
+
+[[plans.near_in_air.stages]]
+name = "down"
+tilts = true
+pitch_damping = 0.96
+damping = 0.99
+exits = [{ landed = true, over = "land", recovery = 1 }, { finished = true, over = "fall" }]

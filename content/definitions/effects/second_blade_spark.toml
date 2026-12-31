@@ -1,0 +1,6 @@
+# What rises from the second blade that floats around its unit.
+shows_one = true
+again = { ticks = 3.0 }
+
+[spot]
+part = "second_blade"

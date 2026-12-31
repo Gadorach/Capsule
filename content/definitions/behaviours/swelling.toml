@@ -1,0 +1,23 @@
+# Something that swells as it flies, from a size to another one over the ticks of `extra`.
+# It can also go up and down: `extra.sway` gives how far, for its size, and at what pace.
+first = "swells"
+
+[phases.swells]
+
+[phases.swells.enter]
+"own.size" = "projectile.size"
+size = "own.size * projectile.extra.first"
+
+[phases.swells.tick]
+size = """
+let share = min(1.0 * projectile.ticks / projectile.extra.ticks, 1.0);
+own.size * (projectile.extra.first + (projectile.extra.last - projectile.extra.first) * share)
+"""
+shift = """
+if projectile.extra.contains("sway") {
+    let sway = projectile.extra.sway;
+    vector(0.0, sway.height * projectile.size * projectile.scale * sine(sway.pace * projectile.ticks), 0.0)
+} else {
+    vector(0.0, 0.0, 0.0)
+}
+"""

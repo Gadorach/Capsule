@@ -1,0 +1,5 @@
+id = "discord_presence"
+name = "Discord"
+version = "1.0.0"
+description = { en = "Shows on Discord what you play.", fr = "Montre sur Discord ce que tu joues." }
+is_on = false

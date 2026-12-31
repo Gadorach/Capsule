@@ -1,0 +1,56 @@
+# The player signs in, finds friends and gathers a party, each one on their own computer.
+
+name = { en = "Online", fr = "En ligne", de = "Online", ja = "オンライン" }
+uses = [
+    "window_sheet",
+    "window_frame",
+    "window_rows",
+    "window_mouse",
+    "window_board",
+    "online_board",
+    "online_lines",
+    "online_cards",
+    "online_room",
+    "online_notes",
+    "online_lobby",
+    "online_pages",
+    "online_arena",
+    "menu_words",
+    "name_entry",
+    "captions",
+    "accepting",
+    "pieces",
+    "wording",
+    "stock_rules",
+    "campaign_rules",
+    "campaign_records",
+    "missions",
+    "prizes",
+    "brought_files",
+    "battle_names",
+    "player_names",
+    "versus_files",
+    "online_names",
+]
+palette = "letters"
+
+[scenes]
+names = { file = "entry00_mdl.arc" }
+window_shapes = { file = "window_shapes.glb" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+title = "title"
+# The screen whose rules give the first file of a player who has none.
+campaign = "campaign"
+# Choice of the main menu that is selected again.
+title_choice = "online"
+music = 21
+# Seconds of a minute.
+minute = 60
+# Ticks between two questions about the public parties.
+asking = 300
+# Ticks without any letter after which the key that erases leaves what is empty.
+rest = 20

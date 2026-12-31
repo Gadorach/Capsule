@@ -1,0 +1,88 @@
+# The upper body turns and raises its arms to the target, shoots, then lowers them, while the legs go on.
+layer = "upper"
+stance = "shooting"
+legs = ["standing", "running", "stepping", "landing", "airborne", "boosting"]
+
+[enter]
+# The weapon its button shoots.
+"memory.shot" = "if unit.role.starts_with(\"special\") { \"special\" } else { \"shot\" }"
+sequence = "borg.attacks.shot"
+covers_legs = "unit.stance == \"standing\""
+"memory.phase" = "\"aims\""
+# An empty weapon is raised without aim.
+"memory.aims" = "unit.ammunition[memory.shot] > 0"
+"memory.is_aimed" = "false"
+"memory.shots" = "0"
+"memory.shot_ticks" = "0"
+"memory.fires" = "false"
+
+[tick]
+# The shot leaves a tick after its clip starts.
+fire = "if memory.fires { memory.shot } else { \"\" }"
+"memory.waited" = "memory.shot_ticks + 1"
+# A burst goes on by itself; otherwise the attack button shoots again once the clip allows it.
+"memory.shoots_again" = """
+memory.phase == "shoots" && memory.aims && unit.ammunition[memory.shot] > 0
+    && if borg.extra.contains("burst") {
+        memory.shots < borg.extra.burst.shots && memory.waited > borg.extra.burst.reload
+    } else {
+        unit.mark < 0 && input.attack_pressed
+    }
+"""
+# A borg with `extra.waits_for_shot` keeps its arms up until what it has thrown is back.
+"memory.waits" = "borg.extra.contains(\"waits_for_shot\") && unit.ammunition[memory.shot] == 0"
+"memory.last_phase" = "memory.phase"
+"memory.phase" = """
+switch memory.phase {
+    "aims" if memory.is_aimed || unit.ticks > 30 => "raises",
+    "raises" if unit.sequence_finished => if unit.ammunition[memory.shot] > 0 { "shoots" } else { "lowers" },
+    "shoots" if !memory.shoots_again && !memory.waits && (input.moves_anew || unit.sequence_finished) => "lowers",
+    _ => memory.phase,
+}
+"""
+"memory.changes" = "memory.phase != memory.last_phase"
+"memory.fires" = "memory.shoots_again || memory.changes && memory.phase == \"shoots\""
+"memory.lowers" = "memory.changes && memory.phase == \"lowers\""
+"memory.shots" = "if memory.fires { memory.shots + 1 } else { memory.shots }"
+"memory.shot_ticks" = "if memory.fires { 0 } else { memory.waited }"
+sequence = """
+if memory.fires { borg.attacks.shot_fire } else if memory.lowers { borg.attacks.shot_end } else { "" }
+"""
+# The legs of a unit that stands still take the pose too.
+covers_legs = """
+unit.stance == "standing" && (memory.fires || unit.covers_legs)
+"""
+"memory.follows" = "memory.aims && unit.has_target && memory.phase != \"lowers\""
+"memory.turn" = "angle_between(unit.facing, unit.target_heading)"
+"memory.pitch" = "max(-45.0, min(unit.target_climb, 45.0))"
+waist_turn = """
+if memory.follows {
+    approach(unit.waist_turn, memory.turn, borg.aim.turn_rate)
+} else if memory.phase == "lowers" {
+    unit.waist_turn * 0.96
+} else {
+    unit.waist_turn
+}
+"""
+waist_pitch = """
+if memory.follows {
+    approach(unit.waist_pitch, memory.pitch, borg.aim.turn_rate)
+} else if memory.phase == "lowers" {
+    unit.waist_pitch * 0.96
+} else {
+    unit.waist_pitch
+}
+"""
+"memory.is_aimed" = """
+unit.ticks > 0 && (!memory.follows
+    || abs(angle_between(unit.waist_turn, memory.turn)) < 1.0 && abs(unit.waist_pitch - memory.pitch) < 1.0)
+"""
+
+[leave]
+"memory.recovery" = "0"
+
+[transitions.end]
+to = "end"
+when = "memory.phase == \"lowers\" && (input.moves_anew || unit.sequence_over)"
+priority = 10
+is_end = true

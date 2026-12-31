@@ -1,0 +1,7 @@
+shows = ["maximum", "reload"]
+fields = [
+    { at = "initial", range = [0, 99] },
+    { at = "maximum", range = [0, 99] },
+    { at = "reload" },
+    { at = "reload_ticks", range = [0, 3600], unit = "ticks" },
+]

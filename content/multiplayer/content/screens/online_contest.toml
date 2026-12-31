@@ -1,0 +1,9 @@
+# The choice of the forces before a battle that counts for the server, for its ranking or for a tournament.
+based_on = "online_forces"
+name = { en = "Online: preparation of a match", fr = "En ligne : préparation d'un match", de = "Online: Vorbereitung eines Matches", ja = "オンラインのたいせん準備" }
+preview = { needs_game = true }
+uses = { add = ["online_contest"] }
+
+[values]
+battle = "online_contest_battle"
+seconds = 90

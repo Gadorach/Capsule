@@ -1,0 +1,40 @@
+# A unit that hovers starts to move level, while it turns to the wanted direction.
+# It only does so in the tick after the one it starts in.
+stance = "running"
+motion = "air"
+
+[enter]
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+heading = "input.heading"
+"memory.target" = "input.heading"
+"memory.angle" = "abs(angle_between(unit.facing, input.heading))"
+"memory.turn_ticks" = """
+let ticks = borg.movement.walk.turn_ticks;
+(ticks[0] + (ticks[4] - ticks[0]) * memory.angle / 180.0).to_int()
+"""
+"memory.turn_step" = "turn_step(memory.angle, memory.turn_ticks)"
+"memory.turn_length" = "turn_length(memory.angle, memory.turn_ticks)"
+speed = "borg.movement.walk.speeds[direction(memory.angle, 5)]"
+
+[tick]
+stays_put = "unit.ticks == 0"
+facing = """
+if unit.ticks == 0 { unit.facing } else { approach(unit.facing, memory.target, memory.turn_step) }
+"""
+
+[transitions.dash]
+to = "dash"
+when = "input.moves_anew && unit.upper_action == \"\""
+priority = 30
+
+[transitions.stop]
+to = "stop"
+when = "!input.moves && !input.jump"
+priority = 20
+
+[transitions.run]
+to = "run"
+when = "unit.ticks >= memory.turn_length"
+priority = 10

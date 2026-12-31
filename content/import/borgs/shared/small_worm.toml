@@ -1,0 +1,30 @@
+# It turns to its target, slides to it and bites once it is quite near.
+[parts]
+horn = { layout = "worm_part", record = [5, 0] }
+right_feeler = { layout = "worm_part", record = [6, 1] }
+left_feeler = { layout = "worm_part", record = [7, 2] }
+right_fin = { layout = "worm_part", record = [8, 3] }
+left_fin = { layout = "worm_part", record = [9, 4] }
+
+[plans.near]
+range = "near"
+
+[[plans.near.stages]]
+sequence = "near_0"
+pace = { marked = 0 }
+turns = "always"
+start = { speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near.stages]]
+pace = { marked = 0 }
+turns = "always"
+damping = 0.95
+start = { way_ticks = 20, way = "farthest" }
+exits = [{ ticks = 20 }, { reach = 150 }]
+
+[[plans.near.stages]]
+turns = "aims"
+damping = 0.95
+stands_within = 250
+exits = [{ finished = true, over = "end" }]

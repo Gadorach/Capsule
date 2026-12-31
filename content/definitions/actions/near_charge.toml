@@ -1,0 +1,86 @@
+# The unit turns to its target and gets ready, then charges: it stops at what it touches, or slides at the end.
+stance = "striking"
+
+[enter]
+sequence = "borg.attacks.near_in_step"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+# A target out of range is left alone: the unit then turns to where its step takes it.
+"memory.has_target" = "unit.has_target && unit.target_distance <= unit.ranges.near"
+"memory.aim" = "unit.heading"
+"memory.phase" = "\"turns\""
+"memory.phase_ticks" = "0"
+"memory.is_aimed" = "false"
+"memory.is_marked" = "false"
+
+[begin]
+# The charge starts in the tick after the one the clip gives its mark in.
+"memory.is_marked" = "unit.mark != 0"
+
+[tick]
+"memory.has_target" = "memory.has_target && unit.has_target"
+"memory.last_phase" = "memory.phase"
+"memory.phase" = """
+if memory.phase == "turns" && (memory.is_aimed || unit.ticks > 60) {
+    "waits"
+} else if memory.phase == "waits" && memory.is_marked {
+    "charges"
+} else if memory.phase == "charges" && (memory.phase_ticks >= 30 || unit.has_touched) {
+    "ends"
+} else {
+    memory.phase
+}
+"""
+"memory.changes" = "memory.phase != memory.last_phase"
+"memory.phase_ticks" = "if memory.changes { 1 } else { memory.phase_ticks + 1 }"
+sequence = "if memory.changes && memory.phase == \"ends\" { borg.attacks.near_in_step_end } else { \"\" }"
+# The charge was already over at the end of the last tick.
+plays_at_once = "memory.changes && memory.phase == \"ends\""
+# It glides on before it turns, but turns first once it only waits for its clip.
+"memory.aim" = """
+if !memory.has_target {
+    memory.aim
+} else if memory.phase == "turns" && unit.ticks > 0 {
+    unit.target_heading_after_glide
+} else {
+    unit.target_heading
+}
+"""
+facing = """
+if memory.phase != "ends" {
+    approach(unit.facing, memory.aim, borg.aim.strike_turn_rate)
+} else {
+    unit.facing
+}
+"""
+"memory.is_aimed" = "unit.ticks > 0 && abs(angle_between(unit.facing, memory.aim)) < 1.0"
+# The unit keeps its momentum while it gets ready.
+"memory.gets_ready" = "memory.phase == \"turns\" || memory.phase == \"waits\""
+glide = "if memory.gets_ready { 0.98 } else { 0.0 }"
+heading = "if memory.gets_ready { unit.heading } else { unit.facing }"
+speed = """
+switch memory.phase {
+    "turns" | "waits" => 0.0,
+    "charges" if memory.changes => 50.0 * 0.98,
+    "ends" if memory.changes && unit.has_touched => 0.0,
+    "ends" => unit.speed * 0.95,
+    _ => unit.speed * 0.98,
+}
+"""
+# The clip goes on as soon as the unit has turned.
+is_paused = "memory.phase == \"turns\" && !memory.is_aimed && !unit.blending"
+# The dash raises dust as it starts, then as the unit slides.
+effect = """
+if memory.changes && memory.phase == "charges" {
+    "dash_dust"
+} else if memory.raises_dust && unit.speed > memory.dust_speed {
+    "slide_dust"
+}
+"""
+
+[transitions.end]
+to = "idle"
+when = "memory.phase == \"ends\" && unit.sequence_over"
+priority = 10
+is_end = true

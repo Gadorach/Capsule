@@ -1,0 +1,160 @@
+# The actions of the dragons that spit balls of fire and blow it.
+based_on = "stamped_ring"
+
+# The steps it turns round with before it shoots.
+[movement_sequences]
+turn = 0x2a
+
+[actions]
+shot = "planned_shot"
+shot_moving = "planned_shot"
+shot_in_air = "planned_shot"
+special = "planned_special"
+special_in_air = "planned_special"
+special_in_boost = "planned_special"
+
+[projectiles]
+gathered_fire = { table = "dragon_burst", volleys = [[4]] }
+
+# It stops, turns slowly to its target and spits.
+[plans.shot]
+raises_dust = false
+
+[[plans.shot.stages]]
+turns = "always"
+turn_speed = "aim"
+start = { clip = "turn", blend_ticks = 10, vertical_speed = 0, gravity = 0 }
+exits = [{ aimed = true }, { ticks = 144 }]
+
+[[plans.shot.stages]]
+sequence = "shot_0"
+exits = [{ mark = "positive" }]
+
+[[plans.shot.stages]]
+start = { fires = "shot" }
+exits = [{ finished = true, over = "end" }]
+
+[plans.shot_moving]
+like = "shot"
+
+# In the air its momentum goes on, and its boost comes back afterwards.
+[plans.shot_in_air]
+keeps_speed = true
+
+[[plans.shot_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+damping = 0.99
+limited = true
+start = { clip = "air_jump", blend_ticks = 10 }
+exits = [{ aimed = true }, { ticks = 144 }]
+
+[[plans.shot_in_air.stages]]
+sequence = "shot_1"
+heading = "kept"
+damping = 0.99
+limited = true
+exits = [{ mark = "positive" }]
+
+[[plans.shot_in_air.stages]]
+heading = "kept"
+damping = 0.99
+limited = true
+start = { fires = "shot" }
+exits = [
+    { finished = true, stances = ["boosting"], over = "boost", recovery = 20 },
+    { finished = true, over = "end" },
+]
+
+# It stops and blows fire, turning to where the stick is held, for longer when buttons are pressed again and again.
+[plans.special]
+raises_dust = false
+
+[[plans.special.stages]]
+sequence = "special_0"
+steers = { like = "run" }
+mash = { gains = [1], most = 120 }
+start = { speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ mark = "negative" }]
+
+[[plans.special.stages]]
+steers = { like = "run" }
+mash = { gains = [1], most = 120, goes_on = true }
+start = { fires = "gathered_fire" }
+exits = [{ mark = "positive" }]
+
+[[plans.special.stages]]
+steers = { like = "run" }
+mash = { gains = [1], most = 120, goes_on = true }
+start = { fires = "special" }
+exits = [{ attack_ticks = 180 }]
+
+[[plans.special.stages]]
+sequence = "special_1"
+exits = [{ finished = true, over = "end" }]
+
+# In the air it goes on along its way, and blows twice.
+[plans.special_in_air]
+keeps_speed = true
+
+[[plans.special_in_air.stages]]
+sequence = "special_2"
+heading = "kept"
+damping = 0.95
+limited = true
+steers = { like = "run", times = 3 }
+mash = { gains = [1], most = 120 }
+exits = [{ mark = 1 }]
+
+[[plans.special_in_air.stages]]
+heading = "kept"
+damping = 0.95
+limited = true
+steers = { like = "run", times = 3 }
+mash = { gains = [1], most = 120, goes_on = true }
+start = { fires = "special" }
+exits = [{ mark = 2 }]
+
+[[plans.special_in_air.stages]]
+heading = "kept"
+damping = 0.95
+limited = true
+steers = { like = "run", times = 3 }
+mash = { gains = [1], most = 120, goes_on = true }
+start = { fires = "special" }
+exits = [{ attack_ticks = 180 }]
+
+[[plans.special_in_air.stages]]
+sequence = "special_3"
+heading = "kept"
+damping = 0.95
+limited = true
+exits = [{ finished = true, over = "fall" }]
+
+# In its boost it goes on where it turns to.
+[plans.special_in_boost]
+waits_for_boost = true
+keeps_speed = true
+
+[[plans.special_in_boost.stages]]
+sequence = "special_4"
+steers = { like = "boost" }
+mash = { gains = [1], most = 120 }
+exits = [{ mark = 1 }]
+
+[[plans.special_in_boost.stages]]
+steers = { like = "boost" }
+mash = { gains = [1], most = 120, goes_on = true }
+start = { fires = "special" }
+exits = [{ mark = 2 }]
+
+[[plans.special_in_boost.stages]]
+steers = { like = "boost" }
+mash = { gains = [1], most = 120, goes_on = true }
+start = { fires = "special" }
+exits = [{ attack_ticks = 180 }]
+
+[[plans.special_in_boost.stages]]
+sequence = "special_5"
+exits = [{ finished = true, over = "boost" }]

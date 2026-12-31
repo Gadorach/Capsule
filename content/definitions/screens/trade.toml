@@ -1,0 +1,194 @@
+# The trade: two players, each on a side of the screen, exchange borgs and parts of borgs between their saves.
+
+name = { en = "Trade", fr = "Échange", de = "Tausch", ja = "こうかん" }
+uses = [
+    "trade_sides",
+    "trade_offers",
+    "trade_exchange",
+    "trade_lists",
+    "trade_board",
+    "trade_middle",
+    "trade_rows",
+    "crystal_code",
+    "stock_rules",
+    "campaign_rules",
+    "rewards_rules",
+    "campaign_records",
+    "list_moves",
+    "sorting",
+    "wording",
+    "pieces",
+    "missions",
+]
+palette = "letters"
+
+[scenes]
+trade = { file = "trade00_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+trade = { file = "tr_msg.mdt" }
+
+[values]
+title = "title"
+# Screen whose rules tell what a player starts with, and the one that shows the borgs the parts complete.
+campaign = "campaign"
+rewards = "campaign_rewards"
+colours = ["normal", "alternate", "gold", "silver", "crystal", "black"]
+music = 4
+field_of_view = 30.0
+# Colour the first opening comes out of, and the ticks of the openings.
+first_shade = [0.8784, 0.8784, 0.8784]
+fade = 32
+sounds = { move = 119, accept = 122, cancel = 123, refuse = 125 }
+# Where a side is on the screen.
+parts = [[0.0, 0.0, 0.5, 1.0], [0.5, 0.0, 0.5, 1.0]]
+# The buttons are never under the shade that hides a side while it changes.
+shades = [[0.0, 0.0, 0.5, 0.8929], [0.5, 0.0, 0.5, 0.8929]]
+
+# How the parts of a side go with it when the window is wider than the original picture: some stay in the middle, some
+# join both ends, and the others go with the end they are near. All but those in the middle go with the top of a high one.
+[values.fitting]
+middle = ["message", "controllers"]
+top = ["arrow"]
+reaching = ["listed", "cursor", "picked"]
+# Piece that is behind everything, and as high as the picture.
+wall = 0
+# Pieces that open between what goes with the left and what goes with the right, a side going from -1 to 1.
+seams = { 7 = -0.174, 12 = 0.5 }
+# Where the parts that go with the right begin, and half of the width a side shows at a depth of 1.
+split = -0.174
+slope = 0.17863
+
+[values.sides]
+# Ticks a side waits before it listens, and those its shade takes to come or to go.
+wait = 10
+flip = 8
+# Rows of a list on the original picture, which is that high where they are, and of what is offered.
+rows = 9
+sight = 196.1
+offered_rows = 7
+# Most things a player can offer at once.
+most = 7
+# What each list shows. The last one is what is offered.
+lists = ["owned", "stored", "crystals"]
+offer = 3
+# Ticks between two offers and the question, those the answer blinks for, and what is left of them once it is given.
+question = 10
+agreeing = 30
+agreed = 4
+
+# What a side says: the text of each player, and how low it is.
+[values.messages]
+load = { texts = [3, 4], height = 170 }
+wait = { texts = [2, 2], height = 366 }
+question = { texts = [5, 5], height = 354 }
+agreed = { texts = [2, 2], height = 354 }
+trading = { texts = [6, 6], height = 366 }
+over = { texts = [7, 7], height = 354 }
+crystals_full = { texts = [8, 8], height = 354 }
+borgs_full = { texts = [9, 9], height = 354 }
+full = { texts = [10, 10], height = 354 }
+stopped = { texts = [11, 11], height = 354 }
+
+# Group of these texts, the width of a side and the size of the letters.
+[values.message]
+group = 1
+width = 320.0
+advance = 20.0
+
+# What the kinds of the parts of the picture do.
+[values.kinds]
+names = [
+    "still",
+    "listed",
+    "gear",
+    "side",
+    "information",
+    "unit",
+    "shown",
+    "message",
+    "player",
+    "code",
+    "controllers",
+    "cursor",
+    "plate",
+    "number",
+    "level",
+    "colour",
+    "still",
+    "still",
+    "still",
+    "still",
+    "rarity",
+    "picked",
+    "list",
+    "still",
+    "button",
+    "count",
+    "arrow",
+    "offer",
+    "answer",
+    "answer_gear",
+    "answer_bar",
+]
+
+[values.board]
+# Degrees a gear turns by at each tick, and those of the gears of the answers.
+turn = -1.40625
+answer_turn = -2.8125
+# What the last column of the rows tells, and the word of each list, whose places differ.
+information = [10, 9]
+units = [{ piece = 15, x = 40.0 }, { piece = 14, x = 40.0 }, { piece = 16, x = 40.0 }, { piece = 17, x = 39.0 }]
+# The third count is the one of the parts. Every other number is the most a player can offer.
+counts = ["all", "borgs", "crystals"]
+# Frames the boxes open over, and the one from which each of them has its words.
+box = { frames = 35, message = 5, offer = 10 }
+# Piece behind the buttons, which goes from one side of the picture to the other, and up between both players. It opens
+# there on a high picture, from the bottom at -1 to the top at 1.
+bar = 23
+bar_seam = 0.0
+# Ticks the buttons keep each of their two pictures.
+button = 30
+# Ticks of the arrows, those they are shown for, and how low the second one is under a list and under an offer.
+arrow = { ticks = 71, shown = 50, list = -74.0, offer = -50.5 }
+# Ticks before the answers appear, and how far the second one is.
+answer = { delay = 10, step = 40.0, blink = 4 }
+
+[values.rows]
+gap = -12.3
+# Ticks the cursor beats for, and the least and the most of its opacity.
+beat = 120
+cursor = { middle = 0.75, swing = 0.25 }
+plate = { middle = 0.5, swing = 0.5, chosen = 4, picked = 5 }
+number = [1000, 100, 10, 1]
+# The digits of a level: each list has its own look, and nothing has a level but the borgs.
+level = { places = [50.0, 55.0], alone = 52.5, looks = 11, none = 10 }
+colours = { alternate = 33, gold = 29, silver = 30, crystal = 31, black = 32 }
+rarity = 34
+
+# The names, in the units of the picture without depth, the second player being further.
+[values.rows.name]
+x = 67.0
+y = 147.8
+step = 28.2
+side = 320.0
+size = 0.8
+advance = 16.0
+# The names of the parts are narrower, and their codes are further.
+crystal_advance = 14.5455
+code = 96.0
+colours = { lists = [10, 11, 12], picked = 23, refused = 14, letter = 30 }
+
+# The name of the player of a side.
+[values.owner]
+x = 92.0
+y = 46.0
+size = 1.0
+advance = 20.0
+colour = 0
+
+# Letters of the codes in the table of the disc.
+[values.code]
+first_digit = 6
+first_part = 16

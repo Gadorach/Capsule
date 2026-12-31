@@ -1,0 +1,4 @@
+# The players gather once the first one has chosen a force.
+
+[values]
+battle = "coop_players"

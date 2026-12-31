@@ -1,0 +1,388 @@
+# The garage: the forces, the borgs at hand, those put away and the parts of borgs.
+
+name = { en = "Garage", fr = "Garage", de = "Garage", ja = "ガレージ" }
+uses = [
+    "pieces",
+    "wording",
+    "sorting",
+    "stock_rules",
+    "campaign_records",
+    "campaign_rules",
+    "garage_stock",
+    "garage_frame",
+    "garage_sight",
+    "garage_box",
+    "garage_ring",
+    "garage_hand",
+    "garage_desk",
+    "garage_memory",
+    "garage_order",
+    "crystal_code",
+    "garage_line",
+    "garage_list",
+    "list_moves",
+    "garage_menu",
+    "garage_choice",
+    "garage_warning",
+    "name_entry",
+    "lesson",
+    "captions",
+    "missions",
+]
+palette = "letters"
+# The hand goes where the picture allows, and the pages of the list are as long as it is high.
+chooses_by_shape = true
+
+[scenes]
+deck = { file = "deck00_mdl.arc" }
+names = { file = "entry00_mdl.arc" }
+lesson = { file = "fmg00_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+lessons = { file = "msg01.mdt" }
+
+[values]
+# Colour of the wall, which goes on where a high window shows more than the scene.
+background = [0.0, 0.1765, 0.3412]
+# Screens that take over: the one the player comes from, or the title.
+title = "title"
+campaign = "campaign"
+# Screen that shows everything about a borg.
+sheet = "borg_sheet"
+music = 6
+# Ticks the music takes to start, a change of page takes, and leaving takes.
+fade = 30
+leaving_fade = 60
+# Ticks before the player is taught how to make a force.
+lesson_wait = 40
+sounds = { move = 119, accept = 122, cancel = 123, refuse = 125, turn = 369 }
+
+# How the box, the ring and the hand are seen.
+[values.desk]
+eye = [0.0, 475.0, 32.0]
+focus = [0.0, -480.0, -570.0]
+field_of_view = 30
+# Width of what the original shows for a height of 1.
+aspect_ratio = 1.3333334
+
+# How the box is seen in a high picture, that it fills.
+[values.desk.near]
+# Heights of the title and of the buttons, 1 being half of the width of the picture.
+title = 0.3
+buttons = 0.148
+# Where the box is on the desk: its far side, its near one, and its first cells.
+sides = [-391.0, -26.0]
+left = -175.0
+
+# What is around every page, with its title.
+[values.frame]
+parts = [{ piece = 3, place = [-18.0, -67.5, -272.0] }]
+# Buttons of each page: the table that places them, and their parts, from the farthest one.
+hints = "garage_hints"
+hint_places = "garage_hints"
+hint_order = [3, 0, 1, 2]
+hint_parts = [[0.0, 0.0, 0.0], [0.0, 2.8, 0.1], [5.0, 0.0, 0.1], [0.0, 0.0, -0.1]]
+# Ticks the first part keeps each of its two looks.
+hint_blink = 16
+# Button that says something else while the hand carries a borg, and its part that does.
+carrying_hint = 4
+carrying_part = 2
+# Numbers of the pages in the original order.
+pages = { roster = 0, warehouse = 1, crystals = 2, main = 3 }
+
+[values.frame.title]
+# Side of a picture of another shape it goes with.
+hold = [-1.0, 1.0]
+place = [-49.6, 74.2, -336.0]
+# Height it leaves to when the ring is hidden, and how fast.
+far = 30.0
+speed = 3.0
+# The first part goes from side to side, and opens where the lists do.
+parts = [
+    { piece = 153, place = [12.3, 17.3, -12.3], opens = true, hold = [0.0, 1.0] },
+    { piece = 154, place = [0.0, 0.0, 0.0] },
+    { piece = 155, place = [7.1, 0.0, 1.4] },
+    { piece = 158, place = [-35.65, -0.7, 3.6] },
+    { piece = 159, place = [35.1, -0.7, 3.6] },
+    { piece = 160, place = [-44.15, 0.0, 1.4] },
+    { piece = 160, place = [44.15, 0.0, 1.4] },
+]
+# Position of each page in the pictures of the title. The list of the borgs at hand has none.
+pages = { main = 0, warehouse = 1, crystals = 2 }
+name = 2
+arrows = [5, 6]
+arrow_ticks = 72
+arrow_shown = 49
+
+# The box, seen from above.
+[values.box]
+place = [-15.0, -25.0]
+# The wall and the light that goes over it, both behind the box, whose cells only let the light be seen between them.
+parts = [
+    { piece = 0, place = [0.0, 0.0, 0.0], is_behind = true },
+    { piece = 1, place = [0.0, 0.0, -200.0], is_behind = true },
+    { piece = 2, place = [0.0, 0.0, 0.0] },
+]
+# Part that stays where it is, whose lights turn.
+still_part = 1
+light = { step = 0.6, count = 60 }
+# What hides the light where the wall ends, which a very wide picture shows: its two ends, then the height, the far side,
+# the width and the depth of what goes on from there.
+covers = { ends = [-252.624, 1065.431], height = -0.3, far = -600.0, width = 6000.0, depth = 1000.0 }
+# Cells: groups side by side, columns and rows of each, and their size.
+groups = 5
+columns = 5
+rows = 8
+cell = 40.0
+# Corner of the first cell.
+corner = [-160.0, -340.0]
+icon = { size = 0.4, place = [-140.0, -315.0] }
+fresh = { piece = 123, place = [-140.0, -330.0], count = 100 }
+cursor = { piece = 124, place = [-140.0, -330.0], count = 100 }
+# Number of the place in the force, over the borgs that are in it.
+tag = { piece = 149, place = [-140.0, -320.0], digit = 150, digits = [-4.5, 4.5], alone = 4.5 }
+
+# The ring of the force.
+[values.ring]
+place = [560.0, 0.0, -255.0]
+# Side of a picture of another shape it goes with.
+hold = [1.0, -1.0]
+# How far it goes when it is hidden, and how fast.
+far = 300.0
+speed = 30.0
+# Middle of the slots, from the middle of the ring.
+centre = -386.0
+arm = -106.0
+turn = 90.0
+turn_ticks = 16
+# Ticks before the end when the ring that leaves is taken away.
+turn_end = 5
+step_ticks = 8
+half_turn = 15
+parts = [{ piece = 6, place = [0.0, 0.0, 0.0] }]
+light_count = 100
+number = { piece = 10, places = [[-518.4, 4.81, -181.62], [-505.4, 4.81, -181.62]], alone = 6.5 }
+name = { place = [-481.54, 3.01, -181.6], size = 0.8316667, advance = 15.0, room = 10.0, colour = 30 }
+# Opacity of the shade over the box when the hand is over the ring.
+shade = 0.2980392
+# Farthest from the middle and from a slot the hand can be, and last slot it reaches on the right.
+reach = 127.754
+slot_reach = 20.0
+right = 190.0
+
+[values.ring.slot]
+base = { piece = 7, place = [0.0, 7.5, 0.0] }
+# Look of the slot under the hand.
+lit = 10
+glow = { piece = 125, place = [0.0, 7.8, -10.0], step = 1.25, count = 100 }
+limit = { piece = 162, height = 0.2 }
+icon = { size = 0.5, place = [0.0, 7.5, 0.0] }
+plate = { piece = 8, place = [-11.8, 7.98, 12.5] }
+number = { piece = 9, places = [[-15.3, 7.98, 12.6], [-8.3, 7.98, 12.6]], alone = 3.25 }
+
+# What joins the slots whose energy is under the limit.
+[values.ring.links]
+piece = 171
+place = [-386.0, 0.1, 0.0]
+count = 11
+first = -3
+pulse = 11.25
+
+# Energy of the force, its limit and what is left, in front of the camera.
+[values.energy]
+# Side of a picture of another shape they go with.
+hold = [1.0, -1.0]
+far = 200.0
+speed = 20.0
+# How much lower they are without any limit.
+lower = -25.0
+most = 999999
+
+[[values.energy.panels]]
+place = [113.0, 15.0, -425.0]
+label = { piece = 129, place = [-19.0, 14.0, 0.0] }
+plate = { piece = 130, place = [0.0, 0.0, 0.0] }
+digit = { piece = 126, first = 25.0, depth = 0.1 }
+
+[[values.energy.panels]]
+place = [110.0, -4.0, -425.0]
+label = { piece = 128, place = [23.26, 0.0, 0.1] }
+plate = { piece = 132, place = [0.0, 0.0, 0.0] }
+digit = { piece = 126, first = 30.5, depth = 0.1 }
+
+[[values.energy.panels]]
+place = [114.3, -16.8, -425.0]
+label = { piece = 173, place = [-18.0, 0.0, 0.1] }
+plate = { piece = 131, place = [0.0, 0.0, 0.0] }
+digit = { piece = 126, first = 26.2, depth = 0.1 }
+
+[values.energy.digits]
+count = 6
+step = -5.5
+
+# The hand, and what it carries.
+[values.hand]
+place = [-155.0, -345.0]
+height = 50.0
+carrying_height = 30.0
+free = 4
+carrying = 5
+pulse = 11.25
+# How fast it gets the size of the ring over it.
+shrinking = 0.1
+icon = { size = 0.75, drop = 37.5 }
+# Units the hand goes by at each tick when the stick is at its end.
+speed = 6.2222222
+# Place of the cell the hand is put over, in the picture, while the box can go there.
+shown_from = 80.0
+# Fastest the box goes, and where the hand pushes it.
+push = 8.0
+near = { hand = -145.0, box = -120.0 }
+back = { hand = -360.0, box = -25.0 }
+right = { hand = 170.0, hand_without_ring = 130.0, box = -800.0 }
+left = { hand = -130.0, hand_at_end = -170.0, box = -15.0 }
+
+# What the borg under the hand is, in front of the camera.
+[values.balloon]
+piece = 33
+# It stays around the middle of a wide picture.
+hold = [0.0, 0.0]
+# Ticks it stays once the hand has left.
+ticks = 10
+# Places when the hand is on the left then on the right, near then far.
+places = [
+    [[60.0, 55.0, -415.0], [60.0, -70.0, -415.0]],
+    [[-100.0, 55.0, -415.0], [-100.0, -70.0, -415.0]],
+]
+far_from = -220.0
+right_from = -10.0
+colours = { alternate = 137, gold = 138, silver = 139, crystal = 140, black = 141 }
+colour_place = [66.5, 16.7, 0.7]
+name = { place = [-30.0, 16.8, 0.7], size = 0.4375, advance = 8.5, colour = 34 }
+# Last figure of the energy, then of the level.
+numbers = [[57.5, 3.34, 0.3], [57.5, -5.34, 0.3]]
+digit = { piece = 34, size = 1.2, step = -5.5, count = 6 }
+
+# The lists of the borgs at hand, of those put away and of the parts of borgs.
+[values.list]
+# Position of each page in the pictures.
+pages = { roster = 0, warehouse = 1, crystals = 2 }
+# Where the lists open on a wide picture, between the names and what the other columns tell: from the left side at -1 to
+# the right one at 1.
+seam = 0.11
+# Title of the borgs at hand, which have no other one.
+background = [
+    { piece = 78, place = [-33.0, 74.8, -335.0], opens = true, hold = [0.0, 1.0] },
+    { piece = 79, place = [-45.0, 71.0, -334.6], hold = [-1.0, 1.0] },
+    { piece = 134, place = [97.0, 74.5, -334.2], hold = [1.0, 1.0] },
+    { piece = 133, place = [-97.5, 74.6, -334.6], hold = [-1.0, 1.0] },
+    { piece = 133, place = [96.0, 74.6, -334.6], hold = [1.0, 1.0] },
+]
+gears = [3, 4]
+gear_turn = -2.8125
+headings = [
+    { piece = 77, place = [0.0, 0.0, -433.0], opens = true, hold = [0.0, 0.0] },
+    { piece = 80, place = [0.0, 61.5, -364.0], opens = true, hold = [0.0, 1.0] },
+    { piece = 106, place = [-69.0, 59.5, -360.0], hold = [-1.0, 1.0] },
+    { piece = 82, place = [71.0, 59.5, -360.0], hold = [1.0, 1.0] },
+]
+crystal_heading = 2
+info_heading = 3
+# What the last columns tell: the kind of the borgs, their energy, or how rare the parts are.
+info = { kind = 82, energy = 81, rarity = 83 }
+first_info = { roster = "energy", warehouse = "energy", crystals = "rarity" }
+# Lines of each page on the original picture, and how high it is where they are: a high picture has more of them.
+lines = { roster = 13, warehouse = 13, crystals = 10 }
+sight = 195.6
+step = -10.0
+chosen_size = 1.1
+chosen_depth = 0.3
+chosen_look = 4
+bar = { piece = 85, place = [0.0, 47.0, -364.8], hold = [0.0, 1.0] }
+arrows = { piece = 147, places = [[0.0, 42.0, -267.0], [0.0, -60.0, -267.0]], holds = [[0.0, 1.0], [0.0, -1.0]], ticks = 72, shown = 49, least = 14 }
+# Fields the lists are sorted by, the first one deciding first, and whether the largest comes first.
+orders = [["number", false], ["borg", false], ["name", false], ["number", false]]
+# Experience of a level in the order, which the disc keeps in half of the bits a number has here.
+level_share = 134217728
+spare_bits = 32
+
+[values.list.line]
+# Sides of the picture the parts go with: what is behind them, those that name a thing, then those that tell the rest.
+holds = { plate = [0.0, 1.0], names = [-1.0, 1.0], others = [1.0, 1.0] }
+plate = { piece = 84, place = [2.6, 47.5, -365.0] }
+button = { piece = 87, place = [-104.0, 46.3, -364.9] }
+fresh = { piece = 86, place = [-83.98, 47.0, -364.9] }
+colour = { place = [12.0, 47.5, -364.9], crystals_x = 33.5, pieces = { alternate = 137, gold = 138, silver = 139, crystal = 140, black = 141 } }
+rarity = { place = [99.74, 47.5, -364.9], crystals_x = 70.0, pieces = [146, 145, 144, 143, 142] }
+kind = { place = [70.0, 47.6, -364.9], piece = 57 }
+name = { place = [-69.37, 47.5, -364.7], size = 0.3366667, advance = 6.0 }
+# Colours of the names of each page, of the chosen one and of the borgs of the force.
+name_colours = [39, 38, 37]
+chosen_colour = 40
+force_colour = 41
+digit = { piece = 89, step = 4.5, looks = 10 }
+number = { place = [-117.2, 47.0, -364.7], digits = 4 }
+energy = { place = [31.0, 47.5, -364.7], digits = 4 }
+level = { place = [65.66, 47.5, -364.7], digits = 2 }
+
+# Kind of borgs the list shows, and how many there are.
+[values.list.count]
+hold = [1.0, 1.0]
+every_kind = 166
+first_kind = 57
+kind = { place = [26.0, 68.5, -334.6], size = 0.9 }
+label = { piece = 165, place = [78.4, 68.76, -334.6] }
+digit = { piece = 164, places = [54.0, 59.5, 65.0, 70.5], height = 69.3, depth = -334.6, looks = 10 }
+
+# What the parts of the chosen borg make.
+[values.list.crystal]
+hold = [0.0, -1.0]
+panel = { piece = 163, place = [0.0, -54.5, -315.2] }
+line = { x = -56.25, heights = [-50.0, -59.0], depth = -315.1, size = 0.3366667, advance = 7.5, colour = 42 }
+colour = { piece = 136, size = 0.78 }
+# Position of the first digit and of the first part in the letters of the parts of borgs.
+first_digit = 6
+first_part = 16
+
+# The menus open over the frames of their change of shape, and close from an earlier one.
+[values.menu]
+open = 25
+closing = 8
+# Ticks before the first choice, and from a choice to what follows.
+wait = 10
+step = -10.0
+bar = 148
+wheel = 151
+wheel_turn = -1.40625
+unavailable = 2
+arrows = { piece = 147, places = [[0.0, 35.0, 48.2], [0.0, -35.0, 48.2]], holds = [[0.0, 0.0], [0.0, 0.0]], ticks = 72, shown = 49 }
+bar_x = 0.0
+bar_depth = 0.1
+wheel_x = -32.0
+label_depth = 0.2
+
+# Each menu: its panel, the height of its first line, its labels, how many it shows, and the line it comes back on.
+[values.menu.kinds]
+force = { panel = 16, first = 25.0, back = 5, labels = [18, 19, 20, 21, 22, 23] }
+sort = { panel = 172, first = 30.0, back = 5, labels = [26, 27, 28, 29, 30, 161, 31] }
+sort_crystals = { panel = 15, first = 15.0, back = 3, labels = [27, 28, 30, 31] }
+stored = { panel = 13, first = 5.0, back = 1, labels = [24, 23] }
+crystal = { panel = 11, first = 0.0, back = 0, labels = [25] }
+kind = { panel = 17, first = 35.0, depth = 1.0, label_x = -24.3, shown = 8, labels = [56, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55] }
+discard = { panel = 14, first = 0.0, depth = 1.0, labels = [169, 170], title = 168, crystal_title = 167, title_y = 12.0 }
+
+[values.menu.place]
+depth = -315.2
+label_x = 7.5
+
+# Orders of the lists, in the order of the menus: the field, and whether the largest comes first.
+[values.menu.orders]
+sort = [["level", true], ["number", false], ["rarity", true], ["energy", true], ["borg", false], ["name", false]]
+sort_crystals = [["number", false], ["rarity", true], ["borg", false]]
+
+# What says that there is no force.
+[values.warning]
+piece = 12
+place = [0.0, 0.0, -315.2]
+line = { x = -45.0, heights = [5.0, -5.0], depth = -315.1, size = 0.3366667, advance = 7.5, colour = 39 }

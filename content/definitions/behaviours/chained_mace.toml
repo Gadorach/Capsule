@@ -1,0 +1,50 @@
+# A mace at the end of a chain, which turns on itself.
+# It is pulled back once it strikes something, meets a wall, has no hit points left, or is as far as its chain goes.
+# `extra` gives the length of its chain, how it turns on its way there and back, the ticks it waits, and those of its way
+# back.
+first = "flies"
+
+[phases.flies]
+endures = ["strikes", "walls", "limits", "time", "health", "pull"]
+
+[phases.flies.tick]
+turn = "projectile.turn + vector(0, 0, projectile.extra.spin)"
+
+[phases.flies.transitions.back]
+to = "returns"
+when = """
+projectile.has_struck || projectile.has_met_wall || projectile.is_outside || projectile.is_swallowed
+    || projectile.health < 1.0 || (projectile.position - projectile.link_place).length >= projectile.extra.reach
+"""
+
+# It strikes no more, and its place goes straight from where it stopped to its arm.
+[phases.returns]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.returns.enter]
+is_still = "true"
+swing = "\"\""
+"own.link" = "projectile.position - projectile.link_place"
+"own.from" = """
+if own.link.length >= projectile.extra.reach {
+    projectile.link_place + own.link.normalized * projectile.extra.reach
+} else {
+    projectile.position
+}
+"""
+"own.wait" = """
+if projectile.has_struck || projectile.has_met_wall || projectile.health < 1.0 { projectile.extra.wait } else { 0 }
+"""
+position = "own.from"
+
+[phases.returns.tick]
+"own.share" = "1.0 - max(projectile.phase_ticks - own.wait, 0) * 1.0 / projectile.extra.way_back"
+position = "towards(projectile.home, own.from, own.share)"
+direction = "projectile.position - projectile.link_place"
+turn = """
+if projectile.phase_ticks > 0 { projectile.turn + vector(0, 0, projectile.extra.spin_back) } else { projectile.turn }
+"""
+
+[phases.returns.transitions.home]
+to = "end"
+when = "projectile.phase_ticks - own.wait >= projectile.extra.way_back"

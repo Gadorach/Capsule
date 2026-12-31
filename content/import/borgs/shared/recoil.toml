@@ -1,0 +1,67 @@
+# A shot so strong that it throws the unit backwards.
+[attacks]
+recoil = "special_1"
+recoil_in_air = "special_2"
+
+[plans.recoil]
+recovery = 1
+
+[[plans.recoil.stages]]
+sequence = "recoil"
+sequences = { airborne = "recoil_in_air", boosting = "recoil_in_air" }
+turns = "always"
+pitches = "always"
+glide = 0.95
+keeps_ground = true
+exits = [{ mark = "positive", missed = true, to = ["miss"] }, { mark = "positive" }]
+
+[[plans.recoil.stages]]
+name = "leave"
+heading = "back"
+keeps_ground = true
+pitch_damping = 0.9
+ground_damping = 0.1
+falls_when_free = true
+start = { fires = "shot_charged", speed = 40, acceleration = -1, vertical_speed = 20, falls = true }
+exits = [
+    { landed = true, mark = "negative", stances = ["airborne", "boosting"], over = "land" },
+    { landed = true, finished = true, stances = ["airborne", "boosting"], over = "land" },
+    { landed = true, mark = "negative", over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.recoil.stages]]
+name = "miss"
+like = "leave"
+
+# In the air, the whole body tilts as it aims.
+[plans.tilted_recoil]
+recovery = 1
+
+[[plans.tilted_recoil.stages]]
+sequence = "recoil_in_air"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+keeps_ground = true
+exits = [{ mark = "positive", missed = true, to = ["miss"] }, { mark = "positive" }]
+
+[[plans.tilted_recoil.stages]]
+name = "leave"
+heading = "back"
+tilts = true
+keeps_ground = true
+pitch_damping = 0.9
+ground_damping = 0.1
+falls_when_free = true
+start = { fires = "shot_charged", speed = 40, acceleration = -1, vertical_speed = 20, falls = true }
+exits = [
+    { landed = true, mark = "negative", over = "land" },
+    { landed = true, finished = true, over = "land" },
+    { finished = true, over = "end" },
+]
+
+[[plans.tilted_recoil.stages]]
+name = "miss"
+like = "leave"

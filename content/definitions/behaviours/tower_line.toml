@@ -1,0 +1,26 @@
+# The line a tower holds: it goes farther and farther out of the joint that shows it, whatever stands in its way, and
+# stays there until the tower stops shooting.
+# `extra` also gives what it gains in each tick, and how far it goes.
+based_on = "swelling_line"
+
+[phases.swells.tick]
+tail = "projectile.home"
+direction = "projectile.home_direction"
+position = """
+projectile.home + projectile.home_direction * min(projectile.extra.gain * (own.time + 1), projectile.extra.reach)
+"""
+
+[phases.swells.transitions.cut]
+to = "shrinks"
+when = "!memory.shooting[to_string(projectile.joint)]"
+
+[phases.shines.tick]
+tail = "projectile.home"
+direction = "projectile.home_direction"
+position = """
+projectile.home + projectile.home_direction * min(projectile.extra.gain * (own.time + 1), projectile.extra.reach)
+"""
+
+[phases.shines.transitions.over]
+to = "shrinks"
+when = "!memory.shooting[to_string(projectile.joint)]"

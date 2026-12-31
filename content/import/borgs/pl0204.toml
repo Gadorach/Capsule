@@ -1,0 +1,170 @@
+based_on = ["knight_strikes", "knight_slashes"]
+
+# Its axes spring out once the one it has thrown is gone.
+routines = ["springing_returns"]
+
+# What it shows besides its body: an axe in its hand, and another one on its back.
+[parts.axe]
+layout = "joint_part"
+table = "axes"
+record = 0x0
+changes = { extra = { springs_back = { aim = 1.8, share = 0.3, large = 1.7, whole = 1.1, away = { role = "shot_charged", stage = "throw" } } } }
+
+[parts.second_axe]
+layout = "joint_part"
+table = "axes"
+record = 0x1
+changes = { extra = { springs_back = { aim = 1.8, share = 0.3, large = 1.7, whole = 1.1, away = { role = "shot_charged", stage = "throw" }, spin = -36.0 } } }
+
+# Its actions, by role.
+[actions]
+shot_charged = "planned_shot"
+shot_charged_moving = "planned_shot"
+shot_charged_in_step = "planned_shot"
+shot_charged_in_air = "planned_shot"
+special = "planned_special"
+special_in_air = "planned_special"
+
+# What its sequences show, by the number they give for it.
+[sights]
+blade_gleam = { call = 2, value = 0 }
+heavy_step_dust = { call = 2, value = 1 }
+
+[projectiles]
+shot_charged = { table = "thrown_axe", volleys = [[0]] }
+slash_4 = { table = "flying_slash", volleys = [[0x1f]] }
+slash_5 = { table = "flying_slash", volleys = [[0x20]] }
+
+# It winds up and throws its weapon.
+[plans.shot_charged]
+raises_dust = false
+
+[[plans.shot_charged.stages]]
+sequence = "shot_0"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+limited = true
+twirl = { joint = 1, turn = -17.142857, during = "linked" }
+exits = [
+    { mark = "positive" },
+    { link = "negative", over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.shot_charged.stages]]
+name = "throw"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+limited = true
+twirl = { joint = 1, turn = -17.142857, during = "linked" }
+start = { fires = "shot_charged" }
+exits = [{ link = "negative" }, { finished = true }]
+
+[plans.shot_charged_moving]
+keeps_speed = true
+
+[[plans.shot_charged_moving.stages]]
+sequence = "shot_1"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+twirl = { joint = 1, turn = -17.142857, during = "linked" }
+start = { vertical_speed = 0, gravity = 0 }
+exits = [
+    { mark = "positive" },
+    { link = "negative", over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.shot_charged_moving.stages]]
+name = "throw"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+twirl = { joint = 1, turn = -17.142857, during = "linked" }
+start = { fires = "shot_charged" }
+exits = [{ link = "negative" }, { finished = true }]
+
+[plans.shot_charged_in_step]
+keeps_speed = true
+like = "shot_charged_moving"
+
+[plans.shot_charged_in_air]
+keeps_speed = true
+
+[[plans.shot_charged_in_air.stages]]
+sequence = "shot_2"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+limited = true
+twirl = { joint = 1, turn = -17.142857, during = "linked" }
+exits = [
+    { mark = "positive" },
+    { link = "negative", over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.shot_charged_in_air.stages]]
+name = "throw"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+limited = true
+twirl = { joint = 1, turn = -17.142857, during = "linked" }
+start = { fires = "shot_charged" }
+exits = [{ link = "negative" }, { finished = true }]
+
+# It turns on itself faster and faster as it flies to its target, longer when buttons are pressed.
+[plans.special]
+range = "special"
+recovery = 8
+
+[[plans.special.stages]]
+sequence = "special_0"
+sequences = { airborne = "special_3", boosting = "special_3" }
+start = { blend_ticks = 6, waits = true }
+turns = "always"
+stands = true
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special.stages]]
+turns = "always"
+stands = true
+exits = [{ finished = true }]
+
+[[plans.special.stages]]
+name = "fly"
+sequence = "special_1"
+sequences = { airborne = "special_4", boosting = "special_4" }
+motion = "air"
+turns = "always"
+pitches = "always"
+tilts = true
+flight = { speed = 30, gain = 2 }
+mash = { gains = [8, 7, 6, 5, 4, 3, 2], most = 50, loop_parts = 10 }
+exits = [{ loops = 3 }]
+
+[[plans.special.stages]]
+name = "slow"
+sequence = "special_2"
+sequences = { airborne = "special_5", boosting = "special_5" }
+pitch_damping = 0.9
+tilts = true
+damping = 0.9
+pace = { marked = 0.25 }
+exits = [{ speed = 0.5, landed = true, over = "end" }, { speed = 0.5 }]
+
+[[plans.special.stages]]
+pitch_damping = 0.9
+tilts = true
+start = { falls = true }
+exits = [{ landed = true, over = "land" }, { ticks = 120, over = "fall" }]
+
+[plans.special_in_air]
+range = "special"
+recovery = 8
+like = "special"

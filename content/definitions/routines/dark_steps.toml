@@ -1,0 +1,5 @@
+# What the feet of a unit leave on the floor, whatever it does there.
+# `borg.extra.dark_steps` names it.
+
+[tick]
+effect = "if unit.grounded { borg.extra.dark_steps }"

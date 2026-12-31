@@ -1,0 +1,21 @@
+# A ball turns while it grows, as `extra` says, then something shows it fading.
+first = "turns"
+
+[phases.turns]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.turns.enter]
+direction = "forward(projectile.random(256) * 1.40625)"
+stretch = "track(projectile.extra.sizes, 0)"
+
+[phases.turns.tick]
+direction = "turned_around(projectile.direction, vector(0, 1, 0), 22.5)"
+stretch = "track(projectile.extra.sizes, projectile.phase_ticks)"
+
+[phases.turns.leave]
+stretch = "track(projectile.extra.sizes, projectile.phase_ticks)"
+leaves = "[#{ name: projectile.extra.fading, size: projectile.size * projectile.stretch.x }]"
+
+[phases.turns.transitions.over]
+to = "end"
+when = "projectile.phase_ticks >= projectile.extra.ticks"

@@ -1,0 +1,5 @@
+id = "third"
+name = "C third mod"
+version = "0.3"
+is_on = false
+conflicts = ["second"]

@@ -1,0 +1,41 @@
+# Parts that turn all the time around one of their axes, or whose surface runs all the time.
+# `turning` of a part gives the axis, and the degrees it turns by in a tick: for each weapon, or as usual and
+# while the unit is in a hurry, which is when it plays the sequences it is `hurried_in`, or without them when it attacks with
+# its whole body, dashes or boosts.
+# `running` gives the frames its surface goes on by in a tick for each weapon.
+
+[start]
+part_changes = "#{}"
+
+[tick]
+part_changes = """
+let changes = unit.part_changes;
+let is_busy = ["shooting", "striking", "stepping", "boosting"].contains(unit.stance);
+let clip = if unit.sequence == "" { unit.clip } else { unit.sequence };
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") {
+        continue;
+    }
+    let change = if changes.contains(name) { changes[name] } else { #{} };
+    if part.extra.contains("turning") {
+        let turning = part.extra.turning;
+        let hurries = if turning.contains("hurried_in") { turning.hurried_in.contains(clip) } else { is_busy };
+        let speed = if turning.contains("speeds") {
+            turning.speeds[unit.weapon]
+        } else if hurries && turning.contains("hurried") {
+            turning.hurried
+        } else {
+            turning.usual
+        };
+        let rotation = if change.contains("rotation") { change.rotation } else { part.rotation };
+        rotation[turning.axis] = (rotation[turning.axis] + speed * unit.tempo) % 360.0;
+        change.rotation = rotation;
+    }
+    if part.extra.contains("running") {
+        change.pace = part.extra.running.paces[unit.weapon] * unit.tempo;
+    }
+    changes[name] = change;
+}
+changes
+"""

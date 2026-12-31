@@ -1,0 +1,10 @@
+based_on = ["samurai_shot", "samurai_strikes", "samurai_leap", "samurai_whirl"]
+
+[extra]
+# It strikes from any distance instead of using what it could shoot with.
+always_closed = ["shot"]
+strike_speed = 40
+leap_gravity = -4
+whirl_loops = 1
+whirl_most = 50
+whirl_glide = 0.95

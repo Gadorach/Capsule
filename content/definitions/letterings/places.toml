@@ -1,0 +1,6 @@
+# The names of the places.
+based_on = "titles"
+height = 22.0
+edge = 3.0
+colour = [255, 255, 255]
+edge_colour = [168, 0, 0]

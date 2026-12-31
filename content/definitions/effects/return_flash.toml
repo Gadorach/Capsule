@@ -1,0 +1,2 @@
+# The light that hides a unit whose borg goes back to what it was, or that leaves.
+spot = { offset = [0.0, 50.0, 0.0], counts_bulk = true }

@@ -1,0 +1,28 @@
+# The results of a single player.
+views = 1
+
+[common]
+shows = "lines"
+# The board goes from the results to those who speak, then leaves.
+speaks = true
+
+# Commanders who say what they think of the battle, with the pictures of their faces.
+# A name of picture is completed by the number of the commander, with two digits in base 16.
+[common.speakers]
+field_of_view = 30
+# The sides of the picture the player and the others go with, across then upwards.
+holds = { ours = [-1.0, -1.0], theirs = [1.0, -1.0] }
+pictures = { joy = "joy_", sorrow = "sorrow_", calm = "calm_", dismay = "dismay_" }
+occasions = { won = "victory", lost = "defeat" }
+# Frame at which the picture of the player waits.
+rests = { joy = 53.0, sorrow = 34.0 }
+shadow = { shift = [8.0, -10.0, -0.25], opacity = 0.3 }
+places = [
+    { place = [135.6654, -106.886, -512.0], size = 0.6 },
+    { place = [74.508, -142.3, -638.0], size = 0.715 },
+]
+# They come from the right, go a little too far, and come back.
+far = 190.0
+arriving = { pace = -19.0, ticks = 12 }
+returning = { pace = 9.5, ticks = 4 }
+leaving = 19.0

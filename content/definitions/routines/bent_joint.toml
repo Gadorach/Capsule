@@ -1,0 +1,11 @@
+# A joint bent besides its clips during a stage of the plan of an attack.
+# `borg.extra.bent` gives the role, the stage, the joint and its angles in degrees.
+
+[tick]
+joint_angles = """
+let rule = borg.extra.bent;
+let angles = unit.joint_angles;
+let is_bent = rule.role in unit.role && memory.stage.name == rule.stage;
+angles[`${rule.joint}`] = if is_bent { rule.angles } else { [0.0, 0.0, 0.0] };
+angles
+"""

@@ -1,0 +1,11 @@
+[common.combo]
+shift = -18.877
+
+[common.combo.rows.enemies]
+label_step = -22.1582
+digits = [25.6753, 3.5171, -18.6411]
+
+[common.combo.rows.allies]
+label_step = -15.5731
+digits = [20.9202, 5.3435, -10.2296]
+start = { from = -44.0439, step = 0.0 }

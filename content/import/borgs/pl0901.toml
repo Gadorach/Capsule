@@ -1,0 +1,224 @@
+based_on = "pl0900"
+
+# She holds no syringe.
+[parts]
+syringe = { remove = true }
+
+# Its actions, by role.
+[actions]
+shot_in_air = "planned_shot"
+shot_in_boost = "planned_upper_shot"
+shot_behind_in_air = "planned_shot"
+shot_behind_in_boost = "planned_shot"
+special = "planned_strike"
+special_in_air = "planned_strike"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x65]] }
+special = { table = "bug_spell", volleys = [[0]] }
+orb = { table = "gathered_orb", volleys = [[0]] }
+
+# The whole unit turns to its target before it raises its weapon.
+[plans.shot]
+raises_dust = false
+
+[[plans.shot.stages]]
+turns = "always"
+turn_speed = "aim"
+pace = { usual = 0.0 }
+exits = [{ aimed = true }, { ticks = 30 }]
+
+[[plans.shot.stages]]
+sequence = "shot_0"
+exits = [{ mark = 1, link = 1 }]
+
+[[plans.shot.stages]]
+start = { fires = "shot" }
+exits = [{ finished = true }]
+
+# Its dash goes on while it shoots, whatever the direction of its target.
+[plans.shot_in_step]
+like = { remove = true }
+keeps_speed = true
+
+[[plans.shot_in_step.stages]]
+sequence = "shot_4"
+heading = "kept"
+damping = 0.965
+exits = [{ behind = true }, { to = ["shoots"] }]
+
+[[plans.shot_in_step.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+damping = 0.965
+pace = { marked = 0.0 }
+exits = [{ aimed = true }, { ticks = 30 }]
+
+[[plans.shot_in_step.stages]]
+name = "shoots"
+heading = "kept"
+damping = 0.965
+exits = [{ mark = 1, link = 1 }]
+
+[[plans.shot_in_step.stages]]
+heading = "kept"
+damping = 0.965
+start = { fires = "shot" }
+exits = [{ finished = true }]
+
+[[plans.shot_moving.stages]]
+sequence = "shot_1"
+turns = "always"
+turn_speed = "aim"
+pace = { marked = 0.0 }
+exits = [
+    { behind = true, over = "shot" },
+    { aimed = true, mark = 1, link = 1 },
+    { ticks = 20, mark = 1, link = 1 },
+]
+
+[[plans.shot_moving.stages]]
+start = { fires = "shot" }
+exits = [{ finished = true }]
+
+# The whole unit turns in the air, then shoots without losing its momentum.
+[plans.shot_in_air]
+keeps_speed = true
+recovery = 0
+
+[[plans.shot_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+motion = "air"
+ground_damping = 0.9
+pace = { usual = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.shot_in_air.stages]]
+sequence = "shot_7"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+motion = "air"
+ground_damping = 0.9
+exits = [{ mark = 1, link = 1 }]
+
+[[plans.shot_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+motion = "air"
+ground_damping = 0.9
+start = { fires = "shot", falls = true }
+exits = [{ landed = true, mark = 1, link = 4, over = "end" }, { finished = true, over = "end" }]
+
+[plans.shot_behind_in_air]
+like = "shot_in_air"
+keeps_speed = true
+
+[plans.shot_behind_in_boost]
+like = "shot_in_air"
+keeps_speed = true
+stages = { remove = true }
+
+# The upper body shoots during a boost, and the whole unit turns to a target that is behind.
+[plans.shot_in_boost]
+recovery = 0
+
+[[plans.shot_in_boost.stages]]
+sequence = "shot_1"
+turns = "always"
+turn_speed = "aim"
+exits = [
+    { behind = true, stances = ["airborne", "boosting"], over = "shot_behind_in_air" },
+    { behind = true, over = "shot" },
+    { aimed = true, mark = 1, link = 1 },
+    { ticks = 20, mark = 1, link = 1 },
+]
+
+[[plans.shot_in_boost.stages]]
+start = { fires = "shot" }
+exits = [{ finished = true }]
+
+# It stops and turns to its target, lets its insect go, then lowers its weapon.
+[plans.special]
+raises_dust = false
+
+[[plans.special.stages]]
+sequence = "special_0"
+turns = "always"
+turn_speed = "aim"
+start = { fires = "orb" }
+exits = [{ mark = 1, link = 1 }]
+
+[[plans.special.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+start = { fires = "special" }
+exits = [{ finished = true }]
+
+[[plans.special.stages]]
+sequence = "special_1"
+exits = [{ finished = true, over = "end" }]
+
+# In the air its momentum fades while it aims, and it falls once its insect is gone.
+[plans.special_in_air]
+like = { remove = true }
+keeps_speed = true
+recovery = 60
+
+[[plans.special_in_air.stages]]
+sequence = "special_2"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+motion = "air"
+damping = 0.95
+start = { fires = "orb", gravity = 0 }
+exits = [{ mark = 1, link = 3 }]
+
+[[plans.special_in_air.stages]]
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+heading = "kept"
+tilts = true
+motion = "air"
+damping = 0.95
+exits = [{ mark = 1, link = 1 }]
+
+[[plans.special_in_air.stages]]
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+heading = "kept"
+tilts = true
+motion = "air"
+damping = 0.95
+start = { fires = "special" }
+exits = [{ finished = true }]
+
+[[plans.special_in_air.stages]]
+sequence = "special_3"
+pitch_damping = 0.8
+tilts = true
+heading = "kept"
+motion = "air"
+braking = 0.95
+start = { falls = true }
+exits = [{ landed = true, over = "fall" }, { finished = true, over = "fall" }]
+
+[chains]
+skirt_1 = { remove = true }
+skirt_2 = { remove = true }
+skirt_3 = { remove = true }
+skirt_4 = { remove = true }
+right_wing = { kind = "scarf", table = "insect_witch_ribbons", joints = 3 }
+left_wing = { kind = "scarf", table = "insect_witch_ribbons", first = 3, joints = 3 }
+collar = { kind = "scarf", table = "insect_witch_ribbons", first = 6, joints = 2 }
+front_ribbon = { kind = "scarf", table = "insect_witch_ribbons", first = 8, joints = 1 }
+back_ribbon = { kind = "scarf", table = "insect_witch_ribbons", first = 9, joints = 1 }

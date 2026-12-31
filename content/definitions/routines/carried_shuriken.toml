@@ -1,0 +1,36 @@
+# A shuriken on the back that tilts and spins with the equipment.
+# Its part gives, for each number of the equipment, its place, its tilt, whether it spins and how fast,
+# and which one of its two looks it has. It tilts and hastens by degrees at each tick, and stops at once.
+
+[start]
+"memory.shuriken" = "#{ tilt: borg.parts.shuriken.extra.tilts[borg.parts.shuriken.extra.first], speed: 0.0, turn: 0.0 }"
+
+[tick]
+"memory.shuriken" = """
+let rule = borg.parts.shuriken.extra;
+let shuriken = memory.shuriken;
+shuriken.tilt = approach(shuriken.tilt, rule.tilts[unit.equipment], rule.tilting);
+if rule.spinning[unit.equipment] == 0 {
+    shuriken.turn = 0.0;
+} else {
+    shuriken.speed = approach(shuriken.speed, rule.speeds[unit.equipment], rule.hastening);
+    shuriken.turn = (shuriken.turn + shuriken.speed * unit.tempo) % 360.0;
+}
+shuriken
+"""
+part_changes = """
+let rule = borg.parts.shuriken.extra;
+let changes = unit.part_changes;
+let tilt = memory.shuriken.tilt;
+let place = unit.equipment * 3;
+let across = rule.places[place];
+let up = rule.places[place + 1];
+let ahead = rule.places[place + 2];
+changes.shuriken = #{
+    part: rule.looks[if rule.look_numbers[unit.equipment * 4] == 0 { 0 } else { 1 }],
+    joint_rotation: [tilt, 0.0, 0.0],
+    translation: [across, up * cosine(tilt) + ahead * sine(tilt), ahead * cosine(tilt) - up * sine(tilt)],
+    rotation: [0.0, memory.shuriken.turn, 0.0],
+};
+changes
+"""

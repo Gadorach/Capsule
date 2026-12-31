@@ -1,0 +1,57 @@
+# What it shows besides its body.
+[parts]
+left_flying_hand = { layout = "arm_part", table = "returning_hands", record = 0x2 }
+right_flying_hand = { layout = "arm_part", table = "returning_hands", record = 0x3 }
+
+# Its actions, by role.
+[actions]
+special = "arm_shot"
+special_moving = "arm_shot"
+special_in_air = "arm_shot"
+near = "near_slide"
+near_in_step = "near_charge"
+near_landing = "near_dash"
+near_in_air = "near_dart"
+near_in_boost = "near_swoop"
+
+# Sequence of each attack.
+[attacks]
+shot = "shot_0"
+shot_fire = "shot_1"
+shot_end = "shot_2"
+near = "near_0"
+near_2 = "near_1"
+near_3 = "near_2"
+near_in_step = "near_5"
+near_in_step_end = "near_6"
+near_landing = "near_3"
+near_landing_end = "near_4"
+near_in_air = "near_7"
+near_in_air_end = "near_8"
+near_in_boost = "near_9"
+near_in_boost_end = "near_10"
+
+# What its actions read.
+[extra]
+waits_for_shot = true
+
+[extra.near_landing]
+momentum = 0.98
+plays_early = true
+ticks = 20
+share = 1.0
+reach = 250.0
+slowdown = 0.98
+marked_rate = 0.0
+follows = true
+leaves_touched = false
+strike_slowdown = 0.98
+end_slowdown = 0.95
+
+# It does not strike while its hands are away.
+[extra.closed_without]
+near = ["special"]
+
+# What it shoots: the table of the disc, then the records of each shot in turn with the places they leave from.
+[projectiles]
+special = { table = "returning_hand", volleys = [[[1, 2], [1, 3]]], sound = 0xdb, takes = [["left_flying_hand"], ["right_flying_hand"]], gives_back = true }

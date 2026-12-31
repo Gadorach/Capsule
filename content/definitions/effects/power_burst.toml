@@ -1,0 +1,3 @@
+# The light that bursts out of a unit whose power is released.
+goes_on = true
+spot = { joint = "head", turns_with_joint = true, counts_bulk = true, follows = true }

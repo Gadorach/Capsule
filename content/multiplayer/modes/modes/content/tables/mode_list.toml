@@ -1,0 +1,13 @@
+# The modes, in the order they are shown.
+rows = [
+    { mode = "mode_classic" },
+    { mode = "mode_roguelike" },
+    { mode = "mode_invasion" },
+    { mode = "mode_survival" },
+    { mode = "mode_endless" },
+    { mode = "mode_tournament" },
+    { mode = "mode_story" },
+    { mode = "mode_hardcore" },
+    { mode = "mode_randomizer" },
+    { mode = "mode_conquest" },
+]

@@ -1,0 +1,21 @@
+# What comes and what happens during a battle, one step after the other.
+shows = ["borg", "group", "commander", "number"]
+fields = [
+    { at = "delay", range = [0, 9999], unit = "ticks" },
+    { at = "wait", range = [0, 9999], unit = "ticks" },
+    { at = "most_units", range = [0, 99] },
+    { at = "most_special", range = [0, 99] },
+]
+
+[sorts]
+field = "act"
+each = [
+    { value = "send", fields = [{ at = "borg" }, { at = "group" }, { at = "commander" }, { at = "level", range = [0, 9] }, { at = "skill", range = [0, 15] }, { at = "engagement" }, { at = "refusals" }, { at = "is_marked" }, { at = "is_special" }, { at = "manner", range = [0, 1] }, { at = "start.place", items = ["x", "y", "z"] }, { at = "start.facing", choices = [{ value = "centre" }, { value = "player" }, { value = "ally" }] }, { at = "start.arrival", range = [0, 3] }], new = { delay = 0, wait = 0, most_units = 5, most_special = 5, borg = "pl0100", level = 0, skill = 5, manner = 0, is_special = false, is_marked = false, start = { place = [1000.0, 0.0, 1000.0], facing = "centre", arrival = 0 } } },
+    { value = "speak", fields = [{ at = "commander" }, { at = "text", name = "voice", range = [0, 99] }, { at = "shows_face" }, { at = "waits" }], new = { delay = 0, wait = 0, most_units = 5, most_special = 5, commander = "commander_01", text = 0, shows_face = true, waits = false } },
+    { value = "music", fields = [{ at = "number", name = "music", from = [{ definitions = "musics", value = "number" }] }], new = { delay = 0, wait = 0, most_units = 5, most_special = 5, number = 7 } },
+    { value = "watch", fields = [{ at = "borg" }, { at = "joint", range = [0, 99] }, { at = "distance", range = [0, 9999] }, { at = "ticks", range = [0, 3600], unit = "ticks" }, { at = "stops" }], new = { delay = 0, wait = 0, most_units = 5, most_special = 5, borg = "pl0100", joint = 3, distance = 600.0, ticks = 110, stops = false } },
+    { value = "silence", fields = [{ at = "commander" }], new = { delay = 0, wait = 0, most_units = 5, most_special = 5 } },
+    { value = "end_silence", fields = [{ at = "commander" }], new = { delay = 0, wait = 0, most_units = 5, most_special = 5 } },
+    { value = "repeat", fields = [{ at = "steps", range = [1, 99] }], new = { delay = 0, wait = 0, most_units = 5, most_special = 5, steps = 1 } },
+    { value = "nothing", new = { delay = 0, wait = 0, most_units = 5, most_special = 5 } },
+]

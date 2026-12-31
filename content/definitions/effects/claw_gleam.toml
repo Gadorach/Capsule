@@ -1,0 +1,14 @@
+# The same around a claw.
+scene = { file = "efct00_mdl.arc" }
+
+[spot]
+joint = 7
+turns_with_joint = true
+follows = true
+
+[[pieces]]
+piece = 17
+ticks = 10
+sizes = [[0, 0.5, 0.5, 0.5], [5, 0.5, 0.5, 0.5], [10, 0.0, 0.0, 0.5]]
+any_turn = [false, false, true]
+turn = [0.0, -90.0, 0.0]

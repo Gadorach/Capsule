@@ -1,0 +1,32 @@
+# A machine that hovers does the same with its whole body, turned to its target, and slides where the stick is held.
+based_on = "gun_shot"
+layer = "whole"
+legs = []
+motion = "air"
+is_limited = true
+
+# What it does next goes on the way it went before the shot.
+[enter]
+"memory.heading_before" = "unit.heading"
+
+[leave]
+heading = "memory.heading_before"
+
+[tick]
+facing = """
+if unit.has_target { approach(unit.facing, unit.target_heading, borg.aim.turn_rate) } else { unit.facing }
+"""
+# Without the stick, what is left of its speed goes to the end of the stage that all the headings are counted from.
+heading = "if input.moves { input.heading } else { 0.0 }"
+speed = """
+let slides = memory.settings.slides;
+if input.moves {
+    unit.speed + (borg.movement.run.speed * slides.run_share - unit.speed) * slides.gain
+} else {
+    unit.speed * slides.damping
+}
+"""
+
+[transitions.end]
+to = "fall"
+is_end = true

@@ -1,0 +1,3 @@
+# The same attack, which ends the boost of the legs.
+based_on = "planned_upper_shot"
+stops_legs = ["boosting"]

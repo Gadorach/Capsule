@@ -1,0 +1,58 @@
+# Things that appear under a borg as they grow and turn, faster and faster, then slower and slower.
+# `growing` of a part gives the weapons of the sequences that make it appear and those that make it go,
+# the ticks it grows for, and how much faster it turns in each tick, in degrees, with the ticks it speeds up
+# and slows down for.
+# Only a weapon that changes counts.
+
+[start]
+"memory.stands" = "#{ weapon: 0, ticks: () }"
+
+[tick]
+"memory.stands" = """
+let stands = memory.stands;
+if unit.weapon != stands.weapon {
+    for name in borg.parts.keys() {
+        let part = borg.parts[name];
+        if !part.contains("extra") || !part.extra.contains("growing") {
+            continue;
+        }
+        if part.extra.growing.weapons.contains(unit.weapon) {
+            stands.ticks = 0;
+        } else if part.extra.growing.gone_with.contains(unit.weapon) {
+            stands.ticks = ();
+        }
+    }
+    stands.weapon = unit.weapon;
+} else if stands.ticks != () {
+    stands.ticks += 1;
+}
+stands
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("growing") {
+        continue;
+    }
+    let growing = part.extra.growing;
+    let ticks = memory.stands.ticks;
+    if ticks == () {
+        changes[name] = #{ size: 0.0 };
+        continue;
+    }
+    let speed = 0.0;
+    let angle = 0.0;
+    if ticks <= growing.faster_ticks + growing.slower_ticks {
+        for tick in 0..ticks {
+            speed = max(speed + if tick < growing.faster_ticks { growing.turn } else { -growing.turn }, 0.0);
+            angle += speed;
+        }
+    }
+    changes[name] = #{
+        rotation: [0.0, angle % 360.0, 0.0],
+        size: min(1.0 * ticks / growing.ticks, 1.0),
+    };
+}
+changes
+"""

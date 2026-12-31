@@ -1,0 +1,23 @@
+kind = "voices"
+order = 10
+
+[start]
+values = { clips = {} }
+copy_without = ["number"]
+
+[preview]
+screen = "listening"
+arguments = { what = "voice", name = "{id}", clip = "{entry}" }
+is_only_heard = true
+parts = ["clips"]
+
+[[pages]]
+name = "voice"
+fields = [
+    { at = "clips", name = "spoken", form = "voice_clip", is_keyed = true },
+    { at = "number", range = [0, 9999] },
+]
+
+[[pages]]
+name = "lines"
+fields = [{ at = "lines" }]

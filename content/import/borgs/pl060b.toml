@@ -1,0 +1,18 @@
+based_on = "rider"
+guard_effect = "rounded_bow_wave_flash"
+
+# The drones on its back.
+[parts]
+first_drone = { layout = "clear_joint_part", table = "shoulder_parts", record = 8 }
+second_drone = { layout = "clear_joint_part", table = "shoulder_parts", record = 9 }
+third_drone = { layout = "clear_joint_part", table = "shoulder_parts", record = 10 }
+fourth_drone = { layout = "clear_joint_part", table = "shoulder_parts", record = 11 }
+
+# It cannot shoot while they are all away.
+[extra.closed_when_lost]
+shot = ["first_drone", "second_drone", "third_drone", "fourth_drone"]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "drone", volleys = [[[5, 18]], [[5, 19]], [[5, 20]], [[5, 21]]], is_free = true, first_there = true, takes = [["first_drone"], ["second_drone"], ["third_drone"], ["fourth_drone"]] }
+special = { table = "bow_wave", volleys = [[1]] }

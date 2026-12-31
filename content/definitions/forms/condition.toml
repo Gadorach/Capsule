@@ -1,0 +1,24 @@
+# When something of the campaign can be seen.
+[sorts]
+field = "test"
+each = [
+    { value = "won", fields = [{ at = "mission" }], new = { mission = "mission_001" } },
+    { value = "lost", fields = [{ at = "mission" }], new = { mission = "mission_001" } },
+    { value = "done", fields = [{ at = "mission" }], new = { mission = "mission_001" } },
+    { value = "not_won", fields = [{ at = "mission" }], new = { mission = "mission_001" } },
+    { value = "locked", fields = [{ at = "mission" }], new = { mission = "mission_001" } },
+    { value = "event_open", fields = [{ at = "event" }], new = { event = "event_01" } },
+    { value = "event_locked", fields = [{ at = "event" }], new = { event = "event_01" } },
+    { value = "owns", fields = [{ at = "borg" }, { at = "colour", choices = [{ value = -1, name = "any" }], from = [{ positions = { kind = "tables", id = "stock", at = "colours" } }] }], new = { borg = "pl0615", colour = -1 } },
+    { value = "energy", fields = [{ at = "least", range = [0, 9999] }, { at = "most", range = [0, 9999] }], new = { least = 0, most = 9999 } },
+    { value = "battles", fields = [{ at = "least", range = [0, 9999] }, { at = "most", range = [0, 9999] }], new = { least = 0, most = 9999 } },
+    { value = "losses_under", fields = [{ at = "count", range = [0, 99] }], new = { count = 1 } },
+    { value = "losses_from", fields = [{ at = "count", range = [0, 99] }], new = { count = 1 } },
+    { value = "lost_times", fields = [{ at = "count", range = [0, 99] }], new = { count = 1 } },
+    { value = "at", fields = [{ at = "place", from = [{ positions = { kind = "screens", id = "campaign", at = "values.map.places" }, named = "place" }] }], new = { place = 0 } },
+    { value = "day_time", fields = [{ at = "time", range = [0, 2] }], new = { time = 0 } },
+    { value = "delay", fields = [{ at = "battles", range = [0, 99] }], new = { battles = 1 } },
+    { value = "listed", fields = [{ at = "battles", range = [0, 99] }], new = { battles = 1 } },
+    { value = "again", fields = [{ at = "every", range = [0, 99] }, { at = "chance", range = [1, 99] }], new = { every = 1, chance = 1 } },
+    { value = "forgotten", fields = [{ at = "battles", range = [0, 99] }], new = { battles = 1 } },
+]

@@ -1,0 +1,8 @@
+# The end of a unit.
+keeps_axes = true
+has_any_heading = true
+
+[spot]
+joint = 1
+offset = [0.0, 20.0, 0.0]
+counts_bulk = true

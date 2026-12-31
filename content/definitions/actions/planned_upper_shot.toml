@@ -1,0 +1,225 @@
+# An attack of the upper body told as stages, while the legs go on.
+based_on = "planned_strike"
+layer = "upper"
+stance = "shooting"
+legs = ["standing", "running", "stepping", "landing", "jumping", "airborne", "boosting"]
+
+[enter]
+speed = "unit.speed"
+acceleration = "unit.acceleration"
+vertical_speed = "unit.vertical_speed"
+gravity = "unit.gravity"
+"memory.pushes" = "false"
+"memory.shoots" = "true"
+# The gun that aims, which stays the same until the end of the attack.
+"memory.gun" = """
+let gun = if memory.plan.gun == () { "" } else { memory.plan.gun };
+let plan = if memory.plan.like == () || memory.plan.guns.len() > 0 { memory.plan } else { borg.plans[memory.plan.like] };
+for name in plan.guns {
+    if gun == "" && unit.covering_guns.contains(name) {
+        gun = name;
+    }
+}
+gun
+"""
+"memory.has_guns" = """
+memory.plan.guns.len() > 0 || memory.plan.like != () && borg.plans[memory.plan.like].guns.len() > 0
+"""
+# Whether that gun turns all around, whatever the unit faces.
+"memory.is_all_around" = """
+let joints = if memory.gun == "" { [] } else { borg.guns[memory.gun].joints };
+let is_all_around = memory.gun != "" && joints.len() == 0;
+for joint in joints {
+    for limits in [joint.yaw, joint.pitch] {
+        is_all_around = is_all_around || limits[1] - limits[0] >= 360.0;
+    }
+}
+is_all_around
+"""
+
+[tick]
+# The legs go on with their step until the end of its sequence, even once it lets the unit do something else.
+"memory.legs" = """
+let has_stepped = unit.body_finished && unit.body_action in ["dash_end", "dash_rest"];
+if unit.stance == "jumping" {
+    "airborne"
+} else if has_stepped {
+    "standing"
+} else if unit.body_action == "dash_rest" {
+    "stepping"
+} else {
+    unit.stance
+}
+"""
+"memory.legs_action" = """
+let has_stepped = unit.body_finished && unit.body_action in ["dash_end", "dash_rest"];
+if has_stepped {
+    "idle"
+} else if unit.body_action == "dash_rest" {
+    "dash_end"
+} else {
+    unit.body_action
+}
+"""
+"memory.legs_clip" = "memory.last_clip"
+# The legs go on whenever it ends.
+"memory.ends_late" = "false"
+# The dust is the one of the legs.
+"memory.dashes" = "false"
+"memory.slides" = "false"
+"memory.follows" = "unit.has_target && memory.sees"
+# The upper body turns to the target as far as it can, or the legs turn alone.
+"memory.is_aimed" = """
+let turn = if memory.follows { angle_between(unit.facing, unit.target_heading) } else { 0.0 };
+if memory.gun != "" {
+    (memory.is_all_around || abs(turn) <= 101.25) && (memory.stage.rests_gun || unit.has_aimed_gun)
+} else if memory.has_guns {
+    false
+} else if memory.stage.turns == "never" {
+    abs(turn) <= 11.25
+} else {
+    abs(turn) <= 101.25 && abs(unit.torso_turn - max(-90.0, min(turn, 90.0))) <= 11.25
+}
+"""
+# It does not turn in the tick another shot is asked in.
+torso_turn = """
+let turn = if memory.follows { angle_between(unit.facing, unit.target_heading) } else { 0.0 };
+let starts_again = memory.way_out != () && memory.way_out.pressed;
+if memory.is_behind || memory.stage.turns == "never" || starts_again {
+    unit.torso_turn
+} else {
+    approach(unit.torso_turn, max(-90.0, min(turn, 90.0)), 11.25)
+}
+"""
+# A unit that turns round in the air has all its time to aim once it looks at its target.
+"memory.stage_time" = """
+if memory.changes {
+    memory.time
+} else if memory.is_behind && memory.stage.legs_turn == "behind_in_air" && memory.legs == "airborne" {
+    memory.stage_time
+} else {
+    memory.stage_time + memory.time
+}
+"""
+gun = """
+if memory.stage.rests_gun {
+    ""
+} else if memory.stage.gun != () {
+    if memory.stage.is_gun_signalled && !unit.aims { "" } else { memory.stage.gun }
+} else {
+    memory.gun
+}
+"""
+"memory.legs_turn" = """
+let turning = memory.stage.legs_turn;
+if memory.follows && (turning == "always" || turning == "behind_in_air" && memory.is_behind && memory.legs == "airborne") {
+    turning
+} else {
+    "never"
+}
+"""
+facing = """
+if memory.legs_turn == "never" {
+    unit.facing
+} else {
+    approach(unit.facing, unit.target_heading + memory.stage.turned_by, memory.turn_rate)
+}
+"""
+# What it shoots in the air pushes the whole unit when its stage tells a speed.
+"memory.pushes" = "memory.changes && memory.legs == \"airborne\" && memory.stage.start.speed != ()"
+heading = """
+if memory.legs_turn == "behind_in_air" {
+    unit.facing
+} else if memory.pushes && memory.stage.heading == "back" {
+    unit.facing + 180.0
+} else {
+    unit.heading
+}
+"""
+pitch = "unit.pitch"
+tilt = "unit.tilt"
+roll = "unit.roll"
+# Its legs alone say whether it stays where it is.
+"memory.stays" = "unit.stays_put"
+# The legs of a unit that stands still can take the pose too.
+covers_legs = """
+memory.plan.covers_legs && unit.stance == "standing" && (memory.is_new || unit.covers_legs)
+"""
+flies = "unit.flies"
+stance = "unit.stance"
+glide = "unit.glide"
+speed = "if memory.pushes { memory.stage.start.speed } else { unit.speed }"
+acceleration = """
+if memory.pushes && memory.stage.start.acceleration != () { memory.stage.start.acceleration } else { unit.acceleration }
+"""
+vertical_speed = """
+if memory.pushes && memory.stage.start.vertical_speed != () { memory.stage.start.vertical_speed } else { unit.vertical_speed }
+"""
+gravity = "if memory.pushes && memory.stage.start.falls { borg.movement.gravity.falling } else { unit.gravity }"
+
+[transitions.drop]
+remove = true
+
+[transitions.fall]
+remove = true
+
+[transitions.land]
+remove = true
+
+[transitions.rest]
+remove = true
+
+[transitions.rest_in_air]
+remove = true
+
+[transitions.rest_behind]
+remove = true
+
+[transitions.near]
+remove = true
+
+[transitions.near_in_step]
+remove = true
+
+[transitions.fall_after]
+to = "fall"
+when = "memory.way_out != () && memory.way_out.over == \"fall\""
+priority = 90
+is_end = true
+
+[transitions.prepare_jump]
+remove = true
+
+[transitions.air_jump]
+remove = true
+
+[transitions.end]
+to = "end"
+when = "memory.over == \"idle\" || memory.over == \"fall\""
+is_end = true
+
+# The whole body takes the place of the upper one when the legs or the target ask for it.
+[transitions.shot_behind]
+to = "shot_behind"
+when = "memory.over == \"shot_behind\""
+priority = 90
+
+[transitions.shot_behind_in_air]
+to = "shot_behind_in_air"
+when = "memory.over == \"shot_behind_in_air\""
+priority = 90
+
+[transitions.shot_behind_in_boost]
+to = "shot_behind_in_boost"
+when = "memory.over == \"shot_behind_in_boost\""
+priority = 90
+
+[transitions.special]
+to = "special"
+when = "memory.over == \"special\""
+priority = 90
+
+[transitions.special_behind_in_air]
+to = "special_behind_in_air"
+when = "memory.over == \"special_behind_in_air\""
+priority = 90

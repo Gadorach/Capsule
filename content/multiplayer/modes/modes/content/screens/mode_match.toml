@@ -1,0 +1,4 @@
+# What is shown over a match of a tournament, whose end changes its bracket.
+based_on = "mode_battle"
+name = { en = "Modes: match", fr = "Modes : match", de = "Modi: Match", ja = "モードの試合" }
+uses = { add = ["mode_commanders", "mode_bracket"] }

@@ -1,0 +1,6 @@
+[common.combo.rows.enemies]
+digits = [-39.7551, -53.2018, -66.6485]
+
+[common.combo.rows.allies]
+digits = [-79.8628, -91.882, -103.9012]
+start = { from = -54.7842, step = 0.0 }

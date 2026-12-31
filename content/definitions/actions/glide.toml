@@ -1,0 +1,32 @@
+# The jump button slows the fall of a unit that spreads itself in the air.
+based_on = "fall"
+
+[tick]
+gravity = """
+if input.jump && unit.vertical_speed < -0.5 {
+    0
+} else if memory.rises_on && unit.ticks == 0 {
+    unit.gravity
+} else {
+    borg.movement.gravity.falling
+}
+"""
+"memory.glides" = "unit.gravity == 0"
+facing = """
+if memory.glides && input.moves {
+    turn(unit.facing, input.heading, borg.movement.jetpack.turn_rate)
+} else {
+    unit.facing
+}
+"""
+"memory.pose" = "if input.moves { \"glide_ahead\" } else { \"glide\" }"
+"memory.is_spread" = "unit.sequence in [\"glide\", \"glide_ahead\"]"
+clip = """
+if memory.glides && unit.sequence != memory.pose {
+    memory.pose
+} else if !input.jump && memory.is_spread {
+    "drop"
+} else {
+    ""
+}
+"""

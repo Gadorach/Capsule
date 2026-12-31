@@ -1,0 +1,62 @@
+based_on = "flying_kick"
+
+# What it shows besides its body.
+[parts]
+first_claw = { layout = "claw", record = 0x0, changes = { drawn = { returns = { full = "shot" } } } }
+second_claw = { layout = "claw", record = 0x1, changes = { drawn = { returns = { full = "shot" } } } }
+third_claw = { layout = "claw", record = 0x2, changes = { drawn = { returns = { full = "shot" } } } }
+fourth_claw = { layout = "claw", record = 0x3, changes = { drawn = { returns = { full = "shot" } } } }
+
+# Its actions, by role.
+[actions]
+shot = "arm_shot"
+shot_moving = "arm_shot"
+shot_in_air = "arm_shot"
+near = "near_slide"
+near_in_step = "near_dash"
+near_landing = "near_dash"
+near_in_air = "near_swoop"
+
+# Sequence of each attack.
+[attacks]
+shot = "shot_0"
+shot_fire = "shot_1"
+shot_end = "shot_2"
+near = "near_0"
+near_2 = "near_1"
+near_3 = "near_2"
+near_in_step = "near_4"
+near_in_step_end = "near_5"
+near_landing = "near_3"
+near_in_air = "near_6"
+near_in_air_end = "near_7"
+
+# What its actions read.
+[extra.near_in_step]
+momentum = 0.98
+plays_early = true
+ticks = 20
+share = 1.0
+reach = 250.0
+slowdown = 0.98
+marked_rate = 0.0
+follows = true
+leaves_touched = false
+strike_slowdown = 0.98
+end_slowdown = 0.95
+
+[extra.near_landing]
+momentum = 0.0
+plays_early = false
+ticks = 20
+share = 1.0
+reach = 250.0
+slowdown = 0.95
+marked_rate = 0.25
+follows = true
+leaves_touched = true
+strike_slowdown = 0.95
+
+# What it shoots: the table of the disc, then the records of each shot in turn with the places they leave from.
+[projectiles]
+shot = { table = "flying_hand", volleys = [[[0, 0]], [[0, 1]], [[0, 2]], [[0, 3]]], takes = [["first_claw"], ["second_claw"], ["third_claw"], ["fourth_claw"]] }

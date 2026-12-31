@@ -1,0 +1,69 @@
+# Discs in the hands that spin, slide, grow and change their look with the numbers of the sequences.
+# `disc` of a part says which number leads it, and gives for each of its values how fast it spins, or the angle
+# it lies at from the number `held` on, and which one of its looks it has. The number `away` takes it away
+# at once, and `shrinking` by degrees. It slides to a `far` place for one of them.
+
+[start]
+"memory.discs" = """
+let discs = #{};
+for name in borg.parts.keys() {
+    if borg.parts[name].contains("extra") && borg.parts[name].extra.contains("disc") {
+        discs[name] = #{ place: borg.parts[name].translation, turn: 0.0, speed: 0.0, size: 1.0, aim: 1.0, number: 0 };
+    }
+}
+discs
+"""
+
+[tick]
+"memory.discs" = """
+let discs = memory.discs;
+for name in discs.keys() {
+    let part = borg.parts[name];
+    let rule = part.extra.disc;
+    let disc = discs[name];
+    let number = if rule.led_by == "weapon" { unit.weapon } else { unit.equipment };
+    disc.number = number;
+    let spin = rule.spins[number * 2];
+    if number >= rule.held {
+        disc.place = rule.places.held;
+        disc.turn = approach(disc.turn, spin, rule.turning);
+        disc.size = 1.0;
+    } else {
+        if number == rule.away {
+            disc.size = 0.0;
+        } else if number == rule.shrinking {
+            disc.size = max(disc.size - rule.loss, 0.0);
+        } else {
+            disc.size += (disc.aim - disc.size) * rule.share;
+            if disc.size < 1.0 {
+                disc.aim = rule.aim;
+            }
+            if disc.size >= rule.large {
+                disc.aim = 1.0;
+            }
+        }
+        disc.speed += max(-rule.hastening, min(spin - disc.speed, rule.hastening));
+        disc.turn = (disc.turn + disc.speed * unit.tempo) % 360.0;
+        let goal = if number == rule.sent { rule.places.far } else { part.translation };
+        for axis in 0..3 {
+            disc.place[axis] += (goal[axis] - disc.place[axis]) * rule.sliding;
+        }
+    }
+    discs[name] = disc;
+}
+discs
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in memory.discs.keys() {
+    let disc = memory.discs[name];
+    let rule = borg.parts[name].extra.disc;
+    changes[name] = #{
+        part: rule.looks[rule.look_numbers[disc.number * 2]],
+        translation: disc.place,
+        rotation: [0.0, disc.turn, 0.0],
+        size: disc.size,
+    };
+}
+changes
+"""

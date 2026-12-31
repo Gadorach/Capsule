@@ -1,0 +1,88 @@
+# A quick step where the stick is pushed at once, around the target when it is to a side.
+stance = "stepping"
+motion = "ground"
+spends_push = true
+
+[enter]
+effect = "\"dash_dust\""
+# Way of the push: to the left 1, or to the right -1, then ahead 1, or back -1.
+"memory.step_way" = "if input.push_side != 0.0 { [input.push_side, 0.0] } else { [0.0, input.push_ahead] }"
+"memory.step_turn" = "if memory.step_way[1] < 0.0 { 180.0 } else { 90.0 * memory.step_way[0] }"
+"memory.step_angle" = """
+let angle = angle_between(unit.facing, input.view + memory.step_turn);
+if borg.movement.dash.faces_ahead && !(memory.step_turn == 0.0 && abs(angle) >= 157.5) {
+    memory.step_turn
+} else {
+    angle
+}
+"""
+"memory.step_side" = """
+let angle = abs(memory.step_angle);
+if angle < 67.5 { "forward" } else if angle < 157.5 { "side" } else { "back" }
+"""
+# How far the unit goes from the way it faces.
+"memory.step_lead" = """
+switch memory.step_side {
+    "forward" => 0.0,
+    "side" => if memory.step_angle > 0.0 { 90.0 } else { -90.0 },
+    _ => 180.0,
+}
+"""
+"memory.step_is_straight" = "false"
+"memory.step_heading" = """
+let side = memory.step_way[0];
+input.view + if side == 0.0 { memory.step_turn } else { side * memory.step_bend }
+"""
+"memory.step_facing" = """
+if !borg.movement.dash.faces_ahead {
+    turn(unit.facing, memory.step_heading - memory.step_lead, 0.2)
+} else if memory.step_lead == 180.0 {
+    turn(unit.facing, input.view, 0.2)
+} else {
+    input.view
+}
+"""
+"memory.step" = "borg.movement.dash[memory.step_side]"
+# Each side has a sequence, and a borg that fights on both sides turns them round when it fights on the other one.
+sequence = """
+let is_to_the_left = memory.step_angle > 0.0;
+let is_turned_round = memory.has_sides && unit.fights_mirrored;
+if memory.step_side == "side" && is_to_the_left == is_turned_round {
+    "dash_other_side"
+} else {
+    "dash_" + memory.step_side
+}
+"""
+speed = "memory.step.speed"
+acceleration = "memory.step.acceleration"
+vertical_speed = "0"
+gravity = "0"
+sound = "if borg.movement.is_on_jets { () } else { \"jump\" }"
+jets = "if borg.movement.is_on_jets { [0] } else { [] }"
+
+[tick]
+acceleration = "if unit.speed < memory.step.minimum_speed { 0.0 } else { unit.acceleration }"
+speed = "max(unit.speed, memory.step.minimum_speed)"
+heading = "memory.step_heading"
+facing = "memory.step_facing"
+
+[transitions.fall]
+to = "fall"
+when = "!unit.grounded"
+priority = 100
+
+[transitions.jump]
+to = "prepare_jump"
+when = "input.jump && input.jump_asked && borg.movement.dash.can_jump"
+priority = 40
+
+# Its sequence marks the pose it can stay in.
+[transitions.end]
+to = "dash_end"
+when = "unit.mark != 0 && (!memory.step_is_held || memory.step.hold_ticks <= 1)"
+priority = 20
+
+[transitions.hold]
+to = "dash_hold"
+when = "unit.mark != 0"
+priority = 10

@@ -1,0 +1,52 @@
+# Parts that spring out when they come back after the unit has lost them, or has thrown them.
+# `springs_back` of a part says beyond which size it aims until it is large, and the share of what is left it gains in a tick.
+# It also gives in `away` the role and the stage a part is away in, below which size it is whole again, and in `spin` the
+# angle around Z it turns by in each tick until then.
+
+[start]
+"memory.springs" = "#{}"
+part_changes = "#{}"
+
+[tick]
+"memory.springs" = """
+let springs = memory.springs;
+let missing = unit.missing_parts;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("springs_back") {
+        continue;
+    }
+    let rule = part.extra.springs_back;
+    let spring = if springs.contains(name) { springs[name] } else { #{ size: 1.0, aim: 1.0, turn: 0.0 } };
+    let is_away = rule.contains("away") && unit.role.contains(rule.away.role) && memory.stage.name == rule.away.stage;
+    spring.size = if missing.contains(name) || is_away { 0.0 } else { spring.size + (spring.aim - spring.size) * rule.share };
+    if spring.size < 1.0 {
+        spring.aim = rule.aim;
+    }
+    if rule.contains("whole") && spring.aim == 1.0 && spring.size < rule.whole {
+        spring.size = 1.0;
+    }
+    if spring.size >= rule.large {
+        spring.aim = 1.0;
+    }
+    if rule.contains("spin") {
+        spring.turn = if spring.size == 1.0 || spring.size == 0.0 { 0.0 } else { spring.turn + rule.spin };
+    }
+    springs[name] = spring;
+}
+springs
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in memory.springs.keys() {
+    let change = if changes.contains(name) { changes[name] } else { #{} };
+    let spring = memory.springs[name];
+    change.size = spring.size;
+    if spring.turn != 0.0 {
+        let usual = borg.parts[name].rotation;
+        change.rotation = [usual[0], usual[1], usual[2] + spring.turn];
+    }
+    changes[name] = change;
+}
+changes
+"""

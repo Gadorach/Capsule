@@ -1,0 +1,30 @@
+based_on = ["girl_shot", "girl_near", "heavy_shot"]
+routines = ["kept_weapon", "wire_walk"]
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "girl_gun", changes = { opacities = { crystal = 0.4 } } }
+sword = { layout = "girl_sword", changes = { part = 11, opacities = { crystal = 0.4 } } }
+# It leaves its back with the wire.
+spool = { layout = "clear_joint_part", table = "wire_spools", record = 0x0 }
+
+# What its plans count.
+[extra]
+series = 3
+following_shots = 2
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x1b]] }
+shot_charged = { table = "beam", volleys = [[0x13]] }
+# It lays a wire from place to place, along which it goes back.
+wire = { table = "climbed_wire", volleys = [[0]], ammunition = "special", takes = [["spool"]] }
+
+[chains]
+side_hair = { kind = "scarf", table = "gunner_hair", joints = 3 }
+front_hair = { kind = "scarf", table = "gunner_hair", first = 3, joints = 2 }
+
+# The weapon it has at first, which it keeps until its sequences name another one, and the numbers that name none.
+[extra.kept_weapon]
+first = 2
+none = [255]

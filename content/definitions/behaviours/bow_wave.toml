@@ -1,0 +1,68 @@
+# A wave in front of its unit, in the direction the unit is pushed when it appears.
+# `extra` gives how long it lasts, the ticks it opens and then cools down in, how far ahead it goes and how fast, the
+# ticks it fades in, and how it breaks once it has no hit points left.
+first = "stands"
+
+[phases.stands]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.stands.enter]
+is_still = "true"
+"own.way" = "forward(if input.moves { input.heading } else { unit.facing })"
+direction = "vector(0, -1, 0)"
+height = "own.way"
+stretch = "vector(0, 1, 0)"
+
+[phases.stands.tick]
+"own.ahead" = "min(projectile.phase_ticks * projectile.extra.pace, projectile.extra.ahead)"
+position = """
+vector(unit.x, projectile.home.y, unit.z) + own.way * own.ahead * projectile.scale
+"""
+stretch = """
+let width = min(projectile.phase_ticks.to_float() / projectile.extra.opening, 1.0);
+vector(width, 1, width)
+"""
+glow = """
+let glow = max(0.0, min(2.0 - projectile.phase_ticks.to_float() / projectile.extra.opening, 1.0));
+vector(glow, glow, glow)
+"""
+
+[phases.stands.transitions.broken]
+to = "breaks"
+when = "projectile.health < 1.0"
+priority = 10
+
+[phases.stands.transitions.over]
+to = "fades"
+when = "projectile.phase_ticks >= projectile.extra.life"
+
+[phases.fades]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.fades.tick]
+opacity = "1.0 - (projectile.phase_ticks + 1.0) / projectile.extra.fading"
+position = """
+vector(unit.x, projectile.home.y, unit.z) + own.way * own.ahead * projectile.scale
+"""
+
+[phases.fades.transitions.broken]
+to = "breaks"
+when = "projectile.health < 1.0"
+priority = 10
+
+[phases.fades.transitions.over]
+to = "end"
+when = "projectile.phase_ticks >= projectile.extra.fading"
+
+[phases.breaks]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.breaks.enter]
+swing = "\"\""
+opacity = "0.0"
+effect = "projectile.extra.shards"
+sound = "projectile.extra.sound"
+
+[phases.breaks.transitions.over]
+to = "end"
+when = "true"

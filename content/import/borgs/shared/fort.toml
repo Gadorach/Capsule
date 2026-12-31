@@ -1,0 +1,251 @@
+# A flying fort: the launcher and the turret that suit the place of its target best.
+[actions]
+shot = "planned_upper_shot"
+shot_moving = "planned_upper_shot"
+shot_in_air = "planned_upper_shot"
+special = "planned_upper_shot"
+special_in_air = "planned_upper_shot"
+special_charged = "planned_upper_shot"
+special_charged_in_air = "planned_upper_shot"
+
+# Its salvo goes on without what is lacking, and tells so.
+[projectiles]
+missiles = { table = "climbing_missile", volleys = [[0], [1], [2], [3], [4], [5], [6], [7], [8], [9], [10], [11], [12], [13], [14], [15], [16], [17], [18], [19], [20], [21]], ammunition = "shot", apart = true, changes = { tells_lack = true } }
+turret_beams = { table = "turret_beam", volleys = [[0], [1], [2], [3], [4], [5], [6], [7]], ammunition = "special", apart = true, changes = { tells_lack = true } }
+# A turret that aims by itself has spent its shot as it started to.
+aimed_beams = { table = "turret_beam", volleys = [[0], [1], [2], [3], [4], [5], [6], [7]], is_free = true, apart = true }
+
+[guns]
+# Launchers above, on the left then on the right, from the back to the front.
+launcher_18 = { shot = "missiles_turn_18", covers = [{ joint = 0, height = [570, inf], across = [0, 400], ahead = [-inf, -400] }] }
+launcher_6 = { shot = "missiles_turn_6", covers = [{ joint = 0, height = [570, inf], across = [0, inf], ahead = [-inf, -540] }] }
+launcher_7 = { shot = "missiles_turn_7", covers = [{ joint = 0, height = [570, inf], across = [0, inf], ahead = [-inf, 500] }] }
+launcher_8 = { shot = "missiles_turn_8", covers = [{ joint = 0, height = [570, inf], across = [0, inf], ahead = [-inf, 1200] }] }
+launcher_9 = { shot = "missiles_turn_9", covers = [{ joint = 0, height = [570, inf], across = [0, inf], ahead = [-inf, 2000] }] }
+launcher_10 = { shot = "missiles_turn_10", covers = [{ joint = 0, height = [570, inf], across = [0, inf] }] }
+launcher_19 = { shot = "missiles_turn_19", covers = [{ joint = 0, height = [570, inf], across = [-400, 0], ahead = [-inf, -400] }] }
+launcher_0 = { shot = "missiles", covers = [{ joint = 0, height = [570, inf], across = [-inf, 0], ahead = [-inf, -540] }] }
+launcher_1 = { shot = "missiles_turn_1", covers = [{ joint = 0, height = [570, inf], across = [-inf, 0], ahead = [-inf, 500] }] }
+launcher_11 = { shot = "missiles_turn_11", covers = [{ joint = 0, height = [570, inf], across = [-inf, 0], ahead = [-inf, 1200] }] }
+launcher_12 = { shot = "missiles_turn_12", covers = [{ joint = 0, height = [570, inf], across = [-inf, 0], ahead = [-inf, 2000] }] }
+launcher_13 = { shot = "missiles_turn_13", covers = [{ joint = 0, height = [570, inf], across = [-inf, 0] }] }
+# Launchers below.
+launcher_20 = { shot = "missiles_turn_20", covers = [{ joint = 0, across = [0, 400], ahead = [-inf, -400] }] }
+launcher_4 = { shot = "missiles_turn_4", covers = [{ joint = 0, across = [0, inf], ahead = [-inf, -540] }] }
+launcher_5 = { shot = "missiles_turn_5", covers = [{ joint = 0, across = [0, inf], ahead = [-inf, 500] }] }
+launcher_14 = { shot = "missiles_turn_14", covers = [{ joint = 0, across = [0, inf], ahead = [-inf, 1200] }] }
+launcher_15 = { shot = "missiles_turn_15", covers = [{ joint = 0, across = [0, inf] }] }
+launcher_21 = { shot = "missiles_turn_21", covers = [{ joint = 0, across = [-400, 0], ahead = [-inf, -400] }] }
+launcher_2 = { shot = "missiles_turn_2", covers = [{ joint = 0, across = [-inf, 0], ahead = [-inf, -540] }] }
+launcher_3 = { shot = "missiles_turn_3", covers = [{ joint = 0, across = [-inf, 0], ahead = [-inf, 500] }] }
+launcher_16 = { shot = "missiles_turn_16", covers = [{ joint = 0, across = [-inf, 0], ahead = [-inf, 1200] }] }
+launcher_17 = { shot = "missiles_turn_17", covers = [{ joint = 0, across = [-inf, 0] }] }
+
+# Turrets above, under the nose and the belly, then on the sides.
+# One made of two joints is aimed once the last of them is.
+[guns.turret_1]
+shot = "aimed_beams_turn_1"
+joints = [
+    { joint = 7, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 0.96, is_reset = false },
+]
+covers = [{ joint = 0, height = [850, inf], across = [0, inf], ahead = [700, inf] }, { joint = 0, height = [700, inf], across = [0, 400], ahead = [0, inf] }]
+
+[guns.turret_0]
+shot = "aimed_beams"
+joints = [
+    { joint = 6, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 0.96, is_reset = false },
+]
+covers = [{ joint = 0, height = [850, inf], across = [-inf, 0], ahead = [700, inf] }, { joint = 0, height = [700, inf], across = [-400, 0], ahead = [0, inf] }]
+
+[guns.turret_3]
+shot = "aimed_beams_turn_3"
+joints = [
+    { joint = 9, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 0.96, is_reset = false },
+]
+covers = [{ joint = 0, height = [700, inf], across = [0, inf], ahead = [-inf, 700] }]
+
+[guns.turret_2]
+shot = "aimed_beams_turn_2"
+joints = [
+    { joint = 8, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 0.96, is_reset = false },
+]
+covers = [{ joint = 0, height = [700, inf], across = [-inf, 0], ahead = [-inf, 700] }]
+
+[guns.turret_4]
+shot = "aimed_beams_turn_4"
+joints = [
+    { joint = 10, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+    { joint = 11, holder = 10, pitch = [0.0, 90.0], speed = 0.2, kept_turn = 0.96, is_reset = false },
+]
+covers = [{ joint = 0, height = [-inf, 380], ahead = [780, inf] }]
+
+[guns.turret_5]
+shot = "aimed_beams_turn_5"
+joints = [
+    { joint = 12, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+    { joint = 13, holder = 12, pitch = [0.0, 90.0], speed = 0.2, kept_turn = 0.96, is_reset = false },
+]
+covers = [{ joint = 0, height = [-inf, 200], across = [-600, 600], ahead = [-inf, 780] }, { joint = 0, height = [-inf, 380], across = [-400, 400], ahead = [0, 780] }]
+
+[guns.turret_7]
+shot = "aimed_beams_turn_7"
+joints = [
+    { joint = 16, holder = 1, pitch = [-180.0, 180.0], turns_over = true, speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+    { joint = 17, holder = 16, yaw = [0.0, 90.0], speed = 0.2, kept_turn = 0.96, is_reset = false },
+]
+covers = [{ joint = 0, across = [0, inf] }]
+
+[guns.turret_6]
+shot = "aimed_beams_turn_6"
+joints = [
+    { joint = 14, holder = 1, pitch = [-180.0, 180.0], turns_over = true, speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+    { joint = 15, holder = 14, yaw = [-90.0, 0.0], speed = 0.2, kept_turn = 0.96, is_reset = false },
+]
+covers = [{ joint = 0, across = [-inf, 0] }]
+
+# Every turret at once, which only waits for the first one.
+[guns.turrets]
+shot = "turret_beams"
+joints = [
+    { joint = 6, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 0.96, is_reset = false },
+    { joint = 7, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+    { joint = 8, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+    { joint = 9, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+    { joint = 10, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+    { joint = 11, holder = 10, pitch = [0.0, 90.0], speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+    { joint = 12, holder = 1, yaw = [-180.0, 180.0], speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+    { joint = 13, holder = 12, pitch = [0.0, 90.0], speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+    { joint = 14, holder = 1, pitch = [-180.0, 180.0], turns_over = true, speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+    { joint = 15, holder = 14, yaw = [-90.0, 0.0], speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+    { joint = 16, holder = 1, pitch = [-180.0, 180.0], turns_over = true, speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+    { joint = 17, holder = 16, yaw = [0.0, 90.0], speed = 0.2, kept_turn = 0.96, is_reset = false, is_secondary = true },
+]
+
+# Without a target or a missile it only waits.
+[plans.shot]
+guns = [
+    "launcher_18", "launcher_6", "launcher_7", "launcher_8", "launcher_9", "launcher_10",
+    "launcher_19", "launcher_0", "launcher_1", "launcher_11", "launcher_12", "launcher_13",
+    "launcher_20", "launcher_4", "launcher_5", "launcher_14", "launcher_15", "launcher_21",
+    "launcher_2", "launcher_3", "launcher_16", "launcher_17",
+]
+
+[[plans.shot.stages]]
+exits = [{ blind = true, ticks = 10, over = "end" }, { lacks = "shot", ticks = 10, over = "end" }, { has = "shot", aimed = true }]
+
+[[plans.shot.stages]]
+start = { fires_gun = true }
+exits = [{ ticks = 20, over = "end" }]
+
+[plans.shot_moving]
+like = "shot"
+
+[plans.shot_in_air]
+like = "shot"
+
+# A turret aims, shoots, and still follows its target for a while.
+[plans.special]
+guns = [
+    "turret_1", "turret_0", "turret_3", "turret_2", "turret_4", "turret_5", "turret_7", "turret_6",
+]
+
+[[plans.special.stages]]
+rests_gun = true
+exits = [{ has = "special" }, { ticks = 10, over = "end" }]
+
+[[plans.special.stages]]
+rests_gun = true
+start = { spends = "special" }
+exits = [{ blind = true, ticks = 9, over = "end" }, { aimed = true }]
+
+[[plans.special.stages]]
+exits = [{ aimed = true }, { ticks = 60 }]
+
+# It shoots in the tick after.
+[[plans.special.stages]]
+exits = [{ ticks = 1 }]
+
+[[plans.special.stages]]
+start = { fires_gun = true }
+exits = [{ ticks = 21 }]
+
+[[plans.special.stages]]
+rests_gun = true
+exits = [{ ticks = 39, over = "end" }]
+
+[plans.special_in_air]
+like = "special"
+
+# Every turret aims, then the launchers and the turrets shoot by twos.
+[plans.special_charged]
+gun = "turrets"
+
+[[plans.special_charged.stages]]
+rests_gun = true
+exits = [{ ticks = 1 }]
+
+[[plans.special_charged.stages]]
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special_charged.stages]]
+rests_gun = true
+exits = [{ ticks = 11 }]
+
+[[plans.special_charged.stages]]
+rests_gun = true
+start = { fires = { together = ["missiles_turn_10", "missiles_turn_13", "turret_beams_turn_4"] } }
+exits = [{ ticks = 6 }]
+
+[[plans.special_charged.stages]]
+rests_gun = true
+start = { fires = { together = ["missiles_turn_15", "missiles_turn_17", "turret_beams", "turret_beams_turn_1"] } }
+exits = [{ ticks = 6 }]
+
+[[plans.special_charged.stages]]
+rests_gun = true
+start = { fires = { together = ["missiles_turn_9", "missiles_turn_12", "turret_beams_turn_5"] } }
+exits = [{ ticks = 6 }]
+
+[[plans.special_charged.stages]]
+rests_gun = true
+start = { fires = { together = ["missiles_turn_14", "missiles_turn_16", "turret_beams_turn_2", "turret_beams_turn_3"] } }
+exits = [{ ticks = 6 }]
+
+[[plans.special_charged.stages]]
+rests_gun = true
+start = { fires = { together = ["missiles_turn_8", "missiles_turn_11", "turret_beams_turn_6", "turret_beams_turn_7"] } }
+exits = [{ ticks = 6 }]
+
+[[plans.special_charged.stages]]
+rests_gun = true
+start = { fires = { together = ["missiles_turn_3", "missiles_turn_7", "turret_beams_turn_4"] } }
+exits = [{ ticks = 6 }]
+
+[[plans.special_charged.stages]]
+rests_gun = true
+start = { fires = { together = ["missiles_turn_1", "missiles_turn_5", "turret_beams", "turret_beams_turn_1"] } }
+exits = [{ ticks = 6 }]
+
+[[plans.special_charged.stages]]
+rests_gun = true
+start = { fires = { together = ["missiles_turn_2", "missiles_turn_6", "turret_beams_turn_5"] } }
+exits = [{ ticks = 6 }]
+
+[[plans.special_charged.stages]]
+rests_gun = true
+start = { fires = { together = ["missiles", "missiles_turn_4", "turret_beams_turn_2", "turret_beams_turn_3"] } }
+exits = [{ ticks = 6 }]
+
+[[plans.special_charged.stages]]
+rests_gun = true
+start = { fires = { together = ["missiles_turn_18", "missiles_turn_19", "turret_beams_turn_6", "turret_beams_turn_7"] } }
+exits = [{ ticks = 6 }]
+
+[[plans.special_charged.stages]]
+rests_gun = true
+start = { fires = { together = ["missiles_turn_20", "missiles_turn_21"] } }
+exits = [{ ticks = 30, over = "end" }]
+
+[plans.special_charged_in_air]
+like = "special_charged"
+gun = "turrets"

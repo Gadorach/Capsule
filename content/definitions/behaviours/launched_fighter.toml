@@ -1,0 +1,354 @@
+# A small fighter that a ship launches: it leaves by an opening, flies to its target, shoots at it a few times from
+# close by, then comes back into the ship by another opening.
+# `extra` gives where it leaves and comes back, how it flies and turns, and how many times it shoots.
+first = "waits"
+
+[phases.waits]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.waits.enter]
+is_still = "true"
+opens = "projectile.extra.way_out"
+"own.pitch" = "0.0"
+"own.yaw" = "0.0"
+"own.roll" = "0.0"
+"own.climb" = "0.0"
+"own.speed" = "projectile.speed"
+"own.pace" = "projectile.extra.pace * (1.0 + (projectile.random(32) - 16) / 100.0)"
+"own.lift" = "0.4 * own.pace"
+"own.turn" = "projectile.extra.turn * (1.0 + (projectile.random(32) - 16) / 100.0)"
+"own.is_slow" = "false"
+"own.shots" = "0"
+"own.ahead" = "0.0"
+
+[phases.waits.tick]
+position = "projectile.home"
+direction = "projectile.along_home(turned(vector(0, 0, 1), own.pitch, own.yaw, own.roll))"
+height = "projectile.along_home(turned(vector(0, 1, 0), own.pitch, own.yaw, own.roll))"
+
+[phases.waits.transitions.open]
+to = "leaves_ship"
+when = "unit.openings[projectile.extra.way_out] >= 1.0"
+
+[phases.leaves_ship]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.leaves_ship.enter]
+sound = "projectile.extra.sound"
+
+[phases.leaves_ship.tick]
+"own.ahead" = "own.ahead + own.speed"
+position = "projectile.home + projectile.home_direction * own.ahead"
+direction = "projectile.along_home(turned(vector(0, 0, 1), own.pitch, own.yaw, own.roll))"
+height = "projectile.along_home(turned(vector(0, 1, 0), own.pitch, own.yaw, own.roll))"
+
+[phases.leaves_ship.transitions.outside]
+to = "sets_off"
+when = "own.ahead + own.speed >= projectile.extra.leaving"
+
+[phases.sets_off]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.sets_off.enter]
+"own.way" = "projectile.home_direction"
+"own.yaw" = "unit.facing"
+
+[phases.sets_off.tick]
+position = "projectile.position + own.way * own.speed"
+direction = "turned(vector(0, 0, 1), own.pitch, own.yaw, own.roll)"
+height = "turned(vector(0, 1, 0), own.pitch, own.yaw, own.roll)"
+
+[phases.sets_off.transitions.over]
+to = "turns"
+when = "projectile.phase_ticks >= projectile.extra.straight"
+
+# It turns to its target.
+[phases.turns]
+endures = ["walls", "limits", "time"]
+
+[phases.turns.enter]
+"own.climb" = "0.0"
+"own.is_turned" = "false"
+
+[phases.turns.tick]
+"own.gap" = "projectile.target_point - projectile.position"
+"own.wanted" = "angle_between(own.yaw, own.gap.heading)"
+"own.is_turned" = "abs(own.wanted) <= own.turn"
+"own.yaw" = """
+if own.is_turned { own.yaw + own.wanted } else if own.wanted < 0.0 { own.yaw - own.turn } else { own.yaw + own.turn }
+"""
+"own.speed" = "if own.is_slow { own.speed } else { max(own.speed * projectile.extra.slowing, own.pace) }"
+"own.is_slow" = "own.is_slow || own.speed <= own.pace"
+position = "projectile.position + forward(own.yaw) * own.speed + vector(0, own.climb, 0)"
+"own.pitch" = "0.8 * own.pitch - 0.2 * climb_angle(own.climb, own.speed)"
+"own.roll" = """
+if own.is_turned {
+    0.9 * own.roll
+} else {
+    0.9 * (0.8 * own.roll + if own.wanted < 0.0 { projectile.extra.lean } else { -projectile.extra.lean })
+}
+"""
+direction = "turned(vector(0, 0, 1), own.pitch, own.yaw, own.roll)"
+height = "turned(vector(0, 1, 0), own.pitch, own.yaw, own.roll)"
+
+[phases.turns.transitions.lost]
+to = "returns"
+when = "!projectile.has_target"
+priority = 20
+
+[phases.turns.transitions.over]
+to = "rests"
+when = "projectile.phase_ticks >= projectile.extra.patience"
+priority = 10
+
+[phases.turns.transitions.turned]
+to = "approaches"
+when = "own.is_turned"
+
+# It goes to its target until it is close enough to shoot.
+[phases.approaches]
+endures = ["walls", "limits", "time"]
+is_pulled = true
+
+[phases.approaches.enter]
+"own.is_close" = "false"
+"own.is_turned" = "true"
+"own.is_down" = "false"
+
+[phases.approaches.tick]
+"own.gap" = "projectile.target_point - projectile.position"
+"own.is_close" = "own.gap.level.length <= projectile.extra.near"
+"own.wanted" = "if own.is_close { 0.0 } else { angle_between(own.yaw, own.gap.heading) }"
+"own.is_turned" = "abs(own.wanted) <= own.turn"
+"own.yaw" = """
+if own.is_turned { own.yaw + own.wanted } else if own.wanted < 0.0 { own.yaw - own.turn } else { own.yaw + own.turn }
+"""
+"own.climb" = """
+if own.is_close {
+    own.climb
+} else if own.is_turned {
+    own.gap.y * own.speed / (own.gap.level.length - projectile.extra.gap)
+} else {
+    0.0
+}
+"""
+"own.speed" = "if own.is_slow { own.speed } else { max(own.speed * projectile.extra.slowing, own.pace) }"
+"own.is_slow" = "own.is_slow || own.speed <= own.pace"
+"own.next" = "projectile.position + forward(own.yaw) * own.speed + vector(0, own.climb, 0)"
+# It stops on the floor.
+"own.floor" = "if own.climb < 0.0 { stage.floor(own.next, -own.climb) } else { own.next.y }"
+"own.is_down" = "own.next.y < own.floor"
+position = "vector(own.next.x, max(own.next.y, own.floor), own.next.z)"
+is_gone = "own.is_down"
+leaves = "if projectile.is_gone { projectile.ends_as } else { [] }"
+"own.pitch" = "0.8 * own.pitch - 0.2 * climb_angle(own.climb, own.speed)"
+"own.roll" = """
+if own.is_turned {
+    0.9 * own.roll
+} else {
+    0.9 * (0.8 * own.roll + if own.wanted < 0.0 { projectile.extra.lean } else { -projectile.extra.lean })
+}
+"""
+direction = "turned(vector(0, 0, 1), own.pitch, own.yaw, own.roll)"
+height = "turned(vector(0, 1, 0), own.pitch, own.yaw, own.roll)"
+
+[phases.approaches.transitions.lost]
+to = "returns"
+when = "!projectile.has_target"
+priority = 20
+
+[phases.approaches.transitions.close]
+to = "leaves_target"
+when = "own.is_close"
+
+[phases.approaches.transitions.past]
+to = "rests"
+when = "!own.is_turned"
+
+# It shoots, then goes on over its target.
+[phases.leaves_target]
+endures = ["walls", "limits", "time"]
+
+[phases.leaves_target.enter]
+leaves = "[projectile.extra.fires]"
+"own.shots" = "own.shots + 1"
+"own.climb" = "0.4 * own.speed"
+
+[phases.leaves_target.tick]
+"own.speed" = "if own.is_slow { own.speed } else { max(own.speed * projectile.extra.slowing, own.pace) }"
+"own.is_slow" = "own.is_slow || own.speed <= own.pace"
+position = "projectile.position + forward(own.yaw) * own.speed + vector(0, own.climb, 0)"
+"own.pitch" = "0.8 * own.pitch - 0.2 * climb_angle(own.climb, own.speed)"
+"own.roll" = "0.9 * own.roll"
+direction = "turned(vector(0, 0, 1), own.pitch, own.yaw, own.roll)"
+height = "turned(vector(0, 1, 0), own.pitch, own.yaw, own.roll)"
+
+[phases.leaves_target.transitions.lost]
+to = "returns"
+when = "!projectile.has_target"
+priority = 20
+
+[phases.leaves_target.transitions.again]
+to = "turns"
+when = "projectile.phase_ticks >= projectile.extra.patience && own.shots < projectile.extra.rounds"
+priority = 10
+
+[phases.leaves_target.transitions.over]
+to = "returns"
+when = "projectile.phase_ticks >= projectile.extra.patience"
+
+[phases.rests]
+endures = ["walls", "limits", "time"]
+
+[phases.rests.enter]
+"own.climb" = "0.0"
+
+[phases.rests.tick]
+"own.speed" = "if own.is_slow { own.speed } else { max(own.speed * projectile.extra.slowing, own.pace) }"
+"own.is_slow" = "own.is_slow || own.speed <= own.pace"
+position = "projectile.position + forward(own.yaw) * own.speed + vector(0, own.climb, 0)"
+"own.pitch" = "0.8 * own.pitch - 0.2 * climb_angle(own.climb, own.speed)"
+"own.roll" = "0.9 * own.roll"
+direction = "turned(vector(0, 0, 1), own.pitch, own.yaw, own.roll)"
+height = "turned(vector(0, 1, 0), own.pitch, own.yaw, own.roll)"
+
+[phases.rests.transitions.lost]
+to = "returns"
+when = "!projectile.has_target"
+priority = 20
+
+[phases.rests.transitions.again]
+to = "turns"
+when = "projectile.phase_ticks >= projectile.extra.straight && own.shots < projectile.extra.rounds"
+priority = 10
+
+[phases.rests.transitions.over]
+to = "returns"
+when = "projectile.phase_ticks >= projectile.extra.straight"
+
+# It goes to the place where it can come back into the ship.
+[phases.returns]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.returns.enter]
+"own.patience" = "projectile.extra.patience"
+"own.is_there" = "false"
+
+[phases.returns.tick]
+"own.gap" = "projectile.at_home(vector(projectile.extra.meeting)) - projectile.position"
+"own.wanted" = "angle_between(own.yaw, own.gap.heading)"
+"own.is_turned" = "abs(own.wanted) <= own.turn"
+"own.yaw" = """
+if own.is_turned { own.yaw + own.wanted } else if own.wanted < 0.0 { own.yaw - own.turn } else { own.yaw + own.turn }
+"""
+"own.climb" = "if abs(own.gap.y) <= own.lift { 0.0 } else if own.gap.y > 0.0 { own.lift } else { -own.lift }"
+"own.previous" = "projectile.position.z"
+position = """
+projectile.position + forward(own.yaw) * own.speed
+    + vector(0, if abs(own.gap.y) <= own.lift { own.gap.y } else { own.climb }, 0)
+"""
+"own.is_there" = "own.gap.length <= projectile.extra.close"
+"own.patience" = "if !own.is_there && abs(own.wanted) >= 90.0 { own.patience - 1 } else { own.patience }"
+"own.pitch" = "0.8 * own.pitch - 0.2 * climb_angle(own.climb, own.speed)"
+"own.roll" = """
+if own.is_turned {
+    0.9 * own.roll
+} else {
+    0.9 * (0.8 * own.roll + if own.wanted < 0.0 { projectile.extra.lean } else { -projectile.extra.lean })
+}
+"""
+direction = "turned(vector(0, 0, 1), own.pitch, own.yaw, own.roll)"
+height = "turned(vector(0, 1, 0), own.pitch, own.yaw, own.roll)"
+
+[phases.returns.transitions.there]
+to = "docks"
+when = "own.is_there && abs(angle_between(own.yaw, unit.facing)) <= projectile.extra.widest"
+priority = 10
+
+[phases.returns.transitions.over]
+to = "passes"
+when = "own.is_there || own.patience < 1"
+
+[phases.passes]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.passes.tick]
+"own.gap" = "projectile.at_home(vector(projectile.extra.meeting)) - projectile.position"
+"own.climb" = "if abs(own.gap.y) <= own.lift { 0.0 } else if own.gap.y > 0.0 { own.lift } else { -own.lift }"
+"own.previous" = "projectile.position.z"
+position = """
+projectile.position + forward(own.yaw) * own.speed
+    + vector(0, if abs(own.gap.y) <= own.lift { own.gap.y } else { own.climb }, 0)
+"""
+"own.pitch" = "0.8 * own.pitch - 0.2 * climb_angle(own.climb, own.speed)"
+"own.roll" = "0.9 * own.roll"
+direction = "turned(vector(0, 0, 1), own.pitch, own.yaw, own.roll)"
+height = "turned(vector(0, 1, 0), own.pitch, own.yaw, own.roll)"
+
+[phases.passes.transitions.over]
+to = "returns"
+when = "projectile.phase_ticks >= projectile.extra.straight"
+
+# It lines up with the opening.
+[phases.docks]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.docks.enter]
+"own.at" = "projectile.in_home(projectile.position)"
+"own.yaw" = "angle_between(unit.facing, own.yaw)"
+"own.left" = """
+let covered = abs(projectile.position.z - own.previous);
+if covered * projectile.extra.patience <= projectile.extra.lane {
+    projectile.extra.patience
+} else {
+    max(floor(projectile.extra.lane / covered).to_int(), 1)
+}
+"""
+
+[phases.docks.tick]
+"own.climb" = "0.9 * own.climb"
+"own.rate" = "max(projectile.extra.turn, abs(own.yaw) / own.left)"
+"own.wanted" = "-own.yaw"
+"own.is_turned" = "abs(own.wanted) <= own.rate"
+"own.yaw" = """
+if own.is_turned { own.yaw + own.wanted } else if own.wanted < 0.0 { own.yaw - own.rate } else { own.yaw + own.rate }
+"""
+"own.entry" = "vector(projectile.extra.entry)"
+"own.speed" = "(own.entry.z - own.at.z) / own.left"
+"own.at" = "own.at + (own.entry - own.at) * (1.0 / own.left)"
+"own.left" = "own.left - 1"
+position = "projectile.at_home(own.at)"
+"own.pitch" = "0.8 * own.pitch - 0.2 * climb_angle(own.climb, own.speed)"
+"own.roll" = """
+if own.is_turned {
+    0.9 * own.roll
+} else {
+    0.9 * (0.8 * own.roll + if own.wanted < 0.0 { projectile.extra.lean } else { -projectile.extra.lean })
+}
+"""
+direction = "projectile.along_home(turned(vector(0, 0, 1), own.pitch, own.yaw, own.roll))"
+height = "projectile.along_home(turned(vector(0, 1, 0), own.pitch, own.yaw, own.roll))"
+
+[phases.docks.transitions.over]
+to = "comes_in"
+when = "own.left < 1"
+
+[phases.comes_in]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.comes_in.enter]
+"own.ahead" = "0.0"
+
+[phases.comes_in.tick]
+opens = "projectile.extra.way_in"
+"own.ahead" = "own.ahead + own.speed"
+"own.at" = "own.at + vector(0, 0, own.speed)"
+position = "projectile.at_home(own.at)"
+"own.pitch" = "0.8 * own.pitch - 0.2 * climb_angle(own.climb, own.speed)"
+"own.roll" = "0.9 * own.roll"
+direction = "projectile.along_home(turned(vector(0, 0, 1), own.pitch, own.yaw, own.roll))"
+height = "projectile.along_home(turned(vector(0, 1, 0), own.pitch, own.yaw, own.roll))"
+
+[phases.comes_in.transitions.inside]
+to = "end"
+when = "own.ahead + own.speed >= projectile.extra.coming_in"

@@ -1,0 +1,24 @@
+based_on = ["pl0901", "witch_spell"]
+
+# Her staff circles around her when she has won.
+routines = ["circling_staffs"]
+
+# What it shows besides its body.
+[parts]
+staff = { layout = "own_part", changes = { part = 8, joint = 7, translation = [-8.0, -5.0, 0.0], is_followed = true, extra = { circling = { weapon = 2, turn = 5.14282, side = 1.1, ahead = 1.0, widening = 0.01, widest = 1.5, spin_gain = 0.966797, spin = 16.875 } } } }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x6c]] }
+special = { table = "spell", volleys = [[1]] }
+
+[chains]
+skirt_1 = { kind = "skirt", table = "last_witch_skirts", first = 0, joints = 2 }
+skirt_2 = { kind = "skirt", table = "last_witch_skirts", first = 2, joints = 2 }
+skirt_3 = { kind = "skirt", table = "last_witch_skirts", first = 4, joints = 2 }
+skirt_4 = { kind = "skirt", table = "last_witch_skirts", first = 6, joints = 2 }
+right_wing = { remove = true }
+left_wing = { remove = true }
+collar = { remove = true }
+front_ribbon = { remove = true }
+back_ribbon = { remove = true }

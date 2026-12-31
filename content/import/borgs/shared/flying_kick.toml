@@ -1,0 +1,74 @@
+# A kick that flies straight at its target, then falls and slides on the ground.
+[actions]
+special = "planned_special"
+special_in_air = "planned_special"
+
+[plans.special]
+raises_dust = false
+range = "special"
+
+[[plans.special.stages]]
+name = "aims"
+sequence = "special_0"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+pace = { blended = 0.0 }
+start = { speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ aimed = true, to = ["runs_up"] }, { ticks = 59, to = ["runs_up"] }]
+
+[[plans.special.stages]]
+name = "runs_up"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+exits = [{ mark = "any" }]
+
+# Once it has touched something, it goes on straight ahead.
+[[plans.special.stages]]
+turns = "aims"
+pitches = "aims"
+tilts = true
+loses_touched = true
+touch_frees = true
+flight = { speed = 40 }
+exits = [{ ticks = 20, looped = true }]
+
+[[plans.special.stages]]
+sequence = "special_1"
+pitch_damping = 0.9
+tilts = true
+motion = "air"
+start = { falls = true }
+exits = [{ landed = true }, { ticks = 60, over = "fall", stops = true }]
+
+[[plans.special.stages]]
+sequence = "special_2"
+start = { effects = ["landing_dust"] }
+pitch_damping = 0.9
+tilts = true
+motion = "ground"
+braking = 0.95
+exits = [{ speed = 10 }]
+
+[[plans.special.stages]]
+sequence = "special_3"
+pitch_damping = 0.9
+tilts = true
+motion = "ground"
+braking = 0.95
+exits = [{ speed = 5, over = "stand" }]
+
+# In the air its pose changes more slowly.
+[[plans.special.stages]]
+name = "aims_in_air"
+like = "aims"
+sequence = "special_0"
+start = { speed = 0, vertical_speed = 0, gravity = 0, blend_ticks = 10, waits = false }
+
+[plans.special_in_air]
+like = "special"
+range = "special"
+first = "aims_in_air"

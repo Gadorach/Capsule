@@ -1,0 +1,5 @@
+id = "high_definition"
+name = "HD"
+version = "1.0.0"
+description = { en = "Makes the pictures of the menus and of the models finer, without pixels.", fr = "Des images plus fines dans les menus et sur les modèles, sans pixels." }
+is_on = false

@@ -1,0 +1,17 @@
+# What the special button of a unit leaves behind it, or lets go, whatever the unit does.
+# Only the time it takes to recover keeps it from doing so, and it takes some to recover from this too.
+# `laid` in `borg.extra` gives the name of what it leaves, which is also the one of its ammunition, and this time.
+
+[start]
+"memory.lays" = "false"
+
+[tick]
+"memory.lays" = "input.special_pressed && memory.recovery == 0"
+"memory.lays_loaded" = "memory.lays && unit.ammunition[borg.extra.laid.name] > 0"
+# What follows the unit until the button is pressed again takes a shot as it is let go.
+"memory.lets_line_go" = "memory.lays_loaded && unit.held.contains(borg.extra.laid.name)"
+fire = "if memory.lays_loaded && !memory.lets_line_go { borg.extra.laid.name } else { \"\" }"
+releases = "if memory.lets_line_go { borg.extra.laid.name } else { \"\" }"
+spend = "if memory.lets_line_go { borg.extra.laid.name } else { \"\" }"
+missed_ammunition = "if memory.lays && !memory.lays_loaded { borg.extra.laid.name }"
+"memory.recovery" = "if memory.lays { borg.extra.laid.recovery + 1 } else { memory.recovery }"

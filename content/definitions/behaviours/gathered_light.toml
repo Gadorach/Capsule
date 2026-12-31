@@ -1,0 +1,33 @@
+# Light that gathers at a muzzle, turned as it was when it appeared.
+# `extra` gives its ticks and its sizes by tick.
+# It goes out once its unit is struck.
+first = "gathers"
+
+[phases.gathers]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.gathers.enter]
+is_still = "true"
+"own.origin" = "projectile.in_home(projectile.position)"
+"own.way" = "projectile.in_home(projectile.position + projectile.direction) - own.origin"
+"own.height" = "projectile.in_home(projectile.position + projectile.height) - own.origin"
+stretch = "track(projectile.extra.sizes, 0)"
+sound = "if projectile.extra.is_near { () } else { projectile.extra.sound }"
+near_sound = "if projectile.extra.is_near { projectile.extra.sound } else { () }"
+"own.time" = "0.0"
+
+[phases.gathers.tick]
+"own.time" = "own.time + unit.tempo"
+position = "projectile.home"
+direction = "projectile.along_home(own.way)"
+height = "projectile.along_home(own.height)"
+stretch = "track(projectile.extra.sizes, own.time)"
+
+[phases.gathers.transitions.struck]
+to = "end"
+when = "unit.stance == \"hurt\" || unit.stance == \"down\""
+priority = 10
+
+[phases.gathers.transitions.over]
+to = "end"
+when = "own.time + unit.tempo >= projectile.extra.ticks"

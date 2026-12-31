@@ -1,0 +1,824 @@
+# The campaign: the map, its missions and the scenes between the battles.
+
+name = { en = "Story: map", fr = "Histoire : carte", de = "Story: Karte", ja = "ストーリーのマップ" }
+uses = [
+    "pieces",
+    "borg_levels",
+    "campaign_rules",
+    "campaign_records",
+    "campaign_map",
+    "campaign_strips",
+    "campaign_list",
+    "campaign_panel",
+    "campaign_partners",
+    "written_name",
+    "player_names",
+    "campaign_steps",
+    "campaign_look",
+    "campaign_cover",
+    "name_entry",
+    "campaign_pause",
+    "rewards_rules",
+    "stock_rules",
+    "story_scene",
+    "story_clouds",
+    "captions",
+    "accepting",
+    "battle_names",
+    "missions",
+]
+palette = "letters"
+
+[scenes]
+story = { file = "story00_mdl.arc" }
+titles_00 = { file = "stm00_mdl.arz" }
+titles_01 = { file = "stm01_mdl.arz" }
+titles_02 = { file = "stm02_mdl.arz" }
+titles_03 = { file = "stm03_mdl.arz" }
+titles_04 = { file = "stm04_mdl.arz" }
+titles_05 = { file = "stm05_mdl.arz" }
+titles_06 = { file = "stm06_mdl.arz" }
+titles_07 = { file = "stm07_mdl.arz" }
+titles_08 = { file = "stm08_mdl.arz" }
+titles_09 = { file = "stm09_mdl.arz" }
+titles_0a = { file = "stm0a_mdl.arz" }
+titles_0b = { file = "stm0b_mdl.arz" }
+arena_00 = { file = "sts00_mdl.arz" }
+arena_01 = { file = "sts01_mdl.arz" }
+arena_02 = { file = "sts02_mdl.arz" }
+arena_03 = { file = "sts03_mdl.arz" }
+arena_04 = { file = "sts04_mdl.arz" }
+arena_05 = { file = "sts05_mdl.arz" }
+arena_06 = { file = "sts06_mdl.arz" }
+arena_07 = { file = "sts07_mdl.arz" }
+arena_08 = { file = "sts08_mdl.arz" }
+arena_09 = { file = "sts09_mdl.arz" }
+arena_0a = { file = "sts0a_mdl.arz" }
+arena_0b = { file = "sts0b_mdl.arz" }
+arena_0c = { file = "sts0c_mdl.arz" }
+arena_0d = { file = "sts0d_mdl.arz" }
+arena_0e = { file = "sts0e_mdl.arz" }
+arena_0f = { file = "sts0f_mdl.arz" }
+arena_10 = { file = "sts10_mdl.arz" }
+goal_00 = { file = "sts11_mdl.arz" }
+goal_01 = { file = "sts12_mdl.arz" }
+goal_02 = { file = "sts13_mdl.arz" }
+goal_03 = { file = "sts14_mdl.arz" }
+goal_04 = { file = "sts15_mdl.arz" }
+goal_05 = { file = "sts16_mdl.arz" }
+figure_00 = { file = "stf00_mdl.arz" }
+figure_01 = { file = "stf01_mdl.arz" }
+figure_02 = { file = "stf02_mdl.arz" }
+figure_03 = { file = "stf03_mdl.arz" }
+figure_04 = { file = "stf04_mdl.arz" }
+figure_05 = { file = "stf05_mdl.arz" }
+figure_06 = { file = "stf06_mdl.arz" }
+figure_07 = { file = "stf07_mdl.arz" }
+figure_08 = { file = "stf08_mdl.arz" }
+figure_09 = { file = "stf09_mdl.arz" }
+figure_0a = { file = "stf0a_mdl.arz" }
+figure_0b = { file = "stf0b_mdl.arz" }
+figure_0c = { file = "stf0c_mdl.arz" }
+figure_0d = { file = "stf0d_mdl.arz" }
+figure_0e = { file = "stf0e_mdl.arz" }
+figure_0f = { file = "stf0f_mdl.arz" }
+figure_10 = { file = "stf10_mdl.arz" }
+figure_11 = { file = "stf11_mdl.arz" }
+figure_12 = { file = "stf12_mdl.arz" }
+figure_13 = { file = "stf13_mdl.arz" }
+figure_14 = { file = "stf14_mdl.arz" }
+figure_15 = { file = "stf15_mdl.arz" }
+figure_16 = { file = "stf16_mdl.arz" }
+figure_17 = { file = "stf17_mdl.arz" }
+figure_18 = { file = "stf18_mdl.arz" }
+figure_19 = { file = "stf19_mdl.arz" }
+figure_1a = { file = "stf1a_mdl.arz" }
+figure_1b = { file = "stf1b_mdl.arz" }
+figure_1c = { file = "stf1c_mdl.arz" }
+figure_1d = { file = "stf1d_mdl.arz" }
+figure_1e = { file = "stf1e_mdl.arz" }
+figure_1f = { file = "stf1f_mdl.arz" }
+figure_20 = { file = "stf20_mdl.arz" }
+figure_21 = { file = "stf21_mdl.arz" }
+figure_22 = { file = "stf22_mdl.arz" }
+figure_23 = { file = "stf23_mdl.arz" }
+figure_24 = { file = "stf24_mdl.arz" }
+figure_25 = { file = "stf25_mdl.arz" }
+figure_26 = { file = "stf26_mdl.arz" }
+figure_27 = { file = "stf27_mdl.arz" }
+figure_28 = { file = "stf28_mdl.arz" }
+figure_29 = { file = "stf29_mdl.arz" }
+figure_2a = { file = "stf2a_mdl.arz" }
+figure_2b = { file = "stf2b_mdl.arz" }
+figure_2c = { file = "stf2c_mdl.arz" }
+figure_2d = { file = "stf2d_mdl.arz" }
+
+picture_0 = { file = "eyecatch0.tpl" }
+picture_1 = { file = "eyecatch1.tpl" }
+picture_2 = { file = "eyecatch2.tpl" }
+picture_3 = { file = "eyecatch3.tpl" }
+picture_4 = { file = "eyecatch4.tpl" }
+names = { file = "entry00_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+first_mission = "mission_001"
+# Number of the name of the player in the texts.
+player_variable = 0
+# Screens that take over.
+battle = "campaign_versus"
+force = "garage"
+force_choice = "force_choice"
+# This screen, for the one that comes back to it.
+campaign = "campaign"
+title = "title"
+ending = "ending"
+rewards = "campaign_rewards"
+# Screen that asks what to do with a reward there is no place for.
+full_stock = "full_stock"
+# Ticks of a fade of the whole screen.
+fade = 32
+# Ticks of a fade before and after what a scene gives.
+gift_fade = 16
+# Ticks before a battle against a side the player has chosen a commander for.
+farewell = 60
+# Ticks before the first step of a scene.
+patience = 4
+# Ticks before a mission can be accepted.
+reading = 30
+field_of_view = 30
+# Music of a scene until it asks for another one, the first of the list standing for none.
+opening_scene_music = 0
+# Ticks a music takes to stop.
+music_fade = 60
+# Moments of the day.
+times = 3
+sounds = { move = 119, accept = 122, cancel = 123, refuse = 125 }
+# Clips each commander chosen for a battle can say.
+voices = [
+    [0, 1, 2, 3, 4, 5, 6, 7],
+    [0, 1, 3, 0, 1, 3, 0, 1],
+    [86, 87, 88, 90, 91, 86, 87, 88],
+    [132, 132, 132, 132, 132, 132, 132, 132],
+    [111, 112, 113, 112, 111, 112, 113, 111],
+    [96, 0, 96, 0, 96, 0, 96, 96],
+    [109, 116, 109, 116, 109, 116, 109, 116],
+    [139, 139, 139, 139, 139, 139, 139, 139],
+    [124, 124, 124, 124, 124, 124, 124, 124],
+    [105, 106, 105, 106, 105, 106, 105, 106],
+    [110, 111, 110, 111, 110, 111, 110, 111],
+    [97, 104, 107, 97, 104, 97, 104, 107],
+    [110, 117, 120, 110, 117, 120, 110, 117],
+    [106, 108, 106, 108, 106, 108, 106, 108],
+]
+# Colours of the borgs, in the order of the disc.
+colours = ["normal", "alternate", "gold", "silver", "crystal", "black"]
+# A borg that changes the look of some characters when the player owns it.
+[values.changed_figures]
+borg = "pl0629"
+figures = { 14 = 44, 17 = 45 }
+
+[values.rules]
+energy = 300
+# Energy of a player who already owns a borg.
+rich = { borg = "pl0629", energy = 500 }
+first_place = 10
+first_ally = 1
+first_colour = "normal"
+# Borgs of a player who starts, the first one being the whole first force.
+first_borgs = [
+    { borg = "pl0615", colour = "normal" },
+    { borg = "pl0000", colour = "normal" },
+    { borg = "pl0100", colour = "normal" },
+]
+# Borg that fights alone as long as the player makes no force, the best one first.
+leaders = ["pl0629", "pl0615"]
+# What a scene can turn the leader into.
+power_up = { from = "pl0615", to = "pl0629" }
+# Last commander the player can choose, and those who are there whenever a mission is played again.
+last_partner = 13
+replay_partners = [0, 1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+# Music of the map when the missions are played again.
+replay_music = 1
+# Highest level of difficulty.
+last_level = 7
+score_of_victory = 10
+score_of_defeat = 1
+# What each borg that has fought learns, and what it is divided by after a defeat.
+experience_of_battle = 2
+experience_of_defeat = 2
+# Most points a defeated borg brings its reward closer by, the fewest being one.
+points_of_defeat = 16
+# Missions that also give the first borg the player lacks among those of the level of difficulty.
+prize_missions = ["mission_022", "mission_137", "mission_163", "mission_164"]
+prizes = [
+    [],
+    [],
+    [{ borg = "pl0615", colour = "normal" }],
+    [{ borg = "pl0615", colour = "alternate" }],
+    [{ borg = "pl0615", colour = "crystal" }, { borg = "pl0629", colour = "crystal" }],
+    [{ borg = "pl0615", colour = "silver" }, { borg = "pl0629", colour = "silver" }],
+    [{ borg = "pl0615", colour = "gold" }, { borg = "pl0629", colour = "gold" }],
+    [{ borg = "pl0615", colour = "black" }, { borg = "pl0629", colour = "black" }],
+]
+
+[values.pictures]
+# Ticks the screen takes to darken, a picture stays, the player waits before leaving it, and it takes to go.
+darken = 16
+stay = 600
+wait = 60
+leave = 64
+ending = 120
+
+# The grid the player writes a name with.
+[values.map]
+scene = "story"
+ticks = 32
+push = 8.0
+pulse = 0.0490874
+ring_height = 10.0
+ring_opacity = 0.6
+# Moment of the ground of a place, then of its edge, for each of the colours that it can have.
+looks = [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 0.0]
+ring_looks = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+cursor_colour = [0.8, 0.0, 0.0]
+home_colour = [0.847, 0.847, 0.847]
+signs_per_place = 2
+signs_x = -16.0
+signs_gap = 32.0
+signs_size = 0.4
+marker = { piece = 48, size = 0.4 }
+stars = { piece = 47, y = -16.0, ticks = 51 }
+marks = { piece = 46, y = 20.0, swing = 2.0, ticks = 61, count = 16 }
+chaos = { piece = 8, turn = -0.3515625, arenas = [6, 7] }
+
+[values.map.sky]
+field_of_view = 30
+
+# Shadow that swells and turns over the places it covers, which the last of the looks tells.
+[values.map.shadow]
+piece = 107
+distance = 30000.0
+# What makes it as large as when the camera of the sky sees it.
+size = 1.1767
+swing = 0.25
+pulse = 0.0261734
+ticks = 120
+dress = 6
+# Joints of a place that are left out: in what the shadow covers, first what hides the rest then what is seen through, and in what it does not cover.
+covered = [{ left_out = [1, 2] }, { left_out = [0, 1, 3] }]
+uncovered = { left_out = [0, 2, 3] }
+
+[values.map.camera]
+field_of_view = 35
+ticks = 32
+turn_share = 0.1666667
+move_share = 0.125
+inside_distance = 7071.0679
+# Degrees the player turns it by in a tick inside a place, before it comes back.
+player_pitch = 5.625
+player_yaw = 2.8125
+zones = [
+    { focus = [0.0, -2500.0, 0.0], distance = 14142.1357, pitch = 62.117, yaw = 315.0 },
+    { focus = [0.0, -1000.0, 3000.0], distance = 14142.1357, pitch = 62.117, yaw = 315.0 },
+    { focus = [0.0, -2500.0, 0.0], distance = 17155.6445, pitch = 37.969, yaw = 60.293 },
+]
+
+# The arenas that are not at the place of their missions: which place is looked at, from where, and how.
+[values.map.camera.arenas]
+13 = { place = 11, distance = 3535.5339 }
+15 = { place = 13, zone = 2 }
+
+[[values.map.places]]
+piece = 2
+position = [-103.0, 0.0, 940.0]
+ring = 31
+cursor = 16
+zone = 0
+turn = 0.0
+chaos = [-247.0, 1100.0, 10.0]
+has_signs = true
+
+[[values.map.places]]
+piece = 3
+position = [-2479.0, 0.0, 266.665]
+ring = 32
+cursor = 17
+zone = 0
+turn = 0.0
+chaos = [-271.0, 1400.0, 283.335]
+has_signs = true
+
+[[values.map.places]]
+piece = 4
+position = [-628.75, 0.0, 4061.35]
+ring = 33
+cursor = 18
+zone = 0
+turn = 0.0
+chaos = [78.75, 1100.0, 538.65]
+has_signs = true
+
+[[values.map.places]]
+piece = 5
+position = [-494.85, 0.0, -2290.0]
+ring = 34
+cursor = 19
+zone = 0
+turn = 0.0
+chaos = [-355.15, 1000.0, -60.0]
+has_signs = true
+
+[[values.map.places]]
+piece = 6
+position = [-4185.0, 0.0, -727.0]
+ring = 35
+cursor = 20
+zone = 0
+turn = 0.0
+chaos = [-65.0, 1100.0, -23.0]
+has_signs = true
+
+[[values.map.places]]
+piece = 7
+position = [-1949.0, 0.0, 2329.0]
+ring = 36
+cursor = 21
+zone = 0
+turn = 0.0
+chaos = [-301.0, 1100.0, 471.0]
+has_signs = true
+
+[[values.map.places]]
+piece = 9
+position = [-3750.0, 0.0, 3012.5]
+ring = 38
+cursor = 23
+zone = 0
+turn = 0.0
+chaos = [-750.0, 1000.0, -312.5]
+has_signs = true
+
+[[values.map.places]]
+piece = 10
+position = [2737.5, 0.0, -2600.0]
+ring = 39
+cursor = 24
+zone = 0
+turn = 0.0
+chaos = [-1387.5, 1100.0, 350.0]
+has_signs = true
+
+[[values.map.places]]
+piece = 11
+position = [2995.0, 0.0, 753.75]
+ring = 40
+cursor = 25
+zone = 0
+turn = 0.0
+chaos = [155.0, 1150.0, -3.75]
+has_signs = true
+
+[[values.map.places]]
+piece = 12
+position = [2728.0, 0.0, 3510.0]
+ring = 41
+cursor = 26
+stays_near = 13
+zone = 0
+turn = 0.0
+chaos = [-78.0, 1100.0, 390.0]
+has_signs = true
+
+[[values.map.places]]
+piece = 13
+position = [-3220.0, 0.0, -2881.0]
+ring = 42
+cursor = 27
+zone = 0
+turn = 0.0
+chaos = [-280.0, 1100.0, 31.0]
+has_signs = true
+
+[[values.map.places]]
+piece = 14
+position = [0.0, 2000.0, 9000.0]
+ring = -1
+cursor = -1
+stays = true
+zone = 1
+turn = 0.3515625
+chaos = [48.0, 1100.0, 297.0]
+has_signs = true
+
+[[values.map.places]]
+piece = 15
+position = [752.0, 0.0, 2503.0]
+ring = 44
+cursor = 29
+zone = 0
+turn = 0.0
+chaos = [0.0, 0.0, 0.0]
+has_signs = true
+
+[[values.map.places]]
+piece = 12
+is_seen = false
+position = [5010.0, -1000.0, 3000.0]
+ring = -1
+cursor = -1
+# It moves away with the place next to it.
+anchor = 9
+zone = 2
+turn = 0.0
+chaos = [0.0, 0.0, 0.0]
+has_signs = false
+
+# Each part has its `hold`: how far it goes with the sides of a picture of another shape than the original, across then
+# upwards, from one side at -1 to the other at 1.
+[values.strips]
+scene = "story"
+
+[values.strips.name]
+hold = [-1.0, 1.0]
+ticks = 16
+far = -1000.0
+# The part with the word.
+word = 1
+parts = [
+    { piece = 49, place = [-210.0, 415.0, -1900.0] },
+    { piece = 50, place = [-335.0, 415.0, -1899.0] },
+]
+# Letters of the names that no picture of the disc gives, and where the first one is from the part with the word.
+written = { lettering = "places", size = 2.12, start = -293.0 }
+# Words of the places of the map, and of the arenas once inside.
+places = [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 14]
+arenas = [0, 1, 2, 3, 4, 5, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+
+[values.strips.energy]
+hold = [1.0, 1.0]
+gear = { piece = 159, place = [540.0, 440.0, -1900.0] }
+label = { piece = 160, place = [500.0, 410.0, -1899.0] }
+digit = { piece = 161, place = [500.0, 355.0, -1899.0] }
+digits = 5
+spacing = 50.0
+turn = -0.3515625
+lit = 10
+blink = 4
+ticks = 120
+blinks_until = 180
+# Energy to choose a force with in the missions already won.
+replay = 2200
+
+[values.strips.level]
+hold = [1.0, -1.0]
+parts = [
+    { piece = 108, place = [525.0, -385.0, -1900.0] },
+    { piece = 110, place = [550.0, -377.65, -1899.0] },
+]
+digit = { piece = 109, place = [442.5, -370.0, -1899.0] }
+last = 8
+
+[values.strips.buttons]
+hold = [1.0, -1.0]
+ticks = 16
+far = 20.0
+blink = 30
+# Ticks the button of the garage keeps each of its two looks when it calls the player.
+calling = 4
+models = [
+    { piece = 142, place = [-60.0, -249.0], blinks = false, calls = false },
+    { piece = 143, place = [-60.0, -249.0], blinks = false, calls = false },
+    { piece = 144, place = [-60.0, -249.0], blinks = false, calls = false },
+    { piece = 145, place = [-60.0, -249.0], blinks = false, calls = false },
+    { piece = 146, place = [-60.0, -249.0], blinks = false, calls = true },
+    { piece = 147, place = [-59.5, -248.0], blinks = true, calls = false },
+    { piece = 149, place = [-59.5, -248.0], blinks = true, calls = false },
+    { piece = 151, place = [-59.5, -248.0], blinks = true, calls = false },
+    { piece = 153, place = [-59.5, -248.0], blinks = true, calls = false },
+    { piece = 155, place = [-59.5, -248.0], blinks = true, calls = true },
+]
+
+[values.strips.buttons.pages.map]
+without_force = [
+    { model = 0, x = 54.0 },
+    { model = 1, x = 30.0 },
+    { model = 2, x = 78.0 },
+    { model = 5, x = 42.0 },
+    { model = 6, x = 18.0 },
+    { model = 7, x = 66.0 },
+]
+with_force = [
+    { model = 0, x = 16.0 },
+    { model = 1, x = -8.0 },
+    { model = 2, x = 40.0 },
+    { model = 4, x = 71.0 },
+    { model = 5, x = 4.0 },
+    { model = 6, x = -20.0 },
+    { model = 7, x = 28.0 },
+    { model = 9, x = 52.0 },
+]
+
+[values.strips.buttons.pages.list]
+without_force = [
+    { model = 1, x = 30.0 },
+    { model = 2, x = 78.0 },
+    { model = 3, x = 54.0 },
+    { model = 6, x = 18.0 },
+    { model = 7, x = 66.0 },
+    { model = 8, x = 42.0 },
+]
+with_force = [
+    { model = 1, x = 30.0 },
+    { model = 2, x = 78.0 },
+    { model = 3, x = 54.0 },
+    { model = 6, x = 18.0 },
+    { model = 7, x = 66.0 },
+    { model = 8, x = 42.0 },
+]
+
+[values.list]
+scene = "story"
+rows = 5
+gap = 100.0
+ticks = 16
+far = -800.0
+opacity = 0.9
+shade = 0.533
+blink_ticks = 30
+blink = 4
+# The part that tells how hard the mission is.
+icon = 1
+parts = [
+    { piece = 54, place = [150.0, 210.0, -1750.0] },
+    { piece = 55, place = [-260.0, 207.5, -1748.0] },
+]
+title = { place = [170.0, 210.0, -1749.0] }
+# Letters of the titles that no picture of the disc gives, and where the first one is from the place of the title.
+written = { lettering = "titles", size = 1.95, start = -366.0 }
+# Places of the parts and of the title of the chosen mission.
+titled = [[0.0, 380.0], [-410.0, 377.5], [20.0, 380.0]]
+# How much further below the title goes in a high window, to leave the energy alone.
+clearance = 230.0
+last_scene = 11
+arrows = [
+    { piece = 71, place = [150.0, 285.0, -1741.0], turn = 0.0 },
+    { piece = 71, place = [150.0, -265.0, -1741.0], turn = 180.0 },
+]
+arrow_ticks = 70
+arrow_shown = 50
+alarms = [
+    { piece = 56, place = [-520.0, 370.0, -1747.0], turn = 0.0 },
+    { piece = 57, place = [-520.0, 375.0, -1746.0], turn = 20.995 },
+]
+alarm_hold = [0.0, 1.0]
+# Number of stars that rings the alarm.
+alarming = 2
+
+[values.panel]
+scene = "story"
+ticks = 16
+aside = 180.0
+opening = 20
+# Tick of the opening when the content appears.
+shown = 7
+board = { piece = 58, place = [70.0, -75.0, -1751.0] }
+goals = [163, 165, 162]
+goal = [70.0, -5.0, -1748.0]
+arena = [70.0, -130.0, -1750.0]
+picture = [70.0, -175.0, -1749.0]
+parts = [
+    { piece = 59, place = [-95.5, 100.0, -1750.0] },
+    { piece = 60, place = [235.5, 100.0, -1750.0] },
+    { piece = 65, place = [75.0, 100.0, -1741.0] },
+]
+commanders = [124, 125, 126, 127, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 158]
+unknown = 157
+helping_sides = 1
+free_sides = 3
+
+[values.panel.faces]
+bubble = 64
+shadow = -15.0
+turns = [20.995, -20.995, -20.995, 20.995]
+ours_alone = [[-80.0, 210.0, -1741.0]]
+ours_together = [[-180.0, 210.0, -1741.0], [-30.0, 190.0, -1744.0]]
+theirs_alone = [[230.0, 210.0, -1741.0]]
+theirs_together = [[330.0, 210.0, -1741.0], [180.0, 190.0, -1744.0]]
+
+[values.partners]
+scene = "story"
+ticks = 16
+far = -600.0
+hold = [-0.6, 0.0]
+last = 13
+parts = [
+    { piece = 68, place = [-345.0, -60.0, -1752.0] },
+    { piece = 69, place = [-345.0, 115.0, -1748.0] },
+]
+name = { piece = 70, place = [-345.0, 115.0, -1747.0], nobody = 13 }
+# Letters of the names that no picture of the disc gives.
+written = { lettering = "commanders", size = 1.95, start = 0.0 }
+portrait = { first = 110, place = [-345.0, 225.0, -1749.0] }
+arrows = [
+    { piece = 71, place = [-470.0, 200.0, -1741.0], turn = 90.0 },
+    { piece = 71, place = [-220.0, 200.0, -1741.0], turn = 270.0 },
+]
+arrow_ticks = 70
+arrow_shown = 50
+# Ticks the arrows are seen, then not seen, once a commander is chosen.
+blink = 2
+
+[values.partners.caption]
+piece = 67
+place = [0.0, 0.0, -1730.0]
+jump = 24
+start = 10.0
+narrowing = 9.15
+top = 1.15
+wave = 0.15
+pulse = 0.0981748
+stay = 120
+fade = 16
+ready = 30
+
+[values.partners.icons]
+depth = -1740.0
+# Place and size of each borg, for each number of borgs.
+layouts = [
+    [[-345.0, -85.0, 2.0]],
+    [[-345.0, -85.0, 2.0], [-345.0, -300.0, 2.0]],
+    [[-430.0, -45.0, 1.5], [-260.0, -180.0, 1.5], [-430.0, -315.0, 1.5]],
+    [[-430.0, -45.0, 1.5], [-260.0, -165.0, 1.5], [-430.0, -245.0, 1.5], [-260.0, -345.0, 1.5]],
+    [[-430.0, -40.0, 1.5], [-260.0, -115.0, 1.5], [-430.0, -195.0, 1.5], [-260.0, -270.0, 1.5], [-430.0, -350.0, 1.5]],
+    [[-345.0, -20.0, 1.5], [-455.0, -130.0, 1.5], [-235.0, -130.0, 1.5], [-345.0, -240.0, 1.5], [-455.0, -350.0, 1.5], [-235.0, -350.0, 1.5]],
+    [[-345.0, -20.0, 1.5], [-455.0, -105.0, 1.5], [-235.0, -105.0, 1.5], [-345.0, -190.0, 1.5], [-455.0, -275.0, 1.5], [-235.0, -275.0, 1.5], [-345.0, -360.0, 1.5]],
+    [[-345.0, -20.0, 1.25], [-455.0, -85.0, 1.25], [-235.0, -85.0, 1.25], [-345.0, -150.0, 1.25], [-455.0, -215.0, 1.25], [-235.0, -215.0, 1.25], [-345.0, -280.0, 1.25], [-455.0, -345.0, 1.25]],
+    [[-345.0, -20.0, 1.25], [-455.0, -85.0, 1.25], [-235.0, -85.0, 1.25], [-345.0, -150.0, 1.25], [-455.0, -215.0, 1.25], [-235.0, -215.0, 1.25], [-345.0, -280.0, 1.25], [-455.0, -345.0, 1.25], [-235.0, -345.0, 1.25]],
+    [[-345.0, -10.0, 1.25], [-475.0, -70.0, 1.25], [-215.0, -70.0, 1.25], [-345.0, -130.0, 1.25], [-475.0, -190.0, 1.25], [-215.0, -190.0, 1.25], [-345.0, -250.0, 1.25], [-475.0, -310.0, 1.25], [-215.0, -310.0, 1.25], [-345.0, -370.0, 1.25]],
+]
+
+# Places of the borgs of the larger forces.
+[values.partners.icons.grid]
+x = -345.0
+y = 15.0
+columns = [-145.0, 0.0, 145.0, -72.5, 72.5]
+crowd = 20
+gap = -60.0
+crowded_gap = -35.0
+
+# What the editor shows: ticks the map stays after a scene, and seat of a commander who is shown alone.
+[values.look]
+map = 150
+seat = 2
+
+[values.scene]
+scene = "story"
+messages = "messages"
+slide = 16
+shadow_opacity = 0.4
+gear = { piece = 72, place = [-320.0, -240.0, -1000.0], turn = -0.3515625 }
+# Commander each character of the pictures belongs to.
+speakers = [17, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 0, 15, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
+# Character whose shape has the picture of a commander who is like nobody.
+own_figure = 1
+
+[[values.scene.portraits]]
+first_picture = 86
+hold = [-1.0, -1.0]
+place = [-255.0, -125.0, -975.0]
+shadow_place = [-272.0, -132.5, -976.0]
+far = -300.0
+
+[[values.scene.portraits]]
+picture = 1
+shadow = 0
+hold = [-1.0, -1.0]
+place = [-147.5, -139.8, -979.0]
+shadow_place = [-165.0, -147.3, -980.0]
+far = -300.0
+
+[[values.scene.portraits]]
+picture = 5
+shadow = 4
+hold = [1.0, -1.0]
+place = [260.0, -84.8, -979.0]
+shadow_place = [277.5, -87.99, -980.0]
+far = 500.0
+
+[[values.scene.portraits]]
+picture = 3
+shadow = 2
+hold = [1.0, -1.0]
+place = [150.0, -104.0, -981.0]
+shadow_place = [167.5, -107.63, -982.0]
+far = 500.0
+
+[values.scene.bubble]
+depth = -600.0
+wait = 10
+opening = 8
+letter = 2
+rest = 4
+advance = 20
+fewest_lines = 2
+fewest_columns = 5.0
+# Move of the words of the characters on the right.
+right = { few = 285, columns = 20.0, step = 19.0 }
+seats = [
+    { look = 0.0, colour = 17, speaker = 15, is_alone = false, hold = [-1.0, -1.0] },
+    { look = 0.0, colour = 17, speaker = 15, is_alone = false, hold = [-1.0, -1.0] },
+    { look = 1.0, colour = 20, speaker = 16, is_alone = false, hold = [1.0, -1.0] },
+    { look = 1.0, colour = 20, speaker = 16, is_alone = false, hold = [1.0, -1.0] },
+    { look = 0.0, colour = 17, is_alone = true, hold = [0.0, -1.0] },
+]
+
+[[values.scene.bubble.kinds]]
+piece = 96
+places = [[-135.0, 15.0, 180.0, 0.0], [-65.0, 15.0, 180.0, 0.0], [135.0, 15.0, 180.0, 180.0], [75.0, 0.0, 180.0, 180.0], [-117.0, -60.0, 0.0, 0.0]]
+texts = [[132, 135], [236, 136], [112, 135], [24, 156], [154, 350]]
+labels = [[-89.0, 80.0], [-19.0, 80.0], [89.0, 80.0], [29.0, 65.0]]
+names = [[137, 104], [241, 104], [403, 104], [312, 124]]
+
+[[values.scene.bubble.kinds]]
+piece = 96
+places = [[-135.0, 15.0, 180.0, 0.0], [-65.0, 15.0, 180.0, 0.0], [135.0, 15.0, 180.0, 180.0], [75.0, 0.0, 180.0, 180.0], [-117.0, -60.0, 0.0, 0.0]]
+texts = [[132, 124], [236, 124], [112, 124], [24, 144], [154, 338]]
+labels = [[-89.0, 80.0], [-19.0, 80.0], [89.0, 80.0], [29.0, 65.0]]
+names = [[137, 104], [241, 104], [403, 104], [312, 124]]
+
+[[values.scene.bubble.kinds]]
+piece = 95
+places = [[-165.0, 5.0, 0.0, 0.0], [-80.0, 5.0, 0.0, 0.0], [165.0, 5.0, 0.0, 180.0], [85.0, 0.0, 0.0, 180.0], [-117.0, -60.0, 0.0, 0.0]]
+texts = [[116, 105], [238, 105], [130, 105], [12, 112], [154, 338]]
+labels = [[-100.0, 95.0], [-15.0, 95.0], [100.0, 95.0], [20.0, 90.0]]
+names = [[122, 83], [244, 83], [419, 83], [301, 90]]
+
+[values.scene.label]
+piece = 97
+depth = -599.0
+size = 0.8
+advance = 16
+# Letters of the usual width the strip has room for.
+columns = 6.0
+
+[values.scene.notice]
+wait = 18
+sound = 368
+far = 325.0
+size = 1.1
+advance = 22
+width = 640
+colour = 7
+
+# The board of a text: the first one that has room for its lines.
+[[values.scene.notice.boards]]
+lines = 5
+y = -140
+parts = [
+    { piece = 139, place = [0.0, 50.0, -595.0], size = 1.0, start = 0.0, turn = 0.0 },
+    { piece = 140, place = [-108.0, 50.0, -594.0], size = 1.0, start = 0.0, turn = -1.40625 },
+    { piece = 140, place = [108.0, 50.0, -594.0], size = 1.0, start = 45.0, turn = -1.40625 },
+]
+
+[values.scene.view]
+hold = [1.0, -1.0]
+places = [74, 75, 76, 77, 78, 79, 77, 78, 80, 81, 82, 78, 83, 78, 78]
+# The picture whose clouds are higher.
+high = 78
+rise = 10.0
+far = 500.0
+wind = 0.5
+fade = 60
+turn_back = 510.0
+# The background, the place, then the clouds, each before its shadow. A piece of -1 is the picture of the place.
+parts = [
+    { piece = 73, place = [188.75, -152.5, -1000.0], is_timed = true, is_shadow = false },
+    { piece = -1, place = [200.0, -150.0, -995.0], is_timed = false, is_shadow = false },
+    { piece = 84, place = [75.0, -75.0, -996.0], is_timed = true, is_shadow = false, is_cloud = true, opacity = 1.0 },
+    { piece = 84, place = [80.0, -80.0, -997.0], is_timed = false, is_shadow = true, is_cloud = true, opacity = 0.6 },
+    { piece = 85, place = [330.0, -90.0, -996.0], is_timed = true, is_shadow = false, is_cloud = true, opacity = 1.0 },
+    { piece = 85, place = [335.0, -95.0, -997.0], is_timed = false, is_shadow = true, is_cloud = true, opacity = 0.6 },
+]
+
+[values.pause]
+scene = "story"
+# Ticks before the first choice, before the parts appear, and of the blink of the accepted choice.
+ticks = 16
+opening = 20
+shown = 5
+accepted = 30
+blink = 4
+board = { piece = 101, place = [0.0, 0.0, -200.0] }
+band = { piece = 102, place = [0.0, 7.5, -199.5] }
+gear = { piece = 103, place = [-16.5, 7.5, -199.0], turn = -1.40625 }
+heights = [7.5, 0.0, -7.5]
+# Going back to the map, saving, then leaving.
+choices = [
+    { piece = 104, place = [3.5, 7.5, -198.5], act = "back" },
+    { piece = 106, place = [3.5, 0.0, -198.5], act = "save" },
+    { piece = 105, place = [3.5, -7.5, -198.5], act = "leave" },
+]
+looks = { chosen = 0.0, lit = 1.0, rest = 2.0 }

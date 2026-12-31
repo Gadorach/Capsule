@@ -1,0 +1,28 @@
+# Two charges lobbed at the target, which push the unit back a little.
+[plans.lobbed_pair]
+
+[[plans.lobbed_pair.stages]]
+sequence = "shot_1"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.98
+keeps_ground = true
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 30 }]
+
+[[plans.lobbed_pair.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.98
+keeps_ground = true
+exits = [{ mark = "any" }]
+
+[[plans.lobbed_pair.stages]]
+heading = "backwards"
+tilts = true
+falls_when_free = true
+keeps_ground = true
+start = { fires = "shot_charged", speed = 10, acceleration = -0.3 }
+exits = [{ finished = true, over = "stand" }]

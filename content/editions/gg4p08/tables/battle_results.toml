@@ -1,0 +1,8 @@
+# What a number counts is not written, but for the shares: the numbers go further.
+[lines.units]
+times = { remove = true }
+borgs = { remove = true }
+
+[lines.digits]
+numbers = [6.0734, 16.7734, 27.4734, 38.1734, 48.8734]
+points = [85.7734, 96.4734, 107.1734, 117.8734, 128.5734]

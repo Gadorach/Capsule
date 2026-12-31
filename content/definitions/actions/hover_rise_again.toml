@@ -1,0 +1,12 @@
+# A unit that hovers goes up again while the jump button is held, then stays where it is.
+based_on = "jetpack_restart"
+
+[transitions.fall]
+to = "idle"
+when = "!input.jump || unit.gauge <= 0"
+priority = 10
+
+[transitions.walk]
+to = "walk"
+when = "input.moves"
+priority = 5

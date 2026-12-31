@@ -1,0 +1,3 @@
+[hints.shifts]
+joined = { 0 = -10.0 }
+computer = { 0 = -10.0, 3 = 10.0 }

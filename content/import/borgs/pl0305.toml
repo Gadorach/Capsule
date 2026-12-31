@@ -1,0 +1,21 @@
+based_on = ["girl_shot", "girl_near", "girl_drones"]
+routines = ["springing_sabres"]
+
+# What its plans count.
+[extra]
+reload = 20
+series = 100
+following_shots = 0
+held_shots = 99
+drones = ["first_missile", "second_missile"]
+
+# What it shows besides its body.
+[parts]
+sabre = { layout = "girl_sabre", record = 0x0 }
+first_missile = { layout = "limb_part", table = "girl_parts", record = 0x1 }
+second_missile = { layout = "limb_part", table = "girl_parts", record = 0x2 }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0xe, 0xf, 0x10, 0x11]] }
+special = { table = "drone", volleys = [[[0, 0]], [[0, 1]]], is_free = true, first_there = true, takes = [["first_missile"], ["second_missile"]] }

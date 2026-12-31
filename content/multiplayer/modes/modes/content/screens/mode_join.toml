@@ -1,0 +1,10 @@
+# What the players of a mode bring when it lets them choose: their files, then their forces.
+based_on = "challenge"
+name = { en = "Modes: forces", fr = "Modes : forces", de = "Modi: Truppen", ja = "モードの部隊" }
+uses = { add = ["mode_run", "mode_plan", "mode_waves", "mode_commanders", "mode_bracket", "mode_conquest", "mode_joining"] }
+
+[values]
+title = "mode_players"
+challenge = "mode_join"
+first_page = "loading"
+files = [0, 1, 2, 3]

@@ -1,0 +1,2 @@
+# The light that hides a unit whose borg a strike changes.
+spot = { joint = 1, turns_with_joint = true, offset = [0.0, 20.0, 0.0], counts_bulk = true }

@@ -1,0 +1,20 @@
+# A line from where it appeared to its unit, which strikes once the unit lets it go.
+# `extra` gives what is heard until then as well.
+based_on = "spat_line"
+first = "follows"
+
+[phases.follows]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.follows.enter]
+is_still = "true"
+tail = "projectile.position"
+"unit.holds" = "projectile.name"
+
+[phases.follows.tick]
+position = "projectile.home"
+held_sound = "projectile.extra.held_sound"
+
+[phases.follows.transitions.is_let_go]
+to = "stays"
+when = "!unit.held.contains(projectile.name)"

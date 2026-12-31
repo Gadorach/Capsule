@@ -1,0 +1,11 @@
+# The streaks around a unit whose first weapon gathers, which go through all the colours once it is ready.
+scene = { file = "efct00_mdl.arc" }
+again = { ticks = 5.0 }
+keeps_axes = true
+spot = { joint = "trunk", counts_bulk = true, follows = true }
+
+[[pieces]]
+piece = 65
+ticks = 20
+sizes = [[0.0, 1.0, 1.0, 1.0], [20.0, 0.0, 0.0, 0.0]]
+any_turn = [true, true, false]

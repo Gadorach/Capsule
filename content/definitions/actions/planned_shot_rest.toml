@@ -1,0 +1,14 @@
+# What the upper body does after a shot of the whole unit, while its legs are already free.
+based_on = "planned_upper_shot"
+
+[enter]
+"memory.leaves_at_once" = "true"
+
+[tick]
+glide = "memory.stage.glide"
+# What is left of its last movement still takes it on as its legs set off.
+stays_put = "memory.stays && memory.stage.glide == 0.0"
+speed = "if memory.stays && memory.stage.glide != 0.0 { 0.0 } else { unit.speed }"
+
+[leave]
+glide = "0.0"

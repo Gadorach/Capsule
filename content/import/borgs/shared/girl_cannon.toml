@@ -1,0 +1,95 @@
+# How the girls shoot a long beam, which pushes them back when they stand.
+[actions]
+special = "planned_special"
+special_in_air = "planned_special"
+
+[attacks]
+cannon = "special_0"
+cannon_in_air = "special_1"
+
+# The arm that shoots follows the height of the target on the ground, as long as the sequence aims, then comes down.
+[guns.cannon_arm]
+joints = [
+    { joint = 7, holder = 7, pitch = [-45.0, 45.0], tilt_axis = "-y", measured_from = "ground" },
+]
+
+[guns.arm]
+joints = [
+    { joint = 7, holder = 7, pitch = [-180.0, 180.0], tilt_axis = "-y", measured_from = "arm", ahead_axis = "-x", kept_in = { shooting = 0.96, attacking = 0.5 } },
+]
+
+[[plans.special.stages]]
+sequence = "cannon"
+turns = "always"
+heading = "back"
+gun = "cannon_arm"
+is_gun_signalled = true
+glide = 0.95
+start = { blend_ticks = 8, waits = true, speed = 6.0932 }
+exits = [{ blended = true, lacks = "special", to = ["empty"], moves_at_once = true }, { blended = true, moves_at_once = true }]
+
+[[plans.special.stages]]
+turns = "aims"
+gun = "cannon_arm"
+is_gun_signalled = true
+glide = 0.95
+start = { fires = "special", speed = 0 }
+exits = [{ finished = true, over = "end" }]
+
+# Without ammunition the pose stops where the shot would have ended.
+[[plans.special.stages]]
+name = "empty"
+turns = "aims"
+gun = "cannon_arm"
+is_gun_signalled = true
+glide = 0.95
+start = { speed = 0 }
+exits = [{ mark = "positive", over = "fall", recovery = 30 }]
+
+[plans.special_in_air]
+recovery = 1
+
+[[plans.special_in_air.stages]]
+sequence = "cannon_in_air"
+turns = "always"
+pitches = "always"
+tilts = true
+unaimed_pitch_damping = 0.5
+turn_speed = "aim"
+glide = 0.95
+start = { blend_ticks = 8, waits = true }
+exits = [{ blended = true, lacks = "special", to = ["empty"], moves_at_once = true }, { blended = true, moves_at_once = true }]
+
+[[plans.special_in_air.stages]]
+turns = "aims"
+pitches = "aims"
+tilts = true
+unaimed_pitch_damping = 0.5
+glide = 0.95
+start = { fires = "special" }
+exits = [
+    { link = "negative", to = ["fall"], moves_at_once = true },
+    { finished = true, over = "end", recovery = 0 },
+]
+
+[[plans.special_in_air.stages]]
+name = "fall"
+turns = "aims"
+pitches = "aims"
+tilts = true
+unaimed_pitch_damping = 0.5
+glide = 0.95
+start = { falls = true }
+exits = [
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, over = "end", recovery = 0 },
+]
+
+[[plans.special_in_air.stages]]
+name = "empty"
+turns = "aims"
+pitches = "aims"
+tilts = true
+unaimed_pitch_damping = 0.5
+glide = 0.95
+exits = [{ mark = "positive", over = "fall", recovery = 30 }]

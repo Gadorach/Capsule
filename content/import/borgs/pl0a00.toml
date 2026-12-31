@@ -1,0 +1,13 @@
+based_on = ["wing_strikes", "wing_shots"]
+
+# What it shows besides its body.
+[parts]
+sword = { layout = "clear_part", changes = { part = 8, joint = 7, translation = [-8.9, -5.0, 0.0] } }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0xa]] }
+
+# Its legs have poses of their own.
+[extra.strafe]
+legs = ["shot_21", "shot_22", "shot_23", "shot_24", "shot_25"]

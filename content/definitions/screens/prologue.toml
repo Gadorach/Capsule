@@ -1,0 +1,40 @@
+# The pictures that tell how the campaign begins.
+
+name = { en = "Story: prologue", fr = "Histoire : prologue", de = "Story: Prolog", ja = "ストーリーのプロローグ" }
+
+[scenes]
+story = { file = "story02_mdl.arc" }
+
+[values]
+next = "campaign"
+music = 28
+field_of_view = 30
+# Ticks of the fade of the whole screen.
+fade = 64
+# Ticks a picture or a text takes to appear or to go.
+reveal = 60
+# Pictures and texts, in the order they are drawn.
+parts = [
+    { piece = 0, place = [0.0, 0.0, -1000.0], shown = true, fit = "stretched" },
+    { piece = 1, place = [0.0, 60.0, -900.0], shown = true },
+    { piece = 2, place = [204.5, 111.0, -899.0] },
+    { piece = 3, place = [-179.0, -16.5, -899.0] },
+    { piece = 4, place = [0.0, -120.0, -700.0] },
+    { piece = 5, place = [0.0, -120.0, -700.0] },
+    { piece = 6, place = [0.0, -120.0, -700.0] },
+]
+speaker = 15
+# What happens after some ticks: a voice, a part that appears or a part that goes.
+steps = [
+    { wait = 60, voice = 0 },
+    { wait = 2, show = 4 },
+    { wait = 240, show = 2 },
+    { wait = 30, hide = 4 },
+    { wait = 30, voice = 1 },
+    { wait = 2, show = 5 },
+    { wait = 360, show = 3 },
+    { wait = 30, hide = 5 },
+    { wait = 30, voice = 2 },
+    { wait = 2, show = 6 },
+    { wait = 720 },
+]

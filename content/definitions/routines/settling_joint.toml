@@ -1,0 +1,30 @@
+# A joint that shakes when the ammunition of a shot is whole again, less and less, while the unit does not attack.
+# `borg.extra.settling` gives the shot, the joint, the largest angle, where its wave starts and the share of both that is left
+# after a tick, in degrees.
+
+[start]
+"memory.shaking" = "#{ is_short: false, attacks: false, height: 0.0, wave: 0.0, angle: 0.0 }"
+
+[tick]
+"memory.shaking" = """
+let rule = borg.extra.settling;
+let shaking = memory.shaking;
+let is_short = unit.ammunition[rule.shot] < unit.supplies[rule.shot].maximum;
+if shaking.is_short && !is_short {
+    shaking.height = rule.height;
+    shaking.wave = rule.wave;
+}
+shaking.is_short = is_short;
+shaking.attacks = unit.upper_action != "" || unit.stance in ["striking", "shooting", "attacking"];
+if !shaking.attacks {
+    shaking.angle = shaking.height * sine(shaking.wave);
+    shaking.height *= 1.0 - rule.height_loss * unit.tempo;
+    shaking.wave *= 1.0 - rule.wave_loss * unit.tempo;
+}
+shaking
+"""
+joint_angles = """
+let angles = unit.joint_angles;
+angles[`${borg.extra.settling.joint}`] = [if memory.shaking.attacks { 0.0 } else { memory.shaking.angle }, 0.0, 0.0];
+angles
+"""

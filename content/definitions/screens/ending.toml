@@ -1,0 +1,11 @@
+# The film of the end of the campaign.
+
+name = { en = "Ending", fr = "Fin", de = "Abspann", ja = "エンディング" }
+uses = ["film"]
+
+[values]
+film = "ending"
+next = "campaign_records"
+# Ticks the film never lasts longer than, and those of the fade at its end.
+limit = 3000
+fade = 32

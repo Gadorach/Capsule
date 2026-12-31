@@ -1,0 +1,14 @@
+# The same light along a weapon that goes across the arm.
+keeps_unit_time = true
+
+[spot]
+joint = 7
+turns_with_joint = true
+axes_joint = 1
+follows = true
+
+[[pieces]]
+piece = 13
+turn = [0.0, 90.0, 0.0]
+pulse = [[3.5, 1.4, 1.4], [3.5, 1.4, 1.4], [3.425, 1.325, 1.325], [3.425, 1.325, 1.325]]
+spin = [36.0, 0.0, 0.0]

@@ -1,0 +1,44 @@
+based_on = ["samurai_shot", "samurai_strikes", "samurai_whirl"]
+routines = ["glowing_hands"]
+
+[actions]
+near_in_step = "planned_strike"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "blade_wave", volleys = [[1]] }
+
+[extra]
+takes_back = 0.5
+strike_speed = 50
+whirl_loops = 5
+whirl_most = 30
+whirl_glide = 0.95
+
+# It dashes to its target, then leaps as it strikes.
+[plans.near_in_step]
+raises_dust = false
+range = "near"
+
+[[plans.near_in_step.stages]]
+sequence = "near_5"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+start = { way_ticks = 20, way = "farthest_gap" }
+damping = 0.95
+pace = { marked = 0.0 }
+exits = [{ ticks = 20 }, { reach = 200 }, { blind = true }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+damping = 0.95
+exits = [{ link = "any" }]
+
+[[plans.near_in_step.stages]]
+start = { speed_share = 0.5, vertical_speed = 30, gravity = -1 }
+touched_damping = 0.0
+exits = [{ landed = true, finished = true, over = "land", recovery = 1 }, { ticks = 60, over = "fall" }]

@@ -1,0 +1,71 @@
+# What it shows besides its body.
+[parts]
+wing_blade = { layout = "weapon_part", record = 0x10 }
+second_wing_blade = { layout = "weapon_part", record = 0x11 }
+
+# Borgs it turns into: with its special attack, with its near attack, and when it is thrown to the ground.
+[forms]
+ground = "pl0606"
+air = "pl0606"
+base = "pl0606"
+
+# Its actions, by role.
+[actions]
+special = "transform"
+special_moving = "transform"
+special_in_air = "transform_in_air"
+shot = "burst_shot"
+shot_moving = "burst_shot"
+shot_in_air = "burst_shot"
+near = "planned_upper_shot"
+near_in_step = "planned_upper_shot"
+near_landing = "planned_upper_shot"
+near_in_air = "planned_upper_shot"
+near_in_boost = "planned_upper_shot"
+
+# Sequence of each attack.
+[attacks]
+special = "special_0"
+special_in_air = "special_0"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x20, 0x21]] }
+wing_blades = { table = "placed_swing", volleys = [[1, 2]] }
+
+# What its actions read.
+[extra]
+burst = { gun = "guns", shot = "shot", aim = 9, within = 45, shots = 1, reload = 0, recovery = 16, stops_to_move = false }
+turns_back_in_silence = true
+
+# A blade of light comes out of each wing and cuts what is near for a while.
+[plans.near]
+recovery = 16
+
+[[plans.near.stages]]
+start = { fires = "wing_blades", weapon = 3, sound = 32, camera = "duel" }
+exits = [{ ticks = 45, over = "end" }]
+
+[plans.near_in_step]
+like = "near"
+recovery = 16
+
+[plans.near_landing]
+like = "near"
+recovery = 16
+
+[plans.near_in_air]
+like = "near"
+recovery = 16
+
+[plans.near_in_boost]
+like = "near"
+recovery = 16
+
+# Its two cannons turn to the target when it is ahead.
+[guns.guns]
+shot = "shot"
+joints = [
+    { joint = 27, holder = 0, measured_from = "holder", upright_axis = "z", tilt_axis = "y", yaw = [-22.5, 22.5], pitch = [-45.0, 45.0], reach = 45.0, speed = 1.0, largest_turn = 33.75, kept_turn = 0.96, is_reset = false },
+    { joint = 28, holder = 0, measured_from = "holder", upright_axis = "z", tilt_axis = "-y", yaw = [-22.5, 22.5], pitch = [-45.0, 45.0], reach = 45.0, speed = 1.0, largest_turn = 33.75, kept_turn = 0.96, is_reset = false },
+]

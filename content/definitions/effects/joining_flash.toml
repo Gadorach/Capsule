@@ -1,0 +1,13 @@
+# The flash of a unit whose parts have come together.
+keeps_unit_time = true
+keeps_axes = true
+keeps_size = true
+
+[spot]
+joint = 1
+
+[[pieces]]
+piece = 12
+ticks = 9
+sizes = [[0, 0.2, 0.2, 0.2], [8, 0.84, 0.84, 0.84], [9, 1.0, 1.0, 1.0]]
+opacities = [[0, 1.0], [8, 0.2], [9, 0.0]]

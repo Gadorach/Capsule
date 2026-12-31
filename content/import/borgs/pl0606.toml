@@ -1,0 +1,68 @@
+based_on = "held_shots"
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "weapon_part", record = 0xc }
+second_gun = { layout = "weapon_part", record = 0xd }
+
+# Borgs it turns into: with its special attack, with its near attack, and when it is thrown to the ground.
+[forms]
+ground = "pl0607"
+air = "pl0607"
+
+# Its actions, by role.
+[actions]
+near = "near_combo"
+near_in_step = "near_combo"
+near_landing = "near_combo"
+near_in_air = "near_flight"
+near_in_boost = "near_flight"
+special = "transform"
+special_moving = "transform"
+special_in_air = "transform_in_air"
+
+# Sequence of each attack.
+[attacks]
+near = "near_0"
+near_2 = "near_1"
+near_3 = "near_2"
+near_in_step = "near_3"
+near_in_step_2 = "near_4"
+near_landing = "near_0"
+near_landing_2 = "near_1"
+near_landing_3 = "near_2"
+near_in_air = "near_5"
+near_in_boost = "near_5"
+special = "special_0"
+special_in_air = "special_0"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x1e, 0x1f]] }
+
+# What its actions read.
+[extra]
+shot_rest = 18
+near = { reach = 300.0, ticks = 20, slowdown = 0.95 }
+near_in_step = { reach = 300.0, ticks = 20, slowdown = 0.95 }
+near_landing = { reach = 300.0, ticks = 20, slowdown = 0.95 }
+
+[extra.near_in_air]
+turn_ticks = 30
+turn_slowdown = 0.95
+speed = 40.0
+reach = 300.0
+ticks = 20
+glide_ticks = 0
+glide_slowdown = 0.25
+slowdown = 0.9
+
+[extra.near_in_boost]
+turn_ticks = 30
+turn_slowdown = 0.95
+speed = 40.0
+reach = 300.0
+ticks = 20
+glide_ticks = 0
+glide_slowdown = 0.25
+slowdown = 0.9

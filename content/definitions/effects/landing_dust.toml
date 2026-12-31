@@ -1,0 +1,7 @@
+# Dust all around a landing or a heavy step.
+keeps_unit_time = true
+keeps_axes = true
+
+[spot]
+is_on_floor = true
+counts_bulk = true

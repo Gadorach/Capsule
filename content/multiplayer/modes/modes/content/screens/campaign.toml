@@ -1,0 +1,2 @@
+# The campaigns of the modes follow their own rules.
+uses = { add = ["mode_run", "mode_campaign"] }

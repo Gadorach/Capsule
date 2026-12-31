@@ -1,0 +1,40 @@
+based_on = "pl0a03"
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "clear_joint_part", table = "beam_wing_parts", record = 0x1 }
+
+[projectiles]
+shot_charged = { table = "breath", volleys = [[10]], is_free = true }
+
+# Its charged shot is a ray that lasts longer when buttons are pressed.
+[plans.shot_charged]
+raises_dust = false
+recovery = 0
+
+[[plans.shot_charged.stages]]
+sequence = "special_1"
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+glide = 0.95
+exits = [{ mark = "positive" }]
+
+[[plans.shot_charged.stages]]
+start = { fires = "shot_charged", drives_late = true }
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+glide = 0.95
+falls_when_free = true
+mash = { gains = [1], most = 30 }
+pace = { ended = 0.0 }
+exits = [{ ticks = 1, mark = "negative" }]
+
+[[plans.shot_charged.stages]]
+start = { lets_go = true }
+tilts = true
+pitch_damping = 0.9
+exits = [{ finished = true, stops = true, over = "end" }]

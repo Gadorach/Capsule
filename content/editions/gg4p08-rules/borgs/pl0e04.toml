@@ -1,0 +1,3 @@
+# The last borg to fight waits longer before its first talk.
+[extra.garrison.words.first]
+ticks = 420

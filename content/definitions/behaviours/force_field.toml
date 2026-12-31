@@ -1,0 +1,88 @@
+# A field ahead of its joint that pulls the units that are in it towards this joint, or pushes them away from it.
+# `extra` gives its first radius, its largest one and its last one, what it grows and shrinks by in each tick, how many ticks
+# it stays at its largest, whether these ticks only go by while the sequence of its unit does not feed it, whether it is as
+# large as its unit, how strong it pulls, or pushes when that is negative, how near its pull stops, whether it leaves alone
+# what is over the top of the stage, what is heard, and the effect that starts again and again as long as it is fed, with the
+# ticks from one to the next.
+# Only a fall of its unit takes it away at once.
+sees_units = true
+first = "lasts"
+
+[phases.lasts]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.lasts.enter]
+is_still = "true"
+"own.step" = "\"grows\""
+"own.left" = "projectile.extra.ticks"
+"own.reach" = "projectile.extra.first"
+"own.has_blown" = "true"
+
+[phases.lasts.tick]
+position = "projectile.link_place"
+held_sound = "if \"held_sound\" in projectile.extra { projectile.extra.held_sound } else { () }"
+"own.reach" = """
+if projectile.phase_ticks == 0 || own.step == "holds" {
+    own.reach
+} else if own.step == "grows" {
+    min(own.reach + projectile.extra.growth, projectile.extra.last)
+} else {
+    own.reach - projectile.extra.shrinking
+}
+"""
+"own.is_fed" = "projectile.extra.is_fed && unit.link != 0"
+"own.left" = """
+if own.is_fed { projectile.extra.ticks } else if own.step == "holds" { own.left - 1 } else { own.left }
+"""
+"own.step" = """
+if own.step == "grows" && own.reach >= projectile.extra.last {
+    "holds"
+} else if own.step == "holds" && own.left <= 0 {
+    "shrinks"
+} else {
+    own.step
+}
+"""
+"own.has_blown" = """
+"effects" in projectile.extra
+    && (own.is_fed || own.has_blown && (projectile.phase_ticks <= 1 || projectile.phase_ticks % projectile.extra.period != 1))
+"""
+effect = """
+if own.has_blown && projectile.phase_ticks % projectile.extra.period == 0 {
+    projectile.extra.effects
+}
+"""
+stretch = """
+let share = own.reach / projectile.extra.last;
+vector(share, share, share)
+"""
+is_gone = """
+unit.stance == "down" || unit.role in ["knockdown", "tumble", "slip", "iced"]
+    || own.step == "shrinks" && own.reach <= projectile.extra.end
+"""
+pushes = """
+let size = if projectile.extra.is_scaled { projectile.scale } else { 1.0 };
+let from = projectile.link_place;
+let centre = from + projectile.along_home(vector(0, 0, 1)) * (own.reach * projectile.scale);
+let pushes = [];
+for other in projectile.units {
+    let is_over = projectile.extra.spares_highest && other.y + other.height > stage.top;
+    if other == projectile.owner || !other.is_fighting || other.is_safe || is_over
+        || other.weight >= rules.immovable_weight
+    {
+        continue;
+    }
+    let place = other.joint(1);
+    let way = from - place;
+    if (place - centre).length > own.reach * size || way.length < projectile.extra.near {
+        continue;
+    }
+    let pull = way.normalized * projectile.extra.pull;
+    // It takes off once it is pulled high enough, and does not fall as long as it goes up if it is in the air.
+    let share = pull.y / abs(projectile.extra.pull);
+    let lifts = if other.grounded { share >= 0.5 && abs(way.y) >= projectile.extra.near } else { share > 0.0 };
+    let rise = if other.grounded { 0.0 } else { max(other.vertical_speed, 0.0) };
+    pushes.push(#{ unit: other, by: pull, lifts: lifts, vertical_speed: if lifts { rise } });
+}
+pushes
+"""

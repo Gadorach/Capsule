@@ -1,0 +1,23 @@
+# What the title shows when nobody touches it: a battle without any player, then the introduction again.
+
+name = { en = "Demonstration: battle", fr = "Démonstration : combat", de = "Demo: Kampf", ja = "デモのバトル" }
+preview = { needs_game = true }
+uses = ["battle_musics"]
+
+[values]
+# Where the end of the battle leads, and where a player who presses Start goes.
+next = "opening"
+title = "title"
+# Ticks of the first fade, of the whole of it with what shows who fights, and of the last fade.
+appear = 32
+length = 3648
+fade = 60
+sounds = { start = 0x176 }
+
+# The small logo of the game, on the screen from the first moment.
+[values.logo]
+picture = { scene = { file = "mini_t.tpl" }, piece = 0 }
+place = [22.0, -330.0, 0.0]
+size = [192.0, 98.0]
+area = [0, 0, 192, 104]
+hold = [-1.0, -1.0]

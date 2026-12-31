@@ -1,0 +1,52 @@
+based_on = "dropped_bombs"
+
+# It floats above the ground, and has rings that lift its allies onto it.
+routines = ["floating_body", "kept_projectile"]
+
+[extra]
+floating = { height = 70.0 }
+kept_projectile = "rings"
+
+# What it shows besides its body.
+[parts]
+shell = { layout = "joint_part", table = "fighter_shells", record = 0x0, changes = { drawn = { growth = 0.1, returns = { full = "shot" } } } }
+second_shell = { layout = "joint_part", table = "fighter_shells", record = 0x1, changes = { drawn = { growth = 0.1, returns = { full = "shot" } } } }
+bomb = { layout = "joint_part", table = "attacker_bombs", record = 0x0, changes = { drawn = { growth = 0.1, returns = { full = "special" } } } }
+
+# Its actions, by role.
+[actions]
+shot = "planned_upper_shot"
+shot_moving = "planned_upper_shot"
+shot_in_air = "planned_upper_shot"
+special = "planned_upper_shot"
+special_in_air = "planned_upper_shot"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+bombs = { table = "falling_bomb", volleys = [[[0, 0]], [[0, 1]]], ammunition = "shot" }
+special = { table = "attacker_bomb", volleys = [[0]], takes = [["bomb"]] }
+rings = { table = "lifting_rings", reads = "attacker_rings", volleys = [[0]], is_free = true }
+
+[plans.shot]
+raises_dust = false
+like = "dropped_bombs"
+
+[plans.shot_moving]
+like = "dropped_bombs"
+
+[plans.shot_in_air]
+like = "dropped_bombs"
+
+# It lets its bomb go.
+[plans.special]
+raises_dust = false
+
+[[plans.special.stages]]
+exits = [{ ticks = 1 }]
+
+[[plans.special.stages]]
+start = { fires = "special" }
+exits = [{ ticks = 30 }]
+
+[plans.special_in_air]
+like = "special"

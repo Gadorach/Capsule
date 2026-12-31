@@ -1,0 +1,357 @@
+# The versus, from the files of the players to the battle: who plays on each side, the rules, the forces and the stage.
+
+name = { en = "Versus", fr = "Duel", de = "Duell", ja = "たいせん" }
+uses = [
+    "versus_beginning",
+    "versus_files",
+    "versus_loading",
+    "versus_joining",
+    "versus_sides",
+    "versus_rules",
+    "versus_forces",
+    "versus_choices",
+    "versus_names",
+    "versus_computers",
+    "versus_members",
+    "versus_deployment",
+    "menu_leaving",
+    "menu_pages",
+    "menu_words",
+    "menu_question",
+    "brought_files",
+    "battle_names",
+    "battle_starts",
+    "player_names",
+    "versus_room",
+    "versus_devices",
+    "versus_words",
+    "versus_boxes",
+    "versus_board",
+    "versus_panels",
+    "versus_panel",
+    "versus_name_panel",
+    "versus_file_panel",
+    "versus_stage_panel",
+    "versus_member_panel",
+    "versus_ring",
+    "campaign_records",
+    "campaign_rules",
+    "stock_rules",
+    "pieces",
+    "parts",
+    "force_disk",
+    "force_signs",
+    "force_view",
+    "missions",
+]
+palette = "letters"
+
+[scenes]
+room = { file = "vsel00_mdl.arc" }
+cursor = { file = "vs005.tpl" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+scene = "room"
+title = "title"
+# Its place in the main menu, which selects it again.
+title_choice = 2
+battle = "versus_battle"
+opening = "battle_opening"
+# Screen whose rules tell what a player starts with.
+campaign = "campaign"
+# Numbers of the saves whose files can be loaded, and most files that can be.
+files = [0, 1]
+most_files = 8
+# Names of players that are remembered.
+most_names = 16
+music = 21
+field_of_view = 41
+background = [0.2510, 0.5020, 0.7529]
+# The one of a picture higher than the original one, which sees around the board.
+high_background = [0.62, 0.62, 0.62]
+# Colour the first opening comes out of.
+first_shade = [0.878, 0.878, 0.878]
+fade = 30
+ticks_by_second = 60
+# Most players who share the screen in bands, the quarters following the places when there are more.
+bands = 2
+# How well the machine plays.
+skill = 4
+# Ticks before a button that stays down counts again, then each time.
+repeat = { delay = 31, interval = 5 }
+sounds = { move = 119, accept = 122, cancel = 123, refuse = 125, box = 18 }
+
+# Moments of the camera, nearer to the boxes with each pair of files, and ticks of each step.
+[values.loading]
+frames = [15, 10, 5, 0]
+files_by_frame = 2
+before = 10
+after = 32
+leaving = 4
+
+# Where the controllers wait, side by side, and how fast sparks go along their cables.
+[values.joining]
+frame = 54
+leaving = 32
+step = 324.0
+height = 68.0
+away = 750.0
+first = 0.1
+again = 0.05
+
+# The controllers move on a leaning table, whose places are on both sides of its middle.
+[values.sides]
+frame = 134
+from = 81
+leaving = 32
+depth = 654.0
+lean = 30.0
+speed = 35.0
+# Tilt of the stick on the disc.
+stick = 72.0
+# Places between two players who come alone.
+facing = 3
+middle = 240.391
+# The left, the bottom, the right and the top of the table, and what a controller takes on it.
+room = [-780.0, -367.109, 780.0, 847.891]
+size = [280.0, 186.6]
+least = 0.0001
+rounds = 32
+
+# The energy of each side and the seconds a battle lasts, 0 standing for no limit.
+[values.rules]
+first = { energies = [2000, 2000], time = 0 }
+times = [0, 300, 600, 900]
+lines = 3
+arriving = 56
+# What each step adds, by the ticks a button has been down for.
+longest = 4096
+speeds = [
+    { from = 0, adds = 10 },
+    { from = 60, adds = 100 },
+    { from = 120, adds = 1000 },
+    { from = 180, adds = 10000 },
+    { from = 240, adds = 100000 },
+]
+
+# What each player chooses in a quarter of the screen, and ticks of each step.
+[values.forces]
+frame = 175
+arriving = 16
+leaving = 16
+file_ticks = 9
+stage_ticks = 9
+most_votes = 999
+most_units = 30
+ruling = 56
+ruled = 32
+# Shares of the energy of a borg a player and the machine pay.
+shares = { joined = [1, 1], computer = [2, 3] }
+
+[values.forces.names]
+leaving = 4
+# Wide letters a name can have, twice as many narrow ones having the same room.
+most_letters = 6.0
+first_row = 1
+# Columns of a page of letters that match those of the one the player leaves, and how far they are.
+matches = [
+    { page = 0, first = 26, last = 38, adds = 20 },
+    { page = 2, first = 46, last = 58, adds = -20 },
+]
+
+# The borgs of a force come one after the other, from a few rows after the last one.
+[values.forces.members]
+arriving = 4
+leaving = 4
+ticks = 7
+beyond = 2
+
+[values.forces.computers]
+arriving = 32
+again = 2
+leaving = 4
+choosing = 8
+
+# The room: its floor, the board that is always there, then what the camera goes through.
+# What stretches grows with the picture around its middle.
+[values.room]
+scene = "room"
+floor = { piece = 0, place = [0.0, 0.0, 0.0] }
+still = [
+    { piece = 11, place = [0.0, 1369.1851, -4462.0], stretches = true },
+    { piece = 18, place = [0.0, 1369.407, -4463.0], stretches = true },
+]
+# More of the floor around it, without the shadow of the console, for a picture that shows more than the original one.
+beyond = { piece = 0, left_out = [1], places = [
+    [-6000.0, 0.0, 0.0],
+    [6000.0, 0.0, 0.0],
+    [-6000.0, 0.0, -6000.0],
+    [0.0, 0.0, -6000.0],
+    [6000.0, 0.0, -6000.0],
+] }
+doors = [
+    { piece = 12, place = [0.0, 1369.1851, -4466.0], stretches = true },
+    { piece = 20, place = [0.0, 1369.407, -4463.0], stretches = false },
+    { piece = 21, place = [0.0, 1370.8, -4462.0], stretches = false },
+]
+# Moment at which the camera is over the floor, and the one of the room until which it stays there in a high picture.
+# The board is only there once the camera leaves, and appears in a few ticks.
+over_floor = { frame = 0, left_at = 54, appearing = 16 }
+# How far from its middle the board is made of its sides, and how much of it the original picture shows on each side.
+widening = { rim = [1000.0, 700.0], seen = [1667.5, 1250.6] }
+# How far the floor goes down under the board while the camera goes to it, for each time the picture is higher.
+sinks = 1400.0
+# What is around it goes with the sides of the picture.
+middle = [0.0, 1369.1851]
+sign = { piece = 37, place = [0.0, 1400.803, -1685.3], from = 124, ticks = 64, arriving = 16, first = [9.0, -1.0], next = [0.25, -0.15] }
+through = { from = 134, ticks = 21.0, shift = [0.0, -20.0, -500.0] }
+
+# What is under a controller: it grows again and again, turned for each place.
+[values.room.lights]
+piece = 13
+place = [0.0, 1369.2, -4465.0]
+turns = [90.0, 0.0, 180.0, 270.0]
+colours = [[0.0, 0.392, 0.153], [0.529, 0.039, 0.039]]
+ticks = 30.0
+size = [0.05, 1.15]
+
+# The names over the places.
+[values.room.names]
+players = [31, 32, 33, 34]
+computer = 35
+closed = 36
+places = [[-716.618, 1913.2], [716.618, 1913.2], [-716.618, 830.5345], [716.618, 830.5345]]
+depth = -4459.0
+from = 81
+step = 160.0
+blink_ticks = 4
+colour = [1.0, 0.74, 0.0]
+sides = [[0.107, 0.774, 0.389], [0.823, 0.254, 0.254]]
+fading = { from = 155, ticks = 20.0 }
+
+# The controllers, whose pieces for the number of the player follow one another.
+[values.devices]
+scene = "room"
+stand = 40
+pieces = { device = 43, plug = 44, cable = 45, light = 46, number = 49, ring = 53 }
+step = 35.0
+turn_step = 1.40625
+lighting = 0.1
+number_place = [0.0, 88.0, 0.0]
+# Least height of a controller above the floor, in a picture that is higher than the original one and shows them wait.
+lowest = 30.0
+# Middle of where the controllers move, which goes with the sides of the picture.
+middle = [0.0, 240.391]
+beat = { ticks = 64, arriving = 16, first = [-1.0, 9.0], next = [-0.15, 0.25] }
+
+[values.devices.plug]
+columns = [-84.0906, -27.895, 27.895, 84.0906]
+height = 134.087
+depths = { absent = 1500.0, unplugged = 300.0, plugged = 206.14 }
+
+# Where the cable leaves the controller, and how long its model is.
+[values.devices.cable]
+start = [0.0, 12.766, -30.32]
+length = 881.9
+
+[values.devices.spark]
+piece = 47
+sizes = [2.0, 3.7]
+draws = 256
+
+# Where the numbers go once the camera is on the table.
+[values.devices.far]
+from = 81
+machine = 48
+places = [
+    [-542.675, 1744.61, -2838.3701],
+    [65.7428, 1744.61, -2838.3701],
+    [-542.675, 1289.207, -2838.3701],
+    [65.7428, 1289.207, -2838.3701],
+]
+# Each one is in the corner of the quarter of its place.
+holds = [[-1.0, 1.0], [0.0, 1.0], [-1.0, 0.0], [0.0, 0.0]]
+
+# The card that is read: it waits at a frame until the file is loaded.
+[values.card]
+scene = "room"
+piece = 41
+waiting = 7
+end = 39
+
+[values.boxes]
+scene = "room"
+piece = 42
+height = 440.0
+speed = -20.0
+weight = -2.0
+frames = 0.5
+length = 14.0
+
+# What is written in front of the room.
+[values.words]
+scene = "room"
+fading = 0.1
+beat = { ticks = 64, arriving = 16, first = [9.0, -1.0], next = [0.15, -0.15] }
+words = [
+    { page = "loading", delay = 0, piece = 22, place = [0.0, 40.914, -270.0], hold = [0.0, 0.0] },
+    { page = "joining", delay = 0, piece = 23, place = [0.0, 20.914, -270.0], hold = [0.0, 0.0] },
+    { page = "rules", delay = 8, piece = 24, place = [0.0, 56.6732, -270.0], hold = [0.0, 0.0] },
+    { page = "sides", delay = 0, piece = 25, place = [0.0, 81.914, -270.0], hold = [0.0, 1.0] },
+]
+veil = { piece = 103, depth = -290.0, near = -261.0, step = 0.05 }
+
+# Parts of each hint: letter, word, button and disc. The button has a second picture, which comes after the first one.
+[values.words.hints]
+parts = [{ x = 0.0, size = 0.4 }, { x = 7.4215, size = 0.5 }, { x = 0.0, size = 0.4 }, { x = 0.0, size = 0.4 }]
+blinking = 2
+ticks = 16
+far = 60.0
+share = 0.2
+pages = ["loading", "joining", "sides", "rules"]
+boards = { rules = true }
+hold = [0.0, -1.0]
+board_hold = [0.0, 0.0]
+
+# The number of files.
+[values.words.counts]
+kinds = [
+    { page = "loading", follows = true, pieces = [151, 153], place = [0.0, 31.643, -270.0] },
+    { page = "joining", follows = false, pieces = [152, 153], place = [0.0, 11.643, -270.0] },
+]
+open = 63
+more = 4
+fading = 0.1
+
+# The board of the rules. Its first part opens, the others grow once it is open.
+[values.board]
+scene = "room"
+depth = -280.0
+open = 42
+growth = 0.15
+leaving = { step = 20.0, far = 180.0 }
+turn = 2.8125
+heights = [13.25, -4.75, -34.75]
+time = 2
+chosen = 0
+other = 2
+title_depth = 1.5
+parts = [
+    { follows = false, turns = false },
+    { follows = false, turns = false, lines = [0, 1] },
+    { follows = false, turns = false, lines = [0] },
+    { follows = false, turns = false, lines = [1] },
+    { follows = false, turns = false, lines = [2] },
+    { follows = true, turns = true },
+    { follows = true, turns = false },
+    { follows = true, turns = false, places = [74.2, -15.0] },
+]
+digit = { piece = 8, size = 0.4, step = 20.0, depth = 2.0 }
+numbers = [
+    { digits = 6, from = 135.712, most = 999999 },
+    { digits = 6, from = 135.712, most = 999999 },
+    { digits = 3, from = -56.6076, most = 999 },
+]

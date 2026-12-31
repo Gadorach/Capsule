@@ -1,0 +1,14 @@
+# What a borg does to what it hits.
+shows = ["damage"]
+fields = [
+    { at = "damage", range = [0, 999] },
+    { at = "stagger", range = [0, 999] },
+    { at = "imbalance", range = [0, 999] },
+    { at = "combo", range = [0, 999] },
+    { at = "push" },
+    { at = "push_rise", range = [-90, 90] },
+    { at = "pierces" },
+    { at = "heals" },
+    { at = "spares_allies" },
+    { at = "reaches_decor" },
+]

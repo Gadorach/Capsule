@@ -1,0 +1,83 @@
+# A ball around a joint of its unit that swells and flattens, which shooting it again makes last as long as a new one.
+# `extra` gives how long it lasts, its first size, how fast it goes from one form to the other, how much it swells and how
+# much it flattens.
+# `bubbles` in `extra` says how often a bubble appears low in it, what its radius and the room a bubble takes are, and
+# how many bubbles fly away from it once it is over.
+# The memory of its unit tells the bubbles that rise in it whether it keeps them.
+first = "stays"
+
+[phases.stays]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.stays.enter]
+is_still = "true"
+direction = "vector(0, 0, 1)"
+height = "vector(0, 1, 0)"
+"own.angle" = "0.0"
+"own.left" = "projectile.extra.life"
+size = "projectile.extra.first_size"
+
+[phases.stays.tick]
+"memory.keeps_bubbles" = "true"
+position = "projectile.link_place"
+size = "1.0"
+"own.angle" = "(own.angle + projectile.extra.pace) % 360.0"
+stretch = """
+let wave = sine(own.angle);
+let width = 1.0 + projectile.extra.swelling * wave;
+vector(width, 1.0 - projectile.extra.flattening * wave, width)
+"""
+"own.left" = "-1 + if projectile.is_renewed { projectile.extra.life } else { own.left }"
+leaves = """
+let rule = projectile.extra.bubbles;
+if projectile.phase_ticks % rule.every != 1 {
+    []
+} else {
+    let size = 1.0 + projectile.random(256) / 255.0;
+    let reach = rule.radius * projectile.scale - rule.margin * size;
+    let way = vector(
+        projectile.random(256) / 127.5 - 1.0,
+        projectile.random(256) / 510.0 - 1.0,
+        projectile.random(256) / 127.5 - 1.0
+    );
+    let way = way * (reach / max(way.length, 1.0));
+    let spin = if projectile.random(2) == 0 { 5.625 } else { -5.625 };
+    let extra = #{
+        way: way, reach: reach, rise: 4.0 + projectile.random(256) / 127.5,
+        angle: projectile.random(128) * 2.8125, spin: spin,
+    };
+    [#{ name: rule.held, position: projectile.position + way, size: size / projectile.scale, extra: extra }]
+}
+"""
+
+[phases.stays.transitions.over]
+to = "bursts"
+when = "own.left < 1"
+
+[phases.bursts.enter]
+"memory.keeps_bubbles" = "false"
+swing = "\"\""
+opacity = "0.0"
+leaves = """
+let rule = projectile.extra.bubbles;
+let bubbles = [];
+for number in 0..rule.freed {
+    let size = 0.5 + projectile.random(256) / 255.0;
+    let reach = rule.radius * projectile.scale - rule.margin * size;
+    let way = vector(
+        projectile.random(256) / 127.5 - 1.0,
+        projectile.random(256) / 127.0 - 1.0,
+        projectile.random(256) / 127.5 - 1.0
+    ).normalized;
+    let place = projectile.position + way * reach * (0.75 + projectile.random(256) / 1020.0);
+    let extra = #{
+        centre: projectile.position, reach: reach, step: way * projectile.scale * (20.0 + projectile.random(256) / 51.0),
+    };
+    bubbles.push(#{ name: rule.free, position: place, size: size / projectile.scale, extra: extra });
+}
+bubbles
+"""
+
+[phases.bursts.transitions.over]
+to = "end"
+when = "true"

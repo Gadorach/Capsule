@@ -1,0 +1,55 @@
+# One battle against waves that never stop coming, a boss leading some of them.
+
+name = { en = "Invasion", fr = "Invasion", de = "Invasion", ja = "インベーション" }
+menu = "challenge"
+play = 2
+# What a run counts, and the rules of its battles.
+counts = "waves"
+rules = "mode_growth"
+comes_back = true
+
+[story]
+en = """
+The waves never stop, each one harder,
+and bosses lead some of them. Hold on!"""
+fr = """
+Les vagues ne s'arrêtent jamais, toujours
+plus dures, avec des boss. Tiens bon !"""
+de = """
+Die Wellen enden nie, jede ist härter,
+und Bosse führen einige an. Halte durch!"""
+ja = """
+ウェーブは おわらない。
+ボスもくるぞ！ たえろ！"""
+
+# The energy of the force each player brings.
+[force]
+energy = 2500
+
+[waves]
+# Waves that are written in advance, and the last ones of them that come again after that.
+count = 60
+again = 10
+# Different borgs of the invasion, and what they can cost.
+kinds = 14
+costs = [100, 1200]
+# Those that come from the first wave on.
+least_kinds = 3
+# Units of a wave, what each one can cost, how well it plays and its level.
+size = { from = 2, step = 0.34, most = 8 }
+dearest = { from = 250, step = 45, most = 1200 }
+skill = { from = 0, step = 0.6, most = 15 }
+level = { from = 0, step = 0.6, most = 99 }
+# Ticks before a wave, then between two of its units.
+between = 90
+apart = 20
+# Most units that are left when the next wave comes, and most of those that fight for the others to come.
+left = 1
+crowd = 99
+
+[waves.boss]
+every = 5
+kinds = 3
+costs = [1200, 3000]
+# Levels a boss has more than the others.
+level = 2

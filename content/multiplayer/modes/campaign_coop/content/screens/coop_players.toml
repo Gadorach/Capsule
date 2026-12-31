@@ -1,0 +1,89 @@
+# The players who fight a battle of the campaign together choose their forces, each one in a quarter of the screen.
+
+uses = [
+    "accepting",
+    "coop_forces",
+    "coop_quarters",
+    "player_names",
+    "versus_choices",
+    "versus_members",
+    "versus_panels",
+    "versus_panel",
+    "versus_member_panel",
+    "menu_pages",
+    "menu_words",
+    "brought_files",
+    "battle_names",
+    "campaign_records",
+    "campaign_rules",
+    "stock_rules",
+    "force_disk",
+    "force_signs",
+    "force_view",
+    "parts",
+    "pieces",
+    "missions",
+]
+palette = "letters"
+
+[scenes]
+room = { file = "vsel00_mdl.arc" }
+story = { file = "story00_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+scene = "room"
+# Where the battle starts, and where the players go back.
+next = "campaign_versus"
+campaign = "campaign"
+# What is kept from one battle to the next one.
+memory = "coop_players"
+music = 24
+fades = { arriving = 30, battle = 60, leaving = 30 }
+# Ticks before a button that stays down counts again, then each time.
+repeat = { delay = 31, interval = 5 }
+sounds = { move = 119, accept = 122, cancel = 123, refuse = 125 }
+
+# Where the players are when there are two of them at most: side by side, or one over the other in a high window.
+[values.halves]
+beside = [[0.0, 0.0, 0.5, 1.0], [0.5, 0.0, 0.5, 1.0]]
+over = [[0.0, 0.0, 1.0, 0.5], [0.0, 0.5, 1.0, 0.5]]
+
+# What the players do in their quarters, and ticks of each step.
+[values.forces]
+does = ["force", "members"]
+hints = [3, 5]
+arriving = 16
+leaving = 16
+most_units = 30
+# Share of its energy a borg costs.
+share = [1, 1]
+
+[values.forces.members]
+arriving = 4
+leaving = 4
+ticks = 7
+beyond = 2
+
+# What the quarter of a player who has not come tells: the hint of the button that joins, among those of the versus.
+[values.joining]
+hint = 5
+pages = ["loading", "joining"]
+page = "joining"
+place = [-30.0, -20.0]
+
+# The face of the character a player is, in the bubble it has on the map of the campaign.
+[values.faces]
+scene = "story"
+place = [523.0, 367.0, -1250.0]
+hold = [1.0, 1.0]
+turn = 20.995
+fading = 0.1
+
+# The sign of each player, in the order of the controllers.
+[values.signs]
+first = 49
+place = [-223.0, 143.0, -571.0]
+hold = [-1.0, 1.0]

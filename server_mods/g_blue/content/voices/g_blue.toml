@@ -1,0 +1,4 @@
+# The voice of the borg he comes from.
+based_on = "voice_14"
+number = { remove = true }
+lines = { remove = true }

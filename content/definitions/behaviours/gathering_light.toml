@@ -1,0 +1,37 @@
+# A light on its unit that grows, stays as long as the sequence of this unit goes on, then fades where it is on it.
+# `extra` gives its first size, the ticks it grows by one in, and the ticks it fades in.
+first = "shines"
+
+[phases.shines]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.shines.enter]
+is_still = "true"
+"own.sequence" = "unit.sequence"
+stretch = "vector(projectile.extra.first, projectile.extra.first, projectile.extra.first)"
+
+[phases.shines.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+stretch = """
+let size = projectile.extra.first + min(projectile.ticks.to_float() / projectile.extra.growth, 1.0);
+vector(size, size, size)
+"""
+
+[phases.shines.transitions.over]
+to = "fades"
+when = "unit.sequence != own.sequence"
+
+[phases.fades]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.fades.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+opacity = "1.0 - projectile.phase_ticks.to_float() / projectile.extra.fading"
+
+[phases.fades.transitions.gone]
+to = "end"
+when = "projectile.phase_ticks >= projectile.extra.fading"

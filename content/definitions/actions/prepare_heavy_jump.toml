@@ -1,0 +1,35 @@
+# A heavy unit that jumps ends its step or its landing first, crouches when the jump is still wanted by then, and leaves the
+# ground when that sequence ends.
+stance = "jumping"
+motion = "ground"
+
+[enter]
+"memory.walks" = "memory.last_action in [\"walk\", \"run\"]"
+"memory.crouches" = "!(memory.last_action in [\"walk\", \"run\", \"heavy_stop\", \"land\"])"
+sequence = "if memory.walks { \"stopping\" } else { \"\" }"
+clip = "if memory.crouches { \"crouch\" } else { \"\" }"
+speed = "if memory.crouches { 0.0 } else { unit.speed }"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+
+[tick]
+"memory.starts" = "!memory.crouches && unit.sequence_finished && input.jump"
+"memory.crouches" = "memory.crouches || memory.starts"
+clip = "if memory.starts { \"crouch\" } else { \"\" }"
+speed = "if memory.crouches { 0.0 } else { unit.speed }"
+
+[transitions.fall]
+to = "fall"
+when = "!unit.grounded"
+priority = 100
+
+[transitions.idle]
+to = "idle"
+when = "!memory.crouches && unit.sequence_finished && !input.jump"
+priority = 20
+
+[transitions.jump]
+to = "jump"
+when = "memory.crouches && !memory.starts && unit.sequence_finished"
+priority = 10

@@ -1,0 +1,19 @@
+# The step in the air lasts while its direction is held.
+based_on = "dash_hold"
+motion = "air"
+
+[tick]
+effect = "()"
+
+[transitions.fall]
+remove = true
+
+[transitions.jump]
+to = "air_jump"
+when = "input.jump_pressed && unit.air_jumps < borg.movement.air_jump.maximum"
+priority = 40
+
+[transitions.end]
+to = "soar_dash_end"
+when = "unit.ticks + 1 >= memory.step.hold_ticks || !memory.step_is_held"
+priority = 10

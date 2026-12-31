@@ -1,0 +1,14 @@
+# Borg whose actions it shares.
+based_on = "pl0502"
+
+# What it shows besides its body.
+[parts]
+first_barrel = { layout = "winged_dragon_gun", record = 0x2, changes = { is_followed = true, extra = { aiming = { gun = "barrels", most = 90.0, turn = 22.5, kept = 0.9 } } } }
+second_barrel = { layout = "winged_dragon_gun", record = 0x3, changes = { is_followed = true, extra = { aiming = { gun = "barrels", most = 90.0, turn = 22.5, kept = 0.9 } } } }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[120, 120]], from = ["first_barrel", "second_barrel"] }
+
+[chains]
+tail = { kind = "tail", table = "winged_dragon_tails", first = 5, joints = 5, clearance = 5 }

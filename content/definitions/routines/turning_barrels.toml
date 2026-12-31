@@ -1,0 +1,25 @@
+# Barrels that turn faster and faster while the borg shoots and for a moment after it, then slow down.
+# `barrels` in `borg.extra` names their part and says what they gain in a tick, how fast they turn at most,
+# what they keep of their speed in a tick, and how long they go on. Their speeds are in 65536ths of a turn.
+
+[start]
+"memory.barrels" = "#{ ticks: 0, speed: 0, turn: 0.0 }"
+
+[tick]
+"memory.barrels" = """
+let rule = borg.extra.barrels;
+let barrels = memory.barrels;
+barrels.ticks = if unit.role.starts_with("shot") { rule.ticks } else { max(barrels.ticks - 1, 0) };
+barrels.speed = if barrels.ticks > 0 {
+    max(barrels.speed + rule.gain, rule.fastest)
+} else {
+    (barrels.speed * rule.kept).to_int()
+};
+barrels.turn = (barrels.turn + barrels.speed * unit.tempo) % 65536.0;
+barrels
+"""
+part_changes = """
+let changes = unit.part_changes;
+changes[borg.extra.barrels.part] = #{ rotation: [memory.barrels.turn * 360.0 / 65536.0, 0.0, 0.0] };
+changes
+"""

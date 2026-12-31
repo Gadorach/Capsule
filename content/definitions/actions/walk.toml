@@ -1,0 +1,53 @@
+# First steps, while the unit turns to the wanted direction.
+clip = "walk"
+stance = "running"
+motion = "ground"
+
+[enter]
+is_mirrored = "unit.is_mirrored != borg.movement.run.changes_foot"
+acceleration = "0"
+heading = "input.heading"
+"memory.target" = "input.heading"
+"memory.angle" = "abs(angle_between(unit.facing, input.heading))"
+"memory.turn_ticks" = """
+let ticks = borg.movement.walk.turn_ticks;
+(ticks[0] + (ticks[4] - ticks[0]) * memory.angle / 180.0).to_int()
+"""
+"memory.turn_step" = "turn_step(memory.angle, memory.turn_ticks)"
+"memory.turn_length" = "turn_length(memory.angle, memory.turn_ticks)"
+# The clip of the walk takes the place of the last one over the same time.
+blend_ticks = "memory.turn_ticks"
+"memory.walk_speed" = "borg.movement.walk.speeds[direction(memory.angle, 5)]"
+
+# It neither moves nor turns in its first tick, but what takes its place then already goes on with its speed.
+[tick]
+stays_put = "unit.ticks < 1"
+speed = "memory.walk_speed"
+facing = """
+if unit.ticks < 1 { unit.facing } else { approach(unit.facing, memory.target, memory.turn_step) }
+"""
+
+[transitions.fall]
+to = "fall"
+when = "!unit.grounded"
+priority = 100
+
+[transitions.jump]
+to = "prepare_jump"
+when = "input.jump && input.jump_asked"
+priority = 40
+
+[transitions.dash]
+to = "dash"
+when = "input.moves_anew && unit.upper_action == \"\""
+priority = 30
+
+[transitions.stop]
+to = "stop"
+when = "!input.moves"
+priority = 20
+
+[transitions.run]
+to = "run"
+when = "unit.ticks >= memory.turn_length"
+priority = 10

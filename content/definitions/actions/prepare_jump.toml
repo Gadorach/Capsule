@@ -1,0 +1,35 @@
+# The unit crouches, then leaves the ground when its script ends.
+clip = "crouch"
+stance = "jumping"
+motion = "ground"
+
+[enter]
+speed = "if borg.movement.run.slides { unit.speed } else { 0 }"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+
+[tick]
+speed = "unit.speed * 0.94"
+
+[transitions.fall]
+to = "fall"
+when = "!unit.grounded"
+priority = 100
+
+# A push during the preparation starts the boost before the unit has left the floor.
+[transitions.boost]
+to = "boost_start"
+when = "unit.sequence_over && input.moves_anew && unit.gauge > 0 && unit.upper_action == \"\""
+priority = 20
+
+# Only the borgs with wings have this step.
+[transitions.soar_dash]
+to = "soar_dash"
+when = "unit.sequence_over && input.moves_anew"
+priority = 21
+
+[transitions.jump]
+to = "jump"
+when = "unit.sequence_over"
+priority = 10

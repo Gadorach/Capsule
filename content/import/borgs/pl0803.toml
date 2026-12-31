@@ -1,0 +1,179 @@
+based_on = "pl0802"
+movement_group = 0
+
+# Its armour settles on it piece by piece, then the blades of its arms come out for some of its movements.
+routines = ["armour_parts"]
+# Its body keeps the materials of a frame of the movement of its model.
+body_frame = 1.0
+
+# What it shows besides its body.
+[parts]
+chest = { layout = "armour_part", record = 0x0 }
+back = { layout = "armour_part", record = 0x1 }
+left_shoulder = { layout = "armour_part", record = 0x2 }
+right_shoulder = { layout = "armour_part", record = 0x3 }
+left_arm = { layout = "armour_part", record = 0x4 }
+right_arm = { layout = "armour_part", record = 0x5 }
+left_forearm = { layout = "armour_part", record = 0x6 }
+right_forearm = { layout = "armour_part", record = 0x7 }
+left_thigh = { layout = "armour_part", record = 0x8 }
+right_thigh = { layout = "armour_part", record = 0x9 }
+left_shin = { layout = "armour_part", record = 0xa }
+right_shin = { layout = "armour_part", record = 0xb }
+left_blade = { layout = "armour_part", record = 0xc }
+right_blade = { layout = "armour_part", record = 0xd }
+
+# Its actions, by role.
+[actions]
+special_moving = "planned_special"
+special_in_step = "planned_special"
+turned = "planned_special"
+
+# Borg it is again when its power has left it.
+[forms]
+spent = "pl0802"
+
+[extra]
+# Colour it flashes with when its power has left it.
+returning_glow = "change_back"
+# Ticks from a shot to the next one.
+shot_ticks = 9
+# Its beam starts even without any ammunition, unlike the change of the borg it comes from.
+closed_without = { remove = true }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x22]] }
+special = { table = "breath", volleys = [[2]] }
+
+# It stays in the air until it has turned into what it is, for a while.
+[plans.turned]
+keeps_speed = true
+
+[[plans.turned.stages]]
+sequence = "special_1"
+keeps_ground = true
+start = { power = 1800 }
+is_untouchable = true
+exits = [{ finished = true, over = "fall" }]
+
+# It shoots a long beam, which pressing the buttons makes longer.
+[plans.special]
+raises_dust = false
+keeps_speed = true
+
+[[plans.special.stages]]
+sequence = "special_2"
+turns = "always"
+turn_speed = "aim"
+pitches = "always"
+pitch_reach = 45
+bends = true
+heading = "kept"
+damping = 0.95
+keeps_ground = true
+start = { gravity = 0, speed = 0 }
+exits = [{ finished = true }]
+
+[[plans.special.stages]]
+sequence = "special_3"
+turns = "always"
+turn_speed = "aim"
+pitches = "always"
+pitch_reach = 45
+bends = true
+heading = "kept"
+damping = 0.95
+keeps_ground = true
+start = { fires = "special" }
+mash = { gains = [1], most = 10 }
+exits = [{ finished_ticks = 16 }]
+
+[[plans.special.stages]]
+sequence = "special_4"
+heading = "kept"
+damping = 0.95
+bends = true
+pitch_damping = 0.9
+start = { lets_go = true }
+exits = [{ finished = true, over = "end" }]
+
+[plans.special_moving]
+raises_dust = false
+keeps_speed = true
+
+[[plans.special_moving.stages]]
+sequence = "special_2"
+turns = "always"
+turn_speed = "aim"
+pitches = "always"
+pitch_reach = 45
+bends = true
+heading = "kept"
+damping = 0.95
+start = { gravity = 0 }
+exits = [{ finished = true }]
+
+[[plans.special_moving.stages]]
+sequence = "special_3"
+turns = "always"
+turn_speed = "aim"
+pitches = "always"
+pitch_reach = 45
+bends = true
+heading = "kept"
+damping = 0.95
+start = { fires = "special" }
+mash = { gains = [1], most = 10 }
+exits = [{ finished_ticks = 16 }]
+
+[[plans.special_moving.stages]]
+sequence = "special_4"
+heading = "kept"
+damping = 0.95
+bends = true
+pitch_damping = 0.9
+start = { lets_go = true }
+exits = [{ finished = true, over = "end" }]
+
+[plans.special_in_step]
+keeps_speed = true
+like = "special_moving"
+
+# It does the same in the air.
+[plans.special_in_air]
+keeps_speed = true
+
+[[plans.special_in_air.stages]]
+sequence = "special_5"
+turns = "always"
+turn_speed = "aim"
+pitches = "always"
+tilts = true
+heading = "kept"
+damping = 0.95
+keeps_ground = true
+start = { gravity = 0 }
+exits = [{ finished = true }]
+
+[[plans.special_in_air.stages]]
+sequence = "special_6"
+turns = "always"
+turn_speed = "aim"
+pitches = "always"
+tilts = true
+heading = "kept"
+damping = 0.95
+keeps_ground = true
+start = { fires = "special" }
+mash = { gains = [1], most = 10 }
+exits = [{ finished_ticks = 16 }]
+
+[[plans.special_in_air.stages]]
+sequence = "special_7"
+heading = "kept"
+damping = 0.95
+start = { lets_go = true }
+tilts = true
+pitch_damping = 0.9
+exits = [{ finished = true, over = "end" }]

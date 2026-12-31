@@ -1,0 +1,11 @@
+# The bomb on the back of a unit that has just been beaten falls to the ground.
+# `extra.dropped` gives the part of its body it is, and what it leaves as.
+
+[tick]
+fire = """
+if unit.is_defeated && !unit.is_gone && !unit.missing_parts.contains(borg.extra.dropped.part) {
+    borg.extra.dropped.projectile
+} else {
+    ""
+}
+"""

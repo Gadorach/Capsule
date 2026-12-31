@@ -1,0 +1,4 @@
+based_on = "pl0806"
+
+[projectiles]
+special_charged.volleys = [[1]]

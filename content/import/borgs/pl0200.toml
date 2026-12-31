@@ -1,0 +1,140 @@
+based_on = ["knight_strikes", "knight_slashes"]
+# It swings its shield away before it throws it.
+routines = ["swung_shield"]
+
+# What its sequences show.
+[sights]
+blade_gleam = { call = 2 }
+
+# What it shows besides its body.
+[parts]
+shield = { layout = "knight_shield", table = "knight_shields", record = 0x0 }
+
+# Its actions, by role.
+[actions]
+special = "planned_special"
+special_moving = "planned_special"
+special_in_step = "planned_special"
+special_in_air = "planned_special"
+shot_charged = "planned_shot"
+shot_charged_in_air = "planned_shot"
+
+# It winds up and throws its weapon, which comes back to it.
+[plans.special]
+recovery = 4
+
+[[plans.special.stages]]
+sequence = "shot_0"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+limited = true
+keeps_ground = true
+twirl = { joint = 1, turn = -17.142857, during = "linked" }
+start = { falls = true }
+exits = [
+    { mark = "positive", has = "special" },
+    { link = "negative", over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.special.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+limited = true
+keeps_ground = true
+twirl = { joint = 1, turn = -17.142857, during = "linked" }
+start = { fires = "special" }
+exits = [{ link = "negative" }, { finished = true }]
+
+[plans.special_moving]
+recovery = 4
+keeps_speed = true
+
+[[plans.special_moving.stages]]
+sequence = "shot_1"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+twirl = { joint = 1, turn = -17.142857, during = "linked" }
+start = { vertical_speed = 0, falls = true }
+exits = [
+    { mark = "positive", has = "special" },
+    { link = "negative", over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.special_moving.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+twirl = { joint = 1, turn = -17.142857, during = "linked" }
+start = { fires = "special" }
+exits = [{ link = "negative" }, { finished = true }]
+
+[plans.special_in_step]
+recovery = 4
+keeps_speed = true
+like = "special_moving"
+
+[plans.special_in_air]
+recovery = 4
+keeps_speed = true
+
+[[plans.special_in_air.stages]]
+sequence = "shot_2"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+limited = true
+keeps_ground = true
+twirl = { joint = 1, turn = -17.142857, during = "linked" }
+start = { falls = true }
+exits = [
+    { mark = "positive", has = "special" },
+    { link = "negative", over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.special_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+limited = true
+keeps_ground = true
+twirl = { joint = 1, turn = -17.142857, during = "linked" }
+start = { fires = "special" }
+exits = [{ link = "negative" }, { finished = true }]
+
+# It turns its weapon all around itself.
+[[plans.shot_charged.stages]]
+sequence = "special_0"
+sequences = { airborne = "special_1", boosting = "special_1" }
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 20 }]
+
+[[plans.shot_charged.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+keeps_ground = true
+exits = [{ mark = "negative" }]
+
+[[plans.shot_charged.stages]]
+pitch_damping = 0.9
+tilts = true
+start = { falls = true }
+exits = [{ finished = true, over = "end" }]
+
+[plans.shot_charged_in_air]
+like = "shot_charged"
+
+# What it shoots: the table of the disc, then the records that leave together for each shot in turn.
+[projectiles]
+special = { table = "thrown_shield", volleys = [[0]], sound = 0xbb, takes = [["shield"]], gives_back = true }

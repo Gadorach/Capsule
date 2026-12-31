@@ -1,0 +1,15 @@
+# The gleam along a blade that thrusts.
+scene = { file = "efct00_mdl.arc" }
+
+[spot]
+joint = 7
+changes_side = true
+offset = [-100.0, 0.0, 0.0]
+turns_with_joint = true
+follows = true
+
+[[pieces]]
+piece = 17
+ticks = 10
+sizes = [[0, 1.0, 1.0, 1.0], [5, 1.0, 1.0, 1.0], [10, 0.0, 0.0, 1.0]]
+any_turn = [false, false, true]

@@ -1,0 +1,48 @@
+based_on = ["girl_shot", "girl_near", "girl_throw"]
+routines = ["kept_weapon", "usual_hand", "loaded_parts"]
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "girl_gun" }
+launcher = { layout = "girl_launcher" }
+missile = { layout = "girl_missile" }
+sword = { layout = "girl_sword", changes = { part = 12 } }
+sheathed_sword = { layout = "girl_sheathed_sword" }
+
+# In the air, the whole body aims up or down as it throws.
+[plans.special_in_air]
+recovery = 1
+
+[[plans.special_in_air.stages]]
+sequence = "special_1"
+start = { blend_ticks = "special_blend", waits = true }
+turns = "aims"
+pitches = "aims"
+tilts = true
+glide = 0.95
+exits = [{ mark = "positive" }]
+
+[[plans.special_in_air.stages]]
+turns = "aims"
+pitches = "aims"
+tilts = true
+glide = 0.95
+start = { fires = "special" }
+exits = [
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, over = "end", recovery = 0 },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x7e]] }
+special = { table = "missile", volleys = [[[1, 1]]] }
+
+# When its left hand stays the usual one.
+[extra.usual_hand]
+weapons = [1]
+
+# The weapon it has at first, which it keeps until its sequences name another one, and the numbers that name none.
+[extra.kept_weapon]
+first = 2
+none = [0]

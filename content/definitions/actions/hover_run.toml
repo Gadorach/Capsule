@@ -1,0 +1,51 @@
+# A unit that hovers moves bent forwards, and goes up while the jump button is held.
+# The tick it starts in is still the last one of its start, which ends its turn.
+stance = "running"
+motion = "air"
+is_limited = true
+
+[enter]
+acceleration = "0"
+"memory.pitch" = "unit.pitch"
+"memory.ends_turn" = "memory.last_action == \"hover_start\""
+jets = "if borg.movement.is_on_jets { [0, 2] } else { [] }"
+
+[tick]
+speed = "if unit.ticks == 1 { borg.movement.run.speed } else { unit.speed }"
+gravity = """
+if unit.ticks == 0 {
+    unit.gravity
+} else if input.jump {
+    borg.movement.jetpack.thrust
+} else {
+    borg.movement.boost.gravity
+}
+"""
+vertical_speed = """
+if input.jump || unit.vertical_speed <= 0.0 || unit.ticks == 0 { unit.vertical_speed } else { unit.vertical_speed * 0.94 }
+"""
+"memory.pitch" = """
+let tilt = if input.jump { -5.625 } else { -16.875 };
+if unit.ticks == 0 { memory.pitch } else { memory.pitch + (tilt - memory.pitch) * 0.1 }
+"""
+pitch = "memory.pitch"
+facing = """
+if input.moves && unit.ticks > 0 {
+    turn(unit.facing, input.heading, borg.movement.jetpack.turn_rate)
+} else if unit.ticks == 0 && memory.ends_turn {
+    approach(unit.facing, memory.target, memory.turn_step)
+} else {
+    unit.facing
+}
+"""
+heading = "if unit.ticks == 0 { unit.heading } else { unit.facing }"
+
+[transitions.dash]
+to = "dash"
+when = "input.moves_anew && unit.upper_action == \"\""
+priority = 30
+
+[transitions.stop]
+to = "stop"
+when = "!input.moves && !input.jump"
+priority = 20

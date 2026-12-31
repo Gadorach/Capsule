@@ -1,0 +1,408 @@
+# It draws the sword of its left hand for some of its movements.
+routines = ["armour_parts"]
+# Its body keeps the materials of a frame of the movement of its model.
+body_frame = 0.0
+# What it shows besides its body.
+[parts]
+sword = { layout = "armour_part", record = 0x1a }
+
+# What its sequences show.
+[sights]
+small_fist_gleam = { call = 2 }
+
+# Its actions, by role.
+[actions]
+shot = "planned_shot"
+shot_moving = "planned_shot"
+shot_in_air = "planned_shot"
+near = "planned_strike"
+near_landing = "planned_strike"
+near_in_step = "planned_strike"
+near_in_air = "planned_strike"
+near_in_boost = "planned_strike"
+special = "planned_special"
+special_in_air = "planned_special"
+
+# Borg it turns into with its special attack.
+[forms]
+powered = "pl080b"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "placed_swing", volleys = [[6]], is_free = true }
+ground_wave = { table = "ground_wave", volleys = [[6]], is_free = true, changes = { leaves_floor = true, joint = 0, offset = [0.0, 0.0, 100.0] } }
+
+# What its sequences launch, by the number they give for it.
+[launches]
+ground_wave = { call = 1 }
+
+[extra]
+# It strikes from any distance instead of using what it could shoot with.
+always_closed = ["shot"]
+# Distance to the target at which its rush ends.
+strike_reach = 150
+# It only turns into another borg with the ammunition for it.
+closed_without = { special = ["special"] }
+
+# It stops and strikes around it, again each time the button is pressed once that has touched something.
+[plans.shot]
+recovery = 0
+
+[[plans.shot.stages]]
+sequence = "shot_0"
+sequences = { airborne = "shot_1", boosting = "shot_1" }
+turns = "always"
+turn_speed = "aim"
+glide = 0.9
+start = { fires = "shot" }
+exits = [
+    { attacks = true, touches = 1, airborne = true, over = "shot_in_air" },
+    { attacks = true, touches = 1, over = "shot" },
+    { finished = true },
+]
+
+[plans.shot_moving]
+like = "shot"
+
+[plans.shot_in_air]
+like = "shot"
+
+# It rushes to its target and strikes, up to four times as long as the button is pressed.
+[plans.near]
+range = "near"
+
+[[plans.near.stages]]
+sequence = "near_2"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near.stages]]
+name = "rush"
+turns = "always"
+motion = "ground"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+damping = 0.95
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = "strike_reach" }, { blind = true }]
+
+[[plans.near.stages]]
+name = "strike"
+turns = "aims"
+motion = "ground"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+damping = 0.95
+near_damping = 0.5
+near_gap = "strike_reach"
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "end" }]
+
+[[plans.near.stages]]
+like = "rush"
+sequence = "near_3"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+
+[[plans.near.stages]]
+like = "strike"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+
+[[plans.near.stages]]
+like = "rush"
+sequence = "near_4"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+
+[[plans.near.stages]]
+like = "strike"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+
+[[plans.near.stages]]
+like = "rush"
+sequence = "near_5"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+
+[[plans.near.stages]]
+turns = "aims"
+motion = "ground"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+damping = 0.95
+near_damping = 0.5
+near_gap = "strike_reach"
+exits = [{ finished = true }]
+
+# It starts with two other strikes.
+[plans.near_landing]
+range = "near"
+
+[[plans.near_landing.stages]]
+sequence = "near_0"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_landing.stages]]
+name = "rush"
+turns = "always"
+motion = "ground"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+damping = 0.9
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = "strike_reach" }, { blind = true }]
+
+[[plans.near_landing.stages]]
+name = "strike"
+turns = "aims"
+motion = "ground"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+damping = 0.9
+near_damping = 0.5
+near_gap = "strike_reach"
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "end" }]
+
+[[plans.near_landing.stages]]
+like = "rush"
+sequence = "near_1"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+
+[[plans.near_landing.stages]]
+like = "strike"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+
+[[plans.near_landing.stages]]
+like = "rush"
+sequence = "near_2"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+
+[[plans.near_landing.stages]]
+like = "strike"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+
+[[plans.near_landing.stages]]
+like = "rush"
+sequence = "near_3"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+
+[[plans.near_landing.stages]]
+like = "strike"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+
+[[plans.near_landing.stages]]
+like = "rush"
+sequence = "near_4"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+
+[[plans.near_landing.stages]]
+like = "strike"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+
+[[plans.near_landing.stages]]
+like = "rush"
+sequence = "near_5"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+
+[[plans.near_landing.stages]]
+turns = "aims"
+motion = "ground"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+damping = 0.9
+near_damping = 0.5
+near_gap = "strike_reach"
+exits = [{ finished = true }]
+
+# It starts with one of them.
+[plans.near_in_step]
+range = "near"
+
+[[plans.near_in_step.stages]]
+sequence = "near_1"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+name = "rush"
+turns = "always"
+motion = "ground"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+damping = 0.9
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = "strike_reach" }, { blind = true }]
+
+[[plans.near_in_step.stages]]
+name = "strike"
+turns = "aims"
+motion = "ground"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+damping = 0.9
+near_damping = 0.5
+near_gap = "strike_reach"
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "end" }]
+
+[[plans.near_in_step.stages]]
+like = "rush"
+sequence = "near_2"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+
+[[plans.near_in_step.stages]]
+like = "strike"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+
+[[plans.near_in_step.stages]]
+like = "rush"
+sequence = "near_3"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+
+[[plans.near_in_step.stages]]
+like = "strike"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+
+[[plans.near_in_step.stages]]
+like = "rush"
+sequence = "near_4"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+
+[[plans.near_in_step.stages]]
+like = "strike"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+
+[[plans.near_in_step.stages]]
+like = "rush"
+sequence = "near_5"
+start = { way_ticks = 20, way = "gap", takes_drive = true, blind_share = 1 }
+
+[[plans.near_in_step.stages]]
+turns = "aims"
+motion = "ground"
+start = { driven = true, way_ticks = 20, way = "gap", blind_share = 1 }
+damping = 0.9
+near_damping = 0.5
+near_gap = "strike_reach"
+exits = [{ finished = true }]
+
+# It flies to its target, then goes through it as it strikes, and falls once it has touched something.
+[plans.near_in_air]
+range = "near_in_air"
+range_in_space = true
+follows_way = true
+keeps_speed = true
+
+[[plans.near_in_air.stages]]
+sequence = "near_11"
+turns = "always"
+pitches = "always"
+tilts = true
+stands = true
+hangs = true
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+flight = { speed = 30 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 400 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+damping = 0.5
+pace = { marked = 0.0 }
+exits = [{ ticks = 10 }, { blind = true }]
+
+[[plans.near_in_air.stages]]
+turns = "aims"
+pitches = "aims"
+pitch_damping = 0.96
+tilts = true
+flight = { speed = 30, kept = 0.99, while_aiming = true }
+falls_when_free = true
+damping = 0.99
+exits = [
+    { touched = true },
+    { landed = true, mark = "negative", over = "land", recovery = 8 },
+    { finished = true, over = "fall", recovery = 8 },
+]
+
+[[plans.near_in_air.stages]]
+pitch_damping = 0.96
+tilts = true
+start = { speed_share = 0.5, falls = true }
+damping = 0.99
+falls_when_free = true
+exits = [
+    { landed = true, mark = "negative", over = "land", recovery = 8 },
+    { finished = true, over = "fall", recovery = 8 },
+]
+
+# It does the same, and bounces back.
+[plans.near_in_boost]
+range = "near_in_air"
+range_in_space = true
+follows_way = true
+keeps_speed = true
+
+[[plans.near_in_boost.stages]]
+sequence = "near_15"
+turns = "always"
+pitches = "always"
+stands = true
+hangs = true
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_boost.stages]]
+turns = "always"
+pitches = "always"
+flight = { speed = 30 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 400 }]
+
+[[plans.near_in_boost.stages]]
+turns = "always"
+pitches = "always"
+damping = 0.5
+pace = { marked = 0.0 }
+exits = [{ ticks = 10 }, { blind = true }]
+
+[[plans.near_in_boost.stages]]
+turns = "aims"
+pitches = "aims"
+flight = { speed = 30, kept = 0.99, while_aiming = true }
+falls_when_free = true
+damping = 0.99
+exits = [
+    { touched = true },
+    { landed = true, mark = "negative", over = "land", recovery = 8 },
+    { finished = true, over = "fall", recovery = 8 },
+]
+
+[[plans.near_in_boost.stages]]
+heading = "back"
+start = { speed_share = 0.1, vertical_speed = 10, gravity = -0.9 }
+damping = 0.99
+falls_when_free = true
+exits = [
+    { landed = true, mark = "negative", over = "land", recovery = 8 },
+    { finished = true, over = "fall", recovery = 8 },
+]
+
+# It turns into its other shape.
+[[plans.special.stages]]
+sequence = "special_0"
+glide = 0.9
+keeps_ground = true
+start = { spends = "special" }
+is_untouchable = true
+exits = [{ finished = true, over = "turned" }]
+
+[plans.special_in_air]
+like = "special"
+
+[chains]
+scarf = { kind = "scarf", table = "metal_hero_scarves", joints = 5, balls = { table = "metal_hero_scarf_balls" } }

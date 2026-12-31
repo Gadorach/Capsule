@@ -1,0 +1,6 @@
+id = "giant_battle"
+name = { en = "Giant battle", fr = "Mêlée géante", de = "Riesenschlacht", ja = "ジャイアントバトル" }
+version = "1.0.0"
+description = { en = "Up to 16 commanders in a huge garden, the machine playing for whoever is missing.", fr = "Jusqu'à 16 commandants dans un jardin immense, la machine joue pour les absents." }
+is_on = false
+requires = ["modes"]

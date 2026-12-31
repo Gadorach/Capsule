@@ -1,0 +1,18 @@
+# A bomb that lets itself fall: nothing stops it, and the stick only moves it a little.
+stance = "striking"
+motion = "air"
+
+[enter]
+gravity = "borg.movement.gravity.falling"
+"memory.nose" = "unit.pitch"
+"memory.fall_speed" = "unit.vertical_speed"
+
+[tick]
+sound = "if unit.ticks == 0 { 0xe8 } else if unit.ticks == 1 { 0xe9 }"
+speed = "unit.speed * 0.9"
+drift = "if input.moves { 10.0 } else { 0.0 }"
+# It has no highest speed.
+vertical_speed = "memory.fall_speed"
+"memory.fall_speed" = "memory.fall_speed + unit.gravity * unit.tempo"
+"memory.nose" = "max(memory.nose * 0.9 + climb_angle(memory.fall_speed, unit.speed) * 0.1, -78.75)"
+pitch = "memory.nose"

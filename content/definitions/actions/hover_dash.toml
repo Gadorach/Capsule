@@ -1,0 +1,33 @@
+# A quick step of a unit that hovers, bent where the stick is pushed at once, for as long as it is held there.
+based_on = "dash"
+motion = "air"
+is_limited = true
+
+[enter]
+effect = "()"
+sound = "\"jump\""
+"memory.pitch" = "unit.pitch"
+"memory.roll" = "unit.roll"
+
+[tick]
+"memory.pitch" = """
+let tilt = switch memory.step_side { "forward" => -33.75, "side" => 0.0, _ => 33.75 };
+memory.pitch + (tilt - memory.pitch) * 0.2
+"""
+pitch = "memory.pitch"
+"memory.roll" = """
+let lean = if memory.step_side == "side" { memory.step_lead * -0.375 } else { 0.0 };
+memory.roll + (lean - memory.roll) * 0.2
+"""
+roll = "memory.roll"
+
+[transitions.fall]
+remove = true
+
+[transitions.hold]
+remove = true
+
+[transitions.end]
+to = "dash_end"
+when = "unit.ticks >= 20 && (unit.ticks >= 20 + memory.step.hold_ticks || !memory.step_is_held)"
+priority = 10

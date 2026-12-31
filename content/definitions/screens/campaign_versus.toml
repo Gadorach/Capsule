@@ -1,0 +1,50 @@
+# Who fights whom, shown over the stage before a battle of the campaign.
+
+name = { en = "Story: before the battle", fr = "Histoire : avant le combat", de = "Story: vor dem Kampf", ja = "ストーリーのバトル前" }
+preview = { needs_game = true }
+uses = [
+    "battle_plan",
+    "battle_names",
+    "commander_pictures",
+    "battle_opening",
+    "opening_background",
+    "opening_title",
+    "opening_fighters",
+    "opening_names",
+    "pieces",
+    "missions",
+]
+
+[scenes]
+versus = { file = "brif00_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+next = "campaign_battle"
+# Names of the colours of the borgs, in the order of their numbers.
+colours = ["normal", "alternate", "gold", "silver", "crystal", "black"]
+
+# How far the level of difficulty goes.
+# One number among the draws chooses the borgs of the groups.
+[values.limits]
+draws = 256
+units = 6
+skill = 15
+level = 9
+
+# Colours of the units that come during a battle: each unit tries the draws in order until one succeeds.
+# A colour that is there several times has as many chances, and `from_level` is the lowest level of difficulty.
+[[values.limits.wave_colours]]
+from_level = 1
+one_in = 256
+colours = [
+    "crystal", "crystal", "silver", "crystal", "black", "gold", "silver", "crystal",
+    "silver", "crystal", "gold", "silver", "crystal", "crystal", "silver", "crystal",
+]
+
+[[values.limits.wave_colours]]
+from_level = 0
+one_in = 4
+colours = ["alternate"]

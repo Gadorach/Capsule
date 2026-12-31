@@ -1,0 +1,85 @@
+# A pillar that rises from the ground under its target, and lifts what stands on it until it presses it against a ceiling.
+# `extra` gives how far ahead it rises without any target, how high it goes above the highest floor there, its life, how
+# it turns, the size of its top and how near a unit is to it when it stands there, its colour when it is struck, how it
+# whitens before it breaks, and the effects shown when it rises, from time to time, and when it breaks.
+first = "rises"
+sees_units = true
+
+[phases.rises]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.rises.enter]
+is_still = "true"
+"own.place" = """
+if projectile.has_target {
+    projectile.target.position
+} else {
+    let place = projectile.owner.at_joint(0, vector(0, 0, projectile.extra.ahead));
+    vector(place.x, projectile.owner.position.y, place.z)
+}
+"""
+"own.top" = """
+stage.floor(vector(own.place.x, stage.top, own.place.z), 0.0) + projectile.extra.rise
+"""
+position = "vector(own.place.x, stage.floor(own.place, projectile.extra.step), own.place.z)"
+direction = "vector(0, 0, 1)"
+height = "vector(0, 1, 0)"
+"own.yaw" = "0.0"
+"own.left" = "projectile.extra.life"
+"own.breaks" = "false"
+"own.wait" = "0"
+effect = "projectile.extra.effects"
+
+[phases.rises.tick]
+"own.is_pressed" = """
+let is_pressed = false;
+for unit in projectile.units {
+    let away = unit.position - projectile.position;
+    let is_on_it = away.level.length <= projectile.extra.breadth * projectile.scale
+        && away.y.abs() <= projectile.extra.reach * projectile.scale;
+    if is_on_it
+        && stage.ceiling(unit.position, unit.position.y) <= unit.position.y + unit.height * unit.scale {
+        is_pressed = true;
+    }
+}
+is_pressed
+"""
+"own.goes" = "!own.is_pressed && projectile.position.y < own.top"
+speed = """
+if own.goes { min(projectile.speed + projectile.extra.acceleration, projectile.extra.fastest) } else { projectile.speed }
+"""
+position = """
+let place = projectile.position;
+if own.goes { vector(place.x, min(place.y + projectile.speed, own.top), place.z) } else { place }
+"""
+"own.yaw" = "(own.yaw + projectile.extra.spin) % 360.0"
+turn = "vector(0, own.yaw, 0)"
+"own.left" = "if own.is_pressed { 0 } else { own.left - 1 }"
+"own.breaks" = "own.left <= 0 || projectile.health < 1.0"
+glow = """
+let glow = if projectile.is_struck && !own.breaks { projectile.extra.flash } else { 0.0 };
+vector(glow, glow, glow)
+"""
+"own.drops" = "own.wait < 2"
+"own.wait" = "if own.drops { projectile.extra.period } else { own.wait - 1 }"
+effect = "if own.drops { projectile.extra.drop } else { () }"
+
+[phases.rises.transitions.breaks]
+to = "breaks"
+when = "own.breaks"
+
+[phases.breaks]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.breaks.tick]
+"own.yaw" = "(own.yaw + projectile.extra.spin) % 360.0"
+turn = "vector(0, own.yaw, 0)"
+glow = """
+let glow = min(projectile.glow.x + projectile.extra.whitening, 1.0);
+vector(glow, glow, glow)
+"""
+"own.drops" = "own.wait < 2"
+"own.wait" = "if own.drops { projectile.extra.period } else { own.wait - 1 }"
+"own.is_over" = "projectile.phase_ticks >= projectile.extra.end"
+effect = "if own.is_over { projectile.extra.shards } else if own.drops { projectile.extra.drop } else { () }"
+is_gone = "own.is_over"

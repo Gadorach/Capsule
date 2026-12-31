@@ -1,0 +1,110 @@
+# A fist that goes through what it strikes and stops each time, then slows down and comes back to its arm.
+# `extra` gives the ticks of its flight, of its stops and of its way back, how it turns, and its height at the end.
+# A fist without a wire disappears instead of coming back.
+# The other ones slow down as soon as the sequence of their unit gives the signal `recall`.
+first = "leaves"
+sees_units = true
+
+[phases.leaves]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.leaves.enter]
+"own.strikes" = "0"
+"own.spin" = "vector(projectile.extra.spin[0], projectile.extra.spin[1], projectile.extra.spin[2])"
+"own.across" = "vector(projectile.extra.across[0], projectile.extra.across[1], projectile.extra.across[2])"
+
+[phases.leaves.transitions.now]
+to = "flies"
+when = "true"
+
+[phases.flies]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.flies.enter]
+is_still = "false"
+
+[phases.flies.tick]
+turn = "projectile.turn + own.spin"
+
+[phases.flies.transitions.late]
+to = "end"
+when = "projectile.is_over"
+priority = 30
+
+[phases.flies.transitions.strikes]
+to = "holds"
+when = "projectile.has_struck"
+priority = 10
+
+[phases.flies.transitions.over]
+to = "slows"
+when = """
+projectile.has_met_wall || projectile.is_outside || projectile.ticks >= projectile.extra.flight
+    || projectile.extra.has_wire && projectile.owner.signals.contains(projectile.extra.recall)
+"""
+
+[phases.holds]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.holds.enter]
+is_still = "true"
+"own.strikes" = "own.strikes + 1"
+
+[phases.holds.transitions.late]
+to = "end"
+when = "projectile.is_over"
+priority = 30
+
+[phases.holds.transitions.over]
+to = "slows"
+when = "own.strikes >= projectile.extra.strikes || projectile.ticks >= projectile.extra.flight"
+priority = 20
+
+[phases.holds.transitions.strikes]
+to = "holds"
+when = "projectile.has_struck && projectile.phase_ticks > 0"
+priority = 10
+
+[phases.holds.transitions.goes_on]
+to = "flies"
+when = "projectile.phase_ticks >= projectile.extra.stop"
+
+# It loses an eighth of its speed at each tick.
+[phases.slows]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.slows.enter]
+"own.brake" = "projectile.speed * 0.125"
+
+[phases.slows.tick]
+is_still = "false"
+turn = "projectile.turn + own.spin"
+speed = "if projectile.phase_ticks > 0 { projectile.speed - own.brake } else { projectile.speed }"
+
+[phases.slows.transitions.free]
+to = "end"
+when = "projectile.is_over || !projectile.extra.has_wire"
+priority = 10
+
+[phases.slows.transitions.stopped]
+to = "returns"
+when = "projectile.speed < 0.0"
+
+[phases.returns]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.returns.enter]
+is_still = "true"
+"own.from" = "projectile.position"
+"own.height" = "projectile.height"
+
+[phases.returns.tick]
+"own.share" = "1.0 - (projectile.phase_ticks + 1.0) / projectile.extra.way_back"
+position = "towards(projectile.home, own.from, own.share)"
+direction = "own.from - projectile.home"
+height = "towards(projectile.along_home(own.across), own.height, own.share)"
+turn = "projectile.turn + own.spin"
+
+[phases.returns.transitions.home]
+to = "end"
+when = "projectile.is_over || projectile.phase_ticks + 2 >= projectile.extra.way_back"

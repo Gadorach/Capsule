@@ -1,0 +1,63 @@
+# How a force is shown wherever a player chooses one. Every place is counted from the one of its plate or of its disk.
+
+# The number of the force and its name.
+[number]
+piece = 9
+most = 99
+sign = { piece = 38, place = [14.1467, 28.903, 1.0] }
+digit = { piece = 39, places = [[37.3914, 28.903, 1.0], [51.2744, 28.903, 1.0]] }
+
+[name]
+place = [10.2041, 8.0145, 0.5]
+size = 1.4
+advance = 25.5
+# Wide letters there is room for, a longer name being written smaller.
+room = 10.0
+colour = 30
+
+# The energy of the force, its unknown figures being question marks.
+[cost]
+piece = 7
+turn = 13.99658
+most = 999999
+unknown = [10, 10, 10, 10]
+digit = { piece = 8, step = 17.36, place = [0.0, -7.9391, 0.5] }
+
+# What the borgs stand on, which leans more when they are many.
+[disk]
+empty = { piece = 145, turn = 0.0 }
+kinds = [
+    { from = 1, piece = 107, turn = 29.99817 },
+    { from = 16, piece = 108, turn = 39.99573 },
+    { from = 24, piece = 109, turn = 49.99878 },
+]
+
+[borgs]
+stand = 110
+height = 0.5
+# Where the picture of a borg is on its stand.
+foot = [0.5, 2.4238]
+# Opacity of a borg the energy does not pay for.
+shadow = 0.25
+
+# A few borgs, in one line or in two: place of the first one and step for each number of borgs.
+[borgs.line]
+most = 8
+two_from = 4
+starts = [
+    [0.0, 0.0], [0.0, 0.0], [-80.0, 160.0], [-110.0, 110.0], [-135.0, 90.0],
+    [-144.0, 72.0], [-150.0, 60.0], [-165.0, 55.0], [-175.0, 50.0],
+]
+depths = [39.74, 49.74, 29.74]
+size = 1.1
+growth = 0.1
+largest = 1.5
+
+# Many borgs, in rows whose first slots are given.
+[borgs.rows]
+firsts = [0, 8, 15, 23]
+step = 50.0
+starts = [175.0, 150.0]
+depth = 60.0
+apart = 40.0
+darker = 0.1

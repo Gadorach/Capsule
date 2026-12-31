@@ -1,0 +1,223 @@
+based_on = "pl080a"
+# Its body keeps the materials of a frame of the movement of its model.
+body_frame = 1.0
+
+# What it shows besides its body.
+[parts]
+sword = { remove = true }
+chest = { layout = "armour_part", record = 0xe }
+back = { layout = "armour_part", record = 0xf }
+left_shoulder = { layout = "armour_part", record = 0x10 }
+right_shoulder = { layout = "armour_part", record = 0x11 }
+left_arm = { layout = "armour_part", record = 0x12 }
+right_arm = { layout = "armour_part", record = 0x13 }
+left_forearm = { layout = "armour_part", record = 0x14 }
+right_forearm = { layout = "armour_part", record = 0x15 }
+left_thigh = { layout = "armour_part", record = 0x16 }
+right_thigh = { layout = "armour_part", record = 0x17 }
+left_shin = { layout = "armour_part", record = 0x18 }
+right_shin = { layout = "armour_part", record = 0x19 }
+
+# Its actions, by role.
+[actions]
+turned = "planned_special"
+
+# Borg it is again when it is thrown to the ground.
+[forms]
+base = "pl080a"
+
+# Sequences its strikes play instead of the ones of its first shape.
+[attacks]
+near_0 = "near_6"
+near_1 = "near_7"
+near_2 = "near_8"
+near_3 = "near_9"
+near_4 = "near_10"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+great_ray = { table = "breath", volleys = [[11]], is_free = true }
+
+[extra]
+# Colour it flashes with when it is again the borg it was at first.
+returning_glow = "change_back"
+# Distance to the target at which its rush ends.
+strike_reach = 250
+withstands = "always"
+turns_back_in_silence = true
+# Its ray starts even without any ammunition, unlike the change of the borg it comes from.
+closed_without = { remove = true }
+
+# It rests once it has turned into what it is.
+[[plans.turned.stages]]
+sequence = "special_1"
+start = { glow = "change" }
+glide = 0.9
+pace = { usual = 0.0 }
+is_untouchable = true
+exits = [{ ticks = 60 }]
+
+# It flies to its target, then goes through it as it strikes, and hops once it has touched something.
+[plans.near_in_air]
+range = "near_in_air"
+range_in_space = true
+follows_way = true
+keeps_speed = true
+
+[[plans.near_in_air.stages]]
+sequence = "near_14"
+turns = "always"
+pitches = "always"
+stands = true
+hangs = true
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+pitches = "always"
+flight = { speed = 30 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 400 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+pitches = "always"
+damping = 0.5
+pace = { marked = 0.0 }
+exits = [{ ticks = 1 }, { blind = true }]
+
+[[plans.near_in_air.stages]]
+turns = "aims"
+pitches = "aims"
+flight = { speed = 30, kept = 0.99, while_aiming = true }
+falls_when_free = true
+damping = 0.99
+exits = [
+    { touched = true },
+    { landed = true, mark = "negative", over = "land", recovery = 8 },
+    { finished = true, over = "fall", recovery = 8 },
+]
+
+[[plans.near_in_air.stages]]
+start = { speed_share = 0.5, vertical_speed = 10 }
+damping = 0.99
+falls_when_free = true
+exits = [
+    { landed = true, mark = "negative", over = "land", recovery = 8 },
+    { finished = true, over = "fall", recovery = 8 },
+]
+
+# It does the same, and falls once it has touched something.
+[plans.near_in_boost]
+range = "near_in_air"
+range_in_space = true
+follows_way = true
+keeps_speed = true
+
+[[plans.near_in_boost.stages]]
+sequence = "near_16"
+turns = "always"
+pitches = "always"
+stands = true
+hangs = true
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_boost.stages]]
+turns = "always"
+pitches = "always"
+flight = { speed = 30 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 400 }]
+
+[[plans.near_in_boost.stages]]
+turns = "always"
+pitches = "always"
+damping = 0.5
+pace = { marked = 0.0 }
+exits = [{ ticks = 1 }, { blind = true }]
+
+[[plans.near_in_boost.stages]]
+turns = "aims"
+pitches = "aims"
+flight = { speed = 30, kept = 0.99, while_aiming = true }
+falls_when_free = true
+damping = 0.99
+exits = [
+    { touched = true },
+    { landed = true, mark = "negative", over = "land", recovery = 8 },
+    { finished = true, over = "fall", recovery = 8 },
+]
+
+[[plans.near_in_boost.stages]]
+start = { speed_share = 0.5, falls = true }
+damping = 0.99
+falls_when_free = true
+exits = [
+    { landed = true, mark = "negative", over = "land", recovery = 8 },
+    { finished = true, over = "fall", recovery = 8 },
+]
+
+# It gathers all its strength above the ground, then drops and gets its breath back.
+[plans.special]
+recovery = 16
+holds_spent = true
+
+[[plans.special.stages]]
+sequence = "special_2"
+turns = "always"
+glide = 0.95
+keeps_ground = true
+exits = [{ mark = "positive", has = "special" }, { mark = "positive", to = ["misses"] }]
+
+[[plans.special.stages]]
+turns = "always"
+glide = 0.95
+keeps_ground = true
+start = { spends = "special" }
+exits = [{ mark = 0, link = 1 }]
+
+[[plans.special.stages]]
+turns = "always"
+glide = 0.95
+keeps_ground = true
+start = { fires = "great_ray" }
+pace = { linked = 0.25, linked_ticks = 10 }
+exits = [{ mark = "negative" }]
+
+[[plans.special.stages]]
+keeps_ground = true
+start = { vertical_speed = -40, falls = true }
+pace = { usual = 0.0 }
+exits = [{ landed = true }, { ticks = 120, over = "fall" }]
+
+[[plans.special.stages]]
+keeps_ground = true
+start = { effects = ["landing_dust"] }
+exits = [{ link = 0 }]
+
+[[plans.special.stages]]
+start = { lets_go = true }
+exits = [{ finished = true, over = "fall" }]
+
+[[plans.special.stages]]
+name = "misses"
+turns = "always"
+glide = 0.95
+exits = [{ link = "negative", airborne = true, to = ["ends"] }, { link = "negative" }]
+
+[[plans.special.stages]]
+sequence = "special_3"
+exits = [{ finished = true, over = "end" }]
+
+[[plans.special.stages]]
+name = "ends"
+exits = [{ finished = true, over = "end" }]
+
+[plans.special_in_air]
+recovery = 16
+holds_spent = true
+like = "special"

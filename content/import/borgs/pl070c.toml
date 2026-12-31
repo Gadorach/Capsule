@@ -1,0 +1,25 @@
+based_on = "pl0701"
+
+routines = []
+
+# Two blades circle around it.
+[parts]
+blade.changes.part = 1
+second_blade.changes.part = 1
+light = { remove = true }
+second_light = { remove = true }
+blade_disc = { remove = true }
+second_blade_disc = { remove = true }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+# It gathers nothing.
+[projectiles]
+shot = { table = "homing_blade", volleys = [[2, 3]], from = ["blade", "second_blade"], takes = [["blade"], ["second_blade"]], gives_back = true }
+soul = { remove = true }
+
+[extra]
+gathers = { remove = true }
+strike_speed = 40
+whirl_loops = 1
+whirl_most = 20
+whirl_glide = 0.92

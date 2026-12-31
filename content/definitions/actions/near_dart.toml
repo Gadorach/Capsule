@@ -1,0 +1,100 @@
+# The unit turns to its target in the air, flies straight to it, strikes and bounces.
+stance = "striking"
+motion = "air"
+
+[enter]
+sequence = "borg.attacks.near_in_air"
+speed = "0"
+vertical_speed = "0"
+acceleration = "0"
+gravity = "0"
+# A target out of range is left alone.
+"memory.has_target" = "unit.has_target && unit.target_distance <= unit.ranges.near_in_air"
+"memory.phase" = "\"turns\""
+"memory.phase_ticks" = "0"
+"memory.is_aimed" = "false"
+"memory.is_marked" = "false"
+"memory.pitch" = "0.0"
+
+# It falls in the tick after the one its clip says so in.
+[begin]
+"memory.is_marked" = "unit.mark < 0"
+
+[tick]
+"memory.has_target" = "memory.has_target && unit.has_target"
+"memory.last_phase" = "memory.phase"
+"memory.phase" = """
+if memory.phase == "turns" && (memory.is_aimed || unit.ticks > 60) {
+    "flies"
+} else if memory.phase == "flies" && (memory.phase_ticks >= 20
+    || memory.has_target && (unit.was_touching_target || unit.target_distance <= 150.0)) {
+    "strikes"
+} else if memory.phase == "strikes" && (memory.is_marked || unit.has_touched) {
+    "falls"
+} else {
+    memory.phase
+}
+"""
+"memory.changes" = "memory.phase != memory.last_phase"
+"memory.phase_ticks" = "if memory.changes { 1 } else { memory.phase_ticks + 1 }"
+# What it hits in the tick its clip ends in does not send it back.
+"memory.bounces" = "memory.changes && memory.phase == \"falls\" && !memory.is_marked && unit.has_touched"
+sequence = "if memory.changes && memory.phase == \"strikes\" { borg.attacks.near_in_air_end } else { \"\" }"
+# The flight was already over at the end of the last tick.
+plays_at_once = "memory.changes && memory.phase == \"strikes\""
+"memory.follows" = "memory.has_target && (memory.phase == \"turns\" || memory.phase == \"flies\")"
+facing = "if memory.follows { approach(unit.facing, unit.target_heading, borg.aim.strike_turn_rate) } else { unit.facing }"
+"memory.pitch" = """
+if memory.follows { approach(memory.pitch, unit.target_pitch, borg.aim.strike_turn_rate) } else { memory.pitch * 0.9 }
+"""
+"memory.is_aimed" = """
+unit.ticks > 0
+    && (!memory.has_target || abs(angle_between(unit.facing, unit.target_heading)) < 1.0)
+"""
+# The unit keeps a share of its momentum while it turns.
+glide = "if memory.phase == \"turns\" { 0.95 } else { 0.0 }"
+# It goes back when it bounces.
+heading = """
+if memory.phase == "flies" {
+    unit.facing
+} else if memory.bounces {
+    unit.heading + 180.0
+} else {
+    unit.heading
+}
+"""
+speed = """
+switch memory.phase {
+    "flies" => 30.0 * cosine(memory.pitch),
+    "falls" => if memory.bounces { 8.0 } else { unit.speed },
+    "strikes" => unit.speed * 0.95,
+    _ => 0.0,
+}
+"""
+vertical_speed = """
+switch memory.phase {
+    "flies" => 30.0 * sine(memory.pitch),
+    "falls" => if memory.bounces { 10.0 } else { unit.vertical_speed },
+    "strikes" => unit.vertical_speed * 0.95,
+    _ => 0.0,
+}
+"""
+gravity = "if memory.phase == \"falls\" { borg.movement.gravity.falling } else { 0.0 }"
+# The clip goes on as soon as the unit has turned.
+is_paused = "memory.phase == \"turns\" && !memory.is_aimed && !unit.blending"
+effect = "if memory.changes && memory.phase == \"flies\" { \"boost_ring\" }"
+
+[leave]
+"memory.recovery" = "if unit.grounded { 2 } else { memory.recovery }"
+
+[transitions.land]
+to = "land"
+when = "memory.phase == \"falls\" && unit.grounded"
+priority = 100
+is_end = true
+
+[transitions.fall]
+to = "fall"
+when = "memory.phase == \"falls\" && memory.phase_ticks >= 60"
+priority = 10
+is_end = true

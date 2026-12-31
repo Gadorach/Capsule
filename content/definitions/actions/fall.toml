@@ -1,0 +1,91 @@
+stance = "airborne"
+motion = "air"
+lands_in_pose = true
+
+[enter]
+clip = "memory.falls_as"
+acceleration = "0"
+# What its own strike threw back keeps the whole speed of the throw along the ground.
+"memory.thrown" = "if memory.last_action == \"planned_strike\" { memory.thrown } else { () }"
+# A jump in the air and a strike go on for the tick that ends them, unless the last stage of the strike ends as it begins.
+"memory.rises_on" = "memory.last_action == \"air_jump\" || memory.last_action == \"planned_strike\" && memory.course_ticks > 2"
+gravity = "if memory.rises_on { unit.gravity } else { borg.movement.gravity.falling }"
+# A unit that goes over an edge keeps the speed of its clip, and cannot steer at once.
+# One that its clip took along goes on that way, as fast, unless its upper body goes on with what the whole of it did.
+speed = """
+if memory.loses_ground {
+    max(unit.speed, unit.clip_speed)
+} else if unit.clip_moves_unit && unit.upper_action == "" {
+    unit.clip_speed
+} else {
+    unit.speed
+}
+"""
+heading = "if unit.clip_moves_unit && unit.upper_action == \"\" && !memory.loses_ground { unit.clip_heading } else { unit.heading }"
+"memory.steer_delay" = "if memory.loses_ground { 30 } else { 0 }"
+# A unit that has attacked meanwhile goes up again as soon as it wants to.
+"memory.jump_rest" = "if memory.stance in [\"striking\", \"shooting\", \"attacking\"] { 0.0 } else { memory.jump_rest }"
+# Nor does it attack at once when the edge has cut an attack of the whole body.
+"memory.recovery" = """
+if memory.loses_ground && memory.recovery == 0 && memory.stance in ["striking", "shooting", "attacking"] {
+    30
+} else {
+    memory.recovery
+}
+"""
+
+[tick]
+gravity = "if memory.rises_on && unit.ticks > 0 { borg.movement.gravity.falling } else { unit.gravity }"
+"memory.rises_on" = "memory.rises_on && unit.ticks == 0"
+speed = """
+if memory.rises_on {
+    unit.speed
+} else if memory.thrown != () {
+    memory.thrown.length * 0.99
+} else {
+    unit.speed * 0.99
+}
+"""
+"memory.thrown" = "if memory.rises_on { memory.thrown } else { () }"
+slope_limit = "if unit.ticks < memory.steer_delay { borg.body.edge_slope } else { borg.body.maximum_slope }"
+drift = "if input.moves && !memory.rises_on && unit.ticks >= memory.steer_delay { borg.movement.jump.air_control } else { 0 }"
+
+[leave]
+slope_limit = "borg.body.maximum_slope"
+
+[transitions.land]
+to = "land"
+when = "unit.grounded"
+priority = 100
+is_end = true
+
+[transitions.air_jump]
+to = "air_jump"
+when = "input.jump_pressed && memory.jump_rest <= 0 && unit.air_jumps < borg.movement.air_jump.maximum"
+priority = 50
+
+[transitions.relaunch]
+to = "relaunch"
+when = "input.jump_pressed && memory.jump_rest <= 0 && unit.gauge > 0"
+priority = 50
+
+[transitions.boost]
+to = "boost_start"
+when = "input.moves_anew && unit.gauge > 0 && unit.upper_action == \"\""
+priority = 30
+
+# Only the borgs with wings have what follows.
+[transitions.soar_dash]
+to = "soar_dash"
+when = "input.moves_anew"
+priority = 31
+
+[transitions.soar_start]
+to = "soar_start"
+when = "input.moves"
+priority = 20
+
+[transitions.soar]
+to = "soar"
+when = "input.jump"
+priority = 15

@@ -1,0 +1,3 @@
+redraws_edges = true
+# The compact network of Real-ESRGAN for drawings.
+enlargement = { file = "realesr_animevideov3.safetensors" }

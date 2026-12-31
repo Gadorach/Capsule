@@ -1,0 +1,8 @@
+# A little dirt under its first foot.
+keeps_unit_time = true
+
+[spot]
+joint = 16
+is_on_floor = true
+floor_reach = 100.0
+size = 0.2

@@ -1,0 +1,103 @@
+# The unit rises while it gets ready, then rushes at its target with its whole body until it runs out of strength.
+# The borg gives in `extra.special_rush`: the speed of its `lift`, the `acceleration` and the highest `speed` of its rush,
+# and `fall_ticks` when its fall lasts another time than its sequence.
+stance = "attacking"
+motion = "air"
+
+[enter]
+sequence = "borg.attacks.special"
+acceleration = "0"
+gravity = "0"
+"memory.rush" = "borg.extra.special_rush"
+"memory.phase" = "\"prepare\""
+"memory.phase_ticks" = "0"
+"memory.direction" = "if memory.stance == \"stepping\" || memory.stance == \"boosting\" { unit.heading } else { unit.facing }"
+"memory.follows" = "unit.has_target && unit.target_distance <= unit.ranges.special_in_air"
+"memory.rush_speed" = "0.0"
+"memory.mark" = "0"
+
+[tick]
+"memory.last_phase" = "memory.phase"
+"memory.phase" = """
+if memory.phase == "prepare" && memory.mark > 0 {
+    "rush"
+} else if memory.phase == "rush" && memory.mark < 0 {
+    "fall"
+} else {
+    memory.phase
+}
+"""
+# The unit follows the marks of its sequence one tick later.
+"memory.mark" = "unit.mark"
+"memory.phase_ticks" = "if memory.phase != memory.last_phase { 0 } else { memory.phase_ticks + 1 }"
+# It looks for its target again as it sets off, then turns to it as its sequence tells, until it touches something.
+"memory.follows" = """
+if memory.phase == "rush" && memory.last_phase == "prepare" {
+    unit.has_target && unit.target_distance <= unit.ranges.special_in_air
+} else {
+    memory.follows && !(memory.phase == "rush" && unit.has_just_touched)
+}
+"""
+facing = """
+if memory.phase == "fall" || memory.phase == "rush" && !(memory.follows && unit.aims) {
+    unit.facing
+} else {
+    let wanted = if memory.follows && unit.has_target { unit.target_heading } else { memory.direction };
+    approach(unit.facing, wanted, borg.aim.turn_rate)
+}
+"""
+tilt = """
+if memory.phase == "fall" {
+    unit.tilt * 0.9
+} else if memory.phase == "rush" && !memory.follows || !unit.aims {
+    unit.tilt
+} else if memory.follows && unit.has_target {
+    approach(unit.tilt, unit.target_tilt, borg.aim.turn_rate)
+} else {
+    unit.tilt * 0.9
+}
+"""
+heading = "if memory.phase == \"rush\" { unit.facing } else { unit.heading }"
+"memory.rush_speed" = """
+if memory.phase == "rush" {
+    min(memory.rush_speed + memory.rush.acceleration, memory.rush.speed)
+} else {
+    memory.rush_speed
+}
+"""
+speed = """
+switch memory.phase {
+    "prepare" => 0.0,
+    "rush" => memory.rush_speed * cosine(unit.tilt),
+    _ => unit.speed,
+}
+"""
+# The momentum it had fades while it gets ready, and it only rises by itself in the next tick.
+glide = "if memory.phase == \"prepare\" { 0.95 } else { 0.0 }"
+vertical_speed = """
+switch memory.phase {
+    "prepare" => if unit.ticks > 0 { memory.rush.lift } else { 0.0 },
+    "rush" => memory.rush_speed * sine(unit.tilt),
+    _ => unit.vertical_speed,
+}
+"""
+camera = "if memory.phase == \"prepare\" && unit.has_just_touched { \"touch\" }"
+gravity = "if memory.phase == \"fall\" { borg.movement.gravity.falling } else { 0.0 }"
+
+[leave]
+"memory.recovery" = "if unit.grounded { 2 } else { memory.recovery }"
+
+[transitions.land]
+to = "land"
+when = "memory.phase == \"fall\" && unit.grounded"
+priority = 100
+is_end = true
+
+[transitions.end]
+to = "fall"
+when = """
+memory.phase == "fall"
+    && if memory.rush.contains("fall_ticks") { memory.phase_ticks > memory.rush.fall_ticks } else { unit.sequence_over }
+"""
+priority = 10
+is_end = true

@@ -1,0 +1,17 @@
+based_on = "pl0503"
+
+# What it shows besides its body.
+[parts]
+first_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x8 }
+second_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x9 }
+third_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0xa }
+fourth_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0xb }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "held_ray", volleys = [[7]], changes = { joint = 12, offset = [100.0, 225.0, -75.0], lifetime = 54, ray = { follow_ticks = 20, shares_length = true, sweep = { angle = 90, step = 4.21875 } } } }
+second_shot = { table = "held_ray", volleys = [[7]], changes = { joint = 12, offset = [-100.0, 225.0, -75.0], lifetime = 54, ray = { follow_ticks = 20, shares_length = true, sweep = { angle = 90, step = 4.21875 } } } }
+special = { table = "roaming_gun", volleys = [[[0, 8]], [[0, 9]], [[0, 10]], [[0, 11]]], is_free = true, first_there = true, takes = [["first_engine"], ["second_engine"], ["third_engine"], ["fourth_engine"]] }
+
+[chains]
+tail = { kind = "tail", table = "machine_dragon_tails", first = 5, joints = 5, clearance = 50 }

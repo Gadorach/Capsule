@@ -1,0 +1,40 @@
+# The unit turns into the borg `forms.ground` tells, and has again the speed it had once it is done.
+# A borg can tell in `extra.turn_effect` what is seen then on the floor.
+stance = "attacking"
+motion = "air"
+
+[enter]
+sequence = "borg.attacks.special"
+"memory.speed" = "unit.speed"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+sound = "\"transform\""
+
+[tick]
+speed = "unit.speed * 0.98"
+
+[leave]
+speed = "memory.speed"
+effect = "if unit.sequence_finished && unit.grounded && borg.extra.contains(\"turn_effect\") { borg.extra.turn_effect }"
+
+[transitions.fly]
+to = "fly"
+form = "borg.forms.ground"
+when = "unit.sequence_over"
+priority = 30
+is_end = true
+
+[transitions.fall]
+to = "fall"
+form = "borg.forms.ground"
+when = "unit.sequence_over && !unit.grounded"
+priority = 20
+is_end = true
+
+[transitions.stand]
+to = "idle"
+form = "borg.forms.ground"
+when = "unit.sequence_over"
+priority = 10
+is_end = true

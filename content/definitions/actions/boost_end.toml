@@ -1,0 +1,50 @@
+clip = "boost_end"
+stance = "airborne"
+motion = "air"
+lands_in_pose = true
+
+[enter]
+acceleration = "0"
+"memory.sinking" = "unit.vertical_speed"
+
+[tick]
+# Some borgs are still in their boost for the attacks they start here.
+stance = "if unit.boosts == true { \"boosting\" } else { \"airborne\" }"
+# Some brake at the same height first, and only fall once their sequence lets them.
+"memory.hangs" = "unit.mark != 0"
+speed = "unit.speed * if memory.hangs { 0.9702 } else { 0.99 }"
+vertical_speed = "if memory.hangs { 0 } else if unit.gravity == 0.0 { memory.sinking } else { unit.vertical_speed }"
+gravity = "if memory.hangs { 0 } else { borg.movement.gravity.falling }"
+drift = "if input.moves { borg.movement.jump.air_control } else { 0 }"
+
+[leave]
+vertical_speed = "if unit.grounded { 0 } else { unit.vertical_speed }"
+
+[transitions.land]
+to = "land"
+when = "unit.grounded"
+priority = 100
+is_end = true
+
+[transitions.air_jump]
+to = "air_jump"
+when = "input.jump_pressed && unit.air_jumps < borg.movement.air_jump.maximum"
+priority = 50
+
+[transitions.relaunch]
+to = "relaunch"
+when = "input.jump_pressed && unit.gauge > 0"
+priority = 50
+
+# A second push of the stick, even one made during the boost, starts another boost.
+[transitions.boost]
+to = "boost_start"
+when = "input.moves_anew && unit.gauge > 0 && unit.upper_action == \"\""
+priority = 30
+
+# A unit that touches the floor as its sequence ends lands from its fall.
+[transitions.fall]
+to = "fall"
+when = "unit.sequence_over"
+priority = 110
+is_end = true

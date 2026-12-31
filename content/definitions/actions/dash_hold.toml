@@ -1,0 +1,29 @@
+# The step lasts while its direction is held, in the pose of its mark unless this one is a clip that goes on.
+stance = "stepping"
+motion = "ground"
+
+[enter]
+jets = "[]"
+
+[tick]
+effect = "if borg.movement.raises_dust { \"slide_dust\" }"
+pace = "if unit.mark % 2 != 0 { 0.0 } else { 1.0 }"
+acceleration = "if unit.speed < memory.step.minimum_speed { 0.0 } else { unit.acceleration }"
+speed = "max(unit.speed, memory.step.minimum_speed)"
+heading = "memory.step_heading"
+facing = "memory.step_facing"
+
+[transitions.fall]
+to = "fall"
+when = "!unit.grounded"
+priority = 100
+
+[transitions.jump]
+to = "prepare_jump"
+when = "input.jump && input.jump_asked && borg.movement.dash.can_jump"
+priority = 40
+
+[transitions.end]
+to = "dash_end"
+when = "unit.ticks + 1 >= memory.step.hold_ticks || !memory.step_is_held"
+priority = 10

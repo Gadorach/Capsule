@@ -1,0 +1,6 @@
+# The names of the borgs, on their sheets.
+based_on = "borgs"
+height = 21.0
+edge = 2.5
+edge_colour = [0, 0, 0]
+is_centred = false

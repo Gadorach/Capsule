@@ -1,0 +1,24 @@
+# The challenge of the game, as it is.
+menu = "challenge"
+play = 1
+screen = "challenge"
+
+[name]
+en = "Classic"
+fr = "Classique"
+de = "Klassisch"
+ja = "ノーマル"
+
+[story]
+en = """
+The challenge of the game:
+5, 10 or 15 battles in a row."""
+fr = """
+Le défi du jeu :
+5, 10 ou 15 combats à la suite."""
+de = """
+Die Herausforderung des Spiels:
+5, 10 oder 15 Kämpfe am Stück."""
+ja = """
+ゲームの チャレンジモード。
+５、１０、１５バトルに いどめ。"""

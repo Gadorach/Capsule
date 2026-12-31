@@ -1,0 +1,57 @@
+# What a borg loads in the weapon it keeps in its hands, and that springs out each time it does.
+# `loaded` of a part gives this weapon and the ammunition it needs, what the equipment does as it is `full` or `empty`,
+# beyond which size it aims until it is large, and the share of what is left it gains in a tick.
+# A weapon that is only just taken out is empty, and its load springs out as soon as the equipment asks for it.
+
+[start]
+"memory.loads" = "#{}"
+part_changes = "#{}"
+
+[tick]
+"memory.loads" = """
+let loads = memory.loads;
+let kept = memory.kept_weapon;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("loaded") {
+        continue;
+    }
+    let rule = part.extra.loaded;
+    let load = if name in loads { loads[name] } else { #{ size: 0.0, aim: 1.0, is_empty: false } };
+    if kept.held != rule.weapon {
+        continue;
+    }
+    let leaves = false;
+    if kept.is_named {
+        let is_taken_out = kept.after != rule.weapon;
+        if kept.equipment == rule.full {
+            leaves = is_taken_out;
+            load.is_empty = false;
+        } else if kept.equipment == rule.shot {
+            leaves = true;
+            load.is_empty = false;
+        } else if kept.equipment == rule.empty {
+            load.is_empty = is_taken_out;
+        }
+    }
+    load.size += (load.aim - load.size) * rule.share;
+    if leaves || load.is_empty || unit.ammunition[rule.needs] < 1 {
+        load.size = 0.0;
+    }
+    if load.size < 1.0 {
+        load.aim = rule.aim;
+    }
+    if load.size >= rule.large {
+        load.aim = 1.0;
+    }
+    loads[name] = load;
+}
+loads
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in memory.loads.keys() {
+    changes[name] = #{ size: memory.loads[name].size };
+}
+changes
+"""

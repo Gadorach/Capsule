@@ -1,0 +1,24 @@
+# Flames appear one after the other around a place, on a ring that turns and grows with the size of the unit.
+# `extra` gives the measures of the ring for a unit of the usual size, once multiplied by the share.
+first = "spreads"
+
+[phases.spreads]
+endures = ["strikes"]
+
+[phases.spreads.enter]
+"own.share" = "projectile.extra.share * projectile.bulk"
+"own.radius" = "projectile.extra.radius * own.share"
+"own.turn" = "0.0"
+"own.flame" = "0"
+size = "projectile.size * own.share"
+
+[phases.spreads.tick]
+"own.radius" = "own.radius + projectile.extra.growth * own.share"
+"own.turn" = "own.turn + projectile.extra.turn"
+"own.way" = "forward(own.turn + 360.0 / projectile.extra.flames * own.flame)"
+leaves = "[#{ name: projectile.extra.flame, position: projectile.position + own.way * own.radius }]"
+"own.flame" = "(own.flame + 1) % projectile.extra.flames"
+
+[phases.spreads.transitions.over]
+to = "end"
+when = "projectile.phase_ticks > projectile.extra.ticks"

@@ -1,0 +1,65 @@
+# The beam of a great cannon, which stays on its muzzle, spins, and strikes along its way at every tick as long as its
+# unit goes on with its attack.
+# `extra` gives the ticks it grows and goes in, how thick it is every other tick, its turn in a tick in degrees, the
+# effects that change the lights, what strikes along it, and how far from the muzzle this starts.
+first = "holds"
+
+[phases.holds]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.holds.enter]
+is_still = "true"
+"own.start" = "projectile.random(256) * 1.40625"
+"own.size" = "0.0"
+"own.is_let_go" = "false"
+stretch = "vector(0, 0, 0)"
+effect = "projectile.extra.darkening"
+
+[phases.holds.tick]
+"own.is_let_go" = "unit.stance != \"attacking\""
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+turn = "vector(0, 0, own.start + projectile.extra.spin * projectile.ticks)"
+"own.size" = "min(projectile.phase_ticks.to_float() / projectile.extra.growth, 1.0)"
+stretch = """
+let width = own.size * if projectile.phase_ticks % 2 == 0 { 1.0 } else { projectile.extra.throb };
+vector(width, width, own.size)
+"""
+leaves = """
+let start = projectile.extra.start * own.size * projectile.scale;
+[#{
+    name: projectile.extra.strike,
+    position: projectile.home + projectile.home_direction * start,
+    direction: projectile.home_direction,
+    size: own.size,
+}]
+"""
+
+# A unit that is struck lets go of it one tick later than one that has ended its attack.
+[phases.holds.transitions.over]
+to = "goes"
+when = """
+projectile.phase_ticks > 0 && unit.stance != "attacking" && (own.is_let_go || !["hurt", "down"].contains(unit.stance))
+"""
+
+[phases.goes]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.goes.enter]
+"own.last" = "own.size"
+effect = "projectile.extra.brightening"
+
+[phases.goes.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+turn = "vector(0, 0, own.start + projectile.extra.spin * projectile.ticks)"
+stretch = """
+let size = max(own.last - projectile.phase_ticks.to_float() / projectile.extra.fading, 0.0);
+vector(size, size, own.last)
+"""
+
+[phases.goes.transitions.gone]
+to = "end"
+when = "projectile.phase_ticks >= own.last * projectile.extra.fading"

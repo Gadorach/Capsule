@@ -1,0 +1,31 @@
+# The room of the main menu behind the launcher, whose own logo is above the buttons.
+
+name = { en = "Launcher", fr = "Lanceur", de = "Launcher", ja = "ランチャー" }
+
+[scenes]
+title = { file = "stff.pzz", entry = 0 }
+room = { file = "tl00_mdl.arc" }
+logo = { file = "capsule_logo.glb" }
+
+[values]
+# The screen that comes after the launcher, which shows the same room from the same place.
+next = "opening"
+
+# The logo, whose camera shows one of its units as one of the picture of the disc.
+[values.logo]
+field_of_view = 20
+width = 640.0
+height = 480.0
+# Width of the logo, and what its gear turns by at each tick, in degrees.
+length = 1214.0
+turn = 0.75
+# How it leans towards the player, then how far it swings around that in degrees, and what the swing goes on by at each tick.
+lean = [64.0, 0.0, 0.0]
+swing = [1.5, 5.0, 0.0]
+pace = [0.9, 0.6, 0.0]
+# Where it is in a wide window: how wide, and its middle from the left and from the top.
+wide = { width = 330.0, left = 200.0, top = 76.0 }
+# The same in a high window, from the middle and in shares of the height.
+high = { width = 520.0, top = 0.26 }
+# Once the player starts the game, it goes over the picture: how far, and in how many ticks.
+leaving = { height = 260.0, ticks = 20 }

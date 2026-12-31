@@ -1,0 +1,124 @@
+# A shield that flies until it touches a unit, stays between this unit and what it aims at, and breaks once it has
+# taken enough hits.
+# `extra` gives its ticks, its first size, how much it grows in a tick, how it turns as it flies and once it guards,
+# the share of the way it goes in a tick while it grows and then, how far ahead of the unit it stays by height of this
+# unit and at most, its colour when it is struck, what its size is multiplied by when it goes away, and how it breaks.
+first = "flies"
+
+# What is not a unit stops it.
+[phases.flies]
+endures = ["strikes", "time"]
+
+[phases.flies.enter]
+is_safe = "true"
+size = "projectile.extra.first"
+
+[phases.flies.tick]
+turn = "projectile.turn + vector(0.0, projectile.extra.spin, 0.0)"
+
+[phases.flies.transitions.over]
+to = "leaves"
+when = "projectile.ticks >= projectile.extra.ticks"
+priority = 20
+
+[phases.flies.transitions.touches]
+to = "opens"
+when = "projectile.has_struck && projectile.has_host"
+priority = 10
+
+[phases.flies.transitions.stopped]
+to = "end"
+when = "projectile.has_struck"
+
+[phases.opens]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.opens.enter]
+is_still = "true"
+
+[phases.opens.tick]
+turn = "projectile.turn + vector(0.0, projectile.extra.spin, 0.0)"
+size = "min(projectile.size + projectile.extra.growth, 1.0)"
+"own.middle" = "projectile.host_position + vector(0.0, projectile.host_height * 0.5, 0.0)"
+"own.goal" = """
+own.middle + (projectile.host_aim - own.middle).normalized
+    * min(projectile.host_height * projectile.extra.ahead, projectile.extra.most_ahead)
+"""
+position = "projectile.position + (own.goal - projectile.position) * projectile.extra.first_share"
+direction = "own.middle - projectile.position"
+
+[phases.opens.transitions.over]
+to = "leaves"
+when = "projectile.ticks >= projectile.extra.ticks || !projectile.has_host"
+priority = 10
+
+[phases.opens.transitions.open]
+to = "guards"
+when = "projectile.size >= 1.0"
+
+# It shows its other side to the units of its own team.
+[phases.guards]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.guards.enter]
+is_safe = "false"
+"own.roll" = "0.0"
+
+[phases.guards.tick]
+"own.roll" = "(own.roll + projectile.extra.roll) % 360.0"
+turn = "if projectile.host_is_ally { vector(0.0, 180.0, -own.roll) } else { vector(0.0, 0.0, own.roll) }"
+"own.middle" = "projectile.host_position + vector(0.0, projectile.host_height * 0.5, 0.0)"
+"own.ahead" = "min(projectile.host_height * projectile.extra.ahead, projectile.extra.most_ahead)"
+"own.goal" = "own.middle + (projectile.host_aim - own.middle).normalized * own.ahead"
+"own.way" = "projectile.position + (own.goal - projectile.position) * projectile.extra.share - own.middle"
+position = "own.middle + own.way.normalized * own.ahead"
+direction = "own.middle - projectile.position"
+glow = """
+let glow = if projectile.is_struck { projectile.extra.flash } else { 0.0 };
+vector(glow, glow, glow)
+"""
+
+[phases.guards.transitions.over]
+to = "leaves"
+when = "projectile.ticks >= projectile.extra.ticks || !projectile.has_host"
+priority = 10
+
+[phases.guards.transitions.worn_out]
+to = "breaks"
+when = "projectile.health < 1.0"
+
+[phases.leaves]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.leaves.enter]
+is_still = "true"
+is_safe = "true"
+swing = "\"\""
+
+[phases.leaves.tick]
+size = "projectile.size * projectile.extra.shrinking"
+
+[phases.leaves.transitions.gone]
+to = "end"
+when = "projectile.size <= projectile.extra.least"
+
+[phases.breaks]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.breaks.enter]
+is_safe = "true"
+swing = "\"\""
+
+[phases.breaks.tick]
+glow = """
+let step = if projectile.phase_ticks > 0 { projectile.extra.whitening } else { 0.0 };
+projectile.glow + vector(step, step, step)
+"""
+
+[phases.breaks.leave]
+sound = "projectile.extra.sound"
+effect = "projectile.extra.shards"
+
+[phases.breaks.transitions.over]
+to = "end"
+when = "projectile.phase_ticks > projectile.extra.break_ticks"

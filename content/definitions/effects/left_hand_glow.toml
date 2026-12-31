@@ -1,0 +1,9 @@
+# The glow that always comes out of the left hand.
+shows_one = true
+again = { ticks = 5.0 }
+
+[spot]
+joint = 7
+turns_with_joint = true
+follows = true
+offset = [-7.2, -5.5, 33.5]

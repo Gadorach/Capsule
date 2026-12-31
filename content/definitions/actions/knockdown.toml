@@ -1,0 +1,104 @@
+# A hit throws the unit, which bounces until it lies down.
+stance = "hurt"
+motion = "air"
+
+[enter]
+# A unit wedged between walls is thrown up again, to a side of where it goes.
+"memory.blow" = """
+if memory.is_thrown_again {
+    let heading = unit.heading + 45.0;
+    #{ heading: heading, rise: 56.25, side: angle_between(unit.facing, heading + 180.0), across: 0.0 }
+} else {
+    #{ heading: unit.hit.heading, rise: unit.hit.rise, side: unit.hit.side, across: unit.hit.across }
+}
+"""
+"memory.is_special" = "memory.is_special && !memory.is_thrown_again"
+"memory.is_sideways" = "memory.is_sideways && !memory.is_thrown_again"
+"memory.is_low" = "if memory.is_thrown_again { memory.shows_all } else { memory.is_low }"
+"memory.push" = "if memory.is_thrown_again { 8 } else { memory.push }"
+"memory.is_forced" = "memory.is_forced && !memory.is_thrown_again"
+"memory.is_thrown_again" = "false"
+"memory.quarter" = "if memory.thaws { 0 } else { ((memory.blow.side / 90.0).round().to_int() + 4) % 4 }"
+"memory.is_behind" = "abs(memory.blow.side) > 90.0"
+sequence = """
+if memory.is_special {
+    "knockdown_4"
+} else if memory.is_sideways && memory.is_low {
+    "knockdown_" + (13 + memory.quarter)
+} else if memory.is_sideways {
+    "knockdown_" + (9 + if memory.is_behind { 2 } else { 0 } + if memory.blow.across < 0.0 { 1 } else { 0 })
+} else {
+    "knockdown_" + (memory.quarter + if memory.is_low { 5 } else { 0 })
+}
+"""
+facing = """
+if memory.is_special || memory.thaws {
+    unit.facing
+} else if memory.is_sideways && !memory.is_low {
+    turn(unit.facing, unit.facing + memory.blow.side + if memory.is_behind { 180.0 } else { 0.0 }, 1.0)
+} else {
+    turn(unit.facing, unit.facing + memory.blow.side - memory.quarter * 90.0, 1.0)
+}
+"""
+# The strength of a push is a line of a table, two lines stronger when nothing withstands the hit.
+"memory.launch" = "8.0 * (min(memory.push + if memory.is_forced { 2 } else { 0 }, 15) + 1)"
+speed = "memory.launch * cosine(memory.blow.rise)"
+vertical_speed = "memory.launch * sine(memory.blow.rise)"
+acceleration = "-0.1"
+gravity = "-1.2"
+heading = "memory.blow.heading"
+# A body thrown to its side turns while it falls.
+"memory.body_turn" = """
+if !memory.shows_all || memory.is_sideways && !memory.is_low || memory.quarter % 2 == 0 || memory.is_special {
+    0.0
+} else if (memory.quarter == 1) == memory.is_sideways {
+    90.0
+} else {
+    -90.0
+}
+"""
+"memory.turned" = "0.0"
+"memory.bounces" = "memory.is_low || !memory.is_sideways"
+"memory.lies_on_front" = "false"
+"memory.arc" = "0.0"
+
+# A body thrown across falls without any bounce.
+[tick]
+"memory.bounces" = "unit.reaction_ticks < 30 && (memory.is_low || !memory.is_sideways)"
+vertical_speed = """
+if unit.grounded && memory.bounces { unit.vertical_speed * -0.4 } else { unit.vertical_speed }
+"""
+"memory.turn_step" = "min(90.0 / max(unit.clip_length, 1.0), abs(memory.body_turn) - memory.turned)"
+"memory.turned" = "memory.turned + memory.turn_step"
+facing = "unit.facing + memory.turn_step * if memory.body_turn < 0.0 { -1.0 } else { 1.0 }"
+"memory.lies_on_front" = "unit.drive > 0.0"
+# A body thrown across points where it goes once it is stretched out, its head or its feet first.
+"memory.is_stretched" = "unit.aims && memory.is_sideways && !memory.is_low"
+"memory.arc" = """
+if memory.is_stretched {
+    let rise = if unit.tilts { -unit.vertical_speed } else { unit.vertical_speed };
+    memory.arc * 0.7 + atan(rise, unit.speed).to_degrees() * 0.3
+} else {
+    memory.arc
+}
+"""
+pitch = """
+if memory.is_stretched { -memory.arc + if unit.tilts { -90.0 } else { 90.0 } } else { unit.pitch }
+"""
+
+[leave]
+"memory.thaws" = "false"
+
+[transitions.downed]
+to = "downed"
+when = "unit.grounded && !memory.bounces"
+priority = 10
+
+# A jump in the fall puts the unit back on its feet.
+[transitions.recover]
+to = "recover_start"
+when = """
+input.jump_pressed && unit.reaction_ticks >= 30 && borg.resilience.reaction != "floating"
+    && (memory.is_low || !memory.is_sideways)
+"""
+priority = 20

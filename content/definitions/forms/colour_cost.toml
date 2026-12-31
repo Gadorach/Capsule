@@ -1,0 +1,8 @@
+fields = [
+    { at = "normal", range = [0, 9999] },
+    { at = "alternate", range = [0, 9999] },
+    { at = "gold", range = [0, 9999] },
+    { at = "silver", range = [0, 9999] },
+    { at = "crystal", range = [0, 9999] },
+    { at = "black", range = [0, 9999] },
+]

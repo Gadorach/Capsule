@@ -1,0 +1,7 @@
+# What leads to a mission that the editor tries, as the map of the campaign does.
+
+preview = { needs_game = true, is_tool = true }
+uses = ["trials", "stock_rules", "missions", "battle_names"]
+
+[values]
+next = "campaign_versus"

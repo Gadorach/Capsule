@@ -1,0 +1,176 @@
+# How the machines that shoot up to five times while the button is held do so, with the whole body when they stand and with
+# the upper one when they move.
+# `shot_rest` is the ticks from a shot to the next one, which each of them gives.
+based_on = "single_shots"
+
+[plans.shot]
+after_shot = "aim_again"
+
+[[plans.shot.stages]]
+name = "aim"
+sequence = "shot_0"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+pace = { marked = 0.0 }
+exits = [
+    { mark = "any", aimed = true, to = ["fire"] },
+    { mark = "any", unaimed_ticks = 30, to = ["fire"] },
+]
+
+# After a shot of the upper body.
+[[plans.shot.stages]]
+name = "aim_again"
+like = "aim"
+sequence = "shot_1"
+
+[[plans.shot.stages]]
+name = "again"
+sequence = "shot_1"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+pace = { marked = 0.0 }
+exits = [
+    { mark = "any", aimed = true, to = ["fire"] },
+    { mark = "any", unaimed_ticks = 20, to = ["fire"] },
+]
+
+[[plans.shot.stages]]
+name = "fire"
+glide = 0.95
+keeps_ground = true
+start = { fires = "shot" }
+exits = [
+    { moves = true, over = "end" },
+    { jumps = true, over = "end" },
+    { finished = true, over = "end" },
+    { to = ["rest"] },
+]
+
+[[plans.shot.stages]]
+name = "rest"
+glide = 0.95
+keeps_ground = true
+exits = [
+    { ticks = "shot_rest", held = true, mark = "negative", lacks = "shot", over = "end" },
+    { ticks = "shot_rest", held = true, mark = "negative", times = 4, airborne = true, over = "shot_in_air", to = ["aim_again"] },
+    { ticks = "shot_rest", held = true, mark = "negative", times = 4, to = ["again"] },
+    { ticks = "shot_rest", held = true, mark = "negative", over = "end" },
+    { moves = true, over = "end" },
+    { jumps = true, over = "end" },
+    { finished = true, over = "end" },
+]
+
+# The upper body shoots while the legs go on.
+[plans.shot_moving]
+after_shot = "aim_again"
+recovery = 0
+
+[[plans.shot_moving.stages]]
+name = "aim"
+sequence = "shot_4"
+sequences = { running = "shot_2", boosting = "shot_6", dash_forward = "shot_8", dash_side = "shot_10", dash_back = "shot_12", dash_other_side = "shot_14", dash_end = "shot_0" }
+turns = "always"
+turn_speed = "aim"
+pace = { marked = 0.0, after_blending = true }
+exits = [
+    { behind = true, stances = ["airborne", "boosting"], over = "shot_behind_in_boost" },
+    { behind = true, over = "shot" },
+    { mark = "any", aimed = true, to = ["fire"] },
+    { mark = "any", unaimed_ticks = 20, to = ["fire"] },
+]
+
+# After a shot of the whole body.
+[[plans.shot_moving.stages]]
+name = "aim_again"
+like = "again"
+sequence = "shot_5"
+sequences = { running = "shot_3", boosting = "shot_7", dash_forward = "shot_9", dash_side = "shot_11", dash_back = "shot_13", dash_other_side = "shot_15", dash_end = "shot_1" }
+
+[[plans.shot_moving.stages]]
+name = "again"
+sequence = "shot_5"
+sequences = { running = "shot_3", boosting = "shot_7", dash_forward = "shot_9", dash_side = "shot_11", dash_back = "shot_13", dash_other_side = "shot_15", dash_end = "shot_1" }
+turns = "always"
+turn_speed = "aim"
+start = { blend_ticks = 4, waits = true, blends_once = true }
+pace = { marked = 0.0, after_blending = true }
+exits = [
+    { behind = true, stances = ["airborne", "boosting"], over = "shot_behind_in_boost", to = ["aim_again"] },
+    { behind = true, over = "shot", to = ["aim_again"] },
+    { mark = "any", aimed = true, to = ["fire"] },
+    { mark = "any", unaimed_ticks = 20, to = ["fire"] },
+]
+
+[[plans.shot_moving.stages]]
+name = "fire"
+turns = "always"
+start = { fires = "shot" }
+exits = [
+    { moves = true, over = "end" },
+    { finished = true, over = "end" },
+    { to = ["rest"] },
+]
+
+[[plans.shot_moving.stages]]
+name = "rest"
+turns = "always"
+exits = [
+    { ticks = "shot_rest", held = true, mark = "negative", lacks = "shot", over = "end" },
+    { ticks = "shot_rest", held = true, mark = "negative", times = 4, stances = ["standing", "landing"], over = "shot", to = ["aim_again"] },
+    { ticks = "shot_rest", held = true, mark = "negative", times = 4, to = ["again"] },
+    { ticks = "shot_rest", held = true, mark = "negative", over = "end" },
+    { moves = true, over = "end" },
+    { finished = true, over = "end" },
+    { ticks = "shot_rest", to = ["wait"] },
+]
+
+# It looks at its target no more until the next shot.
+[[plans.shot_moving.stages]]
+name = "wait"
+exits = [
+    { held = true, mark = "negative", lacks = "shot", over = "end" },
+    { held = true, mark = "negative", times = 4, stances = ["standing", "landing"], over = "shot", to = ["aim_again"] },
+    { held = true, mark = "negative", times = 4, to = ["again"] },
+    { held = true, mark = "negative", over = "end" },
+    { moves = true, over = "end" },
+    { finished = true, over = "end" },
+]
+
+[plans.shot_in_step]
+like = "shot_moving"
+recovery = 0
+
+[plans.shot_in_air]
+like = "shot_moving"
+recovery = 0
+
+[plans.shot_behind_in_boost]
+after_shot = "aim_again"
+
+[[plans.shot_behind_in_boost.stages]]
+name = "aim"
+sequence = "shot_6"
+legs_clip = "drop"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+pace = { marked = 0.0, after_blending = true }
+exits = [
+    { mark = "any", aimed = true, to = ["fire"] },
+    { mark = "any", ticks = 30, to = ["fire"] },
+]
+
+[[plans.shot_behind_in_boost.stages]]
+name = "aim_again"
+like = "aim"
+sequence = "shot_7"
+legs_clip = "drop"
+
+[[plans.shot_behind_in_boost.stages]]
+name = "fire"
+heading = "kept"
+start = { fires = "shot", over = "rest_in_air" }

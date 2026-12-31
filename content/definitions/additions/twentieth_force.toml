@@ -1,0 +1,9 @@
+# Taking what is before the first cell of the box, which the original does with an empty cell and which changes borgs
+# into others once the last force is shown.
+is_on = true
+
+[name]
+en = "20th force glitch"
+fr = "Glitch de la 20e force"
+de = "Glitch der 20. Einheit"
+ja = "20ばんめのフォース"

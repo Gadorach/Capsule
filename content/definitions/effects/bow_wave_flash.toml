@@ -1,0 +1,3 @@
+# The wave in front of a unit when something strikes it.
+struck_spot = "whole"
+keeps_size = true

@@ -1,0 +1,317 @@
+# Nothing links the pieces of its body, which come late when it moves, and fly apart while its weapon is away.
+routines = ["loose_parts", "scattered_parts"]
+
+# Its pieces: it shoots its right hand.
+[parts]
+sword = { layout = "clear_part", changes = { part = 17, joint = 7, translation = [-15.0, -5.0, 0.0] } }
+chest = { layout = "clear_part", changes = { part = 8, joint = 3, is_followed = true, extra = { tumbling = [0.0, 11.25] } } }
+hips = { layout = "clear_part", changes = { part = 13, joint = 13, is_followed = true, extra = { loose = 0.4, tumbling = [0.0, 11.25] } } }
+left_arm = { layout = "clear_part", changes = { part = 9, joint = 5, is_followed = true, extra = { loose = 0.6, tumbling = [0.0, 11.25] } } }
+left_forearm = { layout = "clear_part", changes = { part = 10, joint = 6, is_followed = true, extra = { loose = 0.7, tumbling = [0.0, 11.25] } } }
+left_hand = { layout = "clear_part", changes = { part = 2, joint = 7, is_followed = true, extra = { loose = 0.8, tumbling = [11.25, 0.0] } } }
+right_arm = { layout = "clear_part", changes = { part = 11, joint = 9, is_followed = true, extra = { loose = 0.6, tumbling = [0.0, 11.25] } } }
+left_thigh = { layout = "clear_part", changes = { part = 14, joint = 14, is_followed = true, extra = { loose = 0.6, tumbling = [11.25, 0.0] } } }
+left_shin = { layout = "clear_part", changes = { part = 15, joint = 15, is_followed = true, extra = { loose = 0.8, tumbling = [11.25, 0.0] } } }
+left_foot = { layout = "clear_part", changes = { part = 16, joint = 16, is_followed = true, extra = { loose = 0.85, tumbling = [11.25, 0.0] } } }
+right_thigh = { layout = "clear_part", changes = { part = 14, joint = 17, is_followed = true, extra = { loose = 0.6, tumbling = [11.25, 0.0] } } }
+right_shin = { layout = "clear_part", changes = { part = 15, joint = 18, is_followed = true, extra = { loose = 0.8, tumbling = [11.25, 0.0] } } }
+right_foot = { layout = "clear_part", changes = { part = 16, joint = 19, is_followed = true, extra = { loose = 0.85, tumbling = [11.25, 0.0] } } }
+right_forearm = { layout = "clear_part", changes = { part = 12, joint = 10, drawn = { needs = { ammunition = "shot", count = 1 } }, is_followed = true, extra = { loose = 0.7, tumbling = [0.0, 11.25] } } }
+right_hand = { layout = "clear_part", changes = { part = 5, joint = 11, drawn = { needs = { ammunition = "shot", count = 1 } }, is_followed = true, extra = { loose = 0.8, tumbling = [11.25, 0.0] } } }
+
+# How its pieces fly apart: while its special waits for its weapon, and in its celebration.
+[extra.scattering]
+sequence = "special_1"
+weapon = "sword"
+celebration = "victory"
+signal = 0
+fastest_fall = 10000.0
+flights = [
+    [21.0, 0.0, 24.0, -1.2],
+    [18.0, 0.0, 13.5, -0.9],
+    [15.0, 0.0, 18.0, -1.2],
+    [12.0, 0.0, 12.0, -0.9],
+]
+
+# Its actions, by role.
+[actions]
+shot = "planned_arm_shot"
+shot_moving = "planned_arm_shot"
+shot_in_air = "planned_arm_shot"
+near = "planned_strike"
+near_in_step = "planned_strike"
+near_landing = "planned_strike"
+near_in_air = "planned_strike"
+near_in_boost = "planned_strike"
+special = "planned_special"
+special_in_air = "planned_special"
+
+# It waits for the weapon it has thrown.
+[extra.closed_without]
+shot = ["shot"]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "thrown_lance", volleys = [[0]], takes = [["right_forearm", "right_hand"]], gives_back = true }
+special = { table = "thrown_sword", volleys = [[0]], is_free = true, takes = [["sword"]] }
+
+# The upper body draws its weapon and throws it, as many times as the button is pressed again.
+[plans.shot]
+raises_dust = false
+covers_legs = true
+needs = "shot"
+recovery = 0
+
+[[plans.shot.stages]]
+sequence = "shot_0"
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+exits = [{ aimed = true }, { ticks = 30 }]
+
+[[plans.shot.stages]]
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+exits = [{ finished = true, has = "shot" }, { finished = true, to = ["rest"] }]
+
+[[plans.shot.stages]]
+name = "draw"
+sequence = "shot_1"
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+exits = [{ mark = "positive" }]
+
+[[plans.shot.stages]]
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+start = { fires = "shot" }
+exits = [{ mark = "negative", attacks = true, has = "shot", to = ["draw"] }, { finished = true }]
+
+[[plans.shot.stages]]
+name = "rest"
+sequence = "shot_2"
+exits = [{ finished = true }]
+
+[plans.shot_moving]
+needs = "shot"
+recovery = 0
+like = "shot"
+
+[plans.shot_in_air]
+needs = "shot"
+recovery = 0
+like = "shot"
+
+# It slides to its target, then strikes as it lunges, twice when the button is pressed again.
+[plans.near]
+range = "near"
+
+[[plans.near.stages]]
+sequence = "near_0"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near.stages]]
+turns = "always"
+start = { way_ticks = 20 }
+damping = 0.95
+pace = { marked = 0.0 }
+exits = [{ ticks = 20 }, { reach = 300 }]
+
+[[plans.near.stages]]
+name = "strike"
+turns = "aims"
+start = { way_ticks = 20, way_share = 1.5, blind_share = 1, driven = true, after_blending = true }
+damping = 0.9
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "end" }]
+
+[[plans.near.stages]]
+like = "strike"
+sequence = "near_1"
+start = { way_ticks = 20, way_share = 1.5, blind_share = 1, driven = true, after_blending = true }
+
+# It slides further and strikes once.
+[plans.near_landing]
+range = "near"
+
+[[plans.near_landing.stages]]
+sequence = "near_2"
+turns = "always"
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_landing.stages]]
+turns = "aims"
+start = { way_ticks = 20, way = "farthest" }
+damping = 0.95
+pace = { marked = 0.0 }
+exits = [{ ticks = 20 }, { reach = 500 }]
+
+[[plans.near_landing.stages]]
+turns = "aims"
+damping = 0.9
+exits = [{ finished = true }]
+
+# It goes half of the way to its target, slows down, then strikes.
+[plans.near_in_step]
+range = "near"
+follows_way = true
+
+[[plans.near_in_step.stages]]
+sequence = "near_3"
+turns = "always"
+stands = true
+pace = { usual = 0.0 }
+exits = [{ aimed = true, moves_at_once = true }, { ticks = 60, moves_at_once = true }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+start = { way_ticks = 20, way_share = 0.5, way = "farthest_gap" }
+pace = { marked = 0.0 }
+exits = [{ ticks = 1 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+pace = { marked = 0.0 }
+exits = [{ ticks = 20 }, { reach = 300 }, { blind = true }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+damping = 0.9
+pace = { marked = 0.25 }
+exits = [{ ticks = 7 }]
+
+[[plans.near_in_step.stages]]
+turns = "aims"
+damping = 0.9
+exits = [{ finished = true }]
+
+# It flies straight to its target, slows down, then strikes as it flies on.
+[plans.near_in_air]
+range = "near_in_air"
+range_in_space = true
+recovery = 1
+
+[[plans.near_in_air.stages]]
+sequence = "near_4"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+flight = { speed = 40 }
+pace = { blended = 0.0 }
+exits = [{ ticks = 20 }, { gap = 600 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+damping = 0.8
+start = { weighs = true }
+exits = [{ mark = "any" }]
+
+[[plans.near_in_air.stages]]
+tilts = true
+start = { thrust = 40, falls = true }
+damping = 0.95
+exits = [{ landed = true, mark = "negative", over = "land" }, { finished = true, recovery = 0 }]
+
+# It flies straight to its target as its weapon spins in its hand.
+[plans.near_in_boost]
+range = "near_in_air"
+recovery = 1
+
+[[plans.near_in_boost.stages]]
+sequence = "near_5"
+turns = "always"
+pitches = "always"
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_boost.stages]]
+turns = "always"
+pitches = "always"
+flight = { speed = 40 }
+pace = { linked = 0.0, linked_ticks = 30 }
+twirl = { joint = 7, turn = -67.5, during = "linked", sound = { name = 11, ticks = 8 } }
+exits = [{ ticks = 20 }, { gap = 800 }]
+
+[[plans.near_in_boost.stages]]
+start = { speed_share = 0.25 }
+damping = 0.95
+falls_when_free = true
+cuts_rise = true
+pace = { linked = 0.0, linked_ticks = 30 }
+twirl = { joint = 7, turn = -67.5, during = "linked", sound = { name = 11, ticks = 8 } }
+exits = [{ landed = true, mark = "negative", over = "land" }, { finished = true, recovery = 0 }]
+
+# It rises and throws its weapon with all its strength, then falls.
+[plans.special]
+raises_dust = false
+recovery = 1
+
+[[plans.special.stages]]
+name = "draw"
+sequence = "special_0"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+start = { plays_at_once = true, vertical_speed = 40 }
+damping = 0.9
+exits = [{ mark = "positive", to = ["throw"] }]
+
+[[plans.special.stages]]
+name = "draw_in_air"
+like = "draw"
+sequence = "special_0"
+start = { plays_at_once = true }
+keeps_ground = true
+
+[[plans.special.stages]]
+name = "throw"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+damping = 0.9
+start = { fires = "special" }
+is_untouchable = true
+exits = [{ mark = "negative" }]
+
+[[plans.special.stages]]
+turns = "always"
+turn_speed = "aim"
+is_untouchable = true
+exits = [{ finished = true, stops = true }]
+
+[[plans.special.stages]]
+sequence = "special_1"
+start = { speed = 0, vertical_speed = 0, gravity = 0, sound = 216 }
+pace = { usual = 0.0 }
+is_untouchable = true
+exits = [{ whole = ["sword"] }, { ticks = 600 }]
+
+[[plans.special.stages]]
+exits = [{ ticks = 45 }]
+
+[[plans.special.stages]]
+start = { falls = true }
+exits = [{ landed = true, over = "land" }, { ticks = 75, recovery = 0 }]
+
+[plans.special_in_air]
+recovery = 1
+like = "special"
+first = "draw_in_air"

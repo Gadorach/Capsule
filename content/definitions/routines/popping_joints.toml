@@ -1,0 +1,33 @@
+# Joints that pop out of the body, beyond their size and then back to it, for some numbers of the equipment.
+# `borg.extra.popping` gives for each joint the numbers that let it out, the others taking it back at once,
+# except 0 which leaves it as it is.
+
+[start]
+"memory.popping" = "#{ equipment: 0, joints: #{} }"
+
+[tick]
+"memory.popping" = """
+let rule = borg.extra.popping;
+let popping = memory.popping;
+let is_new = unit.equipment != popping.equipment && unit.equipment != 0;
+popping.equipment = unit.equipment;
+for joint in rule.joints.keys() {
+    let state = if joint in popping.joints { popping.joints[joint] } else { #{ size: 0.0, goal: 0.0 } };
+    if is_new {
+        state.goal = if unit.equipment in rule.joints[joint] { rule.beyond } else { 0.0 };
+    }
+    state.size += (state.goal - state.size) * rule.share;
+    if state.goal > 1.0 && state.size >= state.goal * rule.reached {
+        state.goal = 1.0;
+    }
+    popping.joints[joint] = state;
+}
+popping
+"""
+joint_sizes = """
+let sizes = unit.joint_sizes;
+for joint in memory.popping.joints.keys() {
+    sizes[joint] = memory.popping.joints[joint].size;
+}
+sizes
+"""

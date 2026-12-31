@@ -1,0 +1,44 @@
+//! The editor of the menus, which writes what it changes into the game, and the files of the player into a mod.
+
+mod contents_panels;
+mod definition_folder;
+mod edit_draft;
+mod edit_writer;
+mod edited_mod;
+mod editor_error;
+mod editor_folders;
+mod editor_question;
+mod editor_request;
+mod editor_view;
+mod file_watch;
+mod listed_definition;
+mod menu_editor;
+mod music_label;
+mod music_panel;
+mod new_pieces;
+mod picture_canvas;
+mod picture_files;
+mod picture_shelf;
+mod pictures_panel;
+mod piece_panel;
+mod pieces;
+mod screen_files;
+mod space;
+
+pub use definition_folder::DefinitionFolder;
+use edit_draft::EditDraft;
+use edit_writer::EditWriter;
+pub use edited_mod::EditedMod;
+pub use editor_error::EditorError;
+pub use editor_folders::EditorFolders;
+pub use editor_question::EditorQuestion;
+pub use editor_request::{EditorRequest, NextScreen};
+pub use editor_view::EditorView;
+use file_watch::FileWatch;
+pub use menu_editor::MenuEditor;
+use music_panel::MusicPanel;
+use picture_canvas::PictureCanvas;
+pub use picture_files::{copy_name, file_identifier, identifier, read_picture, write_picture};
+use picture_shelf::{PictureShelf, ShelvedPicture};
+use pictures_panel::{PicturesPanel, PicturesRequest};
+use piece_panel::PiecePanel;

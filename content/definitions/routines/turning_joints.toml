@@ -1,0 +1,27 @@
+# Joints that lie at an angle of their own, or turn all the time.
+# `borg.extra.turning_joints` gives for each joint its angles in `at`, tilt, turn and roll,
+# and the degrees it turns by in a tick in `by`.
+
+[start]
+joint_angles = """
+let angles = #{};
+for joint in borg.extra.turning_joints.keys() {
+    let rule = borg.extra.turning_joints[joint];
+    angles[joint] = if rule.contains("at") { rule.at } else { [0.0, 0.0, 0.0] };
+}
+angles
+"""
+
+[tick]
+joint_angles = """
+let angles = unit.joint_angles;
+for joint in borg.extra.turning_joints.keys() {
+    let rule = borg.extra.turning_joints[joint];
+    if rule.contains("by") {
+        for axis in 0..3 {
+            angles[joint][axis] = (angles[joint][axis] + rule.by[axis]) % 360.0;
+        }
+    }
+}
+angles
+"""

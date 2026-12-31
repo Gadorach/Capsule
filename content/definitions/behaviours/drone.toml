@@ -1,0 +1,208 @@
+# A part of a body that leaves it, goes to its target, shoots from several places around it, then comes back.
+# `extra` gives the place it goes out to, the ticks it glides from one place to another, how it flies and turns,
+# the angles of the places around a target by pairs, up or down then around, the distance it stays at,
+# how many times it shoots, what it shoots, the ammunition this takes, and the ticks before and after each shot.
+first = "goes_out"
+
+[phases.goes_out]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.goes_out.enter]
+is_still = "true"
+"own.away" = "vector(projectile.extra.away[0], projectile.extra.away[1], projectile.extra.away[2])"
+"own.ammunition" = "if projectile.extra.ammunition == 1 { \"shot\" } else { \"special\" }"
+"own.way" = "projectile.direction * projectile.speed"
+"own.speed" = "projectile.speed"
+"own.period" = "projectile.extra.period"
+"own.rounds" = "projectile.extra.rounds"
+"own.around" = "-1"
+
+[phases.goes_out.tick]
+"own.share" = "(projectile.extra.glide + 1 - projectile.phase_ticks) / projectile.extra.glide.to_float()"
+position = "projectile.at_home(own.away).towards(projectile.position, own.share)"
+direction = "projectile.home_direction.towards(projectile.direction, own.share)"
+
+[phases.goes_out.transitions.over]
+to = "flies"
+when = "projectile.phase_ticks > projectile.extra.glide"
+
+# It first goes the way it left, and turns halfway to its target from time to time.
+[phases.flies]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.flies.enter]
+"own.goes" = "true"
+"own.arrives" = "false"
+
+[phases.flies.tick]
+"own.goes" = """
+projectile.has_target && !projectile.is_outside && projectile.phase_ticks + 1 < projectile.extra.flight
+"""
+"own.speed" = """
+if own.goes {
+    min(own.speed + projectile.extra.acceleration * projectile.scale, projectile.extra.fastest * projectile.scale)
+} else {
+    own.speed
+}
+"""
+"own.turns" = "own.goes && own.period <= 1"
+"own.period" = """
+if own.turns { projectile.extra.period } else if own.goes { own.period - 1 } else { own.period }
+"""
+"own.heading" = "if own.way.length > 0.0 { own.way.normalized } else { vector(0, 1, 0) }"
+"own.way" = """
+if own.turns {
+    (own.heading + (projectile.target_point - projectile.position).normalized) * 0.5
+} else {
+    own.heading
+}
+"""
+position = "if own.goes { projectile.position + own.way * own.speed } else { projectile.position }"
+"own.arrives" = """
+own.goes && (projectile.target_point - projectile.position).length - projectile.target_radius
+    <= projectile.extra.reach * projectile.scale
+"""
+direction = """
+if projectile.has_target {
+    raised_to(projectile.direction, projectile.target_point - projectile.position, projectile.extra.turn)
+} else {
+    projectile.direction
+}
+"""
+
+[phases.flies.transitions.there]
+to = "circles"
+when = "own.arrives"
+
+[phases.flies.transitions.lost]
+to = "returns"
+when = "!own.goes"
+
+# It glides to another place around its target.
+[phases.circles]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.circles.enter]
+"own.next" = "projectile.random(16)"
+"own.around" = "if own.next == own.around { (own.next + 1) % 16 } else { own.next }"
+"own.angles" = "(projectile.extra.set * 16 + own.around) * 2"
+"own.side" = """
+turned_around(
+    turned_around(vector(0, 0, 1), vector(1, 0, 0), projectile.extra.around[own.angles]),
+    vector(0, 1, 0),
+    projectile.extra.around[own.angles + 1]
+)
+"""
+"own.start" = "projectile.position"
+"own.goal" = "projectile.position"
+
+[phases.circles.tick]
+"own.goal" = """
+if projectile.has_target {
+    projectile.target_point + own.side * (projectile.target_hip_height * 2.0 + projectile.extra.distance)
+} else {
+    own.goal
+}
+"""
+"own.share" = "(projectile.extra.glide - 1 - projectile.phase_ticks) / projectile.extra.glide.to_float()"
+position = "own.goal.towards(own.start, own.share)"
+direction = """
+if projectile.has_target {
+    raised_to(projectile.direction, projectile.target_point - projectile.position, projectile.extra.turn)
+} else {
+    projectile.direction
+}
+"""
+
+[phases.circles.transitions.there]
+to = "shoots"
+when = "projectile.phase_ticks >= projectile.extra.glide"
+
+# Without ammunition or hit points it goes back at once.
+[phases.shoots]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.shoots.tick]
+"own.fires" = "projectile.phase_ticks + 1 == projectile.extra.aim"
+"own.has_ammunition" = "unit.ammunition[own.ammunition] > 0"
+"own.rounds" = "if own.fires && !own.has_ammunition { 0 } else { own.rounds }"
+spends = "if own.fires && own.has_ammunition { own.ammunition } else { \"\" }"
+leaves = "if own.fires && own.has_ammunition { [projectile.extra.fires] } else { [] }"
+direction = """
+if projectile.has_target {
+    raised_to(projectile.direction, projectile.target_point - projectile.position, projectile.extra.turn)
+} else {
+    projectile.direction
+}
+"""
+
+[phases.shoots.transitions.beaten]
+to = "returns"
+when = "projectile.health < 1.0"
+priority = 10
+
+[phases.shoots.transitions.over]
+to = "rests"
+when = "projectile.phase_ticks >= projectile.extra.aim"
+
+[phases.rests]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.rests.leave]
+"own.rounds" = "own.rounds - 1"
+
+[phases.rests.transitions.again]
+to = "circles"
+when = "projectile.phase_ticks >= projectile.extra.rest && own.rounds > 1"
+priority = 10
+
+[phases.rests.transitions.over]
+to = "returns"
+when = "projectile.phase_ticks >= projectile.extra.rest"
+
+[phases.returns]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.returns.enter]
+"own.arrives" = "false"
+
+[phases.returns.tick]
+"own.speed" = """
+min(own.speed + projectile.extra.acceleration * projectile.scale, projectile.extra.fastest * projectile.scale)
+"""
+"own.gap" = "projectile.at_home(vector(0, 0, 0)) - projectile.position"
+"own.arrives" = "own.gap.length <= projectile.extra.near * projectile.scale"
+"own.heading" = "if own.way.length > 0.0 { own.way.normalized } else { vector(0, 1, 0) }"
+"own.way" = "if own.arrives { own.way } else { (own.heading + own.gap.normalized) * 0.5 }"
+position = "if own.arrives { projectile.position } else { projectile.position + own.way * own.speed }"
+direction = """
+raised_to(projectile.direction, vector(unit.x, unit.y, unit.z) - projectile.position, projectile.extra.turn)
+"""
+
+[phases.returns.transitions.there]
+to = "comes_back"
+when = "own.arrives"
+
+[phases.comes_back]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.comes_back.tick]
+"own.share" = "(projectile.extra.glide - projectile.phase_ticks) / projectile.extra.glide.to_float()"
+position = "projectile.at_home(own.away).towards(projectile.position, own.share)"
+direction = "projectile.home_direction.towards(projectile.direction, own.share)"
+
+[phases.comes_back.transitions.over]
+to = "settles"
+when = "projectile.phase_ticks >= projectile.extra.glide"
+
+[phases.settles]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.settles.tick]
+"own.share" = "(projectile.extra.glide - projectile.phase_ticks) / projectile.extra.glide.to_float()"
+position = "projectile.home.towards(projectile.position, own.share)"
+direction = "projectile.home_direction.towards(projectile.direction, own.share)"
+
+[phases.settles.transitions.over]
+to = "end"
+when = "projectile.phase_ticks >= projectile.extra.glide"

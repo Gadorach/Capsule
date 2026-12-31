@@ -1,0 +1,5 @@
+[chains]
+skirt_1 = { kind = "skirt", table = "witch_skirts", first = 0, joints = 2, walls = { table = "witch_skirt_walls", record = 0 } }
+skirt_2 = { kind = "skirt", table = "witch_skirts", first = 2, joints = 2, walls = { table = "witch_skirt_walls", record = 1 } }
+skirt_3 = { kind = "skirt", table = "witch_skirts", first = 4, joints = 2, walls = { table = "witch_skirt_walls", record = 2 } }
+skirt_4 = { kind = "skirt", table = "witch_skirts", first = 6, joints = 2, walls = { table = "witch_skirt_walls", record = 3 } }

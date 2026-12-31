@@ -1,0 +1,56 @@
+based_on = "pl0000"
+
+# Share of the turn of its upper body that is left at each tick once its shot is over.
+[extra]
+torso_kept = 0.5
+# It has no power to use.
+always_closed = ["special"]
+
+# Nothing stays in its hands.
+[parts]
+blade = { remove = true }
+sheathed_blade = { remove = true }
+second_blade = { remove = true }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "thrown", volleys = [[0x0]] }
+slash = { table = "flying_slash", volleys = [[0x33]], changes = { from_level = 9 } }
+second_slash = { table = "flying_slash", volleys = [[0x34]], changes = { from_level = 9 } }
+# Nothing leaves when it uses its power.
+special = { remove = true }
+
+[plans.near_in_step]
+range = "near"
+like = "near"
+
+# It flies straight to its target, slows down to draw its weapon, then strikes at full speed.
+[plans.near_in_air]
+range = "near_in_air"
+recovery = 1
+
+[[plans.near_in_air.stages]]
+sequence = "near_8"
+turns = "always"
+pitches = "always"
+dives_before = 100
+heading = "target"
+flight = { speed = 30 }
+pace = { marked = 0.0 }
+exits = [{ ticks = 20 }, { gap = 250 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+heading = "target"
+start = { speed_share = 0.08333333 }
+pace = { marked = 0.0 }
+exits = [{ ticks = 10 }]
+
+[[plans.near_in_air.stages]]
+turns = "aims"
+heading = "target"
+start = { thrust = 30 }
+damping = 0.95
+falls_when_free = true
+cuts_rise = true
+exits = [{ landed = true, mark = "negative", over = "land" }, { finished = true, over = "end" }]

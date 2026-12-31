@@ -1,0 +1,100 @@
+based_on = "girl_near"
+routines = ["kept_weapon", "drawn_weapons", "usual_hand"]
+
+# What it shows besides its body.
+[parts]
+sword = { layout = "cannon_girl_sword", changes = { part = 9 } }
+plate = { layout = "cannon_girl_plate", record = 0x0, changes = { part = 10 } }
+second_plate = { layout = "cannon_girl_plate", record = 0x1, changes = { part = 10 } }
+
+# Its actions, by role.
+[actions]
+special = "planned_special"
+special_in_air = "planned_special"
+
+# Its strikes in the air follow one another, which moves the places of the others.
+[attacks]
+strike_in_step = "near_6"
+strike_in_step_again = "near_7"
+strike_in_boost = "near_8"
+strike_landing = "near_9"
+
+# It vanishes and goes through its target.
+[plans.special]
+dash_effect = "none"
+range = "special"
+recovery = 4
+
+[[plans.special.stages]]
+sequence = "special_2"
+sequences = { airborne = "special_4", boosting = "special_4" }
+turns = "always"
+pitches = "always"
+tilts = true
+clip_stays = true
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+clip_stays = true
+glide = 0.95
+exits = [{ link = "any" }, { finished = true }]
+
+[[plans.special.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+clip_stays = true
+glide = 0.95
+glow = "blink"
+is_untouchable = true
+exits = [{ finished = true }]
+
+[[plans.special.stages]]
+is_hidden = true
+clip_stays = true
+is_untouchable = true
+tilts = true
+start = { thrust = 100, sound = 242 }
+trail = { name = "after_image", first_delay = 20 }
+damping = 0.95
+exits = [{ ticks = 10 }]
+
+[[plans.special.stages]]
+sequence = "special_3"
+sequences = { airborne = "special_5", boosting = "special_5" }
+tilts = true
+pitch_damping = 0.9
+start = { speed = 0, vertical_speed = 0, falls = true, sound = 242, glow = "short_fade" }
+touch_camera = "attack_from_below"
+exits = [
+    { landed = true, mark = "negative", over = "land", recovery = 16 },
+    { finished = true, over = "end" },
+]
+
+[plans.special_in_air]
+like = "special"
+range = "special"
+recovery = 4
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+after_image = { table = "placed_swing", volleys = [[7]] }
+
+[chains]
+hair = { kind = "scarf", table = "cannon_hair", joints = 2 }
+ribbon = { kind = "scarf", table = "cannon_hair", first = 2, joints = 3 }
+
+# When its left hand stays the usual one.
+[extra.usual_hand]
+weapons = [1, 4]
+
+# The weapon it has at first, which it keeps until its sequences name another one, and the numbers that name none.
+[extra.kept_weapon]
+first = 2
+none = [0, 255]
+others = [{ weapon = 1, equipment = 4, number = 4 }, { weapon = 5, equipment = 1, number = 6 }]

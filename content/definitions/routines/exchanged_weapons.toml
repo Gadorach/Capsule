@@ -1,0 +1,94 @@
+# Weapons that take the place of one another, one at a time.
+# `borg.extra.exchange` names the part for each number of the equipment, an empty name being none.
+# The one that goes away shrinks, then the next one springs out: it aims beyond its size until it is large,
+# then at its size, by a share of what is left. The ones in `drops` appear high above, and fall once they are large.
+
+[start]
+"memory.exchange" = """
+#{ shown: "", equipment: -1, springs: false, size: 0.0, aim: 1.0, height: 0.0, fall: 0.0, gravity: 0.0, sound: () }
+"""
+part_changes = """
+let changes = #{};
+for name in borg.extra.exchange.parts {
+    if name != "" {
+        changes[name] = #{ size: 0.0 };
+    }
+}
+changes
+"""
+
+[tick]
+"memory.exchange" = """
+let rule = borg.extra.exchange;
+let exchange = memory.exchange;
+exchange.sound = ();
+if unit.equipment != exchange.equipment {
+    exchange.equipment = unit.equipment;
+    exchange.springs = false;
+}
+let asked = rule.parts[unit.equipment];
+if asked == "" {
+    exchange.size -= rule.shrinking;
+    if exchange.size <= 0.0 {
+        exchange.size = 0.0;
+        exchange.shown = "";
+    }
+} else {
+    if !(asked in rule.drops) {
+        exchange.height = 0.0;
+    }
+    if exchange.springs {
+        exchange.shown = asked;
+        if exchange.size > rule.large {
+            exchange.aim = 1.0;
+            if asked in rule.drops {
+                exchange.fall = 0.0;
+                exchange.gravity = rule.drops[asked].gravity;
+            }
+        }
+        exchange.size += (exchange.aim - exchange.size) * rule.share;
+    } else if exchange.shown == asked {
+        exchange.springs = true;
+    } else {
+        if exchange.shown != "" {
+            exchange.size -= rule.shrinking;
+        }
+        if exchange.size <= 0.0 {
+            exchange.size = 0.0;
+            exchange.aim = rule.aim;
+            exchange.springs = true;
+            if asked in rule.drops {
+                exchange.height = rule.drops[asked].height;
+                exchange.fall = 0.0;
+                exchange.gravity = 0.0;
+                exchange.sound = rule.drops[asked].starts;
+            }
+        }
+    }
+}
+if exchange.shown != "" {
+    exchange.fall += exchange.gravity;
+    exchange.height += exchange.fall;
+    if exchange.height < 0.0 {
+        exchange.height = 0.0;
+        exchange.fall = 0.0;
+        exchange.gravity = 0.0;
+        exchange.sound = rule.drops[exchange.shown].lands;
+    }
+}
+exchange
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.extra.exchange.parts {
+    if name == "" {
+        continue;
+    }
+    let translation = borg.parts[name].translation;
+    translation[1] += memory.exchange.height;
+    let size = if name == memory.exchange.shown { memory.exchange.size } else { 0.0 };
+    changes[name] = #{ translation: translation, size: size };
+}
+changes
+"""
+sound = "memory.exchange.sound"

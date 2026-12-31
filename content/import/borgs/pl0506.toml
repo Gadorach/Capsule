@@ -1,0 +1,101 @@
+based_on = ["roaming_guns", "stamped_ring"]
+
+# What it shows besides its body.
+[parts]
+first_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x4 }
+second_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x5 }
+third_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x6 }
+fourth_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x7 }
+
+# The hits never wear its poise.
+[extra]
+withstands = "always"
+
+# Its actions, by role.
+[actions]
+fuse = "fuse_in_silence"
+shot = "planned_strike"
+shot_moving = "planned_strike"
+shot_in_air = "planned_strike"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+special = { table = "roaming_gun", volleys = [[[0, 4]], [[0, 5]], [[0, 6]], [[0, 7]]], is_free = true, first_there = true, takes = [["first_engine"], ["second_engine"], ["third_engine"], ["fourth_engine"]] }
+right_blast = { table = "charge_beam", volleys = [[3]] }
+left_blast = { table = "charge_beam", volleys = [[6]] }
+second_right_blast = { table = "charge_beam", volleys = [[4]] }
+second_left_blast = { table = "charge_beam", volleys = [[7]] }
+last_right_blast = { table = "charge_beam", volleys = [[5]] }
+last_left_blast = { table = "charge_beam", volleys = [[8]] }
+
+# It turns to where the stick is held while its cannons shoot one after the other.
+[plans.shot]
+raises_dust = false
+recovery = 20
+
+[[plans.shot.stages]]
+sequence = "shot_0"
+sequences = { airborne = "shot_1", boosting = "shot_1" }
+steers = { like = "run" }
+fall_limit = 5.0
+glide = 0.95
+start = { speed = 0, vertical_speed = 0, falls = true }
+exits = [{ mark = "positive", lacks = "shot", over = "end" }, { mark = "positive" }]
+
+[[plans.shot.stages]]
+pace = { usual = 0.0 }
+steers = { like = "run" }
+fall_limit = 5.0
+glide = 0.95
+start = { spends = "shot" }
+exits = [{ ticks = 1 }]
+
+[[plans.shot.stages]]
+name = "volley"
+pace = { usual = 0.0 }
+steers = { like = "run" }
+fall_limit = 5.0
+glide = 0.95
+start = { fires = "right_blast" }
+exits = [{ ticks = 11 }]
+
+[[plans.shot.stages]]
+like = "volley"
+start = { fires = "left_blast" }
+
+[[plans.shot.stages]]
+like = "volley"
+start = { fires = "second_right_blast" }
+
+[[plans.shot.stages]]
+like = "volley"
+start = { fires = "second_left_blast" }
+
+[[plans.shot.stages]]
+like = "volley"
+start = { fires = "last_right_blast" }
+
+[[plans.shot.stages]]
+like = "volley"
+start = { fires = "last_left_blast" }
+
+[[plans.shot.stages]]
+steers = { like = "run" }
+fall_limit = 5.0
+glide = 0.95
+exits = [{ finished = true, ticks = 55, over = "stand" }]
+
+[plans.shot_moving]
+like = "shot"
+recovery = 20
+
+[plans.shot_in_air]
+like = "shot"
+recovery = 20
+
+# Where it goes to become one with the other half of the dragon.
+[fusion]
+place = { heights = 0.2, faces_target = true }
+
+[chains]
+tail = { kind = "tail", table = "machine_dragon_tails", first = 0, joints = 5, clearance = 100 }

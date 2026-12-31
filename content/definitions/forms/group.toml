@@ -1,0 +1,10 @@
+kind = "groups"
+order = 4
+shows = ["borgs[0]", "borgs[1]", "borgs[2]"]
+
+[start]
+values = { borgs = ["pl0100"] }
+
+[[pages]]
+name = "group"
+fields = [{ at = "borgs" }]

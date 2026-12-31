@@ -1,0 +1,38 @@
+# The unit fires its engines again in the air.
+clip = "air_jump_start"
+stance = "airborne"
+motion = "air"
+is_limited = true
+
+[enter]
+"memory.jump_rest" = "borg.movement.jump.rest_ticks"
+gauge = "unit.gauge - borg.movement.gauge.jetpack_start_cost"
+vertical_speed = "unit.vertical_speed + borg.movement.air_jump.speed"
+jets = "if borg.movement.is_on_jets { [0] } else { [] }"
+
+[tick]
+gauge = "unit.gauge - borg.movement.gauge.jetpack_tick_cost"
+"memory.lean" = "if input.moves { borg.movement.jetpack.angle } else { 0 }"
+acceleration = "borg.movement.jetpack.thrust * sine(memory.lean)"
+gravity = "borg.movement.jetpack.thrust * cosine(memory.lean) + borg.movement.gravity.rising"
+speed = "if input.moves { unit.speed } else { unit.speed * 0.98 }"
+facing = "if input.moves { turn(unit.facing, input.heading, borg.movement.jetpack.turn_rate) } else { unit.facing }"
+heading = "unit.facing"
+
+[leave]
+"memory.falls_as" = "\"second_fall\""
+
+[transitions.boost]
+to = "boost_start"
+when = "input.moves_anew && unit.gauge > 0 && unit.upper_action == \"\""
+priority = 30
+
+[transitions.rise]
+to = "relaunch_rise"
+when = "unit.sequence_over"
+priority = 20
+
+[transitions.fall]
+to = "fall"
+when = "!input.jump || unit.gauge <= 0"
+priority = 10

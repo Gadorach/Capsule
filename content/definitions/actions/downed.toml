@@ -1,0 +1,50 @@
+# The unit lies on the ground until it is over or until it is asked to do something.
+stance = "down"
+
+[enter]
+effect = "\"landing_dust\""
+# A body that is stiff faces the other way when it falls on its other side.
+facing = """
+if unit.mark == 1 && ["turning", "facing", "reversed"].contains(borg.resilience.roll) {
+    unit.facing + 180.0
+} else {
+    unit.facing
+}
+"""
+sequence = "if memory.lies_on_front { \"downed_3\" } else { \"downed_2\" }"
+speed = "unit.speed * 0.5"
+pitch = "0"
+tilt = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+sound = "borg.sounds.fall"
+
+[tick]
+speed = "unit.speed * 0.95"
+"memory.is_asked" = "input.moves || input.jump || input.attack || input.special"
+
+[transitions.slip]
+to = "slip"
+when = "!unit.grounded"
+priority = 100
+
+[transitions.roll]
+to = "roll"
+when = "input.moves && borg.resilience.roll == \"repeated\""
+priority = 20
+
+[transitions.drift]
+to = "drift"
+when = "input.moves && borg.resilience.roll == \"drifting\""
+priority = 20
+
+[transitions.turn_up]
+to = "turn_up"
+when = "input.moves"
+priority = 15
+
+[transitions.get_up]
+to = "get_up"
+when = "unit.sequence_finished || memory.is_asked"
+priority = 10

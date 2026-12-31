@@ -1,0 +1,5 @@
+id = "modes"
+name = { en = "Modes", fr = "Modes", de = "Modi", ja = "モード" }
+version = "1.0.0"
+description = { en = "New ways to play, each with its own rules, from the main menu.", fr = "De nouvelles façons de jouer, chacune avec ses règles." }
+is_on = false

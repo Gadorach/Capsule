@@ -1,0 +1,13 @@
+# Actions it shares.
+based_on = "fire_dragon"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+foot_ring = { table = "foot_ring", volleys = [[3]] }
+other_foot_ring = { table = "foot_ring", volleys = [[3]] }
+shot = { table = "fireball", volleys = [[5]] }
+special = { table = "dragon_breath", volleys = [[5]], ammunition = "special" }
+gathered_fire = { table = "dragon_burst", volleys = [[9]] }
+
+[chains]
+tail = { kind = "tail", table = "dragon_tails", first = 5, joints = 5, clearance = 50 }

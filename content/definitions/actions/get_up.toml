@@ -1,0 +1,24 @@
+stance = "down"
+
+[enter]
+sequence = "if memory.lies_on_front { \"downed_5\" } else { \"downed_4\" }"
+facing = "unit.facing + if borg.resilience.roll == \"reversed\" { 180.0 } else { 0.0 }"
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+speech = "\"recovery\""
+
+# Once on its feet, it can be hit again.
+[leave]
+safe_ticks = "0"
+
+[transitions.end]
+to = "idle"
+when = "unit.sequence_finished"
+priority = 10
+
+[transitions.slip]
+to = "slip"
+when = "!unit.grounded"
+priority = 100

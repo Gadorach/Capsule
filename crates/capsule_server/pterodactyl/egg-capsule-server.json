@@ -1,0 +1,42 @@
+{
+    "_comment": "DO NOT EDIT: FILE GENERATED AUTOMATICALLY BY PTERODACTYL PANEL - PTERODACTYL.IO",
+    "meta": {
+        "version": "PTDL_v2",
+        "update_url": null
+    },
+    "exported_at": "2026-12-29T12:00:00+00:00",
+    "name": "Capsule",
+    "author": "eggs@example.com",
+    "description": "Serveur en ligne de Capsule : comptes, amis, classement et tournois. Les joueurs le trouvent sans adresse, et les combats se jouent d'un joueur à l'autre. Tout est dans le dossier data : le garder, c'est garder les comptes.",
+    "features": null,
+    "docker_images": {
+        "Debian": "ghcr.io/ptero-eggs/yolks:debian"
+    },
+    "file_denylist": [],
+    "startup": "./capsule-server --data=data --port={{SERVER_PORT}}",
+    "config": {
+        "files": "{}",
+        "startup": "{\n    \"done\": \"the server is ready\"\n}",
+        "logs": "{}",
+        "stop": "stop"
+    },
+    "scripts": {
+        "installation": {
+            "script": "#!/bin/bash\n# Unpacks the server from the archive dropped in the files of the server, or from DOWNLOAD_URL.\nset -euo pipefail\n\nARCHIVE=\"Capsule-Server-Linux.tar.gz\"\ncd /mnt/server\n\nif [ -n \"${DOWNLOAD_URL:-}\" ]; then\n    echo \"Downloading the server...\"\n    curl --fail --silent --show-error --location --retry 3 --output \"${ARCHIVE}.part\" \"${DOWNLOAD_URL}\"\n    mv \"${ARCHIVE}.part\" \"${ARCHIVE}\"\nfi\n\nif [ ! -f \"${ARCHIVE}\" ]; then\n    echo \"No ${ARCHIVE} yet: upload it to the files of the server, then reinstall.\"\n    exit 0\nfi\n\n# An archive that cannot be read must not cost the server that is already there.\ntar -tzf \"${ARCHIVE}\" > /dev/null\n\nrm -f capsule-server\n# What the server keeps stays as it is, its key and its accounts above all.\ntar --no-same-owner --no-same-permissions --skip-old-files -xzf \"${ARCHIVE}\"\nrm -f \"${ARCHIVE}\"\nchmod +x capsule-server\n\necho \"Server installed.\"\n",
+            "container": "ghcr.io/ptero-eggs/installers:debian",
+            "entrypoint": "bash"
+        }
+    },
+    "variables": [
+        {
+            "name": "Adresse de l'archive",
+            "description": "Vide : déposer Capsule-Server-Linux.tar.gz dans les fichiers, puis réinstaller.",
+            "env_variable": "DOWNLOAD_URL",
+            "default_value": "",
+            "user_viewable": false,
+            "user_editable": false,
+            "rules": "nullable|url|max:500",
+            "field_type": "text"
+        }
+    ]
+}

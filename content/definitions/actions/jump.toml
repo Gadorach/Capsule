@@ -1,0 +1,48 @@
+clip = "jump"
+stance = "airborne"
+motion = "air"
+is_limited = true
+
+[enter]
+air_jumps = "unit.air_jumps + 1"
+acceleration = "0"
+gravity = "borg.movement.gravity.rising"
+"memory.jump_rest" = "borg.movement.jump.rest_ticks"
+"memory.action_time" = "0.0"
+"memory.length" = "if input.jump { borg.movement.jump.held_ticks } else { borg.movement.jump.short_ticks }"
+speed = """
+let speed = if input.moves { borg.movement.jump.forward_speed } else { 0.0 };
+if input.jump { speed } else { speed * 0.8 }
+"""
+vertical_speed = "borg.movement.jump.speed - unit.gravity * memory.length"
+"memory.target" = "if input.moves { input.heading } else { unit.facing }"
+"memory.angle" = "abs(angle_between(unit.facing, memory.target))"
+"memory.turn_ticks" = "borg.movement.walk.turn_ticks[direction(memory.angle, 5)]"
+heading = "memory.target"
+sound = "if borg.movement.is_on_jets { () } else { \"jump\" }"
+jets = "if borg.movement.is_on_jets { [0] } else { [] }"
+
+[tick]
+# The bigger the unit has grown, the longer its jump lasts.
+"memory.action_time" = "memory.action_time + unit.clip_time"
+facing = "approach(unit.facing, memory.target, memory.angle / memory.turn_ticks * unit.clip_time)"
+drift = "if input.moves { borg.movement.jump.air_control } else { 0 }"
+
+[leave]
+"memory.falls_as" = "\"fall\""
+
+[transitions.boost]
+to = "boost_start"
+when = "input.moves_anew && unit.gauge > 0 && unit.upper_action == \"\""
+priority = 30
+
+[transitions.fall]
+to = "fall"
+when = "memory.action_time >= memory.length"
+priority = 10
+
+# Only the borgs with wings have this step.
+[transitions.soar_dash]
+to = "soar_dash"
+when = "input.moves_anew"
+priority = 31

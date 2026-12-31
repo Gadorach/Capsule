@@ -1,0 +1,25 @@
+# A bubble that rises and turns in a ball around its unit, until it gets out of it or the ball is over.
+# `extra` gives the radius of the ball, where the bubble starts from its centre, what it rises by in a tick,
+# its first angle, what it turns by in a tick and the share of it that is seen.
+first = "rises"
+
+[phases.rises]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.rises.enter]
+is_still = "true"
+direction = "vector(0, 0, 1)"
+opacity = "projectile.extra.opacity"
+"own.way" = "projectile.extra.way"
+"own.angle" = "projectile.extra.angle"
+turn = "vector(0, own.angle, 0)"
+
+[phases.rises.tick]
+"own.way" = "own.way + vector(0, projectile.extra.rise, 0)"
+"own.angle" = "own.angle + projectile.extra.spin"
+position = "projectile.link_place + own.way"
+turn = "vector(0, own.angle, 0)"
+
+[phases.rises.transitions.out]
+to = "end"
+when = "own.way.length >= projectile.extra.reach || !memory.keeps_bubbles"

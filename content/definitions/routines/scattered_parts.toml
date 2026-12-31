@@ -1,0 +1,66 @@
+# Parts that fly apart and fall while nothing holds them: as long as a sequence waits for the weapon it has thrown, or from
+# a call of the scripts to the end of the celebration.
+# The unit has no shadow from the throw on, unless it keeps it.
+# A part gives in `tumbling` the angles around X and Y it turns by in each tick, and `extra.scattering` how they fly: their
+# speed, what it gains in each tick, their speed up and what it gains; `keeps_shadow` in it leaves the shadow.
+
+[start]
+"memory.scattered" = "#{}"
+
+[tick]
+"memory.scattered" = """
+let scattered = memory.scattered;
+let places = unit.part_places;
+let rule = borg.extra.scattering;
+let waits = rule.contains("weapon") && unit.sequence == rule.sequence && unit.missing_parts.contains(rule.weapon);
+let celebrates = unit.role == rule.celebration && (unit.signals.contains(rule.signal) || scattered.len() > 0);
+if !waits && !celebrates {
+    scattered.clear();
+}
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !(waits || celebrates) || !part.contains("extra") || !part.extra.contains("tumbling") {
+        continue;
+    }
+    if scattered.contains(name) {
+        let piece = scattered[name];
+        piece.speed += piece.gain;
+        piece.rise = max(piece.rise + piece.fall, -rule.fastest_fall);
+        piece.place += piece.way * piece.speed + vector(0.0, piece.rise, 0.0);
+        piece.turned = [piece.turned[0] + part.extra.tumbling[0], piece.turned[1] + part.extra.tumbling[1], 0.0];
+        scattered[name] = piece;
+    } else if places.contains(name) {
+        let place = places[name].place;
+        let flight = rule.flights[unit.random(rule.flights.len())];
+        scattered[name] = #{
+            place: place,
+            way: (place - unit.position).level.normalized,
+            facing: unit.facing,
+            turned: [0.0, 0.0, 0.0],
+            speed: flight[0],
+            gain: flight[1],
+            rise: flight[2],
+            fall: flight[3],
+        };
+    }
+}
+scattered
+"""
+hides_shadow = """
+let rule = borg.extra.scattering;
+let has_thrown = rule.contains("weapon") && unit.role.starts_with("special") && unit.missing_parts.contains(rule.weapon);
+!rule.contains("keeps_shadow") && (has_thrown || memory.scattered.len() > 0)
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in changes.keys() {
+    if changes[name].contains("place") && !memory.scattered.contains(name) {
+        changes.remove(name);
+    }
+}
+for name in memory.scattered.keys() {
+    let piece = memory.scattered[name];
+    changes[name] = #{ place: piece.place, joint_rotation: [0.0, piece.facing, 0.0], rotation: piece.turned };
+}
+changes
+"""

@@ -1,0 +1,83 @@
+based_on = ["girl_near"]
+routines = ["kept_weapon", "gliding_parts", "turning_parts"]
+
+# What it shows besides its body.
+[parts]
+spinner = { layout = "string_spinner", record = 0x0, changes = { translation = [-50.0, 0.0, 0.0], drawn = { weapons = [0, 1, 3] } } }
+spinner_blade = { layout = "string_spinner", record = 0x1, changes = { translation = [-50.0, 0.0, 0.0], drawn = { weapons = [0, 1, 3] } } }
+
+# Its actions, by role.
+[actions]
+special = "planned_special"
+special_in_air = "planned_special"
+
+# It throws its top, then catches it.
+[plans.special]
+raises_dust = false
+recovery = 16
+
+[[plans.special.stages]]
+sequence = "shot_16"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+start = { blend_ticks = 8, waits = true }
+exits = [{ mark = "positive" }]
+
+[[plans.special.stages]]
+glide = 0.95
+keeps_ground = true
+exits = [{ link = "positive", has = "special" }, { finished = true, over = "end" }]
+
+[[plans.special.stages]]
+sequence = "shot_18"
+glide = 0.95
+keeps_ground = true
+exits = [{ finished = true }]
+
+[plans.special_in_air]
+recovery = 16
+
+[[plans.special_in_air.stages]]
+sequence = "shot_17"
+turns = "always"
+pitches = "always"
+tilts = true
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+start = { blend_ticks = 8, waits = true }
+exits = [{ mark = "positive" }]
+
+[[plans.special_in_air.stages]]
+name = "wait"
+glide = 0.95
+keeps_ground = true
+falls_when_free = true
+tilts = true
+marked_pitch_damping = 0.9
+exits = [
+    { link = "positive", has = "special", to = ["catch"] },
+    { landed = true, mark = "negative", over = "land", recovery = 8 },
+    { finished = true, over = "end" },
+]
+
+[[plans.special_in_air.stages]]
+name = "catch"
+like = "wait"
+sequence = "shot_19"
+keeps_ground = true
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+special = { table = "strung_top", volleys = [[[0, 0]]], gives_back = true }
+
+# What its sequences launch.
+[launches]
+special = { call = 1 }
+
+# The weapon it has at first, which it keeps until its sequences name another one, and the numbers that name none.
+[extra.kept_weapon]
+first = 3
+none = [0, 255]

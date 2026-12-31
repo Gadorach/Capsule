@@ -1,0 +1,66 @@
+# What every mode shares.
+
+# The screens of a mode, from the one that lists them.
+[screens]
+choice = "mode_choice"
+players = "mode_players"
+join = "mode_join"
+camp = "mode_camp"
+opening = "mode_versus"
+battle = "mode_battle"
+invasion = "mode_invasion"
+reward = "mode_reward"
+end = "mode_end"
+
+# The name under which the player keeps the runs and the records.
+[memory]
+name = "modes"
+# What the content has to know of the things that a run names, by what holds their names.
+named = { borg = "borgs", shown = "borgs", commander = "commanders", stage = "stages" }
+
+# The battles: times of the day a stage can have, one of which is drawn, and the ticks after which one is lost.
+[battle]
+times = 3
+ticks = 18000
+# Most borgs of a force.
+slots = 30
+
+# The borgs that are drawn.
+[draw]
+colour = "normal"
+# Those that no force has.
+never = ["pl0f06", "pl0f03", "pl0e04"]
+
+[texts]
+waves = { en = "Wave {0}", fr = "Vague {0}", de = "Welle {0}", ja = "ウェーブ {0}" }
+battles = { en = "Battle {0}", fr = "Combat {0}", de = "Kampf {0}", ja = "バトル {0}" }
+territories = { en = "Territory {0}", fr = "Territoire {0}", de = "Gebiet {0}", ja = "エリア {0}" }
+record = { en = "Record: {0}", fr = "Record : {0}", de = "Rekord: {0}", ja = "きろく {0}" }
+no_record = { en = "Not played yet", fr = "Pas encore joué", de = "Noch nicht gespielt", ja = "まだ あそんでいない" }
+goes_on = { en = "Under way: {0}", fr = "En cours : {0}", de = "Läuft: {0}", ja = "とちゅう {0}" }
+boss = { en = "A boss is coming!", fr = "Un boss arrive !", de = "Ein Boss kommt!", ja = "ボスがくる！" }
+rivals = { en = "Enemies: level {0}", fr = "Ennemis : niveau {0}", de = "Gegner: Stufe {0}", ja = "てき レベル {0}" }
+player = { en = "Player {0}", fr = "Joueur {0}", de = "Spieler {0}", ja = "プレイヤー{0}" }
+player_mark = { en = "P{0}", fr = "J{0}", de = "S{0}", ja = "P{0}" }
+story = { en = "Play #{0}", fr = "Play #{0}", de = "Play #{0}" }
+restarts = { en = "X: start again", fr = "X : recommencer", de = "X: neu anfangen", ja = "X さいしょから" }
+against = { en = "{0} against {1}", fr = "{0} contre {1}", de = "{0} gegen {1}", ja = "{0} たい {1}" }
+champion = { en = "Champion: {0}", fr = "Champion : {0}", de = "Champion: {0}", ja = "チャンピオン {0}" }
+out = { en = "Out: {0}", fr = "Éliminé : {0}", de = "Ausgeschieden: {0}", ja = "はいたい {0}" }
+locked = { en = "Opens with Play #{0}", fr = "S'ouvre au Play #{0}", de = "Ab Play #{0}", ja = "Play {0}から あそべる" }
+
+# The rounds of a tournament, from the first one to the victory.
+places = [
+    { en = "First round", fr = "Huitièmes de finale", de = "Achtelfinale", ja = "１かいせん" },
+    { en = "Quarter-finals", fr = "Quarts de finale", de = "Viertelfinale", ja = "じゅんじゅんけっしょう" },
+    { en = "Semi-finals", fr = "Demi-finales", de = "Halbfinale", ja = "じゅんけっしょう" },
+    { en = "Final", fr = "Finale", de = "Finale", ja = "けっしょう" },
+    { en = "Champion", fr = "Champion", de = "Champion", ja = "チャンピオン" },
+]
+
+# What each reward is, where a mode has several of them.
+[texts.kinds]
+borg = { en = "New borg", fr = "Nouveau borg", de = "Neuer Borg", ja = "あたらしいボーグ" }
+team = { en = "+1 level for all", fr = "+1 niveau pour tous", de = "+1 Stufe für alle", ja = "ぜんいん レベル＋１" }
+lost = { en = "Back in the team", fr = "Retour dans l'équipe", de = "Zurück im Team", ja = "チームにもどる" }
+training = { en = "Training", fr = "Entraînement", de = "Training", ja = "トレーニング" }

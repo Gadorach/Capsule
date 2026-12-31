@@ -1,0 +1,26 @@
+# Copies of a weapon that whirls, all around the joint that holds it, as the equipment says by the bits of its number.
+# A part gives in `whirled` its angle around the vertical, the bits that show it and those that keep it as clear as it can
+# be, how clear this is, and how much of this it loses in a tick without them.
+
+[start]
+part_changes = "#{}"
+
+[tick]
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("whirled") {
+        continue;
+    }
+    let rule = part.extra.whirled;
+    let is_shown = (unit.equipment & rule.showing) != 0;
+    let opacity = if name in changes { changes[name].opacity } else { rule.opacity };
+    if is_shown {
+        opacity = if (unit.equipment & rule.keeping) != 0 { rule.opacity } else { max(opacity - rule.fading, 0.0) };
+    }
+    let size = if is_shown && opacity > 0.0 { 1.0 } else { 0.0 };
+    changes[name] = #{ vertical_turn: rule.turn, opacity: opacity, size: size };
+}
+changes
+"""

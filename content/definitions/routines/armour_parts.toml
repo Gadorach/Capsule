@@ -1,0 +1,59 @@
+# Pieces of armour that settle on the body one after the other, and weapons that come out of it.
+# `armour` of a part gives the ticks it waits for, and how it comes: it `falls` in place, `appears` or `springs`.
+# Then `shown` gives its growth in a tick, along each of its axes, for the bits of the equipment:
+# it goes away by `hiding` with none of them, and at once unless the part `held_by` is the one it names.
+
+[start]
+"memory.armour" = "#{ ticks: 0.0, sizes: #{} }"
+
+[tick]
+"memory.armour" = """
+let armour = memory.armour;
+armour.ticks += unit.tempo;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("armour") {
+        continue;
+    }
+    let rule = part.extra.armour;
+    let grown = armour.ticks - max(rule.delay, 1.0);
+    let size = [0.0, 0.0, 0.0];
+    if grown >= 0.0 {
+        let share = min(grown / rule.growing, 1.0);
+        if rule.comes == "falls" {
+            size = [share, max(rule.stretch * (1.0 - share), 1.0), share];
+        } else if rule.comes == "appears" {
+            size = [1.0, 1.0, 1.0];
+        } else {
+            size = [share, share, share];
+        }
+    }
+    if rule.contains("shown") && (rule.comes == "drawn" || grown > rule.growing) {
+        size = if armour.sizes.contains(name) { armour.sizes[name] } else { size };
+        if unit.equipment < 128 {
+            let growth = [-rule.hiding, -rule.hiding, -rule.hiding];
+            for bits in rule.shown {
+                if (unit.equipment & bits.bit) != 0 {
+                    growth = bits.growth;
+                    break;
+                }
+            }
+            for axis in 0..3 {
+                size[axis] = max(0.0, min(size[axis] + growth[axis] * unit.tempo, 1.0));
+            }
+        }
+        if rule.contains("held_by") && unit.shown_parts[rule.held_by.part] != rule.held_by.shows {
+            size = [0.0, 0.0, 0.0];
+        }
+    }
+    armour.sizes[name] = size;
+}
+armour
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in memory.armour.sizes.keys() {
+    changes[name] = #{ size: memory.armour.sizes[name] };
+}
+changes
+"""

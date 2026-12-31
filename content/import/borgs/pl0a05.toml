@@ -1,0 +1,12 @@
+based_on = "pl0a00"
+
+[parts]
+sword = { remove = true }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x1d]] }
+
+# It shoots once at a time.
+[extra.strafe]
+shots = 1

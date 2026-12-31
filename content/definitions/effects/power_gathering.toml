@@ -1,0 +1,16 @@
+# Streaks of light that rush to a unit from every side while it shows its power.
+scene = { file = "efct00_mdl.arc" }
+goes_on = true
+keeps_axes = true
+keeps_size = true
+spot = { joint = "head" }
+
+[[gathers]]
+piece = 43
+count = 128
+first_distances = [100.0, 5200.0]
+distances = [2500.0, 5050.0]
+speed = 150.0
+lengths = [320.0, 2870.0]
+widths = [400.0, 1100.0]
+appearing = 0.1

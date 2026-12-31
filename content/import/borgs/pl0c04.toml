@@ -1,0 +1,211 @@
+# Its body leans with the ground.
+support = [150.0, 150.0]
+# The camera moves away during its special.
+second_views = ["special"]
+
+# Its great cannon.
+[projectiles.special_charged]
+table = "great_light"
+volleys = [[0]]
+is_free = true
+
+# What it shows besides its body.
+[parts]
+shell = { layout = "joint_part", table = "cannon_shells", record = 0x0, changes = { drawn = { growth = 0.1, returns = { after = 10 } } } }
+second_shell = { layout = "joint_part", table = "cannon_shells", record = 0x1, changes = { drawn = { growth = 0.1, returns = { after = 10 } } } }
+
+# Its sequences that go on when their attack lets them.
+[continuations]
+special_0 = 1
+special_1 = 1
+
+# Its actions, by role.
+[actions]
+shot = "barrage"
+shot_moving = "barrage"
+shot_in_air = "barrage"
+special = "planned_special"
+special_in_air = "planned_special"
+special_charged = "planned_special"
+special_charged_in_air = "planned_special"
+
+# The mortar on its turret, and the launchers behind it that rise when it shoots on the ground.
+[guns.standing]
+joints = [
+    { joint = 4, holder = 2, pitch = [-90.0, 33.75], largest_turn = 2.109375, lift = { projectile = "shot", last_turn = 3.1640625 }, is_secondary = true, is_remembered = true },
+    { joint = 7, holder = 2, pitch = [-90.0, 0.0], largest_turn = 5.625, lift = {}, followers = [8] },
+]
+
+[guns.flying]
+joints = [
+    { joint = 4, holder = 2, pitch = [-90.0, 33.75], largest_turn = 2.109375, lift = { projectile = "shot", last_turn = 3.1640625 }, is_secondary = true, is_remembered = true },
+    { joint = 7, holder = 2, pitch = [0.0, 0.0], lift = {}, followers = [8] },
+]
+
+[guns.turret]
+joints = [
+    { joint = 2, holder = 1, yaw = [0.0, 0.0], pitch = [-45.0, 45.0], speed = 0.2 },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+other_shot = { table = "cannon_missile", volleys = [[[0, 0]], [[0, 1]]], ammunition = "shot", takes = [["shell"], ["second_shell"]] }
+shot = { table = "lobbed", volleys = [[0x3], [0x4], [0x5], [0x6]] }
+special = { table = "beam", volleys = [[0x4, 0x5, 0x6, 0x7]] }
+
+# What its actions read.
+[extra.barrage]
+shots = 12
+held_shots = 400
+period = 6
+other_period = 21
+rest = 10
+# In the air it keeps a part of its speeds, sideways and upwards.
+damping = 0.98
+vertical_damping = 0.96
+ground = { sequence = "shot_0", gun = "standing", steers_like = "run" }
+air = { sequence = "shot_1", gun = "flying", steers_like = "jetpack" }
+
+# Its four beams leave at once.
+[[plans.special.stages]]
+sequence = "shot_0"
+steers = { like = "run" }
+exits = [{}]
+
+[[plans.special.stages]]
+start = { fires = "special" }
+exits = [{ ticks = 10, over = "end" }]
+
+# In the air it keeps 0.98 of its speed and 0.96 of its climb at each tick.
+[plans.special_in_air]
+keeps_speed = true
+
+[[plans.special_in_air.stages]]
+sequence = "shot_1"
+steers = { like = "jetpack" }
+heading = "kept"
+motion = "air"
+start = { acceleration = 0, gravity = 0 }
+damping = 0.96
+braking = 1.0208333
+exits = [{}]
+
+[[plans.special_in_air.stages]]
+heading = "kept"
+motion = "air"
+start = { fires = "special" }
+damping = 0.96
+braking = 1.0208333
+exits = [{ ticks = 10, over = "fall" }]
+
+# It aims its great cannon, whose shot pushes it back.
+# It does not fall when the floor ends under it: it goes on as it does in the air.
+[[plans.special_charged.stages]]
+held_sound = "held_08"
+sequence = "special_0"
+gun = "turret"
+start = { fires = "special_charged" }
+exits = [
+    { airborne = true, to = ["aims_without_floor"] },
+    { gun_aimed = true, finished = true },
+    { ticks = 60, finished = true },
+]
+
+[[plans.special_charged.stages]]
+held_sound = "held_05"
+name = "recoils"
+heading = "back"
+start = { goes_on = true, speed = 40, acceleration = -1.5 }
+exits = [
+    { finished = true, over = "end" },
+    { airborne = true, to = ["recoils_without_floor"] },
+    { mark = 0, to = ["stands"] },
+    { speed = 4, to = ["slides"] },
+]
+
+[[plans.special_charged.stages]]
+held_sound = "held_05"
+name = "slides"
+heading = "back"
+start = { speed = 4, acceleration = 0 }
+exits = [
+    { finished = true, over = "end" },
+    { airborne = true, to = ["slides_without_floor"] },
+    { mark = 0, to = ["stands"] },
+]
+
+[[plans.special_charged.stages]]
+held_sound = "held_05"
+name = "stands"
+stands = true
+exits = [{ finished = true, over = "end" }, { airborne = true, to = ["stands_without_floor"] }]
+
+[[plans.special_charged.stages]]
+held_sound = "held_08"
+name = "aims_in_air"
+sequence = "special_1"
+heading = "kept"
+motion = "air"
+gun = "turret"
+start = { fires = "special_charged", acceleration = 0, gravity = 0 }
+damping = 0.96
+braking = 1.0208333
+exits = [
+    { gun_aimed = true, finished = true, to = ["recoils_in_air"] },
+    { ticks = 60, finished = true, to = ["recoils_in_air"] },
+]
+
+[[plans.special_charged.stages]]
+name = "aims_without_floor"
+like = "aims_in_air"
+sequence = "special_1"
+start = { acceleration = 0, gravity = 0 }
+exits = [
+    { gun_aimed = true, finished = true, to = ["recoils_in_air"] },
+    { attack_ticks = 60, finished = true, to = ["recoils_in_air"] },
+]
+
+[[plans.special_charged.stages]]
+held_sound = "held_05"
+name = "recoils_in_air"
+heading = "back"
+motion = "air"
+start = { goes_on = true, speed = 40, acceleration = -1.5, vertical_speed = 0 }
+exits = [{ finished = true, over = "fall" }, { mark = 0, to = ["drifts"] }, { speed = 4, to = ["slides_in_air"] }]
+
+[[plans.special_charged.stages]]
+name = "recoils_without_floor"
+like = "recoils_in_air"
+start = { step_clip = "special_1", blend_ticks = 10, waits = false, vertical_speed = 0, gravity = 0 }
+
+[[plans.special_charged.stages]]
+held_sound = "held_05"
+name = "slides_in_air"
+heading = "back"
+motion = "air"
+start = { speed = 4, acceleration = 0, gravity = 0 }
+exits = [{ finished = true, over = "fall" }, { mark = 0, to = ["drifts"] }]
+
+[[plans.special_charged.stages]]
+name = "slides_without_floor"
+like = "slides_in_air"
+start = { step_clip = "special_1", blend_ticks = 10, waits = false, speed = 4, acceleration = 0, gravity = 0 }
+
+[[plans.special_charged.stages]]
+held_sound = "held_05"
+name = "drifts"
+heading = "back"
+motion = "air"
+start = { acceleration = 0 }
+damping = 0.98
+exits = [{ finished = true, over = "fall" }]
+
+[[plans.special_charged.stages]]
+name = "stands_without_floor"
+like = "drifts"
+start = { step_clip = "special_1", blend_ticks = 10, waits = false, speed = 0, acceleration = 0, gravity = 0 }
+
+[plans.special_charged_in_air]
+keeps_speed = true
+like = "special_charged"
+first = "aims_in_air"

@@ -1,0 +1,50 @@
+//! What each side of a battle can count on: its borgs, those that come later and its energy.
+
+mod arrival;
+mod battle_event;
+mod battle_outcome;
+mod burst_state;
+mod bursting;
+mod deployment;
+mod forces;
+mod further_levels;
+mod fusing;
+mod fusion;
+mod last_blow;
+mod plan_draw;
+mod squad;
+mod squad_order;
+mod standing_still;
+mod standstill;
+mod start_place;
+mod team_state;
+mod time_stop;
+mod unit_orders;
+mod unit_slot;
+mod unit_spawn;
+mod unit_tally;
+mod wave_colour;
+mod wave_track;
+
+pub use battle_event::BattleEvent;
+pub use battle_outcome::BattleOutcome;
+pub use burst_state::BurstState;
+pub use forces::Forces;
+pub(super) use further_levels::FurtherLevels;
+pub use last_blow::LastBlow;
+pub use plan_draw::draw_groups;
+pub use start_place::{Formation, StartPlace};
+pub use team_state::TeamState;
+pub(super) use time_stop::TimeStop;
+pub use unit_orders::UnitOrders;
+pub use unit_spawn::UnitSpawn;
+pub use unit_tally::UnitTally;
+
+pub(super) use arrival::Arrival;
+pub(super) use fusion::Fusion;
+pub(super) use squad::Squad;
+use squad_order::SquadOrder;
+pub(super) use standstill::Standstill;
+pub(super) use unit_slot::{NextBorg, ReplacedUnit, SlotOwner, UnitSlot};
+pub(super) use wave_colour::WaveColour;
+pub(super) use wave_track::{WaveMoment, WaveTrack};

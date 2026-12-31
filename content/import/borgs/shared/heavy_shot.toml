@@ -1,0 +1,53 @@
+# A shot of the whole body, once its button has been held long enough.
+[actions]
+shot_charged = "planned_shot"
+shot_charged_in_air = "planned_shot"
+
+[plans.shot_charged]
+recovery = 16
+
+[[plans.shot_charged.stages]]
+sequence = "shot_16"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+start = { blend_ticks = 8, waits = true }
+exits = [{ mark = "positive" }]
+
+[[plans.shot_charged.stages]]
+start = { fires = "shot_charged" }
+glide = 0.95
+keeps_ground = true
+falls_when_free = true
+exits = [{ finished = true }]
+
+[plans.shot_charged_in_air]
+recovery = 16
+
+[[plans.shot_charged_in_air.stages]]
+sequence = "shot_17"
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+glide = 0.95
+keeps_ground = true
+start = { blend_ticks = 8, waits = true }
+exits = [{ mark = "positive" }]
+
+[[plans.shot_charged_in_air.stages]]
+start = { fires = "shot_charged" }
+tilts = true
+glide = 0.95
+keeps_ground = true
+falls_when_free = true
+exits = [{ mark = "negative" }, { finished = true }]
+
+[[plans.shot_charged_in_air.stages]]
+tilts = true
+pitch_damping = 0.9
+glide = 0.95
+keeps_ground = true
+falls_when_free = true
+exits = [{ landed = true, over = "land", recovery = 8 }, { finished = true }]

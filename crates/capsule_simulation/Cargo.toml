@@ -1,0 +1,28 @@
+[package]
+name = "capsule_simulation"
+description = "The battle rules at a fixed rate, without any rendering"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+capsule_content.workspace = true
+capsule_model.workspace = true
+capsule_script.workspace = true
+fastrand.workspace = true
+glam.workspace = true
+libm.workspace = true
+parry3d.workspace = true
+rayon.workspace = true
+rhai.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+toml.workspace = true
+
+[lints]
+workspace = true

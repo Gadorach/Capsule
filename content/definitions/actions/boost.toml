@@ -1,0 +1,54 @@
+clip = "boost"
+stance = "boosting"
+motion = "air"
+lands_in_pose = true
+
+[enter]
+effect = "\"boost_ring\""
+speed = "borg.movement.boost.speed"
+acceleration = "borg.movement.boost.acceleration"
+vertical_speed = "borg.movement.boost.vertical_speed"
+gravity = "borg.movement.boost.gravity"
+jets = "if borg.movement.is_on_jets { [0] } else { [] }"
+
+[tick]
+# Some borgs are only in their boost for the attacks they start until its first clip is over.
+stance = "if unit.boosts == false { \"airborne\" } else { \"boosting\" }"
+gauge = "unit.gauge - borg.movement.gauge.boost_tick_cost"
+acceleration = "if unit.ticks < borg.movement.boost.ticks { unit.acceleration } else { 0 }"
+facing = "if input.moves { turn(unit.facing, input.heading, borg.movement.boost.turn_rate) } else { unit.facing }"
+heading = "unit.facing"
+
+[transitions.air_jump]
+to = "air_jump"
+when = "input.jump_pressed && unit.air_jumps < borg.movement.air_jump.maximum"
+priority = 50
+
+[transitions.relaunch]
+to = "relaunch"
+when = "input.jump_pressed && unit.gauge > 0"
+priority = 50
+
+[transitions.empty]
+to = "boost_end"
+when = "borg.movement.boost.until_empty && unit.gauge <= 0"
+priority = 20
+is_end = true
+
+# A unit that skims the floor lands once its boost could end, whatever is held.
+[transitions.land]
+to = "land"
+when = "unit.ticks > borg.movement.boost.ticks && unit.grounded"
+priority = 15
+is_end = true
+
+[transitions.end]
+to = "boost_end"
+when = "unit.ticks > borg.movement.boost.ticks && !borg.movement.boost.until_empty"
+priority = 10
+is_end = true
+
+[transitions.release]
+to = "boost_end"
+when = "unit.ticks > borg.movement.boost.ticks && !input.moves"
+priority = 10

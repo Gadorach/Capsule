@@ -1,0 +1,42 @@
+kind = "stages"
+order = 5
+
+[start]
+named = "name"
+base = "st00"
+# A copy is not the same place at another time of the day.
+copy_without = ["number", "by_time"]
+
+[trial]
+screen = "trial_battle"
+arguments = { stage = "{id}" }
+
+[preview]
+screen = "trial_battle"
+arguments = { stage = "{id}", is_alone = true }
+
+[[pages]]
+name = "stage"
+fields = [
+    { at = "name" },
+    { at = "model", file = { sort = "model", value = { file = "{file}" } } },
+    { at = "floor", file = { sort = "model", value = { file = "{file}" } } },
+    { at = "walls", file = { sort = "model", value = { file = "{file}" } } },
+    { at = "ceiling", file = { sort = "model", value = { file = "{file}" } } },
+    { at = "sky", range = [0, 255] },
+    { at = "bounds.minimum", name = "lowest_corner", items = ["x", "y", "z"] },
+    { at = "bounds.maximum", name = "highest_corner", items = ["x", "y", "z"] },
+    { at = "by_time" },
+]
+
+[[pages]]
+name = "obstacles"
+fields = [
+    { at = "obstacles", form = "placed_obstacle", items = ["obstacles"] },
+    { at = "obstacle_turns.groups", name = "groups_at_once", range = [1, 99] },
+    { at = "obstacle_turns.ticks", name = "group_ticks", range = [1, 36000], unit = "ticks" },
+]
+
+[[pages]]
+name = "return_places"
+fields = [{ at = "returns.places", name = "return_places" }]

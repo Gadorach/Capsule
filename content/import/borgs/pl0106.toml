@@ -1,0 +1,129 @@
+# Its body keeps the materials of a frame of the movement of its model.
+body_frame = 0.0
+
+# What it shows besides its body.
+# The clips never change its hands.
+[parts]
+left_hand = { layout = "own_part", changes = { part = 1, joint = 7 } }
+right_hand = { layout = "own_part", changes = { part = 2, joint = 11 } }
+bomb = { layout = "hand_bomb", record = 0x2, changes = { drawn = { growth = 0.05, needs = { ammunition = "shot", count = 1 }, returns = "at_once" } } }
+second_bomb = { layout = "hand_bomb", record = 0x3, changes = { drawn = { growth = 0.05, needs = { ammunition = "special", count = 1 }, returns = "at_once" } } }
+
+# The bombs it drops are no attack.
+[extra]
+aside = { button = "shot", tells_lack = false }
+
+# Its actions, by role.
+[actions]
+shot = "planned_upper_shot"
+shot_moving = "planned_upper_shot"
+shot_in_step = "planned_upper_shot"
+shot_in_air = "planned_upper_shot"
+special = "planned_special"
+special_moving = "planned_upper_shot"
+special_in_step = "planned_upper_shot"
+special_in_air = "planned_upper_shot"
+special_in_boost = "planned_upper_shot"
+special_behind_in_air = "planned_special"
+
+# It drops a bomb whatever it does.
+[plans.shot]
+recovery = 4
+
+[[plans.shot.stages]]
+turns = "never"
+start = { fires = "shot", over = "end" }
+
+[plans.shot_moving]
+recovery = 4
+like = "shot"
+
+[plans.shot_in_step]
+recovery = 4
+like = "shot"
+
+[plans.shot_in_air]
+recovery = 4
+like = "shot"
+
+# It throws another bomb with its whole body, or with its upper body while the legs go on.
+[[plans.special.stages]]
+sequence = "shot_12"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+pace = { marked = 0.0, after_blending = true }
+exits = [{ mark = "any", blended = true, aimed = true }, { mark = "any", blended = true, ticks = 20 }]
+
+[[plans.special.stages]]
+glide = 0.95
+keeps_ground = true
+start = { fires = "special" }
+exits = [{ moves = true, over = "end" }, { jumps = true, over = "end" }, { finished = true, over = "end" }]
+
+[plans.special_moving]
+recovery = 0
+
+[[plans.special_moving.stages]]
+sequence = "shot_18"
+sequences = { running = "shot_15", stepping = "shot_12" }
+turns = "always"
+pace = { marked = 0.0, after_blending = true }
+exits = [
+    { behind = true, airborne = true, over = "special_behind_in_air" },
+    { behind = true, over = "special" },
+    { mark = "any", blended = true, aimed = true },
+    { mark = "any", blended = true, ticks = 20 },
+]
+
+[[plans.special_moving.stages]]
+turns = "always"
+start = { fires = "special" }
+exits = [{ moves = true, over = "end" }, { finished = true, over = "end" }]
+
+[plans.special_in_step]
+recovery = 0
+like = "special_moving"
+
+[plans.special_in_air]
+recovery = 0
+like = "special_moving"
+
+[plans.special_in_boost]
+recovery = 0
+like = "special_moving"
+
+# The whole unit turns to a target that is behind in the air, then falls.
+[plans.special_behind_in_air]
+keeps_speed = true
+recovery = 16
+
+[[plans.special_behind_in_air.stages]]
+sequence = "shot_21"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+pace = { marked = 0.0, after_blending = true }
+exits = [{ mark = "any", blended = true, aimed = true }, { mark = "any", blended = true, ticks = 20 }]
+
+[[plans.special_behind_in_air.stages]]
+heading = "kept"
+start = { fires = "special", falls = true }
+exits = [
+    { landed = true, over = "land" },
+    { moves = true, over = "end", recovery = 0 },
+    { finished = true, over = "end", recovery = 0 },
+]
+
+# The arm that shoots is raised to the height of its target as the shot leaves, then comes down.
+[guns.arm]
+raised = { by = ["special"] }
+joints = [
+    { joint = 7, holder = 7, pitch = [-180.0, 180.0], tilt_axis = "-y", measured_from = "arm", ahead_axis = "-x", kept_turn = 0.0, kept_in = { shooting = 0.96 } },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "mine", volleys = [[[2, 10]]], sound = 0xeb, gives_back = true }
+special = { table = "missile", volleys = [[[2, 2]]] }

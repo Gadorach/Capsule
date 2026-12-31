@@ -1,0 +1,49 @@
+# How the girls shoot what their special button is for: with the pose of a strong shot.
+[actions]
+special = "planned_special"
+special_in_air = "planned_special"
+
+[plans.special]
+raises_dust = false
+recovery = 16
+
+[[plans.special.stages]]
+sequence = "shot_16"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+start = { blend_ticks = 8, waits = true }
+exits = [{ mark = "positive", lacks = "special", over = "end" }, { mark = "positive" }]
+
+[[plans.special.stages]]
+glide = 0.95
+keeps_ground = true
+start = { fires = "special" }
+exits = [{ finished = true, over = "end" }]
+
+[plans.special_in_air]
+recovery = 16
+
+[[plans.special_in_air.stages]]
+sequence = "shot_17"
+turns = "always"
+pitches = "always"
+tilts = true
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+start = { blend_ticks = 8, waits = true }
+exits = [{ mark = "positive", lacks = "special", over = "end" }, { mark = "positive" }]
+
+[[plans.special_in_air.stages]]
+glide = 0.95
+keeps_ground = true
+falls_when_free = true
+tilts = true
+marked_pitch_damping = 0.9
+start = { fires = "special" }
+exits = [
+    { landed = true, mark = "negative", over = "land", recovery = 8 },
+    { finished = true, over = "end" },
+]

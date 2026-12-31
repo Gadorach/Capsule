@@ -1,0 +1,8 @@
+# What a button does where the disc has no picture of the word, as the other hints are written.
+based_on = "titles"
+height = 14.0
+edge = 2.0
+colour = [255, 255, 255]
+edge_colour = [56, 40, 136]
+is_centred = false
+density = 4.0

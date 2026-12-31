@@ -1,0 +1,54 @@
+based_on = ["girl_shot", "girl_near"]
+routines = ["springing_sabres"]
+
+# What it shows besides its body.
+[parts]
+sabre = { layout = "girl_sabre", record = 0x8 }
+second_sabre = { layout = "girl_sabre", record = 0x9 }
+
+# Its actions, by role.
+[actions]
+special = "planned_special"
+special_in_air = "planned_special"
+
+# What its plans count.
+[extra]
+reload = 20
+series = 100
+following_shots = 0
+held_shots = 99
+
+# It strikes all around with its special button too.
+[[plans.special.stages]]
+sequence = "special_4"
+turns = "aims"
+glide = 0.95
+keeps_ground = true
+exits = [{ finished = true, over = "end" }]
+
+[plans.special_in_air]
+recovery = 8
+
+[[plans.special_in_air.stages]]
+sequence = "special_5"
+turns = "aims"
+glide = 0.95
+keeps_ground = true
+exits = [
+    { link = "negative" },
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, over = "end", recovery = 0 },
+]
+
+[[plans.special_in_air.stages]]
+turns = "aims"
+glide = 0.95
+start = { falls = true }
+exits = [
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, over = "end", recovery = 0 },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x46, 0x47, 0x48, 0x49]] }

@@ -1,0 +1,35 @@
+# The rush dies away.
+clip = "boost_end"
+stance = "airborne"
+motion = "air"
+is_limited = true
+
+[enter]
+acceleration = "0"
+gravity = "0"
+
+[tick]
+stance = "if unit.boosts == true { \"boosting\" } else { \"airborne\" }"
+effect = "if unit.grounded && borg.movement.raises_dust { \"slide_dust\" }"
+speed = "unit.speed * 0.94"
+vertical_speed = "unit.vertical_speed * 0.94"
+
+[transitions.air_jump]
+to = "air_jump"
+when = "input.jump_pressed && unit.air_jumps < borg.movement.air_jump.maximum"
+priority = 50
+
+[transitions.relaunch]
+to = "relaunch"
+when = "input.jump_pressed && unit.gauge > 0"
+priority = 50
+
+[transitions.dash]
+to = "soar_dash"
+when = "input.moves_anew"
+priority = 30
+
+[transitions.fall]
+to = "fall"
+when = "unit.sequence_over"
+priority = 10

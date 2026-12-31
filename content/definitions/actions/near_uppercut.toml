@@ -1,0 +1,143 @@
+# The unit dashes to its target and leaps with its strike; pressing again throws it at its target from above.
+# Its sequences are the attack its role names, then the same name followed by `_2` for the dive.
+# A dive that touches something only drops on, and gets as much time again to land.
+stance = "striking"
+motion = "air"
+
+[enter]
+sequence = "borg.attacks[unit.role]"
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+"memory.phase" = "\"turn\""
+"memory.phase_ticks" = "0"
+"memory.climb" = "0.0"
+"memory.is_pressed" = "false"
+"memory.is_aimed" = "false"
+"memory.strikes" = "false"
+"memory.turns_over" = "false"
+# A target that is too far is not attacked: the unit goes straight ahead.
+"memory.sees" = "unit.has_target && unit.target_distance <= unit.ranges.near"
+
+[tick]
+"memory.sees" = "memory.sees && unit.has_target"
+"memory.is_pressed" = "memory.is_pressed || memory.phase == \"leap\" && input.attack_pressed"
+"memory.waited" = "memory.phase_ticks + 1"
+"memory.is_aimed" = "!memory.sees || abs(angle_between(unit.facing, unit.target_heading)) < 1.0"
+"memory.reaches" = """
+let gap = if memory.phase == "dash" { unit.target_distance } else { unit.target_gap };
+memory.sees && (unit.was_touching_target || gap <= 400.0)
+"""
+"memory.last_phase" = "memory.phase"
+# It takes its pose for a tick at least, and its first step of the dash does not count.
+"memory.phase" = """
+if memory.phase == "turn" && unit.ticks > 0 && (memory.is_aimed || memory.waited > 60) {
+    "dash"
+} else if memory.phase == "dash" && (memory.waited > 20 || memory.waited > 1 && memory.reaches) {
+    "strike"
+} else if memory.strikes {
+    "leap"
+} else if memory.turns_over {
+    "aim"
+} else if memory.phase == "aim" && (memory.waited >= 20 || memory.reaches) {
+    "dive"
+} else if memory.phase in ["dive", "drop"] && unit.grounded {
+    "slide"
+} else if memory.phase == "dive" && unit.has_touched {
+    "drop"
+} else {
+    memory.phase
+}
+"""
+"memory.changes" = "memory.phase != memory.last_phase"
+"memory.phase_ticks" = "if memory.changes { 0 } else { memory.waited }"
+# Its sequence tells when it strikes and when its leap may end, which it still moves on in.
+"memory.strikes" = "memory.phase == \"strike\" && unit.drive != 0.0"
+"memory.turns_over" = """
+memory.phase == "leap" && unit.sequence_finished && memory.is_pressed && unit.vertical_speed + unit.gravity * unit.tempo >= 0.0
+"""
+sequence = "if memory.turns_over { borg.attacks[unit.role + \"_2\"] } else { \"\" }"
+"memory.follows" = """
+memory.sees && if memory.phase == "leap" {
+    unit.aims && !unit.has_touched
+} else {
+    memory.phase != "drop" && memory.phase != "slide"
+}
+"""
+facing = "if memory.follows { approach(unit.facing, unit.target_heading, borg.aim.strike_turn_rate) } else { unit.facing }"
+heading = "unit.facing"
+"memory.climb" = """
+if memory.phase == "aim" && memory.sees {
+    approach(memory.climb, unit.target_pitch, borg.aim.strike_turn_rate)
+} else {
+    memory.climb
+}
+"""
+"memory.dive_speed" = "min(unit.target_gap * 0.1, 60.0)"
+speed = """
+switch memory.phase {
+    "dash" if memory.changes => 0.95 * unit.ranges.near / 20.0,
+    "dash" if memory.sees => unit.target_distance / 20.0,
+    "leap" if memory.changes => 20.0,
+    "aim" => memory.dive_speed * cosine(memory.climb),
+    "dive" => unit.speed * 0.9,
+    "slide" => unit.speed * 0.95,
+    _ => unit.speed,
+}
+"""
+acceleration = "if memory.phase == \"leap\" { -0.5 } else { 0.0 }"
+vertical_speed = """
+switch memory.phase {
+    "leap" if memory.changes => 50.0,
+    "aim" => memory.dive_speed * sine(memory.climb),
+    "dive" => unit.vertical_speed * 0.9,
+    _ => unit.vertical_speed,
+}
+"""
+gravity = """
+switch memory.phase {
+    "leap" => -1.5,
+    "dive" | "drop" => borg.movement.gravity.falling,
+    _ => 0.0,
+}
+"""
+# The strike waits for the end of the dash, and the dive for the landing.
+is_paused = """
+switch memory.phase {
+    "turn" | "dash" | "aim" => unit.mark != 0,
+    "dive" | "drop" => unit.mark < 0,
+    _ => false,
+}
+"""
+# The leap raises dust, the unit slides before it and after its dive, and it leaves a ring as it aims in the air.
+effect = """
+if memory.strikes {
+    "dash_dust"
+} else if memory.turns_over {
+    "boost_ring"
+} else if memory.raises_dust && unit.speed > memory.dust_speed {
+    "slide_dust"
+}
+"""
+
+# The unit falls from the top of its leap without any speed.
+[leave]
+"memory.tops" = "memory.phase == \"leap\" && unit.vertical_speed < 0.0"
+speed = "if memory.tops { 0.0 } else { unit.speed }"
+vertical_speed = "if memory.tops { 0.0 } else { unit.vertical_speed }"
+
+[transitions.end]
+to = "idle"
+when = "memory.phase == \"slide\" && unit.sequence_over"
+priority = 100
+is_end = true
+
+[transitions.fall]
+to = "fall"
+when = """
+memory.phase == "leap" && unit.vertical_speed < 0.0
+    || memory.phase in ["dive", "drop"] && memory.phase_ticks + 1 >= 30
+"""
+priority = 10
+is_end = true

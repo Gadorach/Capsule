@@ -1,0 +1,12 @@
+based_on = "blue_machine"
+
+# What it shows besides its body.
+[parts]
+right_arm = { layout = "joint_part", table = "flying_arms", record = 0x2, changes = { drawn = { growth = 0.1, needs = { ammunition = "shot", count = 1 }, returns = "at_once" } } }
+left_arm = { layout = "joint_part", table = "flying_arms", record = 0x3, changes = { drawn = { growth = 0.1, needs = { ammunition = "shot", count = 1 }, returns = "at_once" } } }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+special = { table = "lobbed", volleys = [[0xf, 0x10]] }
+right_arm = { table = "thrown_arm", volleys = [[[1, 2]]], ammunition = "shot", takes = [["right_arm"]] }
+left_arm = { table = "thrown_arm", volleys = [[[1, 3]]], ammunition = "shot", takes = [["left_arm"]] }

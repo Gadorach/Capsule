@@ -1,0 +1,76 @@
+# A box that grows as it flies, falls on what is under it and stays there: the ground, or something solid.
+# `extra` gives its speeds and its gravity, its first size, its last one and what its size is multiplied by in a tick, the
+# side it starts on and how much it straightens up in a tick, its weight in the air and on the ground, the speed it
+# strikes under, how high its middle is above the ground and how far the ground can go down before it falls again, the
+# room it takes at a size of 1 between the floor and the ceiling and between two walls, how far and how high these walls
+# are looked for, its colour when it is struck and what is heard when it lands.
+first = "falls"
+
+[phases.falls]
+endures = ["strikes", "walls", "time"]
+
+[phases.falls.enter]
+is_still = "true"
+"own.way" = "projectile.direction * projectile.extra.speed"
+"own.rise" = "projectile.extra.rise"
+"own.is_down" = "false"
+"own.is_on_solid" = "false"
+"own.goal" = "projectile.extra.size"
+"own.roll" = "if projectile.random(2) == 0 { -projectile.extra.side } else { projectile.extra.side }"
+direction = "forward(unit.facing)"
+turn = "vector(0, 0, own.roll)"
+size = "projectile.extra.first_size"
+weight = "projectile.extra.falling_weight"
+is_harmless = "true"
+
+[phases.falls.tick]
+glow = """
+let glow = if projectile.is_struck { projectile.extra.flash } else { 0.0 };
+vector(glow, glow, glow)
+"""
+"own.roll" = "approach(own.roll, 0.0, projectile.extra.straightening)"
+turn = "vector(0, 0, own.roll)"
+"own.place" = "stage.inside(projectile.position)"
+"own.size" = "if projectile.size < own.goal { projectile.size * projectile.extra.growing } else { own.goal }"
+"own.ground" = "stage.floor(own.place, projectile.extra.breadth * own.size * projectile.scale)"
+# The floor and the ceiling squeeze it.
+"own.room" = """
+(stage.ceiling(own.place, own.place.y) - own.ground) / (projectile.extra.headroom * projectile.scale)
+"""
+"own.fitted" = "if own.room <= own.goal { own.room } else { own.size }"
+# So do the walls on both sides of it, once one of them holds it, and it never grows again.
+"own.passage" = """
+let place = vector(own.place.x, projectile.extra.wall_height, own.place.z);
+let reach = vector(0, 0, projectile.extra.reach * own.goal * projectile.scale);
+let is_held = projectile.is_against_wall && !projectile.is_carried && own.ground <= projectile.extra.wall_height;
+let ahead = if is_held { stage.crossing(place, place + reach) } else { () };
+let behind = if ahead != () { stage.crossing(place, place - reach) } else { () };
+if behind == () {
+    own.fitted + 1.0
+} else {
+    (ahead.place - behind.place).length / (projectile.extra.breadth * projectile.scale)
+}
+"""
+"own.goal" = "if own.passage <= own.fitted { own.passage } else { own.goal }"
+size = "min(own.passage, own.fitted)"
+"own.flies" = "!own.is_down && !own.is_on_solid"
+"own.moved" = """
+if own.flies { own.place + own.way + vector(0, own.rise, 0) } else { own.place }
+"""
+"own.next_rise" = "if own.flies { own.rise + projectile.extra.gravity } else { 0.0 }"
+"own.rest" = """
+let size = projectile.size * projectile.scale;
+stage.floor(own.moved, projectile.extra.breadth * size) + projectile.extra.hover * size
+"""
+"own.lands" = "own.flies && own.next_rise <= 0.0 && own.moved.y <= own.rest"
+"own.is_caught" = "own.flies && own.next_rise <= 0.0 && projectile.is_carried"
+"own.is_kept" = "own.is_down && !projectile.is_carried && own.moved.y - own.rest <= projectile.extra.drop"
+"own.rests" = "!own.flies || own.lands || own.is_caught"
+is_harmless = "own.rests || own.next_rise > projectile.extra.striking_rise"
+weight = "if own.rests { projectile.extra.weight } else { projectile.extra.falling_weight }"
+sound = "if own.lands || own.is_caught { projectile.extra.sound } else { () }"
+position = "if own.lands || own.is_kept { vector(own.moved.x, own.rest, own.moved.z) } else { own.moved }"
+"own.is_on_solid" = "own.is_caught || !own.flies && projectile.is_carried"
+"own.is_down" = "!own.is_on_solid && (own.lands || own.is_kept)"
+"own.way" = "if own.rests { vector(0, 0, 0) } else { own.way }"
+"own.rise" = "if own.rests { 0.0 } else { own.next_rise }"

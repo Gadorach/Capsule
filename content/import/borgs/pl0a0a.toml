@@ -1,0 +1,14 @@
+based_on = "pl0a05"
+
+# The last of what floats behind it only comes with its highest level.
+routines = ["grown_parts", "floating_body"]
+
+# What it shows besides its body.
+[parts]
+head_piece = { layout = "own_part", changes = { part = 1, joint = 12, translation = [0.0, 30.0, 0.0], is_upright = true } }
+tail = { layout = "clear_part", changes = { part = 1, joint = 12, follows = { share = 0.25, leash = 100.0 } } }
+second_tail = { layout = "clear_part", changes = { part = 1, joint = 12, follows = { share = 0.25, leash = 100.0, behind = "tail" }, extra = { from_level = 9 } } }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x1c]] }

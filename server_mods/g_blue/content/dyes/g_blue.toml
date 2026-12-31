@@ -1,0 +1,11 @@
+# The reds become blues, and the yellows of the face and of the chest a pale cyan.
+[[changes]]
+hues = [325.0, 25.0]
+least_saturation = 0.25
+turn = 222.0
+
+[[changes]]
+hues = [25.0, 75.0]
+least_saturation = 0.35
+turn = 140.0
+saturation = 0.7

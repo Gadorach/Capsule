@@ -1,0 +1,41 @@
+# The light along a sword as long as its unit is powerful, which is only seen while the unit attacks.
+# `extra` gives the ticks it takes to grow and to go out, and the streaks that come with it.
+first = "shines"
+
+[phases.shines]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.shines.enter]
+is_still = "true"
+size = "0.0"
+opacity = "0.0"
+leaves = "[projectile.extra.streaks]"
+
+[phases.shines.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+size = "min(projectile.phase_ticks.to_float() / projectile.extra.growing, 1.0)"
+opacity = "if [\"attacking\", \"shooting\", \"striking\"].contains(unit.stance) { 1.0 } else { 0.0 }"
+
+[phases.shines.transitions.over]
+to = "goes_out"
+when = "memory.power < 1.0"
+
+[phases.goes_out]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.goes_out.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+size = "1.0 - projectile.phase_ticks.to_float() / projectile.extra.shrinking"
+opacity = "if [\"attacking\", \"shooting\", \"striking\"].contains(unit.stance) { 1.0 } else { 0.0 }"
+
+[phases.goes_out.transitions.again]
+to = "shines"
+when = "projectile.is_renewed"
+
+[phases.goes_out.transitions.out]
+to = "end"
+when = "projectile.phase_ticks >= projectile.extra.shrinking"

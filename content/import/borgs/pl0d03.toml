@@ -1,0 +1,43 @@
+# It floats above the ground.
+routines = ["floating_body"]
+
+# What it shows besides its body.
+[parts]
+ring = { layout = "own_part", changes = { part = 3, joint = 1 } }
+
+# Its actions, by role.
+[actions]
+shot = "gun_shot"
+shot_moving = "gun_shot"
+shot_in_air = "gun_shot"
+special = "planned_upper_shot"
+special_in_air = "planned_upper_shot"
+
+# Guns that turn to the target by themselves.
+[guns.nose]
+shot = "shot"
+joints = [
+    { joint = 3, holder = 1, yaw = [0.0, 0.0], pitch = [-90.0, 78.75], speed = 0.2, followers = [4] },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x36, 0x37]] }
+special = { table = "turning_line", volleys = [[8]] }
+
+# What its actions read.
+[extra]
+floating = { height = 70.0, swing = 8.0, turn = 4.21875, gain = 0.05 }
+gun = { aim_ticks = 10, waits_to_aim = false, changes = false, follows = false, shots = 1, held_shots = 5, counts_presses = true, reload = 10, rest = 40, recovery = 0 }
+
+# A line turns from under it to ahead.
+[plans.special]
+recovery = 30
+
+[[plans.special.stages]]
+start = { fires = "special" }
+exits = [{ missed = true, over = "end" }, { ticks = 52, over = "end" }]
+
+[plans.special_in_air]
+like = "special"
+recovery = 30

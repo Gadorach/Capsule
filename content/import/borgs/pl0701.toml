@@ -1,0 +1,105 @@
+based_on = ["samurai_shot", "samurai_strikes", "samurai_whirl"]
+
+# Its blades breathe, and grow with what it gathers.
+routines = ["swelling_joints", "turning_parts", "sparkling_parts"]
+
+# What it shows besides its body.
+[parts]
+light = { layout = "clear_part", changes = { part = 4, joint = 12 } }
+second_light = { layout = "clear_part", changes = { part = 5, joint = 2 } }
+blade = { layout = "own_part", changes = { part = 3, joint = 1, translation = [0.0, 160.0, -78.0], follows = { share = 0.2, circling = 1.0547, turning = 1.0547, sway = 14.0, sway_step = 2.8125 } } }
+blade_disc = { layout = "own_part", changes = { part = 6, joint = 1, translation = [0.0, 160.0, -78.0], follows = { share = 0.2, circling = 1.0547, turning = 1.0547, sway = 14.0, sway_step = 2.8125 }, extra = { turning = { axis = 0, usual = 5.625 } } } }
+second_blade = { layout = "own_part", changes = { part = 3, joint = 1, translation = [0.0, 160.0, 78.0], follows = { share = 0.2, circling = 1.0547, turning = -1.0547, sway = -14.0, sway_step = 2.8125 } } }
+second_blade_disc = { layout = "own_part", changes = { part = 6, joint = 1, translation = [0.0, 160.0, 78.0], follows = { share = 0.2, circling = 1.0547, turning = -1.0547, sway = -14.0, sway_step = 2.8125 }, extra = { turning = { axis = 0, usual = 5.625 } } } }
+
+[actions]
+near_in_step = "planned_strike"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "homing_blade", volleys = [[0, 1]], from = ["blade", "second_blade"], takes = [["blade", "blade_disc"], ["second_blade", "second_blade_disc"]], gives_back = true }
+soul = { table = "soul", volleys = [[0]], is_free = true }
+
+[extra]
+# What it gathers from every unit that is defeated.
+gathers = "soul"
+sparkling = { blade = "blade_spark", second_blade = "second_blade_spark" }
+strike_speed = 50
+swelling = { joints = [20, 21], across = 1.5, breathing = 0.5, turning = 11.25, growth = 0.1, reach = 300.0 }
+whirl_loops = 1
+whirl_most = 30
+whirl_glide = 0.95
+
+# It whirls in the air as it does on the ground.
+[attacks]
+special_3 = "special_0"
+special_4 = "special_1"
+special_5 = "special_2"
+
+# It leaps over its target, or back from it when it is too close, and strikes as it falls.
+[plans.near_in_step]
+range = "near"
+follows_way = true
+
+[[plans.near_in_step.stages]]
+sequence = "near_6"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [
+    { aimed = true, reach = 200, to = ["back"] },
+    { ticks = 60, reach = 200, to = ["back"] },
+    { aimed = true },
+    { ticks = 60 },
+]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+start = { way_ticks = 20, renews = true, highest_speed = "strike_speed", vertical_speed = 20, gravity = -1 }
+motion = "air"
+exits = [{ ticks = 20 }, { reach = 500 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+start = { speed_share = 0.5 }
+holds_height = true
+exits = [{ ticks = 10 }]
+
+[[plans.near_in_step.stages]]
+sequence = "near_7"
+turns = "always"
+holds_height = true
+exits = [{ mark = "any", to = ["strike"] }]
+
+[[plans.near_in_step.stages]]
+name = "back"
+turns = "always"
+heading = "back"
+start = { way_ticks = 20, renews = true, highest_speed = "strike_speed", vertical_speed = 20, gravity = -1 }
+motion = "air"
+exits = [{ ticks = 20 }, { reach = 500 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+heading = "back"
+start = { speed_share = 0.5 }
+holds_height = true
+exits = [{ ticks = 10 }]
+
+[[plans.near_in_step.stages]]
+sequence = "near_7"
+turns = "always"
+heading = "back"
+holds_height = true
+exits = [{ mark = "any" }]
+
+[[plans.near_in_step.stages]]
+name = "strike"
+start = { vertical_speed = -40, falls = true }
+touched_damping = 0.25
+exits = [{ landed = true, finished = true }]
+
+[[plans.near_in_step.stages]]
+sequence = "near_8"
+motion = "ground"
+damping = 0.9
+exits = [{ finished = true }]

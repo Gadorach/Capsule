@@ -1,0 +1,116 @@
+# How it moves the parts of its body, and the joints they follow.
+routines = ["rolling_parts"]
+measured_joints = [12, 13]
+
+# Its body leans with the ground.
+support = [50.0, 50.0]
+
+# What it shows besides its body.
+[parts]
+treads = { layout = "tread", record = 0x4 }
+second_treads = { layout = "tread", record = 0x5 }
+shell = { layout = "joint_part", table = "gatling_shells", record = 0x0, changes = { drawn = { growth = 0.1, returns = { full = "special" } } } }
+second_shell = { layout = "joint_part", table = "gatling_shells", record = 0x1, changes = { drawn = { growth = 0.1, returns = { full = "special" } } } }
+barrels = { layout = "joint_part", table = "gatling_barrels", record = 0x0 }
+
+# Its actions, by role.
+[actions]
+shot = "gun_shot"
+shot_moving = "gun_shot"
+shot_in_air = "gun_shot"
+special = "planned_upper_shot"
+special_in_air = "planned_upper_shot"
+special_behind = "planned_special"
+special_behind_in_air = "planned_special"
+
+# Guns that turn to the target by themselves.
+[guns.turret]
+shot = "shot"
+joints = [
+    { joint = 9, holder = 3, yaw = [-33.75, 22.5], pitch = [-90.0, 90.0], speed = 0.5 },
+    { joint = 6, holder = 3, yaw = [-22.5, 33.75], pitch = [-90.0, 90.0], speed = 0.5 },
+    { joint = 2, holder = 1, yaw = [-146.25, 146.25], pitch = [0.0, 0.0], speed = 0.5 },
+]
+
+# The turret alone, whose cannons do not aim.
+[guns.turntable]
+joints = [{ joint = 2, holder = 1, yaw = [-146.25, 146.25], pitch = [0.0, 0.0], speed = 0.5 }]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+special = { table = "gun_missile", volleys = [[[0, 0]], [[0, 1]]], takes = [["shell"], ["second_shell"]] }
+shot = { table = "object", volleys = [[0x7], [0x6], [0x5], [0x4]] }
+
+# What its actions read.
+[extra]
+gun = { turns_from = 1, aim_ticks = 11, waits_to_aim = false, changes = false, follows = true, shots = 10, held_shots = 50, reload = 2, rest = 30, recovery = 0 }
+
+# The turret turns to the target from the second tick on and launches a shell while the legs go on.
+[[plans.special.stages]]
+exits = [{ ticks = 1 }]
+
+[[plans.special.stages]]
+gun = "turntable"
+exits = [{ ticks = 2, gun_aimed = true }, { ticks = 11 }]
+
+[[plans.special.stages]]
+sequence = "special_0"
+start = { fires = "special" }
+exits = [{ finished = true, over = "end" }]
+
+# In the air, the launch pushes the unit back.
+[[plans.special_in_air.stages]]
+exits = [{ ticks = 1 }]
+
+[[plans.special_in_air.stages]]
+gun = "turntable"
+exits = [{ ticks = 2, gun_aimed = true }, { ticks = 11 }]
+
+[[plans.special_in_air.stages]]
+sequence = "special_0"
+heading = "back"
+start = { fires = "special", speed = 5, acceleration = -0.3, vertical_speed = 10, falls = true }
+exits = [{ finished = true, over = "end" }]
+
+# The whole unit turns to a target that is behind before its turret does.
+[[plans.special_behind.stages]]
+turns = "always"
+turn_speed = "aim"
+pace = { usual = 0.0 }
+exits = [{ ticks = 15 }]
+
+[[plans.special_behind.stages]]
+pace = { usual = 0.0 }
+gun = "turret"
+exits = [{ gun_aimed = true }, { ticks = 10 }]
+
+[[plans.special_behind.stages]]
+sequence = "special_0"
+start = { fires = "special" }
+exits = [{ finished = true, over = "end" }]
+
+# In the air it goes on as it was, then the launch pushes it back.
+[plans.special_behind_in_air]
+keeps_speed = true
+
+[[plans.special_behind_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+motion = "air"
+pace = { usual = 0.0 }
+exits = [{ landed = true, over = "land" }, { ticks = 15 }]
+
+[[plans.special_behind_in_air.stages]]
+heading = "kept"
+motion = "air"
+pace = { usual = 0.0 }
+gun = "turret"
+exits = [{ landed = true, over = "land" }, { gun_aimed = true }, { ticks = 10 }]
+
+[[plans.special_behind_in_air.stages]]
+sequence = "special_0"
+heading = "back"
+motion = "air"
+start = { fires = "special", speed = 5, acceleration = -0.3, vertical_speed = 10, falls = true }
+exits = [{ landed = true, over = "land" }, { finished = true, over = "fall" }]

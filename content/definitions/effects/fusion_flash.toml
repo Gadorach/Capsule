@@ -1,0 +1,8 @@
+# Where two units become one, until the borg they are has been there for a moment.
+keeps_axes = true
+
+[spot]
+offset = [0.0, 436.5, 0.0]
+size = 0.2557473
+counts_bulk = true
+follows = true

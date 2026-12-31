@@ -1,0 +1,227 @@
+# A fortress that stays in the air and acts by itself, whatever its commands say: its towers and its barrier stand
+# around it, its fighters leave without end, and its core only shows for a while once either is gone.
+# The table `garrison` of the borg gives where it stays, the shares of its hit points under which it takes the next step,
+# what each tower and each step shoots, and how long everything lasts.
+stance = "fixed"
+motion = "air"
+
+[enter]
+acceleration = "0"
+gravity = "0"
+"memory.step" = "0"
+# What still stands, and what shoots, by the number of the joint that shows it.
+"memory.towers" = "#{}"
+"memory.shooting" = "#{}"
+"memory.wakes_all" = "false"
+"memory.has_barrier" = "true"
+"memory.exposed" = "0"
+"memory.fighters" = "0"
+"memory.fighter_wait" = "0"
+"memory.core_yaw" = "0.0"
+"memory.core_wait" = "0"
+"memory.core_rounds" = "0"
+"memory.core_turn" = "0"
+"memory.keel_ticks" = "0"
+"memory.has_changed_music" = "false"
+# What it says depends on what has just happened to it.
+"memory.starts" = "true"
+"memory.last_health" = "unit.health"
+"memory.standing" = "0"
+"memory.is_barrier_struck" = "false"
+"memory.last_word" = "-1"
+"memory.word_wait" = "0"
+"memory.lifted" = "0"
+exposed_joints = "[]"
+joint_sizes = """
+let sizes = unit.joint_sizes;
+for tower in borg.extra.garrison.towers {
+    sizes[tower.joint.to_string()] = 0.0;
+}
+sizes
+"""
+fire = """
+let fired = [borg.extra.garrison.barrier];
+for tower in borg.extra.garrison.towers {
+    fired.push(tower.shot);
+}
+fired
+"""
+
+[tick]
+x = "borg.extra.garrison.place[0]"
+y = "borg.extra.garrison.place[1]"
+z = "borg.extra.garrison.place[2]"
+facing = "borg.extra.garrison.facing"
+speed = "0"
+vertical_speed = "0"
+"memory.is_active" = "unit.is_led && !unit.has_won && !unit.is_defeated"
+"memory.step" = """
+let passed = 0;
+for share in borg.extra.garrison.steps {
+    if unit.health < share * unit.maximum_health {
+        passed += 1;
+    }
+}
+max(memory.step, passed)
+"""
+# Its core shows once its upper towers or its barrier are gone.
+"memory.opens" = """
+let has_tower = memory.towers.len() == 0;
+for tower in borg.extra.garrison.towers {
+    has_tower = has_tower || tower.is_high && memory.towers[tower.joint.to_string()];
+}
+memory.exposed == 0 && (!has_tower || !memory.has_barrier)
+"""
+"memory.closes" = "memory.exposed == 1"
+"memory.exposed" = """
+if memory.opens { borg.extra.garrison.exposed_ticks } else { max(memory.exposed - 1, 0) }
+"""
+"memory.wakes_all" = "memory.wakes_all || memory.closes"
+exposed_joints = "if memory.exposed > 0 { [borg.extra.garrison.core.joint] } else { [] }"
+"memory.core_yaw" = """
+let core = borg.extra.garrison.core;
+(memory.core_yaw - core.spin - core.step_spin * memory.step) % 360.0
+"""
+joint_angles = """
+let angles = unit.joint_angles;
+angles[borg.extra.garrison.core.joint.to_string()] = [0.0, memory.core_yaw, 0.0];
+angles
+"""
+"memory.sends" = """
+memory.is_active && memory.fighter_wait < 1 && memory.fighters < borg.extra.garrison.fighters.most[memory.step]
+"""
+"memory.fighter_wait" = """
+if memory.sends { borg.extra.garrison.fighters.every - 1 } else { memory.fighter_wait - 1 }
+"""
+# While its core shows, it shoots at each of its enemies in turn, as its step says.
+"memory.volley" = "borg.extra.garrison.volleys[memory.step]"
+"memory.core_foe" = """
+let foes = [];
+if memory.is_active && memory.exposed > 0 && (memory.opens || memory.core_wait < 1) && memory.volley.contains("shot") {
+    for foe in unit.foes {
+        if !foe.is_thing {
+            foes.push(foe);
+        }
+    }
+}
+if foes.is_empty() { () } else { foes[memory.core_turn % foes.len()] }
+"""
+"memory.core_turn" = "if memory.core_foe == () { memory.core_turn } else { memory.core_turn + 1 }"
+"memory.core_rounds" = """
+(if memory.opens { 0 } else { memory.core_rounds }) + (if memory.core_foe == () { 0 } else { 1 })
+"""
+"memory.core_wait" = """
+if memory.core_foe == () {
+    if memory.opens { 0 } else { memory.core_wait - 1 }
+} else if memory.volley.contains("rounds") && memory.core_rounds % memory.volley.rounds == 0 {
+    memory.volley.rest - 1
+} else {
+    memory.volley.every - 1
+}
+"""
+target = "if memory.core_foe == () { unit.target } else { memory.core_foe }"
+# Once its lower towers are gone, something falls from under it from time to time.
+"memory.keel_ticks" = """
+let has_tower = memory.towers.len() == 0;
+for tower in borg.extra.garrison.towers {
+    has_tower = has_tower || !tower.is_high && memory.towers[tower.joint.to_string()];
+}
+if has_tower || !memory.is_active || memory.keel_ticks + 1 >= borg.extra.garrison.keel.every {
+    0
+} else {
+    memory.keel_ticks + 1
+}
+"""
+# What that line touches comes down on the next of some places around it.
+leads_to = """
+let landings = borg.extra.garrison.landings;
+unit.position + turned(vector(landings[memory.lifted % landings.len()]), 0.0, unit.facing, 0.0)
+"""
+# The barrier comes back with the upper towers that are gone.
+fire = """
+let garrison = borg.extra.garrison;
+let fired = [];
+if memory.closes {
+    fired.push(garrison.barrier);
+    for tower in garrison.towers {
+        if tower.is_high && !memory.towers[tower.joint.to_string()] {
+            fired.push(tower.shot);
+        }
+    }
+}
+if memory.sends {
+    fired.push(garrison.fighters.shot);
+}
+if memory.core_foe != () {
+    fired.push(memory.volley.shot);
+}
+if memory.keel_ticks == garrison.keel.wait {
+    fired.push(garrison.keel.shot);
+}
+fired
+"""
+# Another music starts with one of its steps.
+"memory.changes_music" = "!memory.has_changed_music && memory.step >= borg.extra.garrison.music.step"
+"memory.has_changed_music" = "memory.has_changed_music || memory.changes_music"
+music = """
+if memory.changes_music {
+    #{ list: borg.extra.garrison.music.list, fade_ticks: borg.extra.garrison.music.fade_ticks }
+}
+"""
+"memory.had_standing" = "memory.standing"
+"memory.standing" = """
+let standing = 0;
+for is_standing in memory.towers.values() {
+    if is_standing { standing += 1; }
+}
+standing
+"""
+# While its core shows, it says something of its step from time to time, never twice the same, or keeps silent.
+"memory.word" = """
+if memory.is_active && memory.exposed > 0 && !memory.opens && memory.word_wait <= 1
+    && memory.step < borg.extra.garrison.words.last.step
+{
+    let clips = [];
+    for clip in borg.extra.garrison.words.exposed[memory.step] {
+        if clip < 0 || clip != memory.last_word { clips.push(clip); }
+    }
+    clips[min((unit.chance * clips.len()).to_int(), clips.len() - 1)]
+}
+"""
+"memory.last_word" = "if memory.word == () { memory.last_word } else { memory.word }"
+"memory.word_wait" = """
+if memory.opens {
+    borg.extra.garrison.words.waits.silent - 1
+} else if memory.word == () {
+    memory.word_wait - 1
+} else if memory.word < 1 {
+    borg.extra.garrison.words.waits.silent
+} else {
+    borg.extra.garrison.words.waits.said
+}
+"""
+"memory.is_hurt" = "unit.health < memory.last_health"
+"memory.ends" = "memory.exposed > 0 && memory.step >= borg.extra.garrison.words.last.step"
+"memory.speaks" = """
+memory.starts || memory.is_hurt || memory.ends || memory.opens || memory.word != () && memory.word >= 0
+    || memory.standing < memory.had_standing || memory.is_barrier_struck
+"""
+# What it says first is what is heard, as its voice says one thing at a time.
+words = """
+let said = [];
+if memory.speaks {
+    let words = borg.extra.garrison.words;
+    if memory.starts {
+        said.push(#{ speaker: words.speaker, clips: words.first.clips, is_talk: true, delay_ticks: words.first.ticks });
+    }
+    if memory.is_hurt { said.push(#{ speaker: words.speaker, clips: words.hurt }); }
+    if memory.ends { said.push(#{ speaker: words.speaker, clips: words.last.clips, is_talk: true }); }
+    if memory.opens { said.push(#{ speaker: words.speaker, clips: words.opens }); }
+    if memory.word != () && memory.word >= 0 { said.push(#{ speaker: words.speaker, clips: [memory.word] }); }
+    if memory.standing < memory.had_standing { said.push(#{ speaker: words.speaker, clips: words.tower_falls }); }
+    if memory.is_barrier_struck { said.push(#{ speaker: words.speaker, clips: words.barrier_struck }); }
+}
+said
+"""
+"memory.starts" = "false"
+"memory.last_health" = "unit.health"

@@ -1,0 +1,12 @@
+# The light that swells around a unit when its power starts to shine, and when it goes out.
+scene = { file = "efct00_mdl.arc" }
+goes_on = true
+spot = { joint = 1, turns_with_joint = true, counts_bulk = true, follows = true }
+
+[[pieces]]
+piece = 156
+ticks = 10
+# It starts as small on every unit.
+head_start = 0.3
+sizes = [[0.0, 0.0, 0.0, 0.0], [9.0, 1.0, 1.0, 1.0]]
+opacities = [[0.0, 1.0], [2.0, 1.0], [9.0, 0.0]]

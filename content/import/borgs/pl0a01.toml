@@ -1,0 +1,154 @@
+based_on = ["wing_strikes", "wing_shots", "wing_shot_charged"]
+
+# What it shows besides its body.
+[parts]
+blade = { layout = "clear_part", changes = { part = 7, joint = 7, translation = [-8.1, 0.0, 0.0] } }
+
+# What its sequences show.
+[sights]
+claw_gleam = { call = 2 }
+
+# It flies to its target and slashes, up to three times if the button is pressed again.
+[plans.near]
+raises_dust = false
+range = "near"
+keeps_speed = true
+
+[[plans.near.stages]]
+sequence = "near_1"
+turns = "always"
+first_turn = 1
+stands = true
+hangs = true
+start = { blend_ticks = 5, waits = true }
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near.stages]]
+name = "fly"
+turns = "always"
+pitches = "always"
+start = { way = "gap" }
+flight = { speed = 50, way_ticks = 20, way_share = 1 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 150 }, { blind = true }]
+
+[[plans.near.stages]]
+name = "slash"
+turns = "aims"
+heading = "target"
+pitches = "aims"
+damping = 0.9
+near_damping = 0.5
+near_gap = 150
+near_damps_height = true
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "hover" }]
+
+[[plans.near.stages]]
+like = "fly"
+sequence = "near_2"
+start = { way = "gap" }
+
+[[plans.near.stages]]
+like = "slash"
+
+[[plans.near.stages]]
+like = "fly"
+sequence = "near_3"
+start = { way = "gap" }
+
+[[plans.near.stages]]
+like = "slash"
+
+[plans.near_landing]
+raises_dust = false
+range = "near"
+keeps_speed = true
+stages = []
+like = "near"
+
+[plans.near_in_air]
+range = "near"
+keeps_speed = true
+stages = []
+like = "near"
+
+# It leaps over its target, waits there and falls on it as it spins.
+[plans.near_in_step]
+dash_effect = "boost_ring"
+raises_dust = false
+range = "near_in_air"
+keeps_speed = true
+recovery = 1
+
+[[plans.near_in_step.stages]]
+sequence = "near_4"
+turns = "always"
+aims_at_once = true
+heading = "kept"
+damping = 0.98
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+start = { way_ticks = 30, way_share = 1.25, acceleration = 0, leap = { above = 1000, ticks = 30 } }
+near_reach = 50
+near_damping = 0.9
+pace = { blended = 0.0 }
+exits = [{ descends = true }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+stands_within = 50
+start = { vertical_speed = 0, gravity = 0 }
+exits = [{ finished = true }]
+
+[[plans.near_in_step.stages]]
+free_spin = 42.1875
+start = { speed = 0, vertical_speed = -30, falls = true }
+exits = [{ landed = true }]
+
+[[plans.near_in_step.stages]]
+sequence = "near_5"
+start = { effects = ["landing_dust"] }
+stands = true
+exits = [{ finished = true }]
+
+[[plans.near_in_step.stages]]
+sequence = "near_6"
+heading = "back"
+start = { speed = 30, acceleration = -1, vertical_speed = 20, gravity = -1 }
+exits = [{ landed = true, over = "land" }, { finished = true, over = "fall", recovery = 0 }]
+
+# It rushes through its target.
+[plans.near_in_boost]
+raises_dust = true
+range = "near_in_air"
+
+[[plans.near_in_boost.stages]]
+sequence = "near_7"
+turns = "always"
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_boost.stages]]
+turns = "always"
+pitches = "always"
+flight = { speed = 40 }
+exits = [{ ticks = 30 }, { touched_ticks = 20 }]
+
+[[plans.near_in_boost.stages]]
+exits = [{ looped = true }]
+
+[[plans.near_in_boost.stages]]
+sequence = "near_8"
+damping = 0.95
+exits = [{ finished = true }]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot_charged = { table = "slow_orb", volleys = [[0]] }
+shot = { table = "object", volleys = [[0x19]] }

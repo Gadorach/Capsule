@@ -1,0 +1,17 @@
+stance = "running"
+motion = "air"
+is_limited = true
+
+[enter]
+speed = "borg.movement.run.speed"
+acceleration = "0"
+jets = "if borg.movement.is_on_jets { [0, 2] } else { [] }"
+
+[tick]
+facing = "turn(unit.facing, input.heading, borg.movement.jetpack.turn_rate)"
+heading = "unit.facing"
+
+[transitions.stop]
+to = "stop"
+when = "!input.moves"
+priority = 20

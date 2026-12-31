@@ -1,0 +1,37 @@
+# Parts that glide away from the hand while a weapon strikes, then come back to it.
+# `glides` of a part gives this weapon and what the equipment does then, the place it goes `to`, and the share of the
+# way it covers in a tick.
+# With `sizes`, the part has another size with some weapons: each one gives them and what each axis is multiplied by.
+
+[start]
+part_changes = "#{}"
+
+[tick]
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("glides") {
+        continue;
+    }
+    let rule = part.extra.glides;
+    let change = if name in changes { changes[name] } else { #{} };
+    let place = if change.contains("translation") { change.translation } else { part.translation };
+    let is_away = unit.weapon == rule.weapon && unit.equipment == rule.equipment;
+    let goal = if is_away { rule.to } else { part.translation };
+    for axis in 0..3 {
+        place[axis] += (goal[axis] - place[axis]) * rule.share;
+    }
+    change.translation = place;
+    if rule.contains("sizes") {
+        change.size = [1.0, 1.0, 1.0];
+        for other in rule.sizes {
+            if unit.weapon in other.weapons {
+                change.size = other.size;
+            }
+        }
+    }
+    changes[name] = change;
+}
+changes
+"""

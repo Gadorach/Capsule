@@ -1,0 +1,30 @@
+# What a player can own.
+
+# Most borgs at hand, borgs put away and parts of borgs.
+box = 200
+warehouse = 2000
+crystals = 1000
+# Forces a player can keep, and most borgs in one of them.
+forces = 20
+slots = 30
+# A borg or a part stays new until this many others have come after it.
+news = 50
+# Stages a player knows before any battle, by their numbers.
+first_stages = [0, 6]
+# Borgs a player cannot throw away.
+never_thrown = ["pl0615", "pl0629"]
+# Borgs put away that fight when the energy pays for none at hand, the first one in the first colour only.
+spare = { first = "pl0629", usual = "pl0615" }
+# Colours of the borgs, in the order of the disc.
+colours = ["normal", "alternate", "gold", "silver", "crystal", "black"]
+# What the borgs have at the levels that no battle gives them.
+stray_levels = "disc"
+# Borgs that unite: who owns both knows what they become, in the colours of the first one.
+unions = [
+    { borgs = ["pl0505", "pl0506"], makes = "pl0503" },
+    { borgs = ["pl0511", "pl0512"], makes = "pl050f" },
+    { borgs = ["pl0600", "pl0601"], makes = "pl0602" },
+    { borgs = ["pl0600", "pl0609"], makes = "pl060c" },
+    { borgs = ["pl0608", "pl0601"], makes = "pl060e" },
+    { borgs = ["pl0608", "pl0609"], makes = "pl060a" },
+]

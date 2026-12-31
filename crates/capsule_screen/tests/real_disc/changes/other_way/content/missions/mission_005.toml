@@ -1,0 +1,26 @@
+[title]
+en = "Two against two"
+
+[[battle.teams]]
+has_energy = true
+only_players_cost = true
+seeks_players = false
+handicap = 0
+halves_machine = true
+gathers_by_commander = true
+commanders = [
+    { is_player = true, squad = [], repeats = false, level = 0, skill = 0, manner = 0, start = { place = [0.0, 0.0, -1000.0], facing = "centre", arrival = 0 } },
+    { is_player = false, squad = [], repeats = false, level = 0, skill = 0, manner = 0, start = { place = [300.0, 0.0, -1000.0], facing = "centre", arrival = 0 } },
+]
+
+[[battle.teams]]
+has_energy = true
+only_players_cost = false
+seeks_players = true
+handicap = 0
+halves_machine = false
+gathers_by_commander = false
+waves = [[{ delay = 0, wait = 0, most_units = 5, most_special = 5, act = "end_silence" }]]
+commanders = [
+    { commander = "commander_04", is_player = false, repeats = false, level = 2, skill = 5, manner = 0, squad = [{ borg = "pl0200" }], start = { place = [0.0, 0.0, 1000.0], facing = "centre", arrival = 0 } },
+]

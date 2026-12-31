@@ -1,0 +1,6 @@
+# The same thrower with another special attack.
+based_on = "pl000b"
+
+[projectiles]
+slash = { table = "flying_slash", volleys = [[0x11]] }
+second_slash = { table = "flying_slash", volleys = [[0x12]] }

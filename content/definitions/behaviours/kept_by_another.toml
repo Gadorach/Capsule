@@ -1,0 +1,12 @@
+# Something that stays where it is as long as another thing of its unit, whose name is in `extra`, is there.
+first = "stays"
+
+[phases.stays]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.stays.enter]
+is_still = "true"
+
+[phases.stays.transitions.alone]
+to = "end"
+when = "!(projectile.extra.keeper in unit.launched)"

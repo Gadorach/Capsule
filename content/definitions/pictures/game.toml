@@ -1,0 +1,5 @@
+# The picture of the game.
+
+# Width and height of its shape, or "window" for the one of the window, whatever its size.
+# What the original shows is always whole on it.
+shape = "window"

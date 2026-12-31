@@ -1,0 +1,7 @@
+# A fourth place for the players of the first team, the others being where they usually are.
+
+[campaign]
+teams = [
+    [[-79.8974, -74.1059], [-110.492, -5.0161], [-81.9151, 32.3982], [-114.0, 68.0]],
+    [[86.6954, 43.8741], [38.3782, 61.204], [116.076, 14.1493], [107.2388, -26.8228], [78.6608, -62.9266]],
+]

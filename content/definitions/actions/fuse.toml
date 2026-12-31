@@ -1,0 +1,142 @@
+# The unit turns to the one it becomes one with and shows that it is ready, flies around to its place in the air, then
+# closes in on the other one. Its steps, which wait for those of the other one:
+# 1 turns, 2 shows that it is ready, 3 waits, 4 ends what it shows, 5 flies, 6 waits, 7 closes in, 8 stands still.
+stance = "meeting"
+motion = "air"
+
+[enter]
+clip = "\"idle\""
+fusion_step = "1"
+is_untouchable = "true"
+is_passing = "true"
+passes_walls = "true"
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+"memory.count" = "0"
+"memory.wanted_facing" = "(unit.partner.position - vector(unit.x, unit.y, unit.z)).heading"
+"memory.aims" = "true"
+"memory.turn_rate" = "abs(angle_between(unit.facing, memory.wanted_facing)) / 30.0"
+"memory.place" = "unit.partner.position"
+"memory.way" = "forward(unit.facing + 90.0)"
+"memory.pace" = "80.0"
+"memory.steering" = "3.0"
+
+[tick]
+"memory.here" = "vector(unit.x, unit.y, unit.z)"
+"memory.last_step" = "unit.fusion_step"
+"memory.has_shown" = "unit.sequence_finished || !borg.sequences.contains(\"meeting\")"
+fusion_step = """
+let other = if unit.partner == () { 0 } else { unit.partner.fusion_step };
+switch unit.fusion_step {
+    1 if memory.count >= 60 => 2,
+    2 if memory.has_shown => 3,
+    3 if other >= 3 => 4,
+    4 if memory.has_shown => 5,
+    5 if (memory.place - memory.here).length < 1.0 => 6,
+    6 if other >= 6 => 7,
+    7 if memory.count >= 30 => 8,
+    _ => unit.fusion_step,
+}
+"""
+"memory.starts" = "unit.fusion_step != memory.last_step"
+"memory.count" = "if memory.starts { 0 } else { memory.count + 1 }"
+sequence = """
+if memory.starts && unit.fusion_step == 2 {
+    "meeting"
+} else if memory.starts && unit.fusion_step == 5 {
+    "gathering"
+} else {
+    ""
+}
+"""
+goes_on = "memory.starts && unit.fusion_step == 4"
+camera = "if memory.starts && unit.fusion_step == 2 { \"pose\" }"
+sound = """
+if memory.starts && unit.fusion_step == 5 {
+    178
+} else if memory.starts && unit.fusion_step == 8 && unit.partner != () && unit.partner.leads {
+    155
+}
+"""
+effect = """
+if memory.starts && unit.fusion_step == 8 && unit.partner != () && unit.partner.leads { "fusion_flash" }
+"""
+# Both go to their own places over the ground halfway between them, one above the other or one in front of the other.
+"memory.wanted_facing" = """
+let partner = unit.partner;
+if !memory.starts || partner == () {
+    memory.wanted_facing
+} else if unit.fusion_step == 4 && borg.fusion.place.faces_target && partner.aim != () {
+    (partner.aim - partner.middle).heading
+} else if unit.fusion_step == 7 && memory.aims && partner.aim != () {
+    (partner.aim - memory.here).heading
+} else if unit.fusion_step == 4 {
+    (unit.facing + partner.facing) / 2.0
+} else {
+    memory.wanted_facing
+}
+"""
+"memory.place" = """
+let partner = unit.partner;
+if memory.starts && unit.fusion_step == 4 && partner != () {
+    let place = borg.fusion.place;
+    let height = if partner.leads { borg.body.height } else { partner.height };
+    partner.middle + forward(memory.wanted_facing) * place.ahead + vector(0.0, place.heights * height + place.lift, 0.0)
+} else {
+    memory.place
+}
+"""
+# The flight turns to the place more and more while it slows down.
+"memory.steers" = "unit.fusion_step == 5 && memory.count > 0 && memory.count % 2 == 0"
+"memory.way" = """
+if memory.steers {
+    turned_to(memory.way, (memory.place - memory.here).normalized, memory.steering)
+} else {
+    memory.way
+}
+"""
+"memory.flown" = """
+let next = memory.here + memory.way * memory.pace;
+if unit.fusion_step != 5 || memory.count == 0 {
+    memory.here
+} else if (memory.place - next).length <= 50.0 {
+    memory.place
+} else {
+    next
+}
+"""
+"memory.steering" = "if memory.steers { min(memory.steering + 3.0, 180.0) } else { memory.steering }"
+"memory.pace" = "if memory.steers { max(memory.pace - 1.0, 10.0) } else { memory.pace }"
+# The one that leads comes down on the other one, which rises, both by half of the height of this other one.
+"memory.closing" = """
+if unit.fusion_step != 7 || unit.partner == () {
+    0.0
+} else if unit.partner.leads {
+    borg.body.height * unit.size / 60.0
+} else {
+    -unit.partner.height * unit.partner.size / 60.0
+}
+"""
+"memory.next" = "memory.flown + vector(0.0, memory.closing, 0.0)"
+x = "memory.next.x"
+y = "memory.next.y"
+z = "memory.next.z"
+"memory.turn_rate" = """
+if memory.starts && unit.fusion_step == 7 {
+    abs(angle_between(unit.facing, memory.wanted_facing)) / 20.0
+} else {
+    memory.turn_rate
+}
+"""
+facing = """
+if unit.fusion_step in [1, 7] { turn(unit.facing, memory.wanted_facing, memory.turn_rate) } else { unit.facing }
+"""
+heading = "unit.facing"
+fuses = "unit.fusion_step == 8 && memory.count >= 30"
+
+[transitions.alone]
+to = "fall"
+when = "unit.partner == ()"
+priority = 100

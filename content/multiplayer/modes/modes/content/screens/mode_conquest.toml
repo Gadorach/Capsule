@@ -1,0 +1,95 @@
+# The map of the town, where the players choose the next territory they attack.
+
+name = { en = "Modes: conquest", fr = "Modes : conquête", de = "Modi: Eroberung", ja = "モードの征服" }
+preview = { needs_game = true }
+uses = [
+    "mode_run",
+    "mode_steps",
+    "mode_plan",
+    "mode_waves",
+    "mode_commanders",
+    "mode_conquest",
+    "mode_bubble",
+    "campaign_map",
+    "campaign_strips",
+    "story_clouds",
+    "written_name",
+    "battle_names",
+    "battle_starts",
+    "accepting",
+    "pieces",
+]
+palette = "letters"
+
+[scenes]
+story = { file = "story00_mdl.arc" }
+bubbles = { file = "story01_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+field_of_view = 30
+music = 1
+fade = 32
+sounds = { move = 119, accept = 122, cancel = 123, refuse = 125 }
+# How a place looks to the map: the ground of its territory, and the sign over it.
+looks = { taken = 1, open = 5, guarded = 6, far = 0 }
+stars = { held = 0, guarded = 1 }
+# The sign of the guardians, after those of the commanders.
+guard_mark = 14
+
+# How the camera sees the whole map, above the bubble, in each of the three zones of the map.
+[values.view]
+zones = 3
+focus = [0.0, -3700.0, 0.0]
+distance = 16800.0
+pitch = 62.117
+yaw = 315.0
+
+# The buttons under the map, by the models of those of the story.
+[values.pages.map]
+without_force = [
+    { model = 1, x = 30.0 },
+    { model = 2, x = 78.0 },
+    { model = 3, x = 54.0 },
+    { model = 6, x = 18.0 },
+    { model = 7, x = 66.0 },
+    { model = 8, x = 42.0 },
+]
+
+# How far the players are, under the name of the place.
+[values.counts]
+style = "mode_names"
+hold = [-1.0, 1.0]
+size = 0.3
+side = -66.0
+height = 34.0
+step = -5.0
+depth = -199.0
+colour = [1.0, 1.0, 1.0]
+rows = [
+    { value = "taken", words = { en = "Territories: {0}/{1}", fr = "Territoires : {0}/{1}", de = "Gebiete: {0}/{1}", ja = "エリア {0}/{1}" } },
+    { value = "chances", words = { en = "Chances: {0}", fr = "Chances : {0}", de = "Chancen: {0}", ja = "チャンス {0}" } },
+]
+
+# The bubble that tells who holds a territory, how strong they are and what it gives.
+[values.told]
+scene = "bubbles"
+field_of_view = 30
+# The corner of the window it stays in.
+hold = [-1.0, -1.0]
+bubble = { piece = 6, place = [-37.1, -39.0, -200.0], scale = [0.64, 0.95] }
+advance = 20.0
+room = 232.0
+lines = [
+    { place = [52, 355], colour = 21, size = 0.9 },
+    { place = [52, 379], colour = 27, size = 0.8 },
+    { place = [52, 402], colour = 27, size = 0.8 },
+]
+strength = { en = "{0} GF, level {1}", fr = "{0} GF, niveau {1}", de = "{0} GF, Stufe {1}", ja = "{0} GF　レベル {1}" }
+own = { en = "Your territory", fr = "Ton territoire", de = "Dein Gebiet", ja = "きみのエリア" }
+home = { en = "You start from here", fr = "Tu pars d'ici", de = "Hier fängst du an", ja = "ここからスタート" }
+far = { en = "Too far away for now", fr = "Trop loin pour l'instant", de = "Noch zu weit weg", ja = "まだ とおすぎる" }
+won = { en = "The town is yours!", fr = "La ville est à toi !", de = "Die Stadt gehört dir!", ja = "まちは きみのものだ！" }
+lost = { en = "No chance is left", fr = "Plus aucune chance", de = "Keine Chance mehr", ja = "もう チャンスがない" }

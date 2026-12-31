@@ -1,0 +1,53 @@
+# The unit flies while the jump button is held and the gauge lasts.
+# It only steers once it faces the way it has taken off to.
+clip = "jump"
+stance = "airborne"
+motion = "air"
+is_limited = true
+
+[enter]
+gauge = "unit.gauge - borg.movement.gauge.jetpack_start_cost"
+vertical_speed = "borg.movement.jump.speed"
+speed = "if input.moves { max(unit.speed, borg.movement.jump.forward_speed) } else { unit.speed }"
+"memory.jump_rest" = "borg.movement.jump.rest_ticks"
+"memory.moves" = "input.moves"
+"memory.turns" = "true"
+"memory.target" = "if input.moves { input.heading } else { unit.facing }"
+"memory.angle" = "abs(angle_between(unit.facing, memory.target))"
+"memory.turn_ticks" = "borg.movement.walk.turn_ticks[direction(memory.angle, 5)]"
+heading = "memory.target"
+sound = "if borg.movement.is_on_jets { () } else { \"jump\" }"
+jets = "if borg.movement.is_on_jets { [0] } else { [] }"
+
+[tick]
+gauge = "unit.gauge - borg.movement.gauge.jetpack_tick_cost"
+"memory.turns" = "memory.turns && unit.ticks < memory.turn_ticks"
+"memory.moves" = "if memory.turns { memory.moves } else { input.moves }"
+"memory.lean" = "if memory.moves { borg.movement.jetpack.angle } else { 0 }"
+acceleration = "borg.movement.jetpack.thrust * sine(memory.lean)"
+gravity = "borg.movement.jetpack.thrust * cosine(memory.lean) + borg.movement.gravity.rising"
+speed = "if memory.moves { unit.speed } else { unit.speed * 0.98 }"
+facing = """
+if memory.turns {
+    approach(unit.facing, memory.target, memory.angle / memory.turn_ticks)
+} else if input.moves {
+    turn(unit.facing, input.heading, borg.movement.jetpack.turn_rate)
+} else {
+    unit.facing
+}
+"""
+heading = "if memory.turns { memory.target } else { unit.facing }"
+
+[leave]
+"memory.falls_as" = "\"fall\""
+
+[transitions.boost]
+to = "boost_start"
+when = "input.moves_anew && unit.gauge > 0 && unit.upper_action == \"\""
+priority = 30
+
+# An attack asked for in the same tick comes before the fall, but a boost and a swoop come after it.
+[transitions.fall]
+to = "fall"
+when = "!input.jump || unit.gauge <= 0"
+priority = 31

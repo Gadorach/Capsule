@@ -1,0 +1,4 @@
+id = "moon_jump"
+name = "Moon Jump"
+version = "1.0.0"
+description = "Adds a borg that falls slowly and gets lighter with every jump."

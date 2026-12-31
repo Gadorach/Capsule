@@ -1,0 +1,41 @@
+# The unit rolls to where it is asked to go before it gets up.
+stance = "down"
+
+[enter]
+"memory.side" = "((angle_between(unit.facing, input.heading) / 90.0).round().to_int() + 4) % 4"
+"memory.roll" = "memory.side + if memory.lies_on_front { 4 } else { 0 }"
+"memory.roll_speed" = "[20.0, 16.15, 29.6, 16.15, 29.6, 16.15, 32.0, 16.15][memory.roll]"
+"memory.rolls" = "0"
+"memory.is_over" = "false"
+"memory.rests_on_front" = "memory.lies_on_front"
+"memory.faces_back" = "false"
+sequence = "\"downed_\" + (8 + memory.roll)"
+heading = "unit.facing + memory.side * 90.0"
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+
+# It rolls again as long as it is asked to, five times at most.
+[tick]
+speed = "if unit.link == 1 { memory.roll_speed } else { 0.0 }"
+"memory.is_asked" = "input.jump || input.attack || input.special"
+"memory.is_over" = "unit.aims && (memory.is_asked || !input.moves || memory.rolls >= 4)"
+"memory.rolls" = "if unit.aims { memory.rolls + 1 } else { memory.rolls }"
+"memory.rests_on_front" = "if memory.side % 2 == 0 { unit.drive > 0.0 } else { unit.mark == 1 }"
+"memory.faces_back" = "memory.rests_on_front != (unit.drive > 0.0)"
+aims = "false"
+
+[transitions.get_up]
+to = "get_up"
+when = "memory.is_over || unit.sequence_finished"
+priority = 10
+
+[leave]
+"memory.lies_on_front" = "memory.rests_on_front"
+facing = "unit.facing + if memory.faces_back && unit.grounded { 180.0 } else { 0.0 }"
+
+[transitions.slip]
+to = "slip"
+when = "!unit.grounded"
+priority = 100

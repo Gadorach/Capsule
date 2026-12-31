@@ -1,0 +1,7 @@
+# What is shown over the giant battle, which goes back to its players.
+based_on = "versus_battle"
+name = { en = "Giant battle: fight", fr = "Mêlée géante : combat", de = "Riesenschlacht: Kampf", ja = "ジャイアントバトルのたたかい" }
+uses = { add = ["giant_lead"] }
+
+[values]
+next = "giant_players"

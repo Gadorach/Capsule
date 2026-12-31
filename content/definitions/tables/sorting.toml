@@ -1,0 +1,7 @@
+# How numbers and names become texts whose order is the one of the lists of the disc.
+
+# Makes every number as long as the others, those below 0 too.
+base = 5000000000000
+# Signs the disc puts before the letters, and what stands for them.
+early_signs = { "・" = "!", "ー" = "#" }
+last_sign = 1114111

@@ -1,0 +1,27 @@
+# Flash of a muzzle, at the end of which a beam leaves it.
+# `extra` gives its ticks, its sizes by tick, and the beam.
+# It goes out once its unit is struck.
+first = "shines"
+
+[phases.shines]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.shines.enter]
+is_still = "true"
+stretch = "track(projectile.extra.sizes, 0)"
+"own.time" = "0.0"
+
+# The beam appears one tick before it goes out, since it moves in its second one.
+[phases.shines.tick]
+"own.time" = "own.time + unit.tempo"
+stretch = "track(projectile.extra.sizes, own.time)"
+leaves = "if own.time + unit.tempo >= projectile.extra.ticks { [projectile.extra.beam] } else { [] }"
+
+[phases.shines.transitions.struck]
+to = "end"
+when = "unit.stance == \"hurt\" || unit.stance == \"down\""
+priority = 10
+
+[phases.shines.transitions.over]
+to = "end"
+when = "own.time + unit.tempo >= projectile.extra.ticks"

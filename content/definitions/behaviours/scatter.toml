@@ -1,0 +1,27 @@
+# Something that is not seen itself, and only sends its pieces around the way to what its unit aims at.
+# `extra` gives the piece, how many of them leave, how far they go from the way in degrees, and the number of places in a
+# quarter of a turn where the first one can be.
+first = "bursts"
+
+[phases.bursts]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.bursts.enter]
+"own.goal" = "if projectile.has_target { projectile.target_point } else { unit.aim_point }"
+"own.start" = "90.0 * (projectile.random(16) / 16.0 + 1.0 / projectile.extra.places)"
+leaves = """
+let way = (own.goal - projectile.position).normalized;
+let across = cross(way, vector(0, 1, 0));
+let across = if across.length > 0.001 { across.normalized } else { vector(1, 0, 0) };
+let pieces = [];
+for number in 0..projectile.extra.count {
+    let around = own.start + 360.0 * number / projectile.extra.count;
+    let direction = turned_around(turned_around(way, across, projectile.extra.spread), way, around);
+    pieces.push(#{ name: projectile.extra.piece, direction: direction });
+}
+pieces
+"""
+
+[phases.bursts.transitions.now]
+to = "end"
+when = "true"

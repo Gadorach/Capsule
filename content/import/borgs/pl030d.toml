@@ -1,0 +1,10 @@
+based_on = "pl0307"
+
+# What it shows besides its body.
+[parts]
+spinner = { layout = "clear_part", changes = { part = 1, joint = 6, translation = [-48.13410186767578, 0.0, 0.0], is_upright = true, extra = { glides = { weapon = 1, equipment = 1, to = [-100.0, 0.0, 0.0], share = 0.25 } } } }
+# Its spinner is of a single piece.
+spinner_blade = { layout = "own_part" }
+
+[projectiles]
+special = { volleys = [[[1, 1]]] }

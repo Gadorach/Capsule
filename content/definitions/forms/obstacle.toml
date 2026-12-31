@@ -1,0 +1,31 @@
+kind = "obstacles"
+order = 6
+
+[start]
+base = "obstacle_00"
+
+[[pages]]
+name = "obstacle"
+fields = [
+    { at = "scene", file = { sort = "model", value = { file = "{file}" } } },
+    { at = "piece", range = [0, 99] },
+    { at = "base", name = "floor_piece", range = [0, 99] },
+    { at = "shows_both_sides" },
+    { at = "health", range = [0, 9999] },
+]
+
+[[pages]]
+name = "shape"
+fields = [
+    { at = "volumes", items = ["shape"] },
+    { at = "platforms", items = ["shape"] },
+]
+
+[[pages]]
+name = "broken"
+fields = [
+    { at = "debris", items = ["piece"] },
+    { at = "returns.wait_ticks", range = [0, 36000], unit = "ticks" },
+    { at = "returns.rise_ticks", range = [0, 600], unit = "ticks" },
+    { at = "returns.depth", range = [0, 9999] },
+]

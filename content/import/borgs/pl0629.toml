@@ -1,0 +1,106 @@
+based_on = ["floating_beam", "air_kick", "single_shots"]
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "drawn_weapon", record = 0x1a, changes = { drawn = { weapons = [1] } } }
+handle = { layout = "drawn_weapon", record = 0x1b, changes = { drawn = { weapons = [2, 3], growth = 1.0 } } }
+sheathed_handle = { layout = "drawn_weapon", record = 0x1c, changes = { drawn = { weapons = [0, 1], growth = 0.2 } } }
+
+# Its actions, by role.
+[actions]
+near = "near_combo"
+near_in_step = "near_combo"
+near_landing = "near_rise"
+near_upwards = "near_rise"
+near_in_air = "near_flight"
+near_in_boost = "near_flight"
+near_kick = "planned_strike"
+near_after_leap = "near_flight"
+special = "special_rush"
+special_in_air = "special_rush"
+shot_charged = "planned_shot"
+shot_charged_in_air = "planned_shot"
+
+# Sequence of each attack.
+[attacks]
+near = "near_25"
+near_2 = "near_26"
+near_upwards = "near_27"
+near_in_step = "near_28"
+near_landing = "near_29"
+near_kick = "near_5"
+near_kick_2 = "near_6"
+near_in_air = "near_30"
+near_in_air_2 = "near_31"
+near_in_air_3 = "near_32"
+near_in_boost = "near_33"
+near_in_boost_2 = "near_34"
+near_in_boost_3 = "near_35"
+near_after_leap = "near_36"
+near_after_leap_2 = "near_37"
+near_after_leap_3 = "near_38"
+near_after_leap_4 = "near_39"
+near_after_leap_5 = "near_40"
+near_after_leap_6 = "near_41"
+near_after_leap_7 = "near_42"
+special = "special_1"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x65]] }
+shot_charged = { table = "breath", volleys = [[15]], is_free = true }
+
+# What its actions read.
+[extra]
+shot_rest = 8
+near = { reach = 150.0, ticks = 20, slowdown = 0.95 }
+special_rush = { lift = 0.0, acceleration = 10.0, speed = 60.0, fall_ticks = 120 }
+near_in_step = { reach = 200.0, ticks = 20, slowdown = 0.95 }
+near_landing = { ticks = 20, reach = 150.0, speed = 60.0, gravity = -3.0, kicks = true }
+near_upwards = { ticks = 20, reach = 200.0, speed = 60.0, gravity = -2.0 }
+
+[extra.near_in_air]
+turn_ticks = 30
+turn_slowdown = 0.9
+speed = 40.0
+reach = 300.0
+ticks = 20
+glide_ticks = 4
+glide_slowdown = 0.25
+slowdown = 0.9
+
+[extra.near_in_boost]
+turn_ticks = 30
+turn_slowdown = 0.9
+speed = 40.0
+reach = 300.0
+ticks = 20
+glide_ticks = 4
+glide_slowdown = 0.25
+slowdown = 0.9
+
+# After a jump that cuts another attack short, it flies to its target before each of its strikes.
+[extra.near_after_leap]
+flies_again = true
+turn_ticks = 60
+turn_slowdown = 0.95
+speed = 100.0
+reach = 500.0
+ticks = 20
+glide_slowdown = 0.25
+slowdown = 0.95
+
+[plans.near_kick]
+like = "air_kick"
+range = "near_in_air"
+range_in_space = true
+
+[plans.shot_charged]
+like = "floating_beam"
+
+[plans.shot_charged_in_air]
+like = "floating_beam"
+
+# What its joined parts show, besides what the borgs of its kind share.
+[sights]
+long_joined_light = { call = 1, value = 2, until = [{ call = 1, value = 3 }] }

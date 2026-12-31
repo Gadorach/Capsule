@@ -1,0 +1,155 @@
+# Its guns swing down to its target, and it floats above the ground.
+routines = ["aiming_parts", "floating_body"]
+
+[extra]
+floating = { height = 30.0, swing = 30.0, roles = ["idle", "walk", "run", "stop"], turn = 2.109375, gain = 0.05 }
+
+# What it shows besides its body.
+[parts]
+first_barrel = { layout = "winged_dragon_gun", record = 0x0, changes = { is_followed = true, extra = { aiming = { gun = "barrels", most = 90.0, turn = 22.5, kept = 0.9 } } } }
+second_barrel = { layout = "winged_dragon_gun", record = 0x1, changes = { is_followed = true, extra = { aiming = { gun = "barrels", most = 90.0, turn = 22.5, kept = 0.9 } } } }
+
+# Its actions, by role.
+[actions]
+shot = "planned_shot"
+shot_moving = "planned_shot"
+shot_in_air = "planned_shot"
+shot_in_boost = "planned_rush_shot"
+shot_charged = "planned_strike"
+shot_charged_in_air = "planned_strike"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[25, 25]], from = ["first_barrel", "second_barrel"] }
+aura = { table = "rushing_aura", volleys = [[0]], is_free = true }
+
+# What aims with the parts it wears, and not with its joints.
+[guns]
+barrels = {}
+
+# It turns to its target while its guns aim, and both shoot.
+[plans.shot]
+gun = "barrels"
+raises_dust = false
+
+[[plans.shot.stages]]
+sequence = "shot_0"
+pace = { usual = 0 }
+turns = "always"
+turn_speed = "aim"
+glide = 0.99
+keeps_ground = true
+start = { speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ aimed = true }, { ticks = 144 }]
+
+[[plans.shot.stages]]
+glide = 0.99
+keeps_ground = true
+exits = [{ mark = "positive" }]
+
+[[plans.shot.stages]]
+glide = 0.99
+keeps_ground = true
+holds_gun = true
+start = { fires = "shot" }
+exits = [
+    { finished = true, airborne = true, over = "fall" },
+    { finished = true, over = "end" },
+]
+
+[plans.shot_in_air]
+like = "shot"
+gun = "barrels"
+
+# The same with another sequence.
+[plans.shot_moving]
+gun = "barrels"
+
+[[plans.shot_moving.stages]]
+sequence = "shot_1"
+pace = { usual = 0 }
+turns = "always"
+turn_speed = "aim"
+glide = 0.99
+start = { speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ aimed = true }, { ticks = 144 }]
+
+[[plans.shot_moving.stages]]
+glide = 0.99
+exits = [{ mark = "positive" }]
+
+[[plans.shot_moving.stages]]
+glide = 0.99
+holds_gun = true
+start = { fires = "shot" }
+exits = [{ finished = true, airborne = true, over = "fall" }, { finished = true, over = "end" }]
+
+# Its rush goes on while its guns aim and shoot, and the whole unit shoots before that rush leaves or once it is over.
+[plans.shot_in_boost]
+recovery = 16
+gun = "barrels"
+
+[[plans.shot_in_boost.stages]]
+exits = [
+    { stances = ["standing", "landing", "airborne", "swoop_start", "long_swoop_start", "swoop_end"], over = "shot_in_air" },
+    { ticks = 7 },
+]
+
+[[plans.shot_in_boost.stages]]
+holds_gun = true
+start = { fires = "shot" }
+exits = [
+    { stances = ["standing", "landing", "airborne", "swoop_start", "long_swoop_start", "swoop_end"], over = "shot_in_air" },
+    { ticks = 8 },
+]
+
+[plans.shot_charged_in_air]
+range = "rush"
+like = "shot_charged"
+keeps_speed = true
+
+# It aims, goes straight at its target and falls on it.
+[plans.shot_charged]
+raises_dust = false
+range = "rush"
+keeps_speed = true
+
+[[plans.shot_charged.stages]]
+sequence = "near_0"
+pace = { blended = 0 }
+turns = "always"
+pitches = "always"
+tilts = true
+stands = true
+hangs = true
+glide = 1
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.shot_charged.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+stands = true
+hangs = true
+glide = 1
+exits = [{ mark = "positive" }, { mark = "negative" }]
+
+[[plans.shot_charged.stages]]
+glow = "parry"
+start = { fires = "aura" }
+flight = { speed = 40 }
+heading = "kept"
+ground_pitch_damping = 0.96
+tilts = true
+exits = [{ ticks = 60, looped = true }]
+
+[[plans.shot_charged.stages]]
+sequence = "near_1"
+heading = "kept"
+damping = 0.95
+pitch_damping = 0.9
+tilts = true
+exits = [{ finished = true, airborne = true, over = "fall" }, { finished = true, over = "end" }]
+
+[chains]
+tail = { kind = "tail", table = "winged_dragon_tails", first = 0, joints = 5, clearance = 10 }

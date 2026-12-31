@@ -1,0 +1,10 @@
+# What the shot of a worm leaves behind it.
+scene = { file = "efct00_mdl.arc" }
+keeps_size = true
+
+[[pieces]]
+piece = 143
+any_turn = [false, false, true]
+ticks = 20
+sizes = [[0.0, 1.0, 1.0, 1.0], [20.0, 3.0, 3.0, 3.0]]
+opacities = [[0.0, 1.0], [20.0, 0.0]]

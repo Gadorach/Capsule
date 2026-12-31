@@ -1,0 +1,24 @@
+# The unit becomes one with another one as usual, but shows nothing before it flies to its place:
+# it waits for a moment instead, and only the one that leads closes in, without turning again.
+based_on = "fuse"
+
+[enter]
+"memory.aims" = "false"
+
+[tick]
+"memory.has_shown" = "memory.count >= 40"
+sequence = "\"\""
+goes_on = "false"
+clip = "if memory.starts && unit.fusion_step == 5 { \"jump\" } else { \"\" }"
+sound = """
+if memory.starts && unit.fusion_step == 8 && unit.partner != () && unit.partner.leads {
+    155
+}
+"""
+"memory.closing" = """
+if unit.fusion_step == 7 && unit.partner != () && !unit.partner.leads {
+    -0.2 * unit.partner.height * unit.partner.size / 30.0
+} else {
+    0.0
+}
+"""

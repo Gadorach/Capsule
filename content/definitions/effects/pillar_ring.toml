@@ -1,0 +1,5 @@
+# What turns on the ground around a pillar of ice that rises.
+keeps_size = true
+
+[spot]
+offset = [0.0, -10.0, 0.0]

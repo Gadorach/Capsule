@@ -1,0 +1,15 @@
+# A fire that is about to start on the chest of a unit.
+spot = { joint = 3, turns_with_joint = true, follows = true }
+
+[[pieces]]
+piece = 17
+frame = 0.0
+ticks = 20
+sizes = [[0.0, 1.0, 1.0, 1.0], [1.0, 0.5, 0.5, 0.5], [20.0, 0.0, 0.0, 0.0]]
+
+[[pieces]]
+piece = 18
+frame = 0.0
+ticks = 10
+sizes = [[0.0, 1.0, 1.0, 1.0], [10.0, 3.0, 3.0, 3.0]]
+opacities = [[0.0, 1.0], [10.0, 0.0]]

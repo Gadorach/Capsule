@@ -1,0 +1,4 @@
+# The names of the modes in their menu, as the choices of the other menus are written.
+based_on = "mode_hints"
+is_centred = false
+density = 4.0

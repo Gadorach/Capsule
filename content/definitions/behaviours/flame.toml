@@ -1,0 +1,22 @@
+# A flame that burns near the place it appears at, for the ticks of `extra`, which gives its opacities by tick.
+first = "burns"
+
+[phases.burns]
+endures = ["strikes"]
+
+[phases.burns.enter]
+direction = "forward(projectile.random(256) * 1.40625)"
+"own.reach" = "projectile.extra.reach"
+"own.step" = "projectile.extra.step"
+"own.count" = "projectile.extra.steps"
+position = """
+projectile.position - vector(own.reach, own.reach, own.reach)
+    + vector(projectile.random(own.count), projectile.random(own.count), projectile.random(own.count)) * own.step
+"""
+
+[phases.burns.tick]
+opacity = "track(projectile.extra.opacities, projectile.phase_ticks)"
+
+[phases.burns.transitions.over]
+to = "end"
+when = "projectile.phase_ticks > projectile.extra.ticks"

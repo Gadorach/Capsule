@@ -1,0 +1,16 @@
+based_on = "pl0701"
+
+routines = ["swelling_joints"]
+
+# What it shows besides its body.
+[parts]
+light.changes.part = 3
+second_light.changes.part = 4
+blade = { remove = true }
+blade_disc = { remove = true }
+second_blade = { remove = true }
+second_blade_disc = { remove = true }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x3b]], from = [], takes = [], gives_back = false }

@@ -1,0 +1,37 @@
+# A unit that hovers brakes after a quick step.
+# The tick it starts in is still the last one of the step.
+stance = "stepping"
+motion = "air"
+
+[enter]
+jets = "[]"
+
+[tick]
+acceleration = """
+if unit.ticks == 1 {
+    unit.speed / -10.0
+} else if unit.ticks == 0 && unit.speed < memory.step.minimum_speed {
+    0.0
+} else {
+    unit.acceleration
+}
+"""
+speed = "if unit.ticks == 0 { max(unit.speed, memory.step.minimum_speed) } else { unit.speed }"
+heading = "memory.step_heading"
+facing = "memory.step_facing"
+# It looks again where its target is once the step itself is over.
+"memory.step_is_straight" = "memory.step_is_straight && unit.ticks > 0"
+
+[leave]
+speed = "0"
+acceleration = "0"
+
+[transitions.jump]
+to = "prepare_jump"
+when = "input.jump && input.jump_asked"
+priority = 40
+
+[transitions.idle]
+to = "idle"
+when = "unit.ticks >= 10"
+priority = 10

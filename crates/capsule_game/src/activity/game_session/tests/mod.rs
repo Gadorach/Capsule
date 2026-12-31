@@ -1,0 +1,30 @@
+//! Plays the game without any window, with the discs named by `CAPSULE_TEST_DISCS`, separated like `PATH`.
+
+mod burst_portraits;
+mod campaign;
+mod chosen_battle;
+mod defeated_borg;
+mod edited_menu;
+mod edited_model;
+mod edited_script;
+mod edited_space;
+mod enlarged_pictures;
+mod held_buttons;
+mod led_borgs;
+mod mode_campaigns;
+mod mode_library;
+mod mode_runs;
+mod place;
+mod played_session;
+mod presence_lines;
+mod redrawn_menu;
+mod screen_changes;
+mod shared_battle;
+mod shown_borgs;
+mod shown_editor;
+mod shown_screen;
+mod speaking_commander;
+mod tried_borgs;
+mod two_machines;
+mod warning_log;
+mod watched_game;

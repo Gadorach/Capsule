@@ -1,0 +1,10 @@
+# Where a borg hits, and when.
+shows = ["strike"]
+fields = [
+    { at = "strike", from = [{ keys = "strikes" }] },
+    { at = "starts_at", range = [0, 999], unit = "ticks" },
+    { at = "ends_at", range = [0, 999], unit = "ticks" },
+    { at = "joint", range = [0, 99] },
+    { at = "centre", items = ["x", "y", "z"] },
+    { at = "radius", range = [0, 9999] },
+]

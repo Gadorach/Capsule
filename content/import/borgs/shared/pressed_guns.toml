@@ -1,0 +1,40 @@
+# Two guns that come closer to each other to shoot at the same place, once for each press.
+[actions]
+shot = "planned_upper_shot"
+shot_moving = "planned_upper_shot"
+shot_in_air = "planned_upper_shot"
+
+[plans.shot]
+gun = "guns"
+needs = "shot"
+covers_legs = true
+
+[[plans.shot.stages]]
+name = "aim"
+sequence = "shot_0"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 30 }]
+
+[[plans.shot.stages]]
+exits = [{ mark = "any", lacks = "shot", over = "end" }, { mark = "any" }]
+
+[[plans.shot.stages]]
+start = { fires = "shot" }
+exits = [
+    { ticks = 17, attacks = true, has = "shot", to = ["aim"] },
+    { ticks = 17, over = "end" },
+    { mark = "negative", stances = ["running", "stepping", "airborne", "boosting", "landing"], over = "end" },
+    { finished = true, over = "end" },
+]
+
+[plans.shot_moving]
+like = "shot"
+gun = "guns"
+needs = "shot"
+covers_legs = true
+
+[plans.shot_in_air]
+like = "shot"
+gun = "guns"
+needs = "shot"
+covers_legs = true

@@ -1,0 +1,59 @@
+# What is shown over a battle of the challenge, from its first moment to the next battle or to the end of the course.
+
+name = { en = "Challenge: battle", fr = "Défi : combat", de = "Herausforderung: Kampf", ja = "チャレンジのバトル" }
+preview = { needs_game = true }
+uses = [
+    "battle_lead",
+    "battle_bars",
+    "battle_end",
+    "battle_panel",
+    "battle_gauges",
+    "battle_slide",
+    "battle_health",
+    "battle_weapons",
+    "battle_timer",
+    "battle_boost",
+    "battle_threats",
+    "battle_combo",
+    "battle_reticle",
+    "battle_burst",
+    "battle_reserve",
+    "battle_plate",
+    "battle_alert",
+    "battle_banner",
+    "battle_faces",
+    "battle_pause",
+    "battle_results",
+    "results_board",
+    "results_rows",
+    "results_word",
+    "results_prompt",
+    "results_sums",
+    "results_medals",
+    "results_speakers",
+    "results_plate",
+    "battle_defeats",
+    "battle_musics",
+    "battle_names",
+    "battle_starts",
+    "brought_files",
+    "challenge_rounds",
+    "story_scene",
+    "pieces",
+]
+palette = "letters"
+
+[scenes]
+panel_one = { file = "ckpt00_mdl.arc" }
+panel_two = { file = "ckpt01_mdl.arc" }
+panel_four = { file = "ckpt02_mdl.arc" }
+results = { file = "rpot00_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+opening = "battle_opening"
+end = "challenge_end"
+fade = 32
+sounds = { start = 0x176 }

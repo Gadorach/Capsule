@@ -1,0 +1,89 @@
+# Ice holds the unit, which is thrown with it a moment later and slides until the ice breaks.
+# Each time it is asked to do something, the ice shakes and lasts less.
+stance = "hurt"
+motion = "air"
+
+[enter]
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+heading = "unit.hit.heading"
+sound = "0x23"
+glow = "\"caught\""
+"memory.launch" = "8.0 * (min(memory.push + if memory.is_forced { 2 } else { 0 }, 15) + 1)"
+"memory.left" = "240"
+"memory.shakes" = "0"
+"memory.shaken_to" = "unit.facing"
+"memory.falls_in_ice" = "true"
+
+[tick]
+effect = "\"ice_block\""
+"memory.moves" = "unit.ticks >= 9"
+"memory.leaves" = "unit.ticks == 9"
+"memory.lands" = "memory.moves && !memory.leaves && memory.falls_in_ice && unit.grounded"
+"memory.falls_in_ice" = "!memory.moves || memory.leaves || !unit.grounded"
+speed = """
+if memory.leaves { memory.launch * cosine(unit.hit.rise) } else { unit.speed * 0.98 }
+"""
+vertical_speed = "if memory.leaves { 10.0 } else if memory.lands { 0.0 } else { unit.vertical_speed }"
+gravity = "if memory.moves { -1.5 } else { 0.0 }"
+"memory.is_asked" = """
+memory.moves && (input.attack_pressed || input.special_pressed || input.jump_pressed || input.burst_pressed
+    || input.moves_anew)
+"""
+# Nothing holds a unit that could not be hit when it lands.
+"memory.left" = """
+if memory.lands && unit.safe_ticks > 0 {
+    -1
+} else if memory.moves {
+    memory.left - 1 - if memory.is_asked { 3 } else { 0 }
+} else {
+    memory.left
+}
+"""
+"memory.turns" = "memory.is_asked && memory.shakes == 0"
+# The ice jumps to one side of the unit, which never turns: always far from the last one.
+"memory.shaken_to" = """
+let side = unit.chance * 360.0;
+if !memory.turns {
+    memory.shaken_to
+} else if abs((side - memory.shaken_to + 540.0) % 360.0 - 180.0) < 45.0 {
+    (memory.shaken_to + 157.5) % 360.0
+} else {
+    side
+}
+"""
+joint_shifts = """
+let shifts = unit.joint_shifts;
+if memory.turns {
+    let height = if "1" in shifts { shifts["1"][1] } else { 0.0 };
+    shifts["1"] = [sine(memory.shaken_to) * 5.0, height, cosine(memory.shaken_to) * 5.0];
+}
+shifts
+"""
+"memory.shakes" = "if memory.turns { 3 } else { max(memory.shakes - 1, 0) }"
+sound = "if memory.lands { borg.sounds.fall } else { () }"
+
+[leave]
+effect = "\"ice_block_end\""
+joint_shifts = """
+let shifts = unit.joint_shifts;
+if "1" in shifts {
+    shifts["1"] = [0.0, shifts["1"][1], 0.0];
+}
+shifts
+"""
+"memory.thaws" = "memory.left < 0"
+"memory.throw_ticks" = "if memory.thaws { 300 } else { memory.throw_ticks }"
+"memory.is_low" = "memory.is_low && !memory.thaws"
+"memory.is_sideways" = "memory.is_sideways && !memory.thaws"
+"memory.is_special" = "memory.is_special && !memory.thaws"
+safe_ticks = "if memory.thaws { 60 } else { unit.safe_ticks }"
+sound = "0x27"
+glow = "\"freed\""
+
+[transitions.breaks]
+to = "knockdown"
+when = "memory.left < 0"
+priority = 10

@@ -1,0 +1,25 @@
+# Something that turns around its way as it flies, and fades once it has lasted its ticks or leaves the stage.
+# `extra` gives how it turns in each tick, and what fades in its place.
+first = "flies"
+
+[phases.flies]
+endures = ["limits", "time", "pull"]
+
+[phases.flies.enter]
+turn = "vector(0, 0, projectile.random(256) * 1.40625)"
+
+[phases.flies.tick]
+turn = "projectile.turn + vector(0, 0, projectile.extra.turn)"
+
+[phases.flies.leave]
+leaves = """
+[#{
+    name: projectile.extra.fading,
+    direction: projectile.direction,
+    height: turned_around(vector(0, 1, 0), projectile.direction, projectile.turn.z)
+}]
+"""
+
+[phases.flies.transitions.over]
+to = "end"
+when = "projectile.is_over || projectile.is_outside || projectile.is_swallowed"

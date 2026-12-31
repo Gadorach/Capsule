@@ -1,0 +1,47 @@
+# The rush lasts until the button is pressed again or the gauge is empty.
+clip = "boost"
+stance = "boosting"
+motion = "air"
+is_limited = true
+
+[enter]
+effect = "\"dash_dust\""
+# Ticks before it can be stopped.
+"memory.first_ticks" = "borg.movement.boost.ticks"
+speed = "borg.movement.boost.speed"
+acceleration = "borg.movement.boost.acceleration"
+vertical_speed = "borg.movement.boost.vertical_speed"
+gravity = "borg.movement.boost.gravity"
+sound = "\"boost\""
+jets = "if borg.movement.is_on_jets { [0] } else { [] }"
+
+[tick]
+effect = """
+if unit.grounded && borg.movement.raises_dust { ["boost_ring", "slide_dust"] } else { "boost_ring" }
+"""
+gauge = "unit.gauge - borg.movement.gauge.boost_tick_cost"
+acceleration = "if unit.ticks < memory.first_ticks { unit.acceleration } else { 0 }"
+facing = "if input.moves { turn(unit.facing, input.heading, borg.movement.boost.turn_rate) } else { unit.facing }"
+heading = "unit.facing"
+vertical_speed = "if unit.grounded && unit.vertical_speed < 0.0 { unit.vertical_speed * 0.9 } else { unit.vertical_speed }"
+
+[transitions.air_jump]
+to = "air_jump"
+when = """
+unit.ticks > memory.first_ticks && input.jump_pressed
+    && unit.air_jumps < borg.movement.air_jump.maximum
+"""
+priority = 50
+
+[transitions.relaunch]
+to = "relaunch"
+when = "unit.ticks > memory.first_ticks && input.jump_pressed && unit.gauge > 0"
+priority = 50
+
+# The special button does not stop it while the upper body attacks.
+[transitions.end]
+to = "swoop_end"
+when = """
+unit.ticks > memory.first_ticks && (unit.gauge < 1 || input.special_pressed && unit.upper_action == "")
+"""
+priority = 10

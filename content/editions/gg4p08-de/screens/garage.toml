@@ -1,0 +1,8 @@
+[values.frame]
+hint_places = "garage_hints_de"
+
+[values.menu]
+wheel_x = -39.0
+
+[values.warning.line]
+x = -55.0

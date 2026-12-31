@@ -1,0 +1,269 @@
+based_on = "stamped_ring"
+
+# The steps it turns round with before it shoots.
+[movement_sequences]
+turn = 0x2a
+
+# The hits do not wear its poise while it attacks.
+[extra]
+withstands = "attacks"
+
+# Its actions, by role.
+[actions]
+shot = "planned_shot"
+shot_moving = "planned_shot"
+shot_in_air = "planned_shot"
+shot_in_boost = "planned_upper_shot"
+special = "planned_special"
+special_in_air = "planned_special"
+special_in_boost = "planned_special"
+special_charged = "planned_special"
+special_charged_in_air = "planned_special"
+special_charged_in_boost = "planned_special"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+foot_ring = { table = "foot_ring", volleys = [[2]] }
+other_foot_ring = { table = "foot_ring", volleys = [[2]] }
+shot = { table = "held_ray", volleys = [[5]], changes = { joint = 5, offset = [-100.0, 0.0, 0.0], lifetime = 43, ray = { follow_ticks = 19 } } }
+shot_right = { table = "held_ray", volleys = [[5]], ammunition = "shot", changes = { joint = 8, offset = [100.0, 0.0, 0.0], lifetime = 43, ray = { follow_ticks = 19 } } }
+special = { table = "breath_of_flames", volleys = [[6]], ammunition = "special" }
+special_charged = { table = "black_hole", volleys = [[0]] }
+
+# It stops and turns, its upper body too, then shoots from the gun on the side of its target.
+[plans.shot]
+raises_dust = false
+
+[[plans.shot.stages]]
+turns = "always"
+turn_speed = "aim"
+torso_reach = 45
+start = { clip = "turn", blend_ticks = 10, waits = false, vertical_speed = 0, gravity = 0 }
+exits = [
+    { within = 56.25, torso = "negative", to = ["right"] },
+    { within = 56.25 },
+    { ticks = 144, torso = "negative", to = ["right"] },
+    { ticks = 144 },
+]
+
+[[plans.shot.stages]]
+sequence = "shot_0"
+start = { waits = true }
+exits = [{ mark = "positive" }]
+
+[[plans.shot.stages]]
+start = { fires = "shot" }
+exits = [{ finished = true, over = "end" }]
+
+[[plans.shot.stages]]
+name = "right"
+sequence = "shot_1"
+start = { waits = true }
+exits = [{ mark = "positive" }]
+
+[[plans.shot.stages]]
+start = { fires = "shot_right" }
+exits = [{ finished = true, over = "end" }]
+
+[plans.shot_moving]
+like = "shot"
+
+# In the air it goes on along its way, more and more slowly.
+[[plans.shot_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+torso_reach = 45
+glide = 0.95
+start = { clip = "air_jump", blend_ticks = 10, waits = false, vertical_speed = 0, gravity = 0 }
+exits = [
+    { within = 56.25, torso = "negative", to = ["right"] },
+    { within = 56.25 },
+    { ticks = 144, torso = "negative", to = ["right"] },
+    { ticks = 144 },
+]
+
+[[plans.shot_in_air.stages]]
+sequence = "shot_2"
+start = { waits = true }
+glide = 0.95
+exits = [{ mark = "positive" }]
+
+[[plans.shot_in_air.stages]]
+glide = 0.95
+start = { fires = "shot" }
+exits = [{ finished = true, over = "fall" }]
+
+[[plans.shot_in_air.stages]]
+name = "right"
+sequence = "shot_3"
+start = { waits = true }
+glide = 0.95
+exits = [{ mark = "positive" }]
+
+[[plans.shot_in_air.stages]]
+glide = 0.95
+start = { fires = "shot_right" }
+exits = [{ finished = true, over = "fall" }]
+
+# Its boost goes on while it shoots, and it falls afterwards.
+[plans.shot_in_boost]
+waits_for_boost = true
+
+[[plans.shot_in_boost.stages]]
+sequence = "shot_4"
+start = { waits = true }
+sequences = { right = "shot_5" }
+turns = "always"
+exits = [{ mark = "positive", torso = "negative", to = ["right"] }, { mark = "positive" }]
+
+[[plans.shot_in_boost.stages]]
+start = { fires = "shot" }
+exits = [{ finished = true, over = "fall" }]
+
+[[plans.shot_in_boost.stages]]
+name = "right"
+start = { fires = "shot_right" }
+exits = [{ finished = true, over = "fall" }]
+
+# It stops and blows, turning to where the stick is held, for longer when buttons are pressed again and again.
+[plans.special]
+raises_dust = false
+
+[[plans.special.stages]]
+sequence = "special_0"
+steers = { like = "run" }
+mash = { gains = [1], most = 120 }
+start = { speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = "positive" }]
+
+[[plans.special.stages]]
+name = "blows"
+steers = { like = "run" }
+mash = { gains = [1], most = 120, goes_on = true }
+start = { fires = "special" }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = 0 }]
+
+[[plans.special.stages]]
+steers = { like = "run" }
+mash = { gains = [1], most = 120, goes_on = true }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = "positive", to = ["blows"] }]
+
+[[plans.special.stages]]
+name = "end"
+sequence = "special_1"
+exits = [{ finished = true, over = "end" }]
+
+# In the air it goes on along its way.
+[plans.special_in_air]
+keeps_speed = true
+
+[[plans.special_in_air.stages]]
+sequence = "special_2"
+heading = "kept"
+damping = 0.95
+limited = true
+steers = { like = "run", times = 3 }
+mash = { gains = [1], most = 120 }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = "positive" }]
+
+[[plans.special_in_air.stages]]
+name = "blows"
+heading = "kept"
+damping = 0.95
+limited = true
+steers = { like = "run", times = 3 }
+mash = { gains = [1], most = 120, goes_on = true }
+start = { fires = "special" }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = 0 }]
+
+[[plans.special_in_air.stages]]
+heading = "kept"
+damping = 0.95
+limited = true
+steers = { like = "run", times = 3 }
+mash = { gains = [1], most = 120, goes_on = true }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = "positive", to = ["blows"] }]
+
+[[plans.special_in_air.stages]]
+name = "end"
+sequence = "special_3"
+heading = "kept"
+damping = 0.95
+limited = true
+exits = [{ finished = true, over = "fall" }]
+
+# In its boost it goes on where it turns to.
+[plans.special_in_boost]
+waits_for_boost = true
+keeps_speed = true
+
+[[plans.special_in_boost.stages]]
+sequence = "special_4"
+steers = { like = "boost" }
+mash = { gains = [1], most = 120 }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = "positive" }]
+
+[[plans.special_in_boost.stages]]
+name = "blows"
+steers = { like = "boost" }
+mash = { gains = [1], most = 120, goes_on = true }
+start = { fires = "special" }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = 0 }]
+
+[[plans.special_in_boost.stages]]
+steers = { like = "boost" }
+mash = { gains = [1], most = 120, goes_on = true }
+exits = [{ attack_ticks = 180, to = ["end"] }, { mark = "positive", to = ["blows"] }]
+
+[[plans.special_in_boost.stages]]
+name = "end"
+sequence = "special_5"
+exits = [{ finished = true, over = "boost" }]
+
+# It stops and lets a hole go, turning to where the stick is held.
+[plans.special_charged]
+raises_dust = false
+
+[[plans.special_charged.stages]]
+sequence = "special_6"
+steers = { like = "run" }
+start = { speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ mark = "positive" }]
+
+[[plans.special_charged.stages]]
+steers = { like = "run" }
+start = { fires = "special_charged" }
+exits = [{ finished = true, over = "end", recovery = 20 }]
+
+# In the air it goes on along its way, more and more slowly.
+[[plans.special_charged_in_air.stages]]
+sequence = "special_7"
+glide = 0.95
+steers = { like = "run", times = 3 }
+start = { vertical_speed = 0, gravity = 0 }
+exits = [{ mark = "positive" }]
+
+[[plans.special_charged_in_air.stages]]
+glide = 0.95
+steers = { like = "run", times = 3 }
+start = { fires = "special_charged" }
+exits = [{ finished = true, over = "fall", recovery = 20 }]
+
+# In its boost it goes on where it turns to.
+[plans.special_charged_in_boost]
+waits_for_boost = true
+keeps_speed = true
+
+[[plans.special_charged_in_boost.stages]]
+sequence = "special_8"
+steers = { like = "boost" }
+exits = [{ mark = "positive" }]
+
+[[plans.special_charged_in_boost.stages]]
+steers = { like = "boost" }
+start = { fires = "special_charged" }
+exits = [{ finished = true, over = "boost", recovery = 20 }]
+
+# What hangs from it.
+[chains]
+tail = { kind = "tail", table = "armoured_dragon_tails", first = 0, joints = 5, clearance = 100 }

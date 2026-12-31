@@ -1,0 +1,22 @@
+# The waves of a sword of light: the first two go straight on, and the others go to the target.
+[projectiles]
+slash_0 = { table = "flying_slash", volleys = [[0x15]] }
+slash_1 = { table = "flying_slash", volleys = [[0x16]] }
+slash_2 = { table = "hunting_slash", volleys = [[0x17]] }
+slash_3 = { table = "hunting_slash", volleys = [[0x18]] }
+slash_4 = { table = "hunting_slash", volleys = [[0x19]] }
+slash_5 = { table = "hunting_slash", volleys = [[0x1a]] }
+slash_6 = { table = "hunting_slash", volleys = [[0x1d]] }
+slash_7 = { table = "hunting_slash", volleys = [[0x1c]] }
+slash_8 = { table = "hunting_slash", volleys = [[0x1e]] }
+
+[launches]
+slash_0 = { call = 1, value = 0 }
+slash_1 = { call = 1, value = 1 }
+slash_2 = { call = 1, value = 2 }
+slash_3 = { call = 1, value = 3 }
+slash_4 = { call = 1, value = 4 }
+slash_5 = { call = 1, value = 5 }
+slash_6 = { call = 1, value = 6 }
+slash_7 = { call = 1, value = 7 }
+slash_8 = { call = 1, value = 8 }

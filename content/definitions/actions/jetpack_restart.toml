@@ -1,0 +1,30 @@
+clip = "air_jump"
+stance = "airborne"
+motion = "air"
+is_limited = true
+
+[enter]
+sound = "if borg.movement.is_on_jets { () } else { \"jump\" }"
+jets = "if borg.movement.is_on_jets { [0] } else { [] }"
+
+[tick]
+gauge = "unit.gauge - borg.movement.gauge.jetpack_tick_cost"
+"memory.lean" = "if input.moves { borg.movement.jetpack.angle } else { 0 }"
+acceleration = "borg.movement.jetpack.thrust * sine(memory.lean)"
+gravity = "borg.movement.jetpack.thrust * cosine(memory.lean) + borg.movement.gravity.rising"
+speed = "if input.moves { unit.speed } else { unit.speed * 0.98 }"
+facing = "if input.moves { turn(unit.facing, input.heading, borg.movement.jetpack.turn_rate) } else { unit.facing }"
+heading = "unit.facing"
+
+[leave]
+"memory.falls_as" = "\"second_fall\""
+
+[transitions.boost]
+to = "boost_start"
+when = "input.moves_anew && unit.gauge > 0 && unit.upper_action == \"\""
+priority = 30
+
+[transitions.fall]
+to = "fall"
+when = "!input.jump || unit.gauge <= 0"
+priority = 10

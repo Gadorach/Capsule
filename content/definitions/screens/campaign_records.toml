@@ -1,0 +1,175 @@
+# What the player has done in the campaign that is over: its sums, its battles with each commander, then the last picture.
+
+name = { en = "Records", fr = "Records", de = "Rekorde", ja = "きろく" }
+uses = [
+    "campaign_records",
+    "campaign_rules",
+    "records_sums",
+    "records_list",
+    "records_end",
+    "records_page",
+    "story_clouds",
+    "pieces",
+]
+
+[scenes]
+records = { file = "story03_mdl.arc" }
+# The commander who has fought beside the player the most, by number.
+companion_1 = { file = "stc01_mdl.arz" }
+companion_2 = { file = "stc02_mdl.arz" }
+companion_3 = { file = "stc03_mdl.arz" }
+companion_4 = { file = "stc04_mdl.arz" }
+companion_5 = { file = "stc05_mdl.arz" }
+companion_6 = { file = "stc06_mdl.arz" }
+companion_7 = { file = "stc07_mdl.arz" }
+companion_8 = { file = "stc08_mdl.arz" }
+companion_9 = { file = "stc09_mdl.arz" }
+companion_10 = { file = "stc0a_mdl.arz" }
+companion_11 = { file = "stc0b_mdl.arz" }
+companion_12 = { file = "stc0c_mdl.arz" }
+companion_13 = { file = "stc0d_mdl.arz" }
+
+[values]
+next = "opening"
+# Screen whose rules tell how a campaign ends.
+campaign = "campaign"
+music = 22
+field_of_view = 30
+fade = 32
+scene = "records"
+# Commanders of the list, those with the first numbers.
+commanders = 13
+# The one shown when nobody has fought beside the player the most.
+favourite = 2
+# Ticks of a minute, which the time of the campaign is told in.
+minute = 3600
+sounds = { move = 119, accept = 122, cancel = 123 }
+# Ticks a page takes to slide.
+slide = 32
+# Pieces of the digits.
+digit = 24
+
+[values.backdrop]
+# Corner of a picture of another shape the title goes with.
+hold = [-1.0, 1.0]
+pieces = [
+    { piece = 2, place = [-210.0, 400.0, -1900.0] },
+    { piece = 3, place = [-350.0, 400.0, -1899.0] },
+]
+# The two looks of the button that goes on, each of them for some ticks.
+button = { pieces = [38, 39], place = [80.0, -60.0, -250.0], ticks = 30, hold = [1.0, -1.0] }
+
+# The rows come one after the other from below, and go away above.
+# A number is told from its last digit, on the right, `digits` being the most it can have.
+[values.sums]
+far = 750.0
+# Ticks between two rows.
+step = 4
+gap = 35.0
+depth = -1499.0
+# The first piece of a row opens there on a wide picture, from the left side at -1 to the right one at 1. The others go
+# with the left side when they are on the left of the middle, and with the right one otherwise.
+seam = 0.12
+rows = [
+    { pieces = [
+        { piece = 4, place = [0.0, 185.0, -1500.0] },
+        { piece = 6, place = [-333.4, 200.0, -1499.0] },
+        { piece = 14, place = [390.0, 200.0, -1499.0] },
+    ], numbers = [{ tells = "battles", digits = 4 }] },
+    { pieces = [
+        { piece = 5, place = [135.0, 110.0, -1500.0] },
+        { piece = 7, place = [-68.4, 125.0, -1499.0] },
+        { piece = 14, place = [390.0, 125.0, -1499.0] },
+    ], numbers = [{ tells = "won", digits = 4 }] },
+    { pieces = [
+        { piece = 5, place = [135.0, 35.0, -1500.0] },
+        { piece = 8, place = [-68.4, 50.0, -1499.0] },
+        { piece = 14, place = [390.0, 50.0, -1499.0] },
+    ], numbers = [{ tells = "lost", digits = 4 }] },
+    { pieces = [
+        { piece = 4, place = [0.0, -40.0, -1500.0] },
+        { piece = 9, place = [-333.4, -25.0, -1499.0] },
+        { piece = 15, place = [390.0, -25.0, -1499.0] },
+    ], numbers = [{ tells = "share", digits = 3 }] },
+    { pieces = [
+        { piece = 4, place = [0.0, -140.0, -1500.0] },
+        { piece = 10, place = [-292.6, -125.0, -1499.0] },
+        { piece = 11, place = [-27.6, -125.0, -1499.0] },
+        { piece = 16, place = [390.0, -125.0, -1499.0] },
+    ], numbers = [{ tells = "borgs", digits = 4 }] },
+    { pieces = [
+        { piece = 5, place = [135.0, -215.0, -1500.0] },
+        { piece = 12, place = [-2.1, -200.0, -1499.0] },
+        { piece = 17, place = [390.0, -200.0, -1499.0] },
+    ], numbers = [{ tells = "parts", digits = 4 }] },
+    { pieces = [
+        { piece = 4, place = [0.0, -315.0, -1500.0] },
+        { piece = 13, place = [-292.6, -300.0, -1499.0] },
+        { piece = 18, place = [205.0, -300.0, -1499.0] },
+        { piece = 19, place = [390.0, -300.0, -1499.0] },
+    ], numbers = [
+        { tells = "hours", digits = 3 },
+        { tells = "minutes", digits = 2 },
+    ] },
+]
+
+# Where the last digit of each number is.
+[values.sums.places]
+battles = [335.0, 200.0]
+won = [335.0, 125.0]
+lost = [335.0, 50.0]
+share = [335.0, -25.0]
+borgs = [335.0, -125.0]
+parts = [335.0, -200.0]
+hours = [125.0, -300.0]
+minutes = [335.0, -300.0]
+
+# The battles with each commander: won, lost, and fought on the same side.
+# The page comes from the right and goes back there.
+[values.list]
+far = 1000.0
+# Rows that are read, one more showing while the list goes up or down.
+shown = 5
+height = 125.0
+# How far the first and the last rows go to leave the screen.
+leap = 300.0
+# Ticks before the rows come, and before they go.
+waits = { rows = 11, rows_back = 10, picture = 1 }
+# Ticks of a step of the list.
+scroll = 16
+pieces = [
+    { piece = 4, place = [0.0, 175.0, -1500.0] },
+    { piece = 20, place = [-280.0, 188.0, -1499.0], side = -0.5 },
+    { piece = 21, place = [-30.0, 188.0, -1499.0], side = 0.25 },
+    { piece = 22, place = [220.0, 188.0, -1499.0], side = 1.0 },
+    { piece = 23, place = [-105.0, 188.0, -1499.0], side = -0.5 },
+    { piece = 23, place = [145.0, 188.0, -1499.0], side = 0.25 },
+    { piece = 23, place = [395.0, 188.0, -1499.0], side = 1.0 },
+]
+# The name of the first commander, the others coming after it.
+name = { piece = 25, place = [-385.0, 211.7, -1499.0] }
+numbers = [
+    { tells = "won", place = [-152.05, 190.0], digits = 3, side = -0.5 },
+    { tells = "lost", place = [97.5, 190.0], digits = 3, side = 0.25 },
+    { tells = "beside", place = [347.5, 190.0], digits = 3, side = 1.0 },
+]
+gap = 32.0
+# On a wide picture, the first piece of a row opens after the names, and the columns move away from each other: `side`
+# tells how far the parts of a column go with a side.
+seam = -0.55
+size = 0.75
+depth = -1499.0
+picture = { piece = 0, place = [335.0, -45.0, -2000.0], shadow = [385.0, -95.0, -2001.0], darkness = 0.3 }
+# The arrows, which show for some of the ticks of their beat.
+arrow = { piece = 40, up = [0.0, 240.0, -1490.0], down = [0.0, -360.0, -1490.0], beat = 71, shown = 50 }
+
+# The last picture, on which something opens then closes.
+[values.end]
+backdrop = { piece = 41, place = [0.0, 0.0, -100.0] }
+# Frames of the movement when it is open, and when it is closed again.
+door = { piece = 42, place = [-1.0, -7.5, -99.0], open = 25, closed = 35 }
+words = { piece = 43, place = [0.0, 0.0, -98.0], ticks = 8 }
+# Ticks before it opens by itself, before the words come, before the player can close it, and before it closes by itself.
+ticks = { wait = 600, words = 60, opening = 70, stay = 600, rest = 30 }
+# Ticks of the fade of the music.
+silence = 180

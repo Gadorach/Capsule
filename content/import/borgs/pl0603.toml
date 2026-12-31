@@ -1,0 +1,13 @@
+based_on = "rider"
+guard_effect = "bow_wave_flash"
+
+# The missiles on its back, the first one being there as long as a shot is left, the other one as long as two are.
+# One that is shot is only seen again once there are enough of them.
+[parts]
+first_missile = { layout = "joint_part", table = "paired_parts", record = 0, changes = { drawn = { growth = 0.1, returns = { after = 5 }, needs = { ammunition = "shot", count = 1, size = 0.1, holds_back = true } } } }
+second_missile = { layout = "joint_part", table = "paired_parts", record = 1, changes = { drawn = { growth = 0.1, returns = { after = 5 }, needs = { ammunition = "shot", count = 2, size = 0.1, holds_back = true } } } }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "rider_missile", volleys = [[[0, 1]], [[0, 0]]], takes = [["second_missile"], ["first_missile"]] }
+special = { table = "bow_wave", volleys = [[0]] }

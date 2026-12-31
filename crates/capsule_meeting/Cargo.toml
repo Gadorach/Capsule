@@ -1,0 +1,18 @@
+[package]
+name = "capsule_meeting"
+description = "Where several games of the same computer find each other, so that they are tried together without going to the network"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+iroh-relay.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,26 @@
+# The same attack, whose arms and waist aim at the target instead of the whole upper body.
+based_on = "planned_upper_shot"
+
+[tick]
+"memory.is_aimed" = """
+let turn = angle_between(unit.facing, unit.target_heading);
+let pitch = max(-45.0, min(unit.target_climb, 45.0));
+!memory.follows || abs(angle_between(unit.waist_turn, turn)) <= borg.aim.turn_rate
+    && (memory.stage.pitches == "never" || abs(unit.waist_pitch - pitch) <= borg.aim.turn_rate)
+"""
+torso_turn = "unit.torso_turn"
+"memory.wanted_turn" = "angle_between(unit.facing, unit.target_heading)"
+waist_turn = """
+if memory.follows && memory.stage.turns == "always" {
+    approach(unit.waist_turn, memory.wanted_turn, memory.turn_rate)
+} else {
+    unit.waist_turn * 0.96
+}
+"""
+waist_pitch = """
+if memory.follows && memory.stage.pitches == "always" {
+    approach(unit.waist_pitch, max(-45.0, min(unit.target_climb, 45.0)), memory.turn_rate)
+} else {
+    unit.waist_pitch * 0.96
+}
+"""

@@ -1,0 +1,32 @@
+# A light that shines at the target or ahead of the unit, then bursts there.
+# `extra` gives how far it is without a target, its ticks, how it turns and swells in each tick, its sizes on average and
+# at most around that, and what is left where it bursts.
+first = "shines"
+
+[phases.shines]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.shines.enter]
+is_still = "true"
+position = """
+if projectile.has_target {
+    projectile.target_point
+} else {
+    stage.inside(projectile.position + projectile.direction * projectile.extra.distance)
+}
+"""
+direction = "vector(0, 0, 1)"
+
+[phases.shines.tick]
+turn = "vector(0, projectile.phase_ticks * projectile.extra.turn, 0)"
+"own.width" = """
+projectile.extra.size - projectile.extra.swelling * cosine(projectile.phase_ticks * projectile.extra.pace)
+"""
+stretch = "vector(own.width, 1.0, own.width)"
+
+[phases.shines.leave]
+leaves = "[projectile.extra.blast, projectile.extra.flash]"
+
+[phases.shines.transitions.over]
+to = "end"
+when = "projectile.phase_ticks > projectile.extra.ticks"

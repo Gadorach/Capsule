@@ -1,0 +1,89 @@
+kind = "missions"
+order = 1
+shows = ["title", "opponents[0]", "opponents[1]", "battle.stage"]
+
+[start]
+named = "title"
+base = "mission_005"
+# A copy waits for nothing, and says nothing of what the first one said.
+copy_values = { unlock = [[]], unlist = [], before = [], after_win = [], after_loss = [], dialogue = [] }
+
+# The whole mission, from what comes before it.
+[trial]
+screen = "campaign"
+arguments = { mode = "look", mission = "{id}", scene = "before", from = 0 }
+
+[preview]
+screen = "campaign"
+arguments = { mode = "look", mission = "{id}", scene = "briefing", from = 0 }
+
+[[pages]]
+name = "mission"
+fields = [
+    { at = "title", is_written = true },
+    { at = "place", from = [{ positions = { kind = "screens", id = "campaign", at = "values.map.places" }, named = "place" }] },
+    { at = "arena", from = [{ definitions = "stages", value = "number" }, { definitions = "stages", without = "number" }] },
+    { at = "picture", name = "goal", choices = [
+        { value = 0, name = "goal_0" },
+        { value = 1, name = "goal_1" },
+        { value = 2, name = "goal_2" },
+        { value = 3, name = "goal_3" },
+        { value = 4, name = "goal_4" },
+        { value = 5, name = "goal_5" },
+        { value = 6, name = "goal_6" },
+        { value = 7, name = "goal_7" },
+        { value = 8, name = "goal_8" },
+    ] },
+    { at = "stars", name = "danger", choices = [
+        { value = 0, name = "usual" },
+        { value = 1, name = "hard" },
+        { value = 2, name = "tuff_stuff" },
+    ] },
+    { at = "unlist", name = "only_chance", holds = { test = "lost_times", count = 1 }, new = [{ test = "lost_times", count = 1 }] },
+    { at = "opponents", name = "shown_opponents", items = ["first", "second"], choices = [{ value = 0, name = "nobody", is_blank = true }], from = [{ definitions = "commanders", value = "number" }, { definitions = "commanders", without = "number" }] },
+    { at = "sides", choices = [
+        { value = 0, name = "alone" },
+        { value = 1, name = "helping" },
+        { value = 2, name = "with_ally" },
+        { value = 3, name = "with_chosen_ally" },
+    ] },
+    { at = "ally", choices = [{ value = 0, name = "nobody", is_blank = true }], from = [{ definitions = "commanders", value = "number" }, { definitions = "commanders", without = "number" }] },
+    { at = "ally_skill", range = [0, 15] },
+    { at = "budget", range = [-1, 9999] },
+]
+
+[[pages]]
+name = "conditions"
+fields = [
+    { at = "unlock", form = "condition", items = ["all_of"] },
+    { at = "unlist", form = "condition", items = ["any_of"] },
+]
+
+[[pages]]
+name = "scenes"
+fields = [
+    { at = "before", form = "story_step" },
+    { at = "after_win", form = "story_step" },
+    { at = "after_loss", form = "story_step" },
+    { at = "dialogue", form = "story_step" },
+]
+trial = { screen = "campaign", arguments = { mode = "look", mission = "{id}", scene = "{part}", from = "{item}" } }
+preview = { screen = "campaign", parts = ["before", "after_win", "after_loss"], arguments = { mode = "look", mission = "{id}", scene = "{part}", from = "{item}", reading = 110 } }
+
+[[pages]]
+name = "battle"
+trial = { screen = "trial_mission", arguments = { mission = "{id}" }, ends_at = ["campaign"] }
+fields = [
+    { at = "battle.stage" },
+    { at = "obstacles", range = [0, 31] },
+    { at = "battle.music", from = [{ definitions = "musics", value = "number" }] },
+    { at = "battle.objective", choices = [
+        { value = 0, name = "goal_0" },
+        { value = 1, name = "goal_2" },
+        { value = 2, name = "goal_1" },
+    ] },
+    { at = "battle.commanders_speak" },
+    { at = "battle.ending.time", range = [0, 36000], unit = "ticks", new = 10800 },
+    { at = "battle.ending.time_out", choices = [{ value = "win" }, { value = "lose" }, { value = "draw" }] },
+    { at = "battle.teams", form = "team", items = ["our_side", "their_side"] },
+]

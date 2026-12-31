@@ -1,0 +1,20 @@
+# Drops of light that rush to the muzzle of a great cannon from everywhere in front of it.
+goes_on = true
+
+[spot]
+joint = 2
+turns_with_joint = true
+offset = [0.0, 0.0, 585.5]
+follows = true
+
+[[gathers]]
+piece = 4
+frame = 0.0
+count = 100
+arrivals = 5
+angles = [[-90.0, 90.0], [-90.0, 90.0]]
+distances = [900.0, 1000.0]
+speed = 50.0
+steady_size = 1.0
+appearing = 0.1
+finishes = true

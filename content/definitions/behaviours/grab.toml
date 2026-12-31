@@ -1,0 +1,63 @@
+# Something that links its unit to the one it strikes and strikes at both ends in turn, its own unit being spared.
+# `extra` gives how far it goes, how long the shocks last for an enemy and for an ally, and the hits they are.
+sees_units = true
+first = "flies"
+
+[phases.flies]
+endures = ["strikes"]
+
+[phases.flies.transitions.catches]
+to = "holds"
+when = "projectile.struck_unit != ()"
+priority = 10
+
+[phases.flies.transitions.over]
+to = "end"
+when = """
+projectile.has_struck || (projectile.position - projectile.link_place).length >= projectile.extra.reach
+"""
+
+[phases.holds]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.holds.enter]
+is_still = "true"
+swing = "\"\""
+grips = "true"
+"own.left" = """
+if projectile.struck_unit.team == projectile.owner.team { projectile.extra.friendly_ticks } else { projectile.extra.ticks }
+"""
+
+[phases.holds.tick]
+link_end = "projectile.held_place"
+
+[phases.holds.transitions.shocks]
+to = "shocks"
+when = "projectile.phase_ticks > 0"
+
+[phases.shocks]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.shocks.enter]
+swing = "projectile.extra.shock"
+
+[phases.shocks.transitions.over]
+to = "end"
+when = """
+let owner = projectile.owner;
+let held = projectile.held;
+!owner.is_fighting || owner.is_nowhere || !held.is_fighting || held.is_nowhere || held.was_waited_for
+    || projectile.phase_ticks > own.left
+"""
+
+[phases.shocks.tick]
+link_end = "projectile.held_place"
+position = """
+if projectile.phase_ticks == 0 {
+    projectile.position
+} else if projectile.phase_ticks % 2 == 1 {
+    projectile.link_place
+} else {
+    projectile.held_place
+}
+"""

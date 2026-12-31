@@ -1,0 +1,20 @@
+# A left hand that stays the usual one, whatever the sequences show.
+# `usual_hand` in `borg.extra` gives the numbers of the weapons that keep it so,
+# or `between_attacks` when it only changes during an attack.
+
+[start]
+part_changes = "#{}"
+
+[tick]
+part_changes = """
+let rule = borg.extra.usual_hand;
+let changes = unit.part_changes;
+let attacks = unit.upper_action != "" || unit.stance in ["striking", "shooting", "attacking"];
+let stays = if rule.contains("weapons") { unit.weapon in rule.weapons } else { rule.between_attacks && !attacks };
+if stays {
+    changes.left_hand = #{ part: borg.parts.left_hand.part };
+} else {
+    changes.remove("left_hand");
+}
+changes
+"""

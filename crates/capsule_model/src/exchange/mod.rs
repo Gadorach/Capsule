@@ -1,0 +1,40 @@
+//! What modelling programs store in their files, whatever the format, and what the engine makes of it.
+
+mod animations;
+mod channel_keys;
+mod collisions;
+mod displayed_colour;
+mod exchange_channel;
+mod exchange_corner;
+mod exchange_joints;
+mod exchange_layer;
+mod exchange_light;
+mod exchange_material;
+mod exchange_movement;
+mod exchange_node;
+mod exchange_picture;
+mod exchange_scene;
+mod exchange_surface;
+mod key_curve;
+mod model;
+mod names;
+mod scene;
+mod surface_binding;
+mod transparency;
+
+pub(crate) use channel_keys::ChannelKeys;
+pub(crate) use displayed_colour::{displayed, lit};
+pub(crate) use exchange_channel::ExchangeChannel;
+pub(crate) use exchange_corner::{CornerKey, ExchangeCorner};
+use exchange_joints::ExchangeJoints;
+pub(crate) use exchange_layer::ExchangeLayer;
+pub(crate) use exchange_light::ExchangeLight;
+pub(crate) use exchange_material::{ExchangeMaterial, roughness};
+pub(crate) use exchange_movement::ExchangeMovement;
+pub(crate) use exchange_node::ExchangeNode;
+pub(crate) use exchange_picture::{ExchangePicture, PictureContent};
+pub(crate) use exchange_scene::ExchangeScene;
+pub(crate) use exchange_surface::ExchangeSurface;
+pub(crate) use key_curve::{CurveKey, KeyCurve};
+pub(crate) use surface_binding::SurfaceBinding;
+pub(crate) use transparency::Transparency;

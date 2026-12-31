@@ -1,0 +1,39 @@
+based_on = ["pressed_guns", "lobbed_pair"]
+
+# How it moves the parts of its body, and the joints they follow.
+routines = ["rolling_parts"]
+measured_joints = [27, 29]
+
+# What it shows besides its body.
+[parts]
+treads = { layout = "tread", record = 0xe, changes = { extra = { rolling = { axis = 1 } } } }
+second_treads = { layout = "tread", record = 0xf, changes = { extra = { rolling = { axis = 1 } } } }
+gun = { layout = "weapon_part", record = 0x8 }
+second_gun = { layout = "weapon_part", record = 0x9 }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x4f, 0x50]] }
+special = { table = "rolling_shell", volleys = [[[1, 2], [1, 3]]], sound = 0xba }
+
+# Its actions, by role.
+[actions]
+special = "planned_special"
+special_in_air = "planned_special"
+
+[plans.special]
+like = "lobbed_pair"
+fires = "special"
+
+[plans.special_in_air]
+like = "lobbed_pair"
+fires = "special"
+
+# Its turret turns to the target, and its two cannons turn to each other.
+[guns.guns]
+shot = "shot"
+joints = [
+    { joint = 2, holder = 0, measured_from = "holder", yaw = [-180.0, 180.0], pitch = [-45.0, 45.0], speed = 1.0, largest_turn = 33.75 },
+    { joint = 23, holder = 2, measured_from = "holder", upright_axis = "-z", yaw = [0.0, 45.0], speed = 1.0, is_secondary = true, is_reset = false },
+    { joint = 25, holder = 2, measured_from = "holder", upright_axis = "-z", yaw = [-45.0, 0.0], speed = 1.0, is_secondary = true, is_reset = false },
+]

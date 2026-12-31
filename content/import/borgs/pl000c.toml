@@ -1,0 +1,21 @@
+# The same thrower with other weapons.
+based_on = "pl0008"
+
+[extra]
+# Unlike the other, it has a power to use.
+always_closed = []
+
+# The last of what floats behind it only comes with its highest level.
+routines = ["grown_parts"]
+
+# What it shows besides its body: a blade while it needs it, and what stays above its head or floats behind it.
+[parts]
+drawn_blade = { layout = "held_weapon", record = [9, 1], changes = { is_upright = true } }
+head_piece = { layout = "own_part", changes = { part = 1, joint = 12, translation = [0.0, 30.0, 0.0], is_upright = true } }
+tail = { layout = "clear_part", changes = { part = 1, joint = 12, follows = { share = 0.25, leash = 100.0 } } }
+second_tail = { layout = "clear_part", changes = { part = 1, joint = 12, follows = { share = 0.25, leash = 100.0, behind = "tail" }, extra = { from_level = 9 } } }
+
+[projectiles]
+special = { table = "ball", volleys = [[5]] }
+slash = { table = "flying_slash", volleys = [[0x35]], changes = { from_level = 9 } }
+second_slash = { table = "flying_slash", volleys = [[0x36]], changes = { from_level = 9 } }

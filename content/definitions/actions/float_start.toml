@@ -1,0 +1,19 @@
+# A unit that floats starts to move, while it turns to the wanted direction.
+based_on = "hover_start"
+
+[enter]
+jets = "if borg.movement.is_on_jets { [0, 2] } else { [] }"
+
+[transitions.dash]
+remove = true
+
+# It still goes as slowly in the tick its turn ends in.
+[transitions.run]
+to = "run"
+when = "unit.ticks > memory.turn_length"
+priority = 10
+
+[transitions.stop]
+to = "stop"
+when = "!input.moves"
+priority = 20

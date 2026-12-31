@@ -1,0 +1,22 @@
+kind = "events"
+order = 3
+
+[start]
+values = { unlock = [], steps = [] }
+
+[trial]
+screen = "campaign"
+arguments = { mode = "look", event = "{id}", from = "{item}" }
+
+[preview]
+screen = "campaign"
+parts = ["steps"]
+arguments = { mode = "look", event = "{id}", from = "{item}", reading = 110 }
+
+[[pages]]
+name = "scene"
+fields = [
+    { at = "place", from = [{ positions = { kind = "screens", id = "campaign", at = "values.map.places" }, named = "place" }] },
+    { at = "steps", form = "story_step" },
+    { at = "unlock", form = "condition", items = ["all_of"] },
+]

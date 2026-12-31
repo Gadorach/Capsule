@@ -1,0 +1,2 @@
+[time]
+tempo = "if rules.additions.haste { 2.0 } else { 1.0 }"

@@ -1,0 +1,37 @@
+# The unit hangs in the air before it jumps again.
+clip = "air_jump_start"
+stance = "airborne"
+motion = "air"
+is_limited = true
+
+[enter]
+air_jumps = "unit.air_jumps + 1"
+"memory.jump_rest" = "borg.movement.air_jump.rest_ticks"
+speed = "unit.speed * 0.6"
+vertical_speed = "0"
+acceleration = "0"
+gravity = "borg.movement.gravity.falling"
+jets = "if borg.movement.is_on_jets { [0] } else { [] }"
+
+# One that was skimming the floor touches it again at once.
+[transitions.land]
+to = "land"
+when = "unit.grounded"
+priority = 100
+is_end = true
+
+[transitions.boost]
+to = "boost_start"
+when = "input.moves_anew && unit.gauge > 0 && unit.upper_action == \"\""
+priority = 30
+
+# Only the borgs with wings have this step.
+[transitions.soar_dash]
+to = "soar_dash"
+when = "input.moves_anew"
+priority = 31
+
+[transitions.rise]
+to = "air_jump_rise"
+when = "unit.sequence_over"
+priority = 10

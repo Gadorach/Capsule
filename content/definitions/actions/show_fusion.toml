@@ -1,0 +1,29 @@
+# The borg two units have become shows itself, while nothing else moves.
+stance = "meeting"
+motion = "air"
+
+[enter]
+"memory.pose" = "if borg.sequences.contains(\"united\") { \"united\" } else { \"\" }"
+sequence = "memory.pose"
+camera = "\"fusion\""
+is_untouchable = "true"
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+
+[tick]
+effect = "\"power_gathering\""
+
+[leave]
+camera = "\"\""
+
+[transitions.fall]
+to = "fall"
+when = "(unit.sequence_finished || memory.pose == \"\") && !unit.grounded"
+priority = 20
+
+[transitions.stand]
+to = "idle"
+when = "unit.sequence_finished || memory.pose == \"\""
+priority = 10

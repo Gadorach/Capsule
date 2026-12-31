@@ -1,0 +1,6 @@
+# The ring that spreads from a unit that stops the time.
+keeps_unit_time = true
+
+[spot]
+joint = 3
+leans = true

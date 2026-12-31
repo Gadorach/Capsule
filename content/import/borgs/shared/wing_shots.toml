@@ -1,0 +1,16 @@
+# How a borg with wings shoots: its arms aim, shoot and come down while its legs and its wings go on.
+[actions]
+shot = "strafe_shot"
+shot_moving = "strafe_shot"
+shot_in_air = "strafe_shot"
+
+# Its poses follow the way it goes: none, ahead, to the left, back and to the right.
+[extra.strafe]
+aims = ["shot_0", "shot_1", "shot_2", "shot_3", "shot_4"]
+fires = ["shot_5", "shot_6", "shot_7", "shot_8", "shot_9"]
+lowers = ["shot_10", "shot_11", "shot_12", "shot_13", "shot_14"]
+wings = { clip = "shot_26", blend_ticks = 4 }
+ready = "finished"
+has_recoil = true
+shots = 5
+reload = 4

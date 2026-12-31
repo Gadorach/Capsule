@@ -1,0 +1,15 @@
+# The unit gives its place to the borg of its squad that its player has chosen.
+stance = "leaving"
+
+[enter]
+is_untouchable = "true"
+sequence = "if unit.grounded { \"leave\" } else { \"leave_in_air\" }"
+glow = "\"leaving\""
+sound = "\"exchange\""
+speed = "0"
+vertical_speed = "0"
+acceleration = "0"
+gravity = "0"
+
+[tick]
+leaves = "unit.sequence_finished"

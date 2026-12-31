@@ -1,0 +1,139 @@
+based_on = ["samurai_shot", "samurai_strikes"]
+
+# Its actions, by role.
+[actions]
+near_in_step = "planned_strike"
+special_charged = "planned_special"
+special_charged_in_air = "planned_special"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "blade_wave", volleys = [[3]] }
+special_charged = { table = "great_ray", volleys = [[0]], is_free = true }
+gathering_light = { table = "gathering_light", volleys = [[0]], is_free = true }
+
+[extra]
+strike_speed = 50
+
+# It dashes to its target, then strikes twice, going on after a target that is still far.
+[plans.near_landing]
+raises_dust = false
+range = "near"
+
+[[plans.near_landing.stages]]
+sequence = "near_5"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_landing.stages]]
+turns = "always"
+start = { way_ticks = 20, way = "farthest_gap" }
+damping = 0.95
+exits = [{ ticks = 20 }, { reach = 200 }, { blind = true }]
+
+[[plans.near_landing.stages]]
+sequence = "near_4"
+turns = "aims"
+damping = 0.95
+stands_gap = 200
+exits = [{ finished = true }]
+
+# It dashes to its target, leaps over it and strikes as it comes down.
+[plans.near_in_step]
+raises_dust = false
+range = "near"
+
+[[plans.near_in_step.stages]]
+sequence = "near_6"
+turns = "always"
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+start = { way_ticks = 20, way = "farthest_gap" }
+damping = 0.95
+exits = [{ ticks = 20 }, { reach = 200 }, { blind = true }]
+
+[[plans.near_in_step.stages]]
+sequence = "near_7"
+turns = "always"
+damping = 0.99
+exits = [{ drive = "any" }]
+
+[[plans.near_in_step.stages]]
+start = { vertical_speed = 40, gravity = -3 }
+damping = 0.95
+exits = [{ landed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+sequence = "near_8"
+motion = "ground"
+damping = 0.95
+exits = [{ finished = true }]
+
+# It comes closer to its target and to its height, then strikes three times.
+[plans.near_in_air]
+range = "near_in_air"
+
+[[plans.near_in_air.stages]]
+sequence = "near_3"
+turns = "always"
+heading = "target"
+start = { way_ticks = 20, way = "gap", renews = true }
+climbs = { share = 0.08333333, above = 50 }
+pace = { blended = 0.0 }
+exits = [{ ticks = 20 }, { reach = 150 }, { blind = true }]
+
+[[plans.near_in_air.stages]]
+turns = "aims"
+heading = "target"
+start = { speed_share = 0.25, driven = true, way_ticks = 20, way = "gap", way_share = 2.5, blind_share = 1 }
+damping = 0.92
+near_damping = 0.8
+near_gap = 150
+near_damps_height = true
+exits = [{ drive = "negative", moves_at_once = true }]
+
+[[plans.near_in_air.stages]]
+turns = "aims"
+heading = "target"
+start = { lifts = [{ above = 0, adds = 0 }], falls = true }
+damping = 0.92
+near_damping = 0.8
+near_gap = 150
+near_damps_height = true
+exits = [{ landed = true, mark = "negative", over = "land", recovery = 1 }, { finished = true, over = "fall" }]
+
+# It turns and tilts to its target, then strikes from afar.
+[plans.special_charged]
+raises_dust = false
+recovery = 8
+
+[[plans.special_charged.stages]]
+sequence = "special_0"
+start = { fires = "gathering_light" }
+turns = "always"
+pitches = "always"
+tilts = true
+pace = { blended = 0.0 }
+glide = 0.95
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special_charged.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+exits = [{ link = "any" }]
+
+[[plans.special_charged.stages]]
+start = { fires = "special_charged" }
+tilts = true
+pitch_damping = 0.9
+falls_when_free = true
+exits = [{ mark = "negative", airborne = true, over = "fall" }, { finished = true, over = "end" }]
+
+[plans.special_charged_in_air]
+recovery = 8
+like = "special_charged"

@@ -1,0 +1,104 @@
+# Something that flies ahead until it meets the stage or has gone far enough, then grows, and once it is grown pulls the
+# shots of everybody to it, until it has lasted its ticks or its unit has made another one pull.
+# `extra` gives how far it goes, its first size, how much it grows in a tick and up to which size, the ticks it pulls
+# for, what its size is multiplied by when it goes away and the size it ends at, what is heard as long as it is there, and
+# the specks it draws in: what those of the first team and the other ones are, how many appear in a tick and how many there can be, how far they come from
+# and what chance adds, how much flatter than wide the place they come from is, how far they go in a tick and their size.
+first = "flies"
+
+[phases.flies]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.flies.enter]
+turn = "vector(0, 0, projectile.random(256) * 1.40625)"
+is_safe = "true"
+speed = "projectile.speed * projectile.scale"
+size = "projectile.extra.first"
+"own.start" = "projectile.position"
+
+[phases.flies.tick]
+held_sound = "projectile.extra.sound"
+
+[phases.flies.transitions.leaves_stage]
+to = "leaves"
+when = "projectile.is_outside"
+priority = 10
+
+[phases.flies.transitions.stops]
+to = "draws"
+when = """
+projectile.has_met_wall
+    || (projectile.position - own.start).length >= projectile.extra.distance * projectile.scale
+"""
+
+# It draws specks in as soon as it grows, and pulls once it is grown.
+[phases.draws]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.draws.enter]
+is_still = "true"
+"own.pulled" = "0"
+# How far the specks that are there still are, and the ones that have just appeared.
+"own.specks" = "[]"
+"own.fresh" = "[]"
+
+[phases.draws.tick]
+held_sound = "projectile.extra.sound"
+"own.specks" = """
+let distances = own.specks;
+for speck in own.fresh {
+    distances.push(speck.extra.distance);
+}
+let step = projectile.extra.specks.speed * projectile.extra.largest * projectile.scale;
+let left = [];
+for distance in distances {
+    if distance - step >= 1.0 {
+        left.push(distance - step);
+    }
+}
+left
+"""
+"own.fresh" = """
+let rule = projectile.extra.specks;
+let width = projectile.extra.largest * projectile.scale;
+let specks = [];
+for number in 0..min(rule.count, rule.most - own.specks.len()) {
+    let way = turned_around(vector(0, 0, 1), vector(1, 0, 0), projectile.random(256) * 1.40625);
+    let way = turned_around(way, vector(0, 1, 0), projectile.random(256) * 1.40625);
+    let way = turned_around(way, vector(0, 0, 1), projectile.random(256) * 1.40625);
+    let far = rule.distance * width + rule.chance * projectile.random(256);
+    let from = vector(way.x * far, way.y * far / rule.flatness, way.z * far);
+    specks.push(#{
+        name: if unit.team == 0 { rule.first } else { rule.other },
+        position: projectile.position + from,
+        direction: -from,
+        size: rule.size * projectile.extra.largest * (1.0 + projectile.random(256) / 256.0),
+        extra: #{ distance: from.length, speed: rule.speed * width },
+    });
+}
+specks
+"""
+leaves = "own.fresh"
+size = "min(projectile.size + projectile.extra.growth, projectile.extra.largest)"
+is_pulling = "projectile.size >= projectile.extra.largest"
+"own.pulled" = "if projectile.size >= projectile.extra.largest { own.pulled + 1 } else { 0 }"
+
+[phases.draws.leave]
+is_pulling = "false"
+
+[phases.draws.transitions.over]
+to = "leaves"
+when = "own.pulled >= projectile.extra.ticks || projectile.is_replaced"
+
+[phases.leaves]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.leaves.enter]
+is_still = "true"
+
+[phases.leaves.tick]
+size = "projectile.size * projectile.extra.shrinking"
+
+[phases.leaves.transitions.gone]
+to = "end"
+when = "projectile.size <= projectile.extra.least"

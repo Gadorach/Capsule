@@ -1,0 +1,37 @@
+# A unit that floats moves ahead or in reverse, its jets on a side pushing it when it turns.
+stance = "running"
+motion = "air"
+is_limited = true
+
+[enter]
+speed = "borg.movement.run.speed"
+acceleration = "0"
+
+[tick]
+"memory.target" = "if memory.is_reversed { input.heading + 180.0 } else { input.heading }"
+"memory.turn" = "angle_between(unit.facing, memory.target)"
+"memory.side_jets" = """
+if unit.ticks < 4 {
+    switch memory.quarter { 1 => [4], 3 => [3], _ => [] }
+} else if memory.turn > 45.0 {
+    [3]
+} else if memory.turn < -45.0 {
+    [4]
+} else {
+    []
+}
+"""
+jets = """
+if borg.movement.is_on_jets {
+    [if memory.is_reversed { 1 } else { 0 }] + memory.side_jets
+} else {
+    []
+}
+"""
+facing = "turn(unit.facing, memory.target, borg.movement.jetpack.turn_rate)"
+heading = "if memory.is_reversed { unit.facing + 180.0 } else { unit.facing }"
+
+[transitions.stop]
+to = "stop"
+when = "!input.moves"
+priority = 20

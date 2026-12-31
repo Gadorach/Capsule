@@ -1,0 +1,1684 @@
+# The rules of a battle.
+tick_rate = 60
+first_action = "fall"
+stick_directions = 8
+# 30 out of the 72 the stick of the original gives.
+stick_dead_zone = 0.4166667
+# On the ground, while the button stays down.
+jump_wait_ticks = 16
+# From 20 to 52 out of 72.
+stick_push = { from = 0.2777778, to = 0.7222222, ahead_ticks = 2, side_ticks = 3, wait_ticks = 20 }
+# A hit that holds a unit almost stops its movement and the colour it adds.
+held_pace = 0.03
+ground_tilt = { limit = 33.75, speed = 5.625 }
+wall_margin = 20.0
+shot_margin = 750.0
+lowest_shot = -1000.0
+# A wall that leans as much as this is a ceiling too.
+hanging_wall = -0.5
+wedge = { pushes = 3, lift = 0.995 }
+# In the air the feet of the units that have some are higher than their place, and land first.
+landing = { share = 0.7, hips = 0.5, head = 0.5 }
+# On the ground their hips go down little by little for the lowest foot, and their legs bend.
+planting = { follow = 0.25, kept = 0.8, longest = 0.999 }
+steep_slope_slowdown = 0.9
+immovable_weight = 50000.0
+least_carrying_bulk = 2.0
+start_spacing = 150.0
+start_distance = 1200.0
+transition_limit = 1
+# At the levels that no battle gives them, the borgs have what the disc has around theirs.
+stray_levels = "disc"
+
+# The joints that aim at nothing stay where they are during an attack, and a hit puts them back at once.
+[joints]
+held_in = ["attacking", "shooting", "striking"]
+reset_in = ["hurt", "down"]
+# The heads turn to the targets little by little, and come back from the ones that are too far behind.
+head = { share = 0.1, kept = 0.96, farthest = 112.5 }
+
+# What a team can lose.
+[force]
+energy = 1000.0
+energy_step = 10.0
+machine_cost = 0.6666667
+return_ticks = 60
+return_directions = 16
+lone_return_distance = 2850.0
+return_margin = 350.0
+raised_height = 200.0
+most_units = 6
+machine_skill = 4
+safe_ticks = 5
+handicap = 7
+last_resort = "pl0f07"
+# Ways a unit appears: growing, at once, growing, and small before it becomes a giant.
+arrivals = [
+    { growth_ticks = 20, rest_ticks = 60, glow = "arrival" },
+    { growth_ticks = 1, rest_ticks = 60 },
+    { growth_ticks = 20, rest_ticks = 60, glow = "arrival" },
+    { growth_ticks = 20, rest_ticks = 60, glow = "arrival", giant = { first_size = 0.01, wait_ticks = 90, growth_ticks = 120, glow = { glow = "giant", ticks_left = 30 } } },
+]
+# Way it appears again when a strike has made it another borg.
+change = { growth_ticks = 1, rest_ticks = 60, glow = "arrival" }
+
+# What the fields that change the shots do: the speed is multiplied in each tick, and the size changes by a step.
+[shot_changes]
+faster = { share = 4.0, step = 1.125, effect = "shot_change" }
+slower = { share = 0.5, step = 0.98 }
+larger = { share = 2.0, step = 0.2, limit = 8.0, effect = "shot_change" }
+smaller = { share = 0.5, step = 0.2, limit = 0.2, effect = "shot_change" }
+
+# What the hits of a team gather, until its units burst together.
+[burst]
+full = 3000.0
+ticks = 600
+callers = 2
+# Nothing moves meanwhile.
+show = [
+    { ticks = 1 },
+    { ticks = 0, sound = 121, effects = ["power_gathering"] },
+    { ticks = 59, needs_player = true },
+    { ticks = 24, camera = "power_up", effects = ["power_burst"] },
+    { ticks = 35, effects = ["power_flash", "power_glints"] },
+]
+
+# Two borgs that can be one are, instead of bursting: one of them moves, and the other one only attacks.
+[fusion]
+ticks = 1800
+meeting = "fuse"
+showing = "show_fusion"
+sound = 121
+light_fade = "short"
+parting_effect = "parting_flash"
+parting_sound = 155
+holding_stances = ["hurt", "down"]
+
+# A unit that stops the time of all the others.
+[time_stop]
+sound = 258
+effect = "time_stop_flash"
+is_negative = true
+
+# What stands on the stages and can be broken: it is lit up when it is hit, and its pieces fly away.
+[obstacles]
+flash_ticks = 4
+flash = [0.7529412, 0.7529412, 0.7529412]
+
+[obstacles.debris]
+speeds = [100.0, 80.0, 80.0, 70.0, 60.0, 60.0, 50.0, 40.0]
+rise_ticks = 20
+bounce = 0.5
+turn = 22.5
+tilt = 5.625
+landings = 2
+rest_ticks = 30
+ticks = 500
+blinking_opacity = 0.4
+
+# What shows the events of the battle.
+[effects]
+# By the kind of spark each strike gives.
+sparks = [
+    "star_spark", "burst_spark",
+    "slash_spark", "slash_spark", "slash_spark", "slash_spark", "slash_spark", "slash_spark",
+    "crystal_spark",
+]
+spark_ticks = 4
+# By the kind of flash each shot gives.
+muzzles = [
+    "muzzle_ray", "muzzle_ring", "muzzle_bullet", "muzzle_shell", "muzzle_blast",
+    "muzzle_star", "muzzle_light", "muzzle_beam", "muzzle_small_shell",
+]
+wall = "star_spark"
+wall_mark = "wall_mark"
+guard = "guard_flash"
+withstood = "withstood_flash"
+tread = "landing_dust"
+explosion = "explosion"
+broken_obstacle = "obstacle_puff"
+
+# The shadows: the feet of a borg have one each, or its whole body has one.
+[shadows]
+picture = { file = "efct.pzz", entry = 0 }
+opacity = 0.5
+height = 100.0
+lift = 1.0
+
+[shadows.shapes]
+foot = { part = { corner = [96, 0], size = [64, 32] }, low = [-24.0, -18.0], high = [72.0, 18.0], follows_light = true }
+body = { part = { corner = [160, 0], size = [64, 64] }, low = [-32.0, -32.0], high = [32.0, 32.0] }
+long_body = { part = { corner = [160, 0], size = [64, 64] }, low = [-80.0, -32.0], high = [48.0, 32.0] }
+wide_body = { part = { corner = [160, 0], size = [64, 64] }, low = [-64.0, -32.0], high = [64.0, 32.0] }
+
+# A player can call another borg of its squad while the one that fights is still well.
+[exchange]
+addition = "borg_switch"
+departure = { ticks = 20, glow = "white" }
+return_ticks = 1
+choice_sound = "reserve_choice"
+
+# What is heard. A sound loses a step of its 127 for each 40 units from the camera, 95 steps at most.
+[sounds]
+small_size = 0.7
+large_size = 2.0
+hit_sizes = [1.5, 2.5, 3.5]
+hit_ticks = 4
+guard = 0x26
+obstacle = 0x73
+jets = "jets"
+# A unit is heard once more after it has left.
+explosion = { sound = 13, delay = 20 }
+# Numbers of the voices: each commander has the one of its own number.
+voices = { player = 0, commanders = 14, borgs = 16 }
+
+[sounds.placement]
+steps = 127.0
+step_distance = 40.0
+most_lost_steps = 95.0
+near_share = 0.2
+
+# What a unit starts with.
+[start]
+gauge = "borg.movement.gauge.maximum"
+slope_limit = "borg.body.maximum_slope"
+"memory.last_gauge" = "borg.movement.gauge.maximum"
+"memory.gauge_rest" = "0"
+"memory.raises_dust" = "false"
+# A unit that slides on the floor by more than this many units in a tick raises dust.
+"memory.dust_speed" = "3.0"
+"memory.last_action" = "\"\""
+"memory.loses_ground" = "false"
+"memory.step_way" = "[0.0, 0.0]"
+"memory.step_turn" = "0.0"
+"memory.step_bend" = "0.0"
+"memory.step_lead" = "0.0"
+"memory.step_heading" = "0.0"
+"memory.step_facing" = "0.0"
+"memory.step_is_held" = "false"
+"memory.step_is_straight" = "false"
+# Hits in a row, and the ticks since the last one.
+"memory.combo" = "0.0"
+"memory.combo_hits" = "0"
+"memory.hit_ticks" = "0"
+# What its own strike throws it back with, until its fall goes on with it.
+"memory.thrown" = "()"
+"memory.full_poise" = "borg.resilience.poise"
+# What the hits have left of its guard, and the ticks since the last one.
+"memory.left_guard" = "borg.resilience.poise"
+"memory.guard_ticks" = "0"
+# Whether it stays behind its guard, which has just been broken.
+"memory.keeps_guard" = "false"
+"memory.lowers_guard" = "false"
+"memory.keeps_rush" = "false"
+"memory.is_near" = "false"
+"memory.is_in_range" = "false"
+# Whether its near attack has started out of its range.
+"memory.started_afar" = "false"
+# Whether the ice that held it has just broken.
+"memory.thaws" = "false"
+# Whether the walls it is wedged between throw it up.
+"memory.is_thrown_again" = "false"
+# Ticks left before a unit that has been thrown finds its balance, wherever it is.
+"memory.throw_ticks" = "0"
+"memory.was_special" = "false"
+"memory.closed_next" = "[]"
+"memory.unusable" = "[]"
+"memory.calls_special" = "false"
+"memory.ready_ticks" = "0"
+# Ticks before another attack can start.
+"memory.recovery" = "0"
+# Ticks before the edges of the stage can stop the unit again.
+"memory.edge_wait" = "0"
+# Ticks left to the power that some attacks give the unit.
+"memory.power" = "0.0"
+# Colour it flashes with once it is again what it was before its power, if it is something else for now.
+"memory.returning_glow" = "()"
+# Whether it has two sides to fight on, and whether it is about to change.
+"memory.has_sides" = "borg.extra.contains(\"sides\") || borg.extra.contains(\"changes_side\")"
+"memory.changes_side" = "false"
+"memory.is_busy" = "false"
+# Whether it has no blade out, now and at the last tick.
+"memory.lacks_blades" = "false"
+"memory.lacked_blades" = "false"
+# Whether the strikes of the near attack have hit something.
+"memory.has_struck" = "false"
+# Whether it has shot without a tick of rest since, and the ticks it has rested for.
+"memory.has_shot" = "false"
+# Shots that can still leave before that tick of rest, or nothing when they are not counted.
+"memory.shots_left" = "()"
+"memory.ticks_at_rest" = "0"
+# Sequence of its next fall.
+"memory.falls_as" = "\"drop\""
+# What it did before what it starts.
+"memory.stance" = "\"\""
+"memory.attack_stance" = "\"\""
+# Ticks left until the unit that falls from a jump can go up again.
+"memory.jump_rest" = "0.0"
+# Whether the unit is in the air after a jump that cut a strike short.
+"memory.has_leapt" = "false"
+# Ticks since it has lost its last hit points, and those before it explodes.
+"memory.defeat_ticks" = "0"
+"memory.defeat_delay" = "20"
+"memory.has_exploded" = "false"
+# What the weapons that have a strong attack gather while their button is held.
+"memory.charges" = "#{}"
+"memory.was_charged" = "false"
+"memory.was_bursting" = "false"
+# Whether the unit shines with the power of a burst or of a fusion.
+"memory.shines" = "false"
+
+# How the time of every unit passes, at every tick of the battle, however slow the unit is.
+# A mod changes `tempo` and `reload_tempo` here: what `[tick]` gives them is replaced once the unit has moved.
+[time]
+# A burst hastens the unit, and its reloads even more.
+tempo = "if unit.is_bursting { 1.5 } else { 1.0 }"
+reload_tempo = "if unit.is_bursting { 10.0 } else { 1.0 }"
+# Its size goes little by little to the one the hits and its power have given it, or back to its own.
+"memory.size_level" = """
+let steps = if unit.conditions.contains("resized") { unit.conditions.resized.level } else { 0 };
+if borg.extra.contains("power_size") && memory.power > 0.0 {
+    steps += borg.extra.power_size;
+}
+if steps == 0 || borg.body.sizes == () {
+    #{ scale: 1.0, tempo: 1.0, stride: 1.0 }
+} else {
+    let bounds = borg.body.sizes;
+    let level = rules.levels.usual_size + steps;
+    rules.levels.sizes[bounds.scale][max(min(level, bounds.most), bounds.least)]
+}
+"""
+clip_tempo = "memory.size_level.tempo"
+stride = "memory.size_level.stride"
+"memory.old_size" = "unit.size"
+"memory.is_down" = "unit.is_defeated || unit.stance == \"hurt\" || unit.stance == \"down\""
+size = """
+let wanted = borg.body.scale * memory.size_level.scale;
+if unit.size < wanted { min(unit.size + 0.05, wanted) } else { max(unit.size - 0.05, wanted) }
+"""
+"memory.full_poise" = "(borg.resilience.poise * (1.0 + 0.5 * (unit.size - 1.0))).floor()"
+"memory.has_reached_size" = """
+unit.size != memory.old_size && unit.size == borg.body.scale * memory.size_level.scale
+"""
+# The rush of a borg with wings is one for the gauge from its first tick until it has died away, with the attack it leads to.
+"memory.keeps_rush" = """
+memory.last_action in ["swoop_start", "long_swoop_start", "swoop", "swoop_end"]
+    || memory.keeps_rush && unit.stance in ["striking", "shooting", "attacking"]
+"""
+# The gauge fills again once it has spent some time on the floor, or out of a rush with wings.
+"memory.fills" = "!memory.keeps_rush && (borg.movement.gauge.refills_in_air || unit.grounded)"
+"memory.gauge_rest" = """
+if unit.gauge < memory.last_gauge { 0 } else if memory.fills { memory.gauge_rest + 1 } else { memory.gauge_rest }
+"""
+gauge = """
+if memory.fills && memory.gauge_rest > borg.movement.gauge.refill_delay {
+    min(unit.gauge + borg.movement.gauge.refill, borg.movement.gauge.maximum)
+} else {
+    max(unit.gauge, 0)
+}
+"""
+"memory.last_gauge" = "unit.gauge"
+"memory.raises_dust" = "unit.grounded && borg.movement.raises_dust"
+# A unit left alone recovers.
+"memory.hit_ticks" = "if unit.stance == \"hurt\" { memory.hit_ticks } else { memory.hit_ticks + 1 }"
+"memory.recovers" = "memory.hit_ticks == 60"
+"memory.was_special" = "memory.was_special && !memory.recovers"
+# A unit that has just reached a size withstands the hits as well as a unit of that size does.
+poise = "if memory.recovers || memory.has_reached_size { memory.full_poise } else { unit.poise }"
+# Its guard recovers and covers it only while it does not react to a hit, except when it steps back behind it.
+# Some attacks lower it.
+"memory.is_hurt" = "unit.stance == \"hurt\" || unit.stance == \"down\""
+"memory.guard_ticks" = "if memory.is_hurt { memory.guard_ticks } else { memory.guard_ticks + 1 }"
+is_guardless = "memory.is_hurt && !memory.keeps_guard || memory.lowers_guard"
+"memory.left_guard" = "if memory.guard_ticks == 60 { memory.full_poise } else { memory.left_guard }"
+balance = "if memory.recovers { borg.resilience.balance } else { unit.balance }"
+"memory.combo" = "if memory.recovers { 0.0 } else { memory.combo }"
+"memory.combo_hits" = "if memory.recovers { 0 } else { memory.combo_hits }"
+
+# What changes for every unit at every tick of its own time, before its action.
+[tick]
+# A unit that asks for the burst waits for the others for a moment.
+burst_call = """
+if input.burst_pressed && unit.burst.is_ready && unit.stance != "hurt" && unit.stance != "down" {
+    6
+} else {
+    unit.burst_call
+}
+"""
+air_jumps = "if unit.grounded { 0 } else { unit.air_jumps }"
+# A unit wedged between walls can fly out of them at once, or is thrown up again when something has thrown it.
+"memory.is_in_throw" = """
+unit.health > 0.0
+    && (unit.role in ["knockdown", "tumble", "slip"] || unit.role == "downed" && unit.ticks == 0
+        || unit.role == "iced" && memory.falls_in_ice)
+"""
+"memory.is_thrown_again" = "unit.is_wedged && memory.is_in_throw"
+# Being thrown again does not make a throw last longer.
+"memory.throw_ticks" = "if memory.is_in_throw { memory.throw_ticks - 1 } else { memory.throw_ticks }"
+# A throw that nothing can prolong ends sooner for a unit that something shot pulls or pushes.
+"memory.finds_balance" = """
+let left = memory.throw_ticks;
+memory.is_in_throw && (left == 0 || left > 0 && left <= 60 && unit.safe_ticks > 0 && unit.is_pushed)
+"""
+interruption = """
+if memory.finds_balance { "fall" } else if memory.is_thrown_again { "knockdown" } else { unit.interruption }
+"""
+"memory.is_freed" = "unit.is_wedged && !memory.is_thrown_again || memory.finds_balance"
+gauge = "if memory.is_freed { borg.movement.gauge.maximum } else { unit.gauge }"
+"memory.gauge_rest" = "if memory.is_freed { 0 } else { memory.gauge_rest }"
+# Pressing the special button during something else changes the side once it is over.
+"memory.changes_side" = """
+borg.extra.contains("changes_side") && !unit.role.starts_with("special")
+    && (memory.changes_side || memory.is_busy && input.special_pressed)
+"""
+is_mirrored = """
+if memory.has_sides && unit.stance != "hurt" && unit.stance != "down" { unit.fights_mirrored } else { unit.is_mirrored }
+"""
+# Some units have a blade for each side: the one of the other side shrinks away, and both do before the side changes.
+"memory.lacked_blades" = "memory.lacks_blades"
+"memory.lacks_blades" = "borg.extra.contains(\"blades\") && borg.extra.blades.away_with.contains(unit.role) && unit.mark >= 0"
+joint_sizes = """
+if borg.extra.contains("blades") {
+    let blades = borg.extra.blades;
+    let shown = if memory.lacks_blades || memory.lacked_blades {
+        []
+    } else if unit.fights_mirrored {
+        blades.mirrored
+    } else {
+        blades.plain
+    };
+    let held = unit.joint_sizes;
+    let sizes = #{};
+    for joint in blades.plain + blades.mirrored {
+        let name = joint.to_string();
+        let size = if held.contains(name) { held[name] } else { 0.0 };
+        sizes[name] = if joint in shown { min(size + blades.growth, 1.0) } else { max(size - blades.growth, 0.0) };
+    }
+    sizes
+} else {
+    unit.joint_sizes
+}
+"""
+# The waist comes back faster while the whole body attacks.
+"memory.waist_return" = """
+if unit.upper_action != "" {
+    1.0
+} else if unit.stance in ["striking", "shooting", "attacking"] {
+    0.5
+} else {
+    0.9
+}
+"""
+waist_turn = "unit.waist_turn * memory.waist_return"
+waist_pitch = "unit.waist_pitch * memory.waist_return"
+roll = "unit.roll * 0.9"
+safe_ticks = """
+let is_down = unit.stance == "hurt" || unit.stance == "down";
+if memory.finds_balance || unit.safe_ticks > 0 && is_down { 60 } else { unit.safe_ticks }
+"""
+# What closes an attack only does so for the buttons of the next tick.
+"memory.closed" = "memory.closed_next"
+# The attacks its borg never uses, and those that wait for the ammunition or the part they need, for the double of the unit
+# to leave it, for the end of an attack or of a power, or for the time to go on.
+"memory.closed_next" = """
+let closed = [];
+if borg.extra.contains("always_closed") {
+    closed += borg.extra.always_closed;
+}
+if unit.double != () && borg.extra.contains("closed_with_double") {
+    closed += borg.extra.closed_with_double;
+}
+if borg.extra.contains("closed_without") {
+    let missing = unit.missing_parts;
+    let ammunition = unit.ammunition;
+    for name in borg.extra.closed_without.keys() {
+        for needed in borg.extra.closed_without[name] {
+            if needed in missing || needed in ammunition && ammunition[needed] == 0 {
+                closed.push(name);
+            }
+        }
+    }
+}
+if borg.extra.contains("closed_when_lost") {
+    for name in borg.extra.closed_when_lost.keys() {
+        let is_lost = true;
+        for part in borg.extra.closed_when_lost[name] {
+            is_lost = is_lost && unit.missing_parts.contains(part);
+        }
+        if is_lost {
+            closed.push(name);
+        }
+    }
+}
+if borg.extra.contains("closed_during") && borg.extra.closed_during.contains(unit.role) {
+    closed += borg.extra.closed_during[unit.role];
+}
+if memory.power > 0.0 && borg.extra.contains("closed_while_powered") {
+    closed += borg.extra.closed_while_powered;
+}
+if unit.time_is_stopped && borg.extra.contains("closed_while_stopped") {
+    closed += borg.extra.closed_while_stopped;
+}
+closed
+"""
+# The attack buttons that do nothing, but for the ones in `answers_to` of `extra`, which only the player presses.
+"memory.unusable" = """
+let unusable = memory.closed;
+let answered = if borg.extra.contains("answers_to") { borg.extra.answers_to } else { [] };
+for name in borg.weapons.keys() {
+    if !borg.weapons[name].is_usable && !answered.contains(name) {
+        unusable.push(name);
+    }
+}
+unusable
+"""
+# The upper body cannot turn to its target.
+"memory.is_behind_target" = """
+let turn = angle_between(unit.facing, unit.target_heading);
+let sight = if borg.aim.contains("sight") { borg.aim.sight } else { [-101.25, 101.25] };
+unit.has_target && (turn < sight[0] || turn > sight[1])
+"""
+"memory.calls_special" = "input.special_pressed && !memory.unusable.contains(\"special\") && unit.upper_action == \"\""
+# A quick step goes where the player looks, and comes closer to the target when it is to a side.
+# A step ahead goes on straight once it is near the target.
+"memory.step_is_straight" = """
+let is_ahead = memory.step_turn == 0.0 && unit.has_target;
+memory.step_is_straight || is_ahead && unit.target_distance < borg.movement.dash.circling.near_distance
+"""
+"memory.step_bend" = """
+let circling = borg.movement.dash.circling;
+90.0 - if !unit.has_target || unit.target_distance >= circling.far_distance {
+    circling.far_angle
+} else if unit.target_distance >= circling.near_distance {
+    circling.angle
+} else {
+    circling.angle - 5.0
+}
+"""
+"memory.step_heading" = """
+let side = memory.step_way[0];
+if memory.step_is_straight {
+    memory.step_heading
+} else if side == 0.0 {
+    input.view + memory.step_turn
+} else {
+    input.view + side * memory.step_bend
+}
+"""
+"memory.step_facing" = """
+if unit.speed <= 0.0 {
+    unit.facing
+} else if !borg.movement.dash.faces_ahead {
+    turn(unit.facing, memory.step_heading - memory.step_lead, 0.2)
+} else if memory.step_lead == 180.0 {
+    turn(unit.facing, input.view, 0.2)
+} else {
+    input.view
+}
+"""
+"memory.step_is_held" = """
+let way = memory.step_way;
+if way[0] != 0.0 { input.side == way[0] } else { input.ahead == way[1] }
+"""
+"memory.jump_rest" = "max(memory.jump_rest - unit.elapsed_ticks, 0.0)"
+# A unit without hit points goes on with its reaction for a while or until it lies down.
+# Then it explodes, and leaves a moment later.
+"memory.defeat_ticks" = "if unit.is_defeated { memory.defeat_ticks + 1 } else { 0 }"
+is_gone = "unit.is_gone || memory.has_exploded"
+explodes = """
+unit.is_defeated && !memory.has_exploded
+    && (memory.defeat_ticks >= memory.defeat_delay || unit.stance == "down")
+"""
+# The edges of the stage send back a thrown unit, which stays against them for a moment.
+"memory.is_at_edge" = "unit.rebound != () && unit.role in [\"knockdown\", \"tumble\", \"slip\"]"
+heading = "if memory.is_at_edge { unit.rebound } else { unit.heading }"
+"memory.meets_edge" = "memory.is_at_edge && memory.edge_wait == 0"
+"memory.edge_wait" = "if memory.meets_edge { 8 } else { max(memory.edge_wait - 1, 0) }"
+sound = "if memory.meets_edge { borg.sounds.rebound }"
+freeze_ticks = "if unit.explodes { 16 } else if memory.meets_edge { 6 } else { unit.freeze_ticks }"
+"memory.has_exploded" = "memory.has_exploded || unit.explodes"
+# The unit flashes when its burst starts and when it explodes, and pulses in between once it is defeated.
+glow = """
+if unit.explodes {
+    "hit"
+} else if unit.is_bursting && !memory.was_bursting {
+    "burst"
+}
+"""
+next_glow = "if unit.is_defeated { \"defeated\" }"
+"memory.was_bursting" = "unit.is_bursting"
+# Something leaves each unit that has just been defeated for the borgs that gather it.
+fire = """
+let souls = [];
+if borg.extra.contains("gathers") {
+    for fallen in unit.fallen {
+        souls.push(#{ name: borg.extra.gathers, place: fallen.place, size: fallen.scale / unit.size });
+    }
+}
+souls
+"""
+# A weapon starts to gather after a moment, and its strong attack leaves when the button comes up.
+# The stop of a hit does not hold it. A unit that has turned into another borg has the weapons of that one.
+"memory.charges" = """
+let step = unit.tempo * unit.elapsed_ticks;
+let charges = #{};
+for name in ["shot", "special"] {
+    if !(borg.weapons.contains(name) && borg.weapons[name].contains("charge")) {
+        continue;
+    }
+    let charge = if memory.charges.contains(name) {
+        memory.charges[name]
+    } else {
+        #{ held_ticks: 0.0, gathered: 0.0, is_gathering: false, is_full: false, is_released: false, full_ticks: 0 }
+    };
+    let full = borg.weapons[name].charge;
+    let is_held = if name == "special" { input.special } else { input.attack };
+    let charged = name + "_charged";
+    let is_used = unit.role.starts_with(charged) || memory.closed.contains(charged);
+    charge.is_gathering = false;
+    charge.is_full = false;
+    let is_kept = is_used || memory.closed.contains(name + "_charged");
+    charge.is_released = !is_kept && !is_held && charge.gathered >= full;
+    if is_kept {
+        charge.held_ticks = 0.0;
+        charge.gathered = 0.0;
+    } else if !is_held {
+        charge.held_ticks = 0.0;
+        charge.gathered = max(charge.gathered - 2.0 * step, 0.0);
+    } else if charge.held_ticks < 10.0 {
+        charge.held_ticks += unit.elapsed_ticks;
+    } else {
+        charge.gathered = min(charge.gathered + if unit.is_bursting { 10.0 * step } else { step }, full);
+        charge.is_gathering = true;
+        charge.is_full = charge.gathered >= full;
+    }
+    charge.full_ticks = if charge.is_full { charge.full_ticks + 1 } else { 0 };
+    charges[name] = charge;
+}
+charges
+"""
+# The light of a power starts with a flash, which the units of a team show together when they burst, and ends with one.
+# The side of the stage that sends a unit back lights up where it was hit.
+"memory.shone" = "memory.shines"
+"memory.shines" = """
+let partner = unit.partner;
+let is_one_of_two = partner != () && !partner.leads && unit.stance != "meeting" && !unit.fuses;
+!unit.is_defeated && (unit.is_bursting || is_one_of_two)
+"""
+effect = """
+let shown = [];
+if memory.shines {
+    shown.push("power_glints");
+}
+if memory.shines != memory.shone && !unit.is_bursting {
+    shown.push("power_flash");
+}
+if memory.meets_edge {
+    shown += ["edge_hit", "edge_side"];
+}
+for name in memory.charges.keys() {
+    if memory.charges[name].is_gathering {
+        shown.push(name + "_charge");
+    }
+}
+shown
+"""
+# The streaks of a weapon that is ready go through all their colours together in fifty ticks.
+effect_frames = """
+let frames = #{};
+for name in memory.charges.keys() {
+    let ticks = memory.charges[name].full_ticks;
+    frames[name + "_charge"] = if ticks > 0 { 1.1 + 0.1 * ((ticks - 1) % 50) } else { 0.0 };
+}
+frames
+"""
+# The controller of its player feels the explosion the most.
+rumble = "if unit.explodes { 2 }"
+# A strong attack that is ready shows it.
+"memory.is_charged" = "memory.charges.values().some(|charge| charge.is_full)"
+back_glow = """
+if memory.is_charged && !memory.was_charged {
+    "charged"
+} else if memory.was_charged && !memory.is_charged {
+    "charge_end"
+}
+"""
+"memory.was_charged" = "memory.is_charged"
+held_sound = """
+let held = [];
+if memory.charges.values().some(|charge| charge.is_gathering) { held.push("charge"); }
+if borg.sounds.contains("power") && memory.power > 0.0 { held.push(borg.sounds.power); }
+held
+"""
+# The power of a unit does not leave it during an attack.
+"memory.power" = """
+if memory.power == 1.0 && unit.stance in ["striking", "shooting", "attacking"] { 1.0 } else { max(memory.power - 1.0, 0.0) }
+"""
+"memory.releases_shot" = "memory.charges.contains(\"shot\") && memory.charges.shot.is_released"
+"memory.has_special" = "memory.charges.contains(\"special\") && memory.charges.special.is_released"
+# Two borgs that are one do it together: the one that moves waits for the other one, unless the machine plays it.
+"memory.ready_ticks" = """
+if unit.partner != () && memory.has_special { 6 } else { max(memory.ready_ticks - 1, 0) }
+"""
+is_ready = "memory.ready_ticks > 0"
+"memory.releases_special" = """
+if unit.partner == () {
+    memory.has_special
+} else {
+    !unit.is_carried && memory.ready_ticks > 0 && (unit.partner.is_ready || !unit.partner.is_played)
+}
+"""
+
+[follow]
+# The upper body looks ahead again as soon as no attack turns it, but for the borgs that keep a share of its turn.
+torso_turn = """
+if unit.upper_action != "" || unit.stance in ["striking", "shooting", "attacking"] {
+    unit.torso_turn
+} else if borg.extra.contains("torso_kept") {
+    unit.torso_turn * borg.extra.torso_kept
+} else {
+    0.0
+}
+"""
+pitch = "if unit.stance in [\"striking\", \"shooting\", \"attacking\"] { unit.pitch } else { unit.pitch * 0.9 }"
+tilt = "if unit.stance in [\"striking\", \"shooting\", \"attacking\"] { unit.tilt } else { unit.tilt * 0.9 }"
+# Some attacks count the unit as in the air as soon as they start.
+"memory.is_on_floor" = """
+let is_known = borg.contains("plans") && borg.plans.contains(unit.role);
+unit.grounded && unit.stance != "airborne" && !(is_known && borg.plans[unit.role].leaves_floor)
+"""
+"memory.is_in_range" = """
+let range = if unit.stance == "boosting" {
+    unit.ranges.near_in_boost
+} else if memory.is_on_floor {
+    unit.ranges.near
+} else {
+    unit.ranges.near_in_air
+};
+let reach = if unit.size < 1.0 { unit.size } else { 1.0 + 0.25 * (unit.size - 1.0) };
+unit.has_target && unit.target_gap * unit.size <= range * reach
+"""
+# A near attack takes the place of a shot, never of a charged one or of a special attack.
+"memory.lets_strike" = """
+let is_shooting = unit.upper_action != "" || unit.stance == "shooting";
+let role = if unit.upper_action == "" { unit.role } else { unit.upper_role };
+!is_shooting || role.starts_with("shot") && !role.starts_with("shot_charged")
+"""
+# A borg that cannot shoot strikes from any distance.
+"memory.is_near" = """
+let shoots = borg.actions.contains("shot") && !(memory.closed.contains("shot") && borg.actions.contains("near"));
+memory.lets_strike && !memory.unusable.contains("near") && (!shoots || memory.is_in_range)
+"""
+"memory.can_strike_anew" = """
+borg.extra.contains("near_starts_anew") && memory.started_afar && memory.is_in_range
+"""
+# Some attacks of a boost wait until it has set off, those of the air taking their place until then.
+"memory.waits_for_boost" = """
+let waiting = [];
+if unit.role == "boost_start" && borg.contains("plans") {
+    for role in ["shot_in_boost", "special_in_boost", "special_charged_in_boost"] {
+        if borg.plans.contains(role) && borg.plans[role].waits_for_boost {
+            waiting.push(role);
+        }
+    }
+}
+waiting
+"""
+# What the unit did before what it starts in this tick.
+"memory.stance" = "unit.stance"
+# What it did before the attack it is in.
+"memory.attack_stance" = """
+if unit.stance in ["striking", "shooting", "attacking"] { memory.attack_stance } else { unit.stance }
+"""
+"memory.loses_ground" = "!unit.flies && unit.floor_gap > 0.0"
+"memory.last_action" = "unit.action"
+# What it plays, by the name of its sequence, or of its clip when it plays one alone.
+"memory.last_clip" = "if unit.sequence == \"\" { unit.clip } else { unit.sequence }"
+# The pose it would fall in: an action that has another one says it as it ends.
+"memory.falls_as" = "\"drop\""
+"memory.recovery" = """
+if unit.stance in ["striking", "shooting", "attacking"] {
+    // An attack leaves aside what was left of the last one, and what it adds only counts once it is over.
+    if unit.ticks <= 1 { 0 } else { memory.recovery }
+} else if unit.upper_action != "" {
+    memory.recovery
+} else {
+    max(memory.recovery - 1, 0)
+}
+"""
+"memory.can_attack" = "memory.recovery == 0"
+# The special attack of some borgs does not wait until the unit that lands has recovered.
+"memory.can_use_special" = """
+memory.recovery == 0 || unit.stance == "landing" && borg.weapons.contains("special") && borg.weapons.special.cuts_landing
+"""
+# The legs that stand while the upper body shoots start no other shot.
+"memory.can_shoot" = """
+memory.recovery == 0 && unit.upper_action == "" && !memory.closed.contains("shot")
+"""
+"memory.has_struck" = "memory.has_struck && unit.stance == \"striking\""
+"memory.ticks_at_rest" = """
+if unit.upper_action != "" || unit.stance in ["striking", "shooting"] { 0 } else { memory.ticks_at_rest + 1 }
+"""
+"memory.has_shot" = "memory.has_shot && memory.ticks_at_rest <= 1"
+
+# What the attack button does depends on what the unit does and on the distance of its target.
+# A borg that cannot shoot always strikes.
+# Neither a borg that attacks or is hurt nor one that is a part of another one can go.
+[transitions.exchange]
+stances = ["standing", "running", "stepping", "landing", "jumping", "airborne", "boosting"]
+to = "exchange"
+when = "rules.additions.borg_switch && input.exchange && unit.has_reserve && !unit.fuses && unit.partner == ()"
+priority = 60
+
+[transitions.near]
+stances = ["standing", "running", "stepping"]
+to = "near"
+when = "input.attack_pressed && memory.can_attack && memory.is_near"
+priority = 36
+
+[transitions.near_in_step]
+stances = ["stepping"]
+to = "near_in_step"
+when = "input.attack_pressed && memory.can_attack && memory.is_near"
+priority = 38
+
+[transitions.near_in_boost]
+stances = ["boosting"]
+to = "near_in_boost"
+when = "input.attack_pressed && memory.can_attack && memory.is_near"
+priority = 38
+
+[transitions.near_landing]
+stances = ["landing"]
+to = "near_landing"
+when = "input.attack_pressed && memory.is_near"
+priority = 36
+
+[transitions.lunge]
+stances = ["jumping", "airborne", "boosting"]
+to = "lunge"
+when = """
+input.attack_pressed && memory.can_attack && memory.is_near
+    && unit.position.y - unit.aim_point.y > unit.target_distance * unit.size
+"""
+priority = 37
+
+[transitions.near_after_leap]
+stances = ["jumping", "airborne"]
+to = "near_after_leap"
+when = "input.attack_pressed && memory.can_attack && memory.is_near && memory.has_leapt"
+priority = 38
+
+[transitions.near_in_air]
+stances = ["jumping", "airborne", "boosting"]
+to = "near_in_air"
+when = "input.attack_pressed && memory.can_attack && memory.is_near"
+priority = 36
+
+# A near attack takes the place of a shot of the whole body at once.
+[transitions.near_over_shot]
+stances = ["shooting"]
+to = "near"
+when = "input.attack_pressed && memory.is_near && memory.is_on_floor && !unit.closed.contains(\"near\")"
+priority = 36
+
+[transitions.near_over_shot_in_air]
+stances = ["shooting"]
+to = "near_in_air"
+when = "input.attack_pressed && memory.is_near && !memory.is_on_floor && !unit.closed.contains(\"near\")"
+priority = 36
+
+[transitions.near_over_shot_in_boost]
+stances = ["shooting"]
+to = "near_in_boost"
+when = """
+input.attack_pressed && memory.is_near && memory.attack_stance == "boosting" && !unit.closed.contains("near")
+"""
+priority = 37
+
+# The near attack of some borgs takes the place of the one they have started out of its range.
+[transitions.near_over_near]
+stances = ["striking"]
+to = "near"
+when = "input.attack_pressed && memory.can_strike_anew && unit.role == \"near\""
+priority = 36
+
+[transitions.near_over_near_in_step]
+stances = ["striking"]
+to = "near_in_step"
+when = "input.attack_pressed && memory.can_strike_anew && unit.role == \"near_in_step\""
+priority = 36
+
+[transitions.near_over_near_in_air]
+stances = ["striking"]
+to = "near_in_air"
+when = "input.attack_pressed && memory.can_strike_anew && !memory.is_on_floor"
+priority = 36
+
+[transitions.shot]
+stances = ["standing", "stepping", "landing"]
+to = "shot"
+when = "input.attack_pressed && memory.can_shoot"
+priority = 34
+
+[transitions.shot_in_step]
+stances = ["stepping"]
+to = "shot_in_step"
+when = "input.attack_pressed && memory.can_shoot"
+priority = 35
+
+# Some units have another shot for a target that is behind.
+[transitions.shot_from_behind]
+stances = ["standing", "running", "stepping", "landing"]
+to = "shot_behind"
+when = "input.attack_pressed && memory.can_shoot && memory.is_behind_target"
+priority = 35
+
+[transitions.shot_from_behind_in_air]
+stances = ["jumping", "airborne", "boosting"]
+to = "shot_behind_in_air"
+when = "input.attack_pressed && memory.can_shoot && memory.is_behind_target"
+priority = 35
+
+[transitions.shot_from_behind_in_boost]
+stances = ["boosting"]
+to = "shot_behind_in_boost"
+when = "input.attack_pressed && memory.can_shoot && memory.is_behind_target"
+priority = 35
+
+# Some units shoot with their whole body as they fall.
+[transitions.shot_falling]
+stances = ["airborne"]
+to = "shot_falling"
+when = "input.attack_pressed && memory.can_shoot && unit.action == \"fall\""
+priority = 35
+
+# The upper body cannot turn to a target that is behind: the whole unit does.
+[transitions.shot_behind]
+stances = ["running"]
+to = "shot"
+when = "input.attack_pressed && memory.can_shoot && memory.is_behind_target"
+priority = 34
+
+[transitions.shot_moving]
+stances = ["running"]
+to = "shot_moving"
+when = "input.attack_pressed && memory.can_shoot"
+priority = 33
+
+[transitions.shot_in_air]
+stances = ["jumping", "airborne", "boosting"]
+to = "shot_in_air"
+when = "input.attack_pressed && memory.can_shoot"
+priority = 32
+
+[transitions.shot_in_boost]
+stances = ["boosting"]
+to = "shot_in_boost"
+when = "input.attack_pressed && memory.can_shoot && !memory.waits_for_boost.contains(\"shot_in_boost\")"
+priority = 33
+
+# The special attack has a button of its own, and waits for the end of a shot.
+[transitions.special]
+stances = ["standing", "running", "stepping", "landing"]
+to = "special"
+when = "memory.calls_special && memory.can_use_special"
+priority = 40
+
+[transitions.special_moving]
+stances = ["running"]
+to = "special_moving"
+when = "memory.calls_special && memory.can_use_special"
+priority = 41
+
+[transitions.special_in_air]
+stances = ["jumping", "airborne", "boosting"]
+to = "special_in_air"
+when = "memory.calls_special && memory.can_use_special"
+priority = 40
+
+[transitions.special_in_step]
+stances = ["stepping"]
+to = "special_in_step"
+when = "memory.calls_special && memory.can_use_special"
+priority = 41
+
+[transitions.special_landing]
+stances = ["landing"]
+to = "special_landing"
+when = "memory.calls_special"
+priority = 41
+
+[transitions.special_in_boost]
+stances = ["boosting"]
+to = "special_in_boost"
+when = """
+memory.calls_special && memory.can_use_special && !memory.waits_for_boost.contains("special_in_boost")
+"""
+priority = 41
+
+# Some units turn their whole body to use it on a target that is behind.
+[transitions.special_behind]
+stances = ["standing", "running", "stepping", "landing"]
+to = "special_behind"
+when = "memory.calls_special && memory.can_use_special && memory.is_behind_target"
+priority = 42
+
+[transitions.special_behind_in_air]
+stances = ["jumping", "airborne", "boosting"]
+to = "special_behind_in_air"
+when = "memory.calls_special && memory.can_use_special && memory.is_behind_target"
+priority = 42
+
+# The special button of the borgs that rush in the air starts their rush, from the floor too.
+[transitions.swoop]
+stances = ["standing", "running", "stepping", "jumping", "airborne", "boosting"]
+to = "swoop_start"
+when = """
+input.special_pressed && unit.gauge > 0 && unit.upper_action == "" && unit.action != "land"
+    && !(unit.role in ["swoop_start", "swoop"])
+"""
+priority = 29
+
+# A strong attack takes the place of anything else, the one of the special button first.
+[transitions.shot_charged]
+stances = ["standing", "running", "stepping", "landing", "striking", "shooting", "attacking"]
+to = "shot_charged"
+when = "memory.releases_shot && unit.grounded"
+priority = 45
+
+[transitions.shot_charged_moving]
+stances = ["running"]
+to = "shot_charged_moving"
+when = "memory.releases_shot"
+priority = 46
+
+[transitions.shot_charged_in_step]
+stances = ["stepping"]
+to = "shot_charged_in_step"
+when = "memory.releases_shot"
+priority = 46
+
+[transitions.shot_charged_landing]
+stances = ["landing"]
+to = "shot_charged_landing"
+when = "memory.releases_shot"
+priority = 46
+
+[transitions.shot_charged_in_air]
+stances = ["standing", "running", "jumping", "airborne", "boosting", "striking", "shooting", "attacking"]
+to = "shot_charged_in_air"
+when = "memory.releases_shot && (!unit.grounded || unit.stance in [\"jumping\", \"airborne\", \"boosting\"])"
+priority = 45
+
+[transitions.shot_charged_in_boost]
+stances = ["boosting"]
+to = "shot_charged_in_boost"
+when = "memory.releases_shot"
+priority = 46
+
+[transitions.special_charged]
+stances = ["standing", "running", "stepping", "landing", "striking", "shooting", "attacking"]
+to = "special_charged"
+when = "memory.releases_special && unit.grounded"
+priority = 47
+
+[transitions.special_charged_moving]
+stances = ["running"]
+to = "special_charged_moving"
+when = "memory.releases_special"
+priority = 48
+
+[transitions.special_charged_in_step]
+stances = ["stepping"]
+to = "special_charged_in_step"
+when = "memory.releases_special"
+priority = 48
+
+[transitions.special_charged_landing]
+stances = ["landing"]
+to = "special_charged_landing"
+when = "memory.releases_special"
+priority = 48
+
+[transitions.special_charged_in_air]
+stances = ["standing", "running", "jumping", "airborne", "boosting", "striking", "shooting", "attacking"]
+to = "special_charged_in_air"
+when = "memory.releases_special && (!unit.grounded || unit.stance in [\"jumping\", \"airborne\", \"boosting\"])"
+priority = 47
+
+[transitions.special_charged_in_boost]
+stances = ["boosting"]
+to = "special_charged_in_boost"
+when = "memory.releases_special && !memory.waits_for_boost.contains(\"special_charged_in_boost\")"
+priority = 48
+
+# It takes the place of a near attack that has struck.
+[transitions.special_over_near]
+stances = ["striking"]
+to = "special"
+when = "input.special_pressed && memory.has_struck && unit.grounded && !unit.closed.contains(\"special\")"
+priority = 40
+
+[transitions.special_over_near_in_air]
+stances = ["striking"]
+to = "special_in_air"
+when = "input.special_pressed && memory.has_struck && !unit.grounded && !unit.closed.contains(\"special\")"
+priority = 40
+
+# Some strikes let a jump take their place, once they have touched something.
+[transitions.leap]
+stances = ["striking"]
+to = "leap"
+when = "input.jump && input.jump_asked && memory.has_struck && unit.opened.contains(\"jump\")"
+priority = 45
+
+# A borg that only its power had turned into another one is again the borg it was as soon as it does nothing else.
+[transitions.spent]
+stances = ["standing", "running", "stepping", "jumping", "airborne", "boosting", "landing"]
+to = "fall"
+form = "borg.forms.spent"
+when = "memory.power == 0.0 && borg.forms.contains(\"spent\")"
+priority = 95
+
+# What a unit says when it starts an attack, unless it tells that nothing is left behind the button.
+# What the `button` of `aside` in `extra` does is no attack: nothing is said, and `tells_lack` tells whether its lack is told.
+# The lack of what never comes back is only told of there.
+[on_action]
+"memory.has_leapt" = """
+unit.role == "leap" || memory.has_leapt && !unit.grounded && unit.role != "near_in_air"
+    && !(unit.stance in ["hurt", "down", "boosting"])
+"""
+"memory.is_busy" = "unit.stance in [\"striking\", \"shooting\", \"attacking\", \"hurt\", \"down\"]"
+"memory.is_attack" = """
+unit.role.starts_with("shot") || unit.role.starts_with("special") || unit.role.starts_with("near")
+    || unit.role == "lunge"
+"""
+"memory.is_aside" = "borg.extra.contains(\"aside\") && unit.role.starts_with(borg.extra.aside.button)"
+"memory.tells_lack" = """
+let empty = unit.empty_ammunition;
+empty != () && unit.role.starts_with(empty)
+    && if memory.is_aside { borg.extra.aside.tells_lack } else { borg.ammunition[empty].reload != "never" }
+"""
+missed_ammunition = "if memory.tells_lack { unit.empty_ammunition }"
+speech = "if memory.is_attack && !memory.is_aside && !memory.tells_lack { \"attack\" }"
+glow = "if memory.returning_glow != () && !borg.extra.contains(\"returning_glow\") { memory.returning_glow }"
+"memory.returning_glow" = "if borg.extra.contains(\"returning_glow\") { borg.extra.returning_glow }"
+
+# The side a unit fights on, for the borgs whose attacks choose it and for those whose special button changes it.
+fights_mirrored = """
+let sides = if borg.extra.contains("sides") { borg.extra.sides } else { #{} };
+let is_mirrored = unit.fights_mirrored != (memory.changes_side && !memory.is_busy);
+for button in sides.keys() {
+    if unit.role.starts_with(button) {
+        is_mirrored = sides[button] == "mirrored";
+    }
+}
+is_mirrored
+"""
+"memory.changes_side" = "memory.changes_side && memory.is_busy"
+
+# What a unit says once it has appeared.
+[on_arrival]
+speech = "if unit.is_first { \"first_arrival\" } else { \"arrival\" }"
+
+# What a unit receives from what touches it, except what its borg withstands.
+[on_touch]
+withstands = """
+let withstands = false;
+for name in unit.hit.gives.keys() {
+    withstands = withstands || borg.resilience.withstands.contains(name);
+}
+withstands
+"""
+"memory.received" = """
+let given = unit.hit.gives;
+for name in given.keys() {
+    if borg.resilience.withstands.contains(name) {
+        given.remove(name);
+    }
+}
+// Nothing makes a unit that bursts smaller.
+if unit.is_bursting && given.contains("resized") && given.resized < 0 {
+    given.remove("resized");
+}
+given
+"""
+suffers = "memory.received"
+"memory.can_change" = "!unit.is_bursting && unit.partner == ()"
+# What changes the size or the borg of the unit is seen and heard each time that the unit receives it.
+effect = """
+let received = memory.received;
+let seen = [];
+if memory.can_change && (received.contains("bewitched") || received.contains("cursed")) {
+    seen.push("curse_flash");
+}
+if received.contains("resized") && received.resized > 0 {
+    seen.push("growth_flash");
+} else if received.contains("resized") && memory.can_change {
+    seen.push("shrinking_flash");
+}
+seen
+"""
+"memory.is_transformed" = """
+let received = memory.received;
+received.contains("resized") && (memory.can_change || received.resized > 0)
+    || memory.can_change && (received.contains("bewitched") || received.contains("cursed"))
+"""
+sound = "if memory.is_transformed { 0x21 }"
+# What a hit gives is seen instead of its spark, unless the unit only has it for longer.
+hides_spark = """
+let received = memory.received;
+let hides = unit.hit.heals || memory.is_transformed || received.contains("hastened") && !unit.conditions.contains("hastened");
+if memory.can_change {
+    for name in ["slowed", "poisoned", "dizzy"] {
+        hides = hides || received.contains(name) && !unit.conditions.contains(name);
+    }
+}
+hides
+"""
+
+# What a hit is worth, whatever it reaches.
+[hit_worth]
+"memory.hit_scale" = "1.0 + 0.5 * (unit.hit.scale - 1.0)"
+# What the attacker is worth: its handicap, its courage when it is almost defeated, the one of its team, and its levels.
+"memory.given" = """
+let giver = unit.hit.giver;
+let curves = rules.damage[if giver.is_machine { "machine" } else { "players" }];
+let health = if giver.health > 200.0 {
+    1.0
+} else {
+    at(curves.attack_health, unit.hit.health_curve, steps_lost(giver.health, min(giver.maximum_health, 200.0), 32))
+};
+let energy = at(curves.attack_energy, unit.hit.energy_curve, steps_lost(giver.energy, giver.full_energy, 32));
+let share = (if giver.is_bursting { 2.0 } else { 1.0 }) * (if giver.is_halved { 0.5 } else { 1.0 });
+share * at(curves.attack_handicap, giver.handicap) * health * energy * (1.0 + giver.growth)
+"""
+
+# What a unit loses when it is hit, and how it reacts.
+[hit_damage]
+"memory.size" = "1.0 + 0.5 * (unit.hit.taker.scale - 1.0)"
+# What the unit stands: its own worth, its size, the hits in a row, and half as much when it lies down.
+"memory.taken" = """
+let taker = unit.hit.taker;
+let curves = rules.damage[if taker.is_machine { "machine" } else { "players" }];
+let left = max(taker.health - unit.hit.damage, 0.0);
+let health = if left > 200.0 {
+    1.0
+} else {
+    at(curves.defence_health, borg.resilience.health_curve, steps_lost(left, min(taker.maximum_health, 200.0), 32))
+};
+let energy = at(curves.defence_energy, borg.resilience.energy_curve, steps_lost(taker.energy, taker.full_energy, 32));
+let combo = if unit.hit.ignores_combo { 1.0 } else { at(rules.combo_resistance, memory.combo_hits) };
+let share = (if taker.is_bursting { 0.5 } else { 1.0 }) * (if taker.is_halved { 0.5 } else { 1.0 });
+let share = share * (if unit.stance == "down" { 0.5 } else { 1.0 });
+share * at(curves.defence_handicap, borg.resilience.handicap_curve, taker.handicap) / memory.size
+    * health * energy * combo
+"""
+damage = """
+let hit = unit.hit;
+let withstood = borg.resilience.withstands;
+if hit.heals && withstood.contains("healing") {
+    0.0
+} else if hit.heals {
+    if hit.is_ally { hit.damage } else { (hit.damage / 4.0).floor() }
+} else if hit.damage <= 0.0 || hit.is_harmless {
+    0.0
+} else {
+    let share = if hit.is_ally && !hit.is_ruthless { 0.25 } else { 1.0 };
+    let share = if hit.is_ruthless && withstood.contains("ruthless") { share / 40.0 } else { share };
+    max((hit.damage * memory.hit_scale * memory.given * hit.affinity * memory.taken * share).floor(), 1.0)
+}
+"""
+"memory.stagger" = """
+(unit.hit.stagger * memory.hit_scale).floor() * (if unit.hit.giver.is_bursting { 2.0 } else { 1.0 })
+"""
+
+# What an obstacle loses when a unit hits it.
+[obstacle_damage]
+damage = """
+if unit.hit.damage <= 0.0 { 0.0 } else { max((unit.hit.damage * memory.hit_scale * memory.given).floor(), 1.0) }
+"""
+
+# A hit on a body that guards itself only wears it out.
+[on_hit]
+freeze_ticks = "if unit.hit.is_unfelt { unit.freeze_ticks } else { max(unit.freeze_ticks, unit.hit.freeze_ticks) }"
+"memory.hit_ticks" = "0"
+health = """
+if unit.hit.heals {
+    min(unit.health + unit.damage, unit.maximum_health)
+} else if unit.hit.is_guarded {
+    unit.health
+} else {
+    max(unit.health - unit.damage, 0.0)
+}
+"""
+glow = """
+if unit.health <= 0.0 && unit.hit.taker.health > 0.0 {
+    "defeated"
+} else if !unit.hit.is_unfelt && !unit.hit.is_harmless {
+    "hit"
+}
+"""
+"memory.is_healed" = "unit.hit.heals && !unit.hit.is_guarded && !borg.resilience.withstands.contains(\"healing\")"
+# What gives hit points cures too.
+recovers_from = "if memory.is_healed { [\"dizzy\", \"poisoned\"] } else { [] }"
+"memory.left_balance" = "if unit.hit.is_forced { unit.balance } else { unit.balance - unit.hit.imbalance }"
+"memory.falls" = "memory.left_balance < 1.0"
+balance = "if memory.falls { borg.resilience.balance } else { memory.left_balance }"
+# The more hits in a row, the less they give to the burst of the attacker.
+given_burst = """
+if unit.hit.is_ruthless || unit.hit.is_unfelt {
+    0.0
+} else {
+    max((unit.hit.combo * at(rules.combo_resistance, memory.combo_hits)).floor(), 1.0)
+}
+"""
+# Each hundred hundredths make the next hits weaker, until the unit falls.
+"memory.combo_sum" = "(if memory.falls { 0.0 } else { memory.combo }) + unit.hit.combo"
+"memory.combo_hits" = """
+let hits = if memory.falls { 0 } else { memory.combo_hits };
+if memory.combo_sum > 99.0 { min(hits + 1, 63) } else { hits }
+"""
+"memory.combo" = "if memory.combo_sum > 99.0 { 0.0 } else { memory.combo_sum }"
+# While the unit reacts to a hit, only a hit that interrupts it by itself can interrupt it again.
+# Some borgs do not let the hits wear their poise: all the time, while they attack or during their special attack.
+"memory.withstands" = """
+let when = if borg.extra.contains("withstands") { borg.extra.withstands } else { "" };
+let attacks = unit.upper_action != "" || unit.stance in ["striking", "shooting", "attacking"];
+when == "always" || attacks && (when == "attacks" || when == "special" && unit.role.starts_with("special"))
+"""
+"memory.left_poise" = """
+if memory.withstands
+    || unit.hit.taker.is_bursting
+    || unit.role == "iced"
+    || (unit.stance == "hurt" || unit.stance == "down") && memory.stagger < memory.full_poise
+{
+    unit.poise
+} else {
+    unit.poise - memory.stagger
+}
+"""
+"memory.reacts" = """
+let is_struck = !unit.hit.heals && !unit.hit.is_guarded;
+is_struck && (memory.left_poise < 1.0 || memory.falls || unit.hit.knocks_down && unit.hit.is_forced)
+    || memory.is_healed || unit.health <= 0.0
+"""
+poise = "if memory.reacts { memory.full_poise } else { memory.left_poise }"
+"memory.keeps_guard" = "memory.keeps_guard && !memory.reacts"
+"memory.is_thrown_again" = "memory.is_thrown_again && !memory.reacts"
+
+# What a hit takes from something that guards the unit it belongs to.
+[on_guard]
+"memory.is_hurt" = "unit.stance == \"hurt\" || unit.stance == \"down\""
+"memory.is_behind_guard" = "!memory.is_hurt || memory.keeps_guard"
+freeze_ticks = "if memory.is_behind_guard { max(unit.freeze_ticks, unit.hit.freeze_ticks) } else { unit.freeze_ticks }"
+"memory.guard_ticks" = "if memory.is_behind_guard { 0 } else { memory.guard_ticks }"
+"memory.falls" = "false"
+"memory.is_healed" = "false"
+"memory.new_guard" = """
+if !memory.is_behind_guard || memory.is_hurt && memory.stagger < memory.full_poise {
+    memory.left_guard
+} else {
+    memory.left_guard - memory.stagger
+}
+"""
+"memory.reacts" = "memory.is_behind_guard && memory.new_guard < 1.0 && !borg.extra.contains(\"holds_guard\")"
+"memory.left_guard" = "if memory.new_guard < 1.0 { memory.full_poise } else { memory.new_guard }"
+"memory.keeps_guard" = """
+if memory.reacts { borg.resilience.keeps_guard && !unit.hit.is_forced } else { memory.keeps_guard }
+"""
+
+# How the unit reacts to a hit that is too much for it, or for its guard.
+[reaction]
+# What the controller of its player does, as a line of the table of the same name: little when the unit withstands the hit.
+rumble = """
+if (memory.reacts || unit.health <= 0.0) && !memory.is_healed {
+    switch unit.hit.rumble { "light" => 0, "strong" => 2, _ => 1 }
+} else {
+    0
+}
+"""
+"memory.throw_ticks" = "if memory.reacts { 300 } else { memory.throw_ticks }"
+# Nothing hits the unit for a moment after a hit that makes it fall whatever it stands.
+"memory.is_forced" = "unit.hit.is_forced || memory.falls"
+safe_ticks = "if memory.reacts && memory.is_forced && !unit.hit.heals { 60 } else { unit.safe_ticks }"
+# The way the body moves: a second special hit in a row throws the unit across.
+"memory.is_across_again" = "unit.hit.is_special && memory.was_special"
+"memory.is_thrown" = """
+!memory.is_healed && !memory.keeps_guard && (unit.hit.knocks_down || memory.falls || memory.is_across_again
+    || !unit.grounded || unit.stance == "down")
+"""
+# So does the last hit of all, whatever it is, when it throws the unit.
+"memory.is_last_throw" = "unit.health <= 0.0 && memory.is_thrown"
+"memory.is_special" = "unit.hit.is_special && !memory.was_special && !memory.is_last_throw"
+"memory.shows_all" = "borg.resilience.reaction == \"full\" || borg.resilience.reaction == \"rolling\""
+"memory.is_sideways" = """
+memory.is_last_throw || memory.shows_all && unit.stance != "down" && !memory.is_special
+    && (memory.is_across_again || !unit.hit.is_straight && (unit.hit.is_sideways || memory.falls))
+"""
+"memory.is_low" = """
+!memory.is_last_throw && (unit.stance == "down"
+    || memory.shows_all && !memory.is_special && !memory.is_across_again && !memory.falls && unit.hit.is_low)
+"""
+"memory.push" = """
+let push = if unit.stance == "down" && unit.hit.push < 3 { 4 } else { unit.hit.push };
+min(push, 15)
+"""
+"memory.is_pushed_in_air" = """
+!unit.hit.knocks_down && !memory.falls && !unit.grounded && unit.stance != "down" && !memory.is_last_throw
+"""
+# Another hit of the same moment may have asked for a reaction.
+interruption = """
+if !memory.reacts {
+    unit.interruption
+} else if memory.is_healed && borg.sequences.contains("flinch_15") {
+    "healed"
+} else if borg.resilience.reaction == "unmoved" || !borg.sequences.contains("flinch_0") {
+    ""
+} else if memory.keeps_guard {
+    if unit.grounded { "flinch" } else { "air_flinch" }
+} else if memory.is_pushed_in_air && borg.resilience.reaction == "floating" {
+    "air_flinch"
+} else if memory.is_pushed_in_air && borg.resilience.reaction == "rolling" {
+    "tumble"
+} else if memory.is_thrown {
+    "knockdown"
+} else {
+    "flinch"
+}
+"""
+# A unit thrown to the ground is again the borg it was at first.
+interruption_form = """
+if !memory.reacts {
+    unit.interruption_form
+} else if memory.is_thrown && borg.forms.contains("base") {
+    borg.forms.base
+} else {
+    ""
+}
+"""
+sound = """
+let turns_back = memory.reacts && unit.interruption_form != "";
+if turns_back && !borg.extra.contains("turns_back_in_silence") { "transform" }
+"""
+"memory.was_special" = "memory.is_special && memory.reacts && !memory.is_thrown"
+"memory.defeat_delay" = """
+if borg.resilience.reaction == "unmoved" { 1 } else if memory.is_thrown { 30 } else { 20 }
+"""
+speech = """
+if unit.health <= 0.0 { "destroyed" } else if memory.reacts && unit.interruption != "" && !memory.is_healed { "hurt" }
+"""
+
+[on_strike]
+freeze_ticks = "if unit.strike.is_shot { unit.freeze_ticks } else { max(unit.freeze_ticks, unit.strike.freeze_ticks) }"
+"memory.has_struck" = "memory.has_struck || !unit.strike.is_shot"
+# What it receives itself from what it strikes, except when the one it strikes withstands it.
+suffers = """
+let earned = unit.strike.earns;
+for name in earned.keys() {
+    if unit.strike.taker.withstands.contains(name) {
+        earned.remove(name);
+    }
+}
+earned
+"""
+# Some borgs take back a share of what their body takes from the others, `takes_back` of `extra`.
+regained = """
+if unit.strike.is_shot || !borg.extra.contains("takes_back") {
+    unit.regained
+} else {
+    unit.regained + (unit.strike.dealt * borg.extra.takes_back).floor()
+}
+"""
+
+# What a unit says when one it has defeated explodes.
+[on_kill]
+speech = "if unit.stance != \"hurt\" && unit.stance != \"down\" { \"kill\" }"
+
+# What lasts on the units after some hits. A unit that bursts, or that is one with another, receives nothing that harms it.
+[conditions.slowed]
+ticks = 900
+when = "!unit.is_bursting && unit.partner == ()"
+passes = "!unit.is_defeated && !unit.has_won"
+
+[conditions.slowed.start]
+"memory.slow_ticks" = "0"
+
+# It does not slow a unit that bursts or that reacts to a hit.
+[conditions.slowed.tick]
+effect = "\"slow_light\""
+sound = "if memory.slow_ticks % 24 == 0 { 0x19 }"
+"memory.slow_ticks" = "memory.slow_ticks + 1"
+tempo = """
+if unit.is_bursting || unit.stance == "hurt" || unit.stance == "down" {
+    unit.tempo
+} else {
+    unit.tempo * at(rules.levels.slow, unit.conditions.slowed.level - 1)
+}
+"""
+
+[conditions.hastened]
+ticks = 900
+passes = "!unit.is_defeated && !unit.has_won"
+
+[conditions.hastened.start]
+"memory.quick_ticks" = "0"
+
+[conditions.hastened.tick]
+effect = "\"quick_light\""
+sound = "if memory.quick_ticks % 24 == 0 { 0x19 }"
+"memory.quick_ticks" = "memory.quick_ticks + 1"
+tempo = "unit.tempo * at(rules.levels.fast, unit.conditions.hastened.level - 1)"
+
+# What slows or hastens the units it touches does it for the tick after each touch.
+[conditions.slowed_by_touch]
+ticks = 2
+when = "!unit.is_bursting && unit.partner == ()"
+stacking = "highest"
+
+[conditions.slowed_by_touch.start]
+"memory.slow_touch_ticks" = "0"
+
+[conditions.slowed_by_touch.tick]
+effect = "\"slow_light\""
+sound = "if !unit.conditions.contains(\"slowed\") && memory.slow_touch_ticks % 24 == 0 { 0x19 }"
+"memory.slow_touch_ticks" = "memory.slow_touch_ticks + 1"
+tempo = """
+if unit.is_bursting || unit.stance == "hurt" || unit.stance == "down" {
+    unit.tempo
+} else {
+    unit.tempo * at(rules.levels.slow, unit.conditions.slowed_by_touch.level - 1)
+}
+"""
+
+[conditions.hastened_by_touch]
+ticks = 2
+
+[conditions.hastened_by_touch.start]
+"memory.quick_touch_ticks" = "0"
+
+[conditions.hastened_by_touch.tick]
+effect = "\"quick_light\""
+sound = "if !unit.conditions.contains(\"hastened\") && memory.quick_touch_ticks % 24 == 0 { 0x19 }"
+"memory.quick_touch_ticks" = "memory.quick_touch_ticks + 1"
+tempo = "unit.tempo * at(rules.levels.fast, unit.conditions.hastened_by_touch.level - 1)"
+
+# A dizzy unit spins, and its attacks no longer know where its target is.
+[conditions.dizzy]
+ticks = 641
+when = "!unit.is_bursting && unit.partner == ()"
+passes = "unit.freeze_ticks == 0"
+
+[conditions.dizzy.start]
+"memory.dizzy_ticks" = "0"
+
+[conditions.dizzy.tick]
+effect = "\"dizzy_stars\""
+sound = "if memory.dizzy_ticks % 162 == 0 { 0x2a }"
+"memory.dizzy_ticks" = "memory.dizzy_ticks + 1"
+spin = "unit.conditions.dizzy.ticks * 5.625"
+is_aimless = "true"
+
+[conditions.dizzy.end]
+sound = "0x2b"
+spin = "0.0"
+is_aimless = "false"
+
+# Poison takes a hit point every half a second, but never the last one.
+[conditions.poisoned]
+ticks = 601
+when = "!unit.is_bursting && unit.partner == ()"
+passes = "!unit.is_defeated && !unit.has_won"
+
+[conditions.poisoned.start]
+"memory.puff_ticks" = "0"
+sound = "0x1a"
+glow = "\"defeated\""
+
+[conditions.poisoned.tick]
+effect = "if memory.puff_ticks % 2 == 0 { \"poison_puff\" }"
+"memory.puff_ticks" = "memory.puff_ticks + 1"
+next_glow = "\"defeated\""
+health = """
+let bites = unit.conditions.poisoned.ticks % 30 == 1 && !unit.is_defeated && !unit.has_won;
+if bites && unit.health > 1.0 { unit.health - 1.0 } else { unit.health }
+"""
+
+[conditions.poisoned.end]
+glow = "\"hit\""
+
+# A unit grows or shrinks little by little, and all the hits that change its size add up.
+[conditions.resized]
+ticks = 900
+when = "borg.body.sizes != ()"
+stacking = "sum"
+
+# Ice holds the unit as long as it does what the ice makes it do.
+[conditions.iced]
+ticks = 2
+when = "memory.reacts && borg.resilience.reaction != \"unmoved\""
+passes = "unit.role != \"iced\""
+
+[conditions.iced.start]
+interruption = "\"iced\""
+
+# A beam lifts what it touches, whatever it does: it goes away and comes back where the striker leads it.
+[conditions.lifted]
+ticks = 2
+when = "unit.hit.giver.leads_to != ()"
+passes = "unit.role != \"lifted\""
+
+[conditions.lifted.start]
+"memory.landing_place" = "unit.hit.giver.leads_to"
+"memory.landing_heading" = "(unit.hit.giver.leads_to - unit.hit.giver.position).heading"
+interruption = "\"lifted\""
+speech = "\"hurt\""
+
+# The striker leads the next one to another place.
+[conditions.lifting]
+ticks = 1
+
+[conditions.lifting.start]
+"memory.lifted" = "(if memory.lifted == () { 0 } else { memory.lifted }) + 1"
+
+# Two units change places: they are away for a moment, and their feet take each other's height.
+[conditions.displaced]
+ticks = 5
+when = "!unit.conditions.contains(\"displaced\")"
+
+[conditions.displaced.start]
+"memory.other" = "if unit.conditions.displaced.level == 2 { unit.strike.taker } else { unit.hit.giver }"
+"memory.own_lift" = """
+if unit.conditions.displaced.level == 2 { unit.strike.giver.feet_lift } else { unit.hit.taker.feet_lift }
+"""
+"memory.new_place" = "memory.other.position + vector(0.0, memory.other.feet_lift - memory.own_lift, 0.0)"
+freeze_ticks = "4"
+safe_ticks = "max(unit.safe_ticks, 4)"
+is_hidden = "true"
+is_passing = "true"
+passes_walls = "true"
+sound = "0xf2"
+
+[conditions.displaced.tick]
+position = "if unit.conditions.displaced.ticks == 3 { memory.new_place } else { unit.position }"
+
+[conditions.displaced.end]
+is_hidden = "false"
+is_passing = "false"
+passes_walls = "false"
+
+# What turns a unit into another borg for a while. It is itself again once it can act.
+[conditions.bewitched]
+ticks = 900
+renewed_ticks = 120
+when = "!unit.is_bursting && unit.partner == ()"
+passes = "unit.conditions.bewitched.ticks > 1 || !memory.is_down"
+outlives_forms = true
+forms = ["pl0f05"]
+
+[conditions.bewitched.start]
+"memory.former_form" = "if !unit.conditions.contains(\"cursed\") { unit.form } else { memory.former_form }"
+recovers_from = "\"cursed\""
+interruption = "if unit.grounded { \"idle\" } else { \"fall\" }"
+interruption_form = "\"pl0f05\""
+freeze_ticks = "2"
+speech = "\"hurt\""
+
+[conditions.bewitched.end]
+effect = "if !unit.conditions.contains(\"cursed\") { \"return_flash\" }"
+sound = "if !unit.conditions.contains(\"cursed\") { 0x21 }"
+interruption = "if unit.conditions.contains(\"cursed\") { \"\" } else if unit.grounded { \"idle\" } else { \"fall\" }"
+interruption_form = "if unit.conditions.contains(\"cursed\") { \"\" } else { memory.former_form }"
+freeze_ticks = "if unit.conditions.contains(\"cursed\") { unit.freeze_ticks } else { 6 }"
+
+[conditions.cursed]
+ticks = 900
+renewed_ticks = 120
+when = "!unit.is_bursting && unit.partner == ()"
+passes = "unit.conditions.cursed.ticks > 1 || !memory.is_down"
+outlives_forms = true
+forms = ["pl0f06"]
+
+[conditions.cursed.start]
+"memory.former_form" = "if !unit.conditions.contains(\"bewitched\") { unit.form } else { memory.former_form }"
+recovers_from = "\"bewitched\""
+interruption = "if unit.grounded { \"idle\" } else { \"fall\" }"
+interruption_form = "\"pl0f06\""
+freeze_ticks = "2"
+speech = "\"hurt\""
+
+[conditions.cursed.end]
+effect = "if !unit.conditions.contains(\"bewitched\") { \"return_flash\" }"
+sound = "if !unit.conditions.contains(\"bewitched\") { 0x21 }"
+interruption = "if unit.conditions.contains(\"bewitched\") { \"\" } else if unit.grounded { \"idle\" } else { \"fall\" }"
+interruption_form = "if unit.conditions.contains(\"bewitched\") { \"\" } else { memory.former_form }"
+freeze_ticks = "if unit.conditions.contains(\"bewitched\") { unit.freeze_ticks } else { 6 }"
+
+# The unit takes the form of the one it strikes, or what that one has been turned into.
+[conditions.mimicking]
+ticks = 900
+when = """
+!unit.strike.taker.has_partner && !unit.conditions.contains("bewitched") && !unit.conditions.contains("cursed")
+"""
+passes = """
+unit.conditions.mimicking.ticks > 1
+    || !memory.is_down && !unit.conditions.contains("bewitched") && !unit.conditions.contains("cursed")
+"""
+outlives_forms = true
+
+[conditions.mimicking.start]
+effect = "\"change_flash\""
+sound = "0x21"
+"memory.own_form" = "unit.form"
+interruption = "if unit.grounded { \"idle\" } else { \"fall\" }"
+interruption_form = "unit.strike.taker.form"
+interruption_colour = "unit.strike.taker.colour"
+freeze_ticks = "2"
+
+[conditions.mimicking.end]
+effect = "\"return_flash\""
+sound = "0x21"
+interruption = "if unit.grounded { \"idle\" } else { \"fall\" }"
+interruption_form = "memory.own_form"
+freeze_ticks = "6"

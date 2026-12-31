@@ -1,0 +1,15 @@
+kind = "jingles"
+order = 9
+
+[start]
+base = "jingle_2108"
+copy_without = ["number"]
+
+[preview]
+screen = "listening"
+arguments = { what = "jingle", name = "{id}" }
+is_only_heard = true
+
+[[pages]]
+name = "jingle"
+fields = [{ at = "file", file = { sort = "sound" } }, { at = "number", range = [0, 9999] }]

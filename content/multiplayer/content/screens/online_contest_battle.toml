@@ -1,0 +1,3 @@
+# What is shown over a battle that counts for the server, which nobody can stop.
+based_on = "versus_battle"
+name = { en = "Online: match", fr = "En ligne : match", de = "Online: Match", ja = "オンラインのたいせん" }

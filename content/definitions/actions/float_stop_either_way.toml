@@ -1,0 +1,11 @@
+# A unit that floats brakes with the jets of the other end.
+based_on = "float_stop"
+
+[enter]
+jets = """
+if borg.movement.is_on_jets && unit.speed >= 1.0 {
+    [if memory.is_reversed { 0 } else { 1 }]
+} else {
+    []
+}
+"""

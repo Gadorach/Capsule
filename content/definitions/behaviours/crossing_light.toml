@@ -1,0 +1,40 @@
+# A light that stays on the ground under its unit, or as low as twice the height of its unit, until this unit is hit.
+# `extra` gives its ticks, its sizes and its opacities by tick, how it turns in each tick, what is heard meanwhile, and the
+# tick from which it strikes no more, when what `then` names appears at its place.
+first = "shows"
+
+[phases.shows]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.shows.enter]
+is_still = "true"
+position = """
+let low = unit.y - 2.0 * borg.body.height * borg.body.scale;
+let floor = stage.floor(vector(unit.x, unit.y, unit.z), borg.body.height * borg.body.scale);
+vector(unit.x, min(max(floor, low), unit.y), unit.z)
+"""
+direction = "forward(unit.facing)"
+stretch = "vector(0, 0, 0)"
+opacity = "track(projectile.extra.opacities, 0)"
+
+# Its width is also the size of its strikes.
+[phases.shows.tick]
+"own.sizes" = "track(projectile.extra.sizes, projectile.phase_ticks)"
+"own.is_seen" = "projectile.phase_ticks > 0 && own.sizes.x > 0.0"
+size = "if own.is_seen { own.sizes.x } else { projectile.size }"
+stretch = "if own.is_seen { own.sizes * (1.0 / own.sizes.x) } else { vector(0, 0, 0) }"
+opacity = "track(projectile.extra.opacities, projectile.phase_ticks)"
+turn = "projectile.turn - vector(0, projectile.extra.spin, 0)"
+held_sound = "projectile.extra.held_sound"
+is_harmless = "projectile.phase_ticks >= projectile.extra.strikes"
+leaves = """
+if "then" in projectile.extra && projectile.phase_ticks == projectile.extra.strikes {
+    [#{ name: projectile.extra.then, position: projectile.position }]
+} else {
+    []
+}
+"""
+
+[phases.shows.transitions.over]
+to = "end"
+when = "projectile.phase_ticks >= projectile.extra.ticks || unit.stance in [\"hurt\", \"down\"]"

@@ -1,0 +1,14 @@
+# A new borg: a copy of another one, then only what changes.
+based_on = "pl0000"
+name = { en = "Moon Ninja", fr = "Ninja lunaire" }
+
+[movement.gravity]
+rising = -0.25
+falling = -0.2
+
+[movement.air_jump]
+maximum = 5
+
+# Read by scripts/moon.rhai.
+[extra]
+lightness = 0.03

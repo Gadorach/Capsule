@@ -1,0 +1,99 @@
+based_on = "demon_wing_strikes"
+
+# Its gun shoots whatever its body does, which is no attack.
+[actions]
+shot = "planned_upper_shot"
+shot_moving = "planned_upper_shot"
+shot_in_step = "planned_upper_shot"
+shot_in_air = "planned_upper_shot"
+
+[extra]
+aside = { button = "shot", tells_lack = true }
+
+[plans.shot]
+recovery = 16
+
+[[plans.shot.stages]]
+turns = "never"
+start = { fires = "shot", over = "end" }
+
+[plans.shot_moving]
+recovery = 16
+like = "shot"
+
+[plans.shot_in_step]
+recovery = 16
+like = "shot"
+
+[plans.shot_in_air]
+recovery = 16
+like = "shot"
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "clear_joint_part", table = "demon_wing_parts", record = 0x0 }
+
+# It slashes up to four times out of its boost.
+[plans.near_in_boost]
+range = "near"
+keeps_speed = true
+
+[[plans.near_in_boost.stages]]
+sequence = "near_7"
+turns = "always"
+first_turn = 1
+stands = true
+hangs = true
+start = { blend_ticks = 5, waits = true }
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_boost.stages]]
+name = "fly"
+turns = "always"
+heading = "target"
+pitches = "always"
+start = { way = "gap" }
+flight = { speed = 100, way_ticks = 20, way_share = 2 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 300 }, { blind = true }]
+
+[[plans.near_in_boost.stages]]
+name = "slash"
+turns = "aims"
+heading = "target"
+pitches = "aims"
+damping = 0.9
+near_damping = 0.5
+near_gap = 300
+near_damps_height = true
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "hover" }]
+
+[[plans.near_in_boost.stages]]
+like = "fly"
+sequence = "near_8"
+start = { way = "gap" }
+
+[[plans.near_in_boost.stages]]
+like = "slash"
+
+[[plans.near_in_boost.stages]]
+like = "fly"
+sequence = "near_9"
+start = { way = "gap" }
+
+[[plans.near_in_boost.stages]]
+like = "slash"
+
+[[plans.near_in_boost.stages]]
+like = "fly"
+sequence = "near_10"
+start = { way = "gap" }
+
+[[plans.near_in_boost.stages]]
+like = "slash"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "climbing_ball", volleys = [[0]] }

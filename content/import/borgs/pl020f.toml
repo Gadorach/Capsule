@@ -1,0 +1,21 @@
+# Its thrown weapon is another one, and it does not gather its strength.
+based_on = "pl0200"
+
+# Its shield stands in front of its arm, whichever way the arm turns.
+[parts]
+shield = { layout = "knight_shield", table = "knight_shields", record = 0x3, changes = { is_upright = true, rotation = [90.0, 0.0, -90.0] } }
+
+[projectiles]
+special = { table = "returning_hand", volleys = [[[3, 6]]], sound = 0xdb, takes = [["shield"]], gives_back = true }
+slash_0 = { remove = true }
+slash_1 = { remove = true }
+slash_2 = { table = "flying_slash", volleys = [[0x3b]], changes = { from_level = 9 } }
+slash_3 = { table = "flying_slash", volleys = [[0x3c]], changes = { from_level = 9 } }
+slash_4 = { table = "flying_slash", volleys = [[0x3d]], changes = { from_level = 9 } }
+slash_5 = { table = "flying_slash", volleys = [[0x3e]], changes = { from_level = 9 } }
+slash_6 = { table = "flying_slash", volleys = [[0x3f]], changes = { from_level = 9 } }
+slash_7 = { table = "flying_slash", volleys = [[0x40]], changes = { from_level = 9 } }
+
+[launches]
+slash_0 = { remove = true }
+slash_1 = { remove = true }

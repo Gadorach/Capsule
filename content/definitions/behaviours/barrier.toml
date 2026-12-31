@@ -1,0 +1,89 @@
+# A barrier around its unit, smaller as it wears out, which turns white and breaks once it has no hit points left.
+# `extra` gives its sizes by tick while it opens, how it turns, its size without any hit points, what its size is
+# multiplied by in a tick when it grows and when it shrinks, its colour when it is struck, and how it breaks.
+first = "opens"
+
+[phases.opens]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.opens.enter]
+is_still = "true"
+"own.yaw" = "projectile.random(256) * 1.40625"
+size = "track(projectile.extra.sizes, 0)"
+turn = "vector(0, own.yaw, 0)"
+"unit.glow" = "\"fade\""
+
+[phases.opens.tick]
+"own.yaw" = "(own.yaw + projectile.extra.spin) % 360.0"
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+turn = "vector(0, own.yaw, 0)"
+size = "track(projectile.extra.sizes, projectile.phase_ticks)"
+glow = """
+let glow = if projectile.is_struck { projectile.extra.flash } else { 0.0 };
+vector(glow, glow, glow)
+"""
+
+[phases.opens.transitions.worn_out]
+to = "breaks"
+when = "projectile.health < 1.0"
+priority = 10
+
+[phases.opens.transitions.open]
+to = "stands"
+when = "projectile.phase_ticks > projectile.extra.opening"
+
+[phases.stands]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.stands.tick]
+"own.yaw" = "(own.yaw + projectile.extra.spin) % 360.0"
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+turn = "vector(0, own.yaw, 0)"
+"unit.glow" = "if projectile.is_renewed { \"fade\" }"
+"own.goal" = """
+projectile.extra.least + (1.0 - projectile.extra.least) * projectile.health / projectile.full_health
+"""
+size = """
+if projectile.size < own.goal {
+    min(projectile.size * projectile.extra.growing, own.goal)
+} else {
+    max(projectile.size * projectile.extra.shrinking, own.goal)
+}
+"""
+glow = """
+let glow = if projectile.is_struck { projectile.extra.flash } else { 0.0 };
+vector(glow, glow, glow)
+"""
+
+[phases.stands.transitions.worn_out]
+to = "breaks"
+when = "projectile.health < 1.0"
+
+[phases.breaks]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.breaks.enter]
+swing = "\"\""
+
+[phases.breaks.tick]
+"own.yaw" = "(own.yaw + projectile.extra.spin) % 360.0"
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+turn = "vector(0, own.yaw, 0)"
+glow = """
+let step = if projectile.phase_ticks > 0 { projectile.extra.whitening } else { 0.0 };
+projectile.glow + vector(step, step, step)
+"""
+
+[phases.breaks.leave]
+sound = "projectile.extra.sound"
+effect = "projectile.extra.shards"
+
+[phases.breaks.transitions.over]
+to = "end"
+when = "projectile.phase_ticks > projectile.extra.ticks"

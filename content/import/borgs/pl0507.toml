@@ -1,0 +1,24 @@
+based_on = "pl0503"
+
+# It has no guns.
+[parts]
+first_engine = { remove = true }
+second_engine = { remove = true }
+third_engine = { remove = true }
+fourth_engine = { remove = true }
+
+[actions]
+show_fusion = "show_fusion_with_strike"
+special = { remove = true }
+special_in_air = { remove = true }
+
+[plans]
+special = { remove = true }
+special_in_air = { remove = true }
+
+[projectiles]
+special = { remove = true }
+
+# What hangs from it.
+[chains]
+tail = { kind = "tail", table = "machine_dragon_tails", first = 0, joints = 5, clearance = 100 }

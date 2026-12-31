@@ -1,0 +1,63 @@
+# A kick that flies to its target, stops near it, then goes at it at full speed, and is thrown back by what it touches.
+[plans.air_kick]
+
+[[plans.air_kick.stages]]
+sequence = "near_kick"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.9
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.air_kick.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+flight = { speed = 80 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 500 }]
+
+[[plans.air_kick.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+damping = 0.25
+pace = { marked = 0.0 }
+start = { weighs = true }
+exits = [{ ticks = 20 }]
+
+[[plans.air_kick.stages]]
+turns = "aims"
+pitches = "aims"
+tilts = true
+damping = 0.99
+flight = { speed = 80, kept = 0.99, while_aiming = true }
+exits = [{ touched = true, to = ["thrown_back"] }, { mark = "negative" }]
+
+[[plans.air_kick.stages]]
+name = "falls"
+tilts = true
+pitch_damping = 0.96
+damping = 0.99
+falls_when_free = true
+exits = [
+    { touched = true, to = ["thrown_back"] },
+    { landed = true, mark = "negative", over = "land", recovery = 1 },
+    { finished = true, over = "fall" },
+]
+
+# What it has touched turns its way around, without turning it.
+[[plans.air_kick.stages]]
+name = "thrown_back"
+sequence = "near_kick_2"
+tilts = true
+pitch_damping = 0.96
+heading = "back"
+damping = 0.99
+falls_when_free = true
+start = { speed = 15, vertical_speed = 30, gravity = -0.9, acceleration = 0 }
+exits = [
+    { landed = true, mark = "negative", over = "land", recovery = 1 },
+    { finished = true, over = "fall" },
+]

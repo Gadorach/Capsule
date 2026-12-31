@@ -1,0 +1,286 @@
+# How the dragon and its brother strike.
+# Each borg gives the distance under which its strikes slow down, `strike_reach`.
+# Its actions, by role.
+[actions]
+near = "planned_strike"
+near_in_step = "planned_strike"
+near_in_air = "planned_strike"
+near_in_boost = "planned_strike"
+
+# It runs to its target, then strikes with each hand in turn as long as the button is pressed.
+[plans.near]
+range = "near"
+
+[[plans.near.stages]]
+sequence = "near_0"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 20 }]
+
+[[plans.near.stages]]
+turns = "always"
+motion = "ground"
+start = { speed = 30, acceleration = 0, effects = ["dash_dust"] }
+exits = [{ ticks = 20 }, { reach = "strike_reach" }, { blind = true }]
+
+[[plans.near.stages]]
+name = "strike_1"
+sequence = "near_1"
+turns = "aims"
+start = { driven = true, speed = 30 }
+motion = "ground"
+damping = 0.95
+near_damping = 0.5263158
+slows_each_tick = true
+near_reach = "strike_reach"
+touched_damping = 0.5
+listens = true
+exits = [
+    { pressed = true, mark = "negative", times = 7, to = ["strike_2"], stays = true },
+    { pressed = true, mark = "negative", to = ["last"], stays = true },
+    { finished = true, to = ["rest_1"] },
+]
+
+[[plans.near.stages]]
+name = "rest_1"
+sequence = "near_7"
+motion = "ground"
+damping = 0.95
+near_damping = 0.5263158
+slows_each_tick = true
+near_reach = "strike_reach"
+touched_damping = 0.5
+listens = true
+exits = [
+    { pressed = true, mark = "negative", times = 7, to = ["strike_2"], stays = true },
+    { pressed = true, mark = "negative", to = ["last"], stays = true },
+    { finished = true, over = "end" },
+]
+
+[[plans.near.stages]]
+name = "strike_2"
+sequence = "near_2"
+turns = "aims"
+start = { driven = true, speed = 30, effects = ["dash_dust"] }
+motion = "ground"
+damping = 0.95
+near_damping = 0.5263158
+slows_each_tick = true
+near_reach = "strike_reach"
+touched_damping = 0.5
+listens = true
+exits = [
+    { pressed = true, mark = "negative", times = 7, to = ["strike_3"], stays = true },
+    { pressed = true, mark = "negative", to = ["last"], stays = true },
+    { finished = true, to = ["rest_2"] },
+]
+
+[[plans.near.stages]]
+name = "rest_2"
+sequence = "near_7"
+motion = "ground"
+damping = 0.95
+near_damping = 0.5263158
+slows_each_tick = true
+near_reach = "strike_reach"
+touched_damping = 0.5
+listens = true
+exits = [
+    { pressed = true, mark = "negative", times = 7, to = ["strike_3"], stays = true },
+    { pressed = true, mark = "negative", to = ["last"], stays = true },
+    { finished = true, over = "end" },
+]
+
+[[plans.near.stages]]
+name = "strike_3"
+sequence = "near_3"
+turns = "aims"
+start = { driven = true, speed = 30, effects = ["dash_dust"] }
+motion = "ground"
+damping = 0.95
+near_damping = 0.5263158
+slows_each_tick = true
+near_reach = "strike_reach"
+touched_damping = 0.5
+listens = true
+exits = [
+    { pressed = true, mark = "negative", times = 7, to = ["strike_4"], stays = true },
+    { pressed = true, mark = "negative", to = ["last"], stays = true },
+    { finished = true, to = ["rest_3"] },
+]
+
+[[plans.near.stages]]
+name = "rest_3"
+sequence = "near_7"
+motion = "ground"
+damping = 0.95
+near_damping = 0.5263158
+slows_each_tick = true
+near_reach = "strike_reach"
+touched_damping = 0.5
+listens = true
+exits = [
+    { pressed = true, mark = "negative", times = 7, to = ["strike_4"], stays = true },
+    { pressed = true, mark = "negative", to = ["last"], stays = true },
+    { finished = true, over = "end" },
+]
+
+[[plans.near.stages]]
+name = "strike_4"
+sequence = "near_4"
+turns = "aims"
+start = { driven = true, speed = 30, effects = ["dash_dust"] }
+motion = "ground"
+damping = 0.95
+near_damping = 0.5263158
+slows_each_tick = true
+near_reach = "strike_reach"
+touched_damping = 0.5
+listens = true
+exits = [
+    { pressed = true, mark = "negative", times = 7, to = ["strike_5"], stays = true },
+    { pressed = true, mark = "negative", to = ["last"], stays = true },
+    { finished = true, to = ["rest_4"] },
+]
+
+[[plans.near.stages]]
+name = "rest_4"
+sequence = "near_7"
+motion = "ground"
+damping = 0.95
+near_damping = 0.5263158
+slows_each_tick = true
+near_reach = "strike_reach"
+touched_damping = 0.5
+listens = true
+exits = [
+    { pressed = true, mark = "negative", times = 7, to = ["strike_5"], stays = true },
+    { pressed = true, mark = "negative", to = ["last"], stays = true },
+    { finished = true, over = "end" },
+]
+
+[[plans.near.stages]]
+name = "strike_5"
+sequence = "near_5"
+turns = "aims"
+start = { driven = true, speed = 30, effects = ["dash_dust"] }
+motion = "ground"
+damping = 0.95
+near_damping = 0.5263158
+slows_each_tick = true
+near_reach = "strike_reach"
+touched_damping = 0.5
+listens = true
+exits = [
+    { pressed = true, mark = "negative", times = 7, to = ["strike_2"], stays = true },
+    { pressed = true, mark = "negative", to = ["last"], stays = true },
+    { finished = true },
+]
+
+[[plans.near.stages]]
+name = "rest_5"
+sequence = "near_7"
+motion = "ground"
+damping = 0.95
+near_damping = 0.5263158
+slows_each_tick = true
+near_reach = "strike_reach"
+touched_damping = 0.5
+listens = true
+exits = [
+    { pressed = true, mark = "negative", times = 7, to = ["strike_2"], stays = true },
+    { pressed = true, mark = "negative", to = ["last"], stays = true },
+    { finished = true, over = "end" },
+]
+
+[[plans.near.stages]]
+name = "last"
+sequence = "near_6"
+turns = "aims"
+start = { driven = true, speed = 30, effects = ["dash_dust"] }
+motion = "ground"
+damping = 0.95
+near_damping = 0.5263158
+slows_each_tick = true
+near_reach = "strike_reach"
+touched_damping = 0.5
+exits = [{ finished = true }]
+
+# It flies to a place above its target and strikes on the way.
+[plans.near_in_air]
+range = "near_in_air"
+recovery = 10
+
+[[plans.near_in_air.stages]]
+sequence = "near_8"
+turns = "always"
+stands = true
+pace = { usual = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+start = { way_ticks = 8, renews = true, blind_speed = 40, acceleration_share = -0.03125, vertical_speed = 0, gravity = 0 }
+climbs = { share = 0.125, above = 30 }
+exits = [{ touched = true }, { ticks = 20, blind = true, to = ["falling"] }, { ticks = 20 }]
+
+[[plans.near_in_air.stages]]
+sequence = "near_9"
+heading = "kept"
+exits = [{ finished = true, over = "fall" }]
+
+[[plans.near_in_air.stages]]
+name = "falling"
+sequence = "near_9"
+heading = "kept"
+start = { falls = true }
+exits = [{ finished = true, over = "fall" }]
+
+# It goes faster and faster to its target, then goes on straight ahead.
+[plans.near_in_boost]
+range = "near_in_boost"
+keeps_speed = true
+recovery = 10
+
+[[plans.near_in_boost.stages]]
+sequence = "near_11"
+turns = "always"
+stands = true
+pace = { usual = 0.0 }
+exits = [
+    { aimed = true, speed = 29.99, to = ["restart"] },
+    { aimed = true, to = ["chase"] },
+    { ticks = 60, speed = 29.99, to = ["restart"] },
+    { ticks = 60, to = ["chase"] },
+]
+
+[[plans.near_in_boost.stages]]
+name = "chase"
+heading = "homing"
+start = { gravity = 0, effects = ["boost_ring"] }
+climbs = { share = 0.125, above = 0 }
+climb_tilt = 5
+tilts = true
+highest_speed = 40
+loses_within = 60
+loses_when_landed = true
+exits = [{ ticks = 20, to = ["beyond"] }]
+
+[[plans.near_in_boost.stages]]
+name = "restart"
+heading = "homing"
+start = { speed = 20, acceleration = 0.9, gravity = 0, effects = ["boost_ring"] }
+climbs = { share = 0.125, above = 0 }
+climb_tilt = 5
+tilts = true
+highest_speed = 40
+loses_within = 60
+loses_when_landed = true
+exits = [{ ticks = 20 }]
+
+[[plans.near_in_boost.stages]]
+name = "beyond"
+heading = "kept"
+start = { goes_on = true }
+tilts = true
+exits = [{ finished = true, over = "fall" }]

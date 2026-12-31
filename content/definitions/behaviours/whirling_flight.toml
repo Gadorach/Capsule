@@ -1,0 +1,32 @@
+# Something that whirls around its way, measured from the way it had a tick ago, so that each turn to its target shakes it.
+# As long as it does not turn, it is measured from the same way whose coordinates have changed places.
+# It ends at once when it has lasted its ticks or leaves the stage, and leaves there what `extra.end` names, if it has one.
+first = "flies"
+
+[phases.flies]
+endures = ["limits", "time"]
+
+[phases.flies.enter]
+"own.way" = "projectile.direction"
+height = "vector(own.way.y, own.way.z, own.way.x)"
+
+[phases.flies.tick]
+height = """
+let way = projectile.direction;
+let across = own.way.cross(way);
+if across.dot(across) > 1.0e-10 { own.way } else { vector(way.y, way.z, way.x) }
+"""
+"own.way" = "projectile.direction"
+
+[phases.flies.leave]
+leaves = """
+if projectile.extra.contains("end") {
+    [#{ name: projectile.extra.end, direction: projectile.direction, height: projectile.height }]
+} else {
+    []
+}
+"""
+
+[phases.flies.transitions.over]
+to = "end"
+when = "projectile.is_over || projectile.is_outside"

@@ -1,0 +1,47 @@
+# The rest of the sequence of the step: the unit goes on as fast as its clip does, and some borgs slide until then.
+# The tick it starts in is still the last one of the step.
+stance = "stepping"
+motion = "ground"
+
+[enter]
+acceleration = "0"
+jets = "[]"
+goes_on = "unit.mark == 2"
+"memory.step_slides" = "borg.movement.dash.slides"
+
+[tick]
+effect = "if borg.movement.raises_dust && unit.speed > 0.0 { \"slide_dust\" }"
+"memory.step_slides" = "memory.step_slides && (unit.ticks == 0 || unit.speed * 0.9 >= unit.clip_speed)"
+speed = """
+if unit.ticks == 0 {
+    unit.speed
+} else if memory.step_slides {
+    unit.speed * 0.9
+} else {
+    unit.clip_speed
+}
+"""
+heading = "memory.step_heading"
+facing = "memory.step_facing"
+
+[transitions.fall]
+to = "fall"
+when = "!unit.grounded"
+priority = 100
+
+[transitions.jump]
+to = "prepare_jump"
+when = "input.jump && input.jump_asked && borg.movement.dash.can_jump"
+priority = 40
+
+# It still moves in the tick its sequence ends in.
+[transitions.idle]
+to = "idle"
+when = "unit.sequence_over"
+priority = 20
+is_end = true
+
+[transitions.rest]
+to = "dash_rest"
+when = "unit.mark == 3"
+priority = 10

@@ -1,0 +1,12 @@
+based_on = "pl0508"
+
+# What it shows besides its body.
+[parts]
+first_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x8 }
+second_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x9 }
+third_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0xa }
+fourth_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0xb }
+
+# What it shoots.
+[projectiles]
+shot = { table = "roaming_gun", volleys = [[[1, 8]], [[1, 9]], [[1, 10]], [[1, 11]]], is_free = true, first_there = true, takes = [["first_engine"], ["second_engine"], ["third_engine"], ["fourth_engine"]] }

@@ -1,0 +1,30 @@
+# Something that goes through what it strikes, and stops for the ticks of `extra` each time.
+# After a stop, it moves for a few ticks before it can stop again.
+first = "leaves"
+
+[phases.leaves]
+endures = ["strikes"]
+
+[phases.leaves.transitions.strikes]
+to = "drills"
+when = "projectile.has_struck"
+
+[phases.drills]
+endures = ["strikes"]
+
+[phases.drills.enter]
+is_still = "true"
+
+[phases.drills.leave]
+is_still = "false"
+
+[phases.drills.transitions.over]
+to = "flies"
+when = "projectile.phase_ticks >= projectile.extra.stop"
+
+[phases.flies]
+endures = ["strikes"]
+
+[phases.flies.transitions.strikes]
+to = "drills"
+when = "projectile.has_struck && projectile.phase_ticks > 2"

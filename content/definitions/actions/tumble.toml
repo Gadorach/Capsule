@@ -1,0 +1,33 @@
+# A hit in the air makes the unit roll before it finds its balance again.
+stance = "hurt"
+motion = "air"
+
+[enter]
+"memory.quarter" = "((unit.hit.side / 90.0).round().to_int() + 4) % 4"
+sequence = "\"knockdown_\" + (memory.quarter + if memory.is_low { 23 } else { 19 })"
+"memory.launch" = "8.0 * (min(memory.push + if memory.is_forced { 2 } else { 0 }, 15) + 1)"
+speed = "memory.launch * cosine(unit.hit.rise)"
+vertical_speed = "memory.launch * sine(unit.hit.rise)"
+acceleration = "-0.1"
+gravity = "-1.2"
+heading = "unit.hit.heading"
+"memory.body_turn" = "switch memory.quarter { 1 => -90.0, 3 => 90.0, _ => 0.0 }"
+"memory.turned" = "0.0"
+"memory.falls_for" = "0.0"
+"memory.is_slowing" = "false"
+
+[tick]
+"memory.turn_step" = "min(90.0 / max(unit.clip_length, 1.0), abs(memory.body_turn) - memory.turned)"
+"memory.turned" = "memory.turned + memory.turn_step"
+facing = "unit.facing + memory.turn_step * if memory.body_turn < 0.0 { -1.0 } else { 1.0 }"
+"memory.falls_for" = "if unit.ticks <= 1 { 10.0 + unit.clip_length } else { memory.falls_for }"
+"memory.is_slowing" = "unit.ticks > memory.falls_for"
+acceleration = "if memory.is_slowing { 0.0 } else { -0.1 }"
+gravity = "if memory.is_slowing { 0.0 } else { -1.2 }"
+speed = "if memory.is_slowing { unit.speed * 0.94 } else { unit.speed }"
+vertical_speed = "if memory.is_slowing { unit.vertical_speed * 0.94 } else { unit.vertical_speed }"
+
+[transitions.end]
+to = "fall"
+when = "memory.is_slowing && unit.sequence_finished"
+priority = 10

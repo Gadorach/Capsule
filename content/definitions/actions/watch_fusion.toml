@@ -1,0 +1,18 @@
+# The unit is a part of the borg another one moves, which shows itself.
+based_on = "ride"
+
+[enter]
+camera = "\"fusion\""
+
+[leave]
+camera = "\"\""
+
+[transitions.shot]
+remove = true
+
+[transitions.special]
+remove = true
+
+[transitions.ride]
+to = "idle"
+when = "unit.partner == () || unit.partner.stance != \"meeting\""

@@ -1,0 +1,8 @@
+fields = [
+    { at = "normal", items = ["level"] },
+    { at = "alternate", items = ["level"] },
+    { at = "gold", items = ["level"] },
+    { at = "silver", items = ["level"] },
+    { at = "crystal", items = ["level"] },
+    { at = "black", items = ["level"] },
+]

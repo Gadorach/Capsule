@@ -1,0 +1,5 @@
+# A heavier borg takes twice as long to turn before its rush.
+based_on = "swoop_start"
+
+[enter]
+"memory.length" = "8 + 2 * direction(memory.angle, 5)"

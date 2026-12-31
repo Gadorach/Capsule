@@ -1,0 +1,152 @@
+# Its horn, its feelers and its tail fins swing all the time, and it leaves something behind it whatever it does.
+routines = ["swinging_parts", "laid_line"]
+
+# What it shows besides its body.
+[parts]
+horn = { layout = "worm_part", record = [0, 0] }
+right_feeler = { layout = "worm_part", record = [1, 1] }
+left_feeler = { layout = "worm_part", record = [2, 2] }
+right_fin = { layout = "worm_part", record = [3, 3] }
+left_fin = { layout = "worm_part", record = [4, 4] }
+
+# Its actions, by role.
+[actions]
+shot = "planned_shot"
+shot_moving = "planned_shot"
+shot_in_air = "planned_shot"
+shot_in_boost = "planned_upper_shot"
+near = "planned_strike"
+near_landing = "planned_strike"
+near_in_air = "planned_strike"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "worm_beam", volleys = [[0]] }
+special = { table = "worm_fence", volleys = [[0]], is_free = true }
+
+# What its special button leaves.
+[extra]
+laid = { name = "special", recovery = 4 }
+swinging = { poses = [[0], [1], [2], [3, 4], [5], [6], [7, 8], [4]], ticks = [0, 0, 0, 15, 0, 0, 4, 0] }
+
+# It stops, turns slowly to its target and spits.
+[plans.shot]
+raises_dust = false
+
+[[plans.shot.stages]]
+turns = "always"
+turn_speed = "aim"
+start = { clip = "walk", blend_ticks = 10, speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.shot.stages]]
+sequence = "shot_0"
+turns = "always"
+turn_speed = "aim"
+exits = [{ mark = "positive" }]
+
+[[plans.shot.stages]]
+turns = "always"
+turn_speed = "aim"
+start = { fires = "shot" }
+exits = [{ finished = true, over = "end" }]
+
+[plans.shot_moving]
+like = "shot"
+
+# Its boost goes on while it spits ahead.
+[plans.shot_in_boost]
+waits_for_boost = true
+recovery = 0
+
+[[plans.shot_in_boost.stages]]
+sequence = "shot_2"
+exits = [{ mark = "positive" }]
+
+[[plans.shot_in_boost.stages]]
+start = { fires = "shot" }
+exits = [{ finished = true }]
+
+# In the air it goes on along its way, more and more slowly.
+[[plans.shot_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+start = { clip = "air_jump", blend_ticks = 10, speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.shot_in_air.stages]]
+sequence = "shot_1"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+exits = [{ mark = "positive" }]
+
+[[plans.shot_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+start = { fires = "shot" }
+exits = [{ finished = true, over = "fall" }]
+
+[plans.near_landing]
+range = "near"
+like = "near"
+
+# It turns to its target, slides to it and bites.
+[plans.near]
+range = "near"
+
+[[plans.near.stages]]
+sequence = "near_0"
+pace = { marked = 0 }
+turns = "always"
+start = { speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near.stages]]
+pace = { marked = 0 }
+turns = "always"
+damping = 0.95
+start = { way_ticks = 20, way = "farthest" }
+exits = [{ ticks = 20 }, { reach = 300 }]
+
+[[plans.near.stages]]
+turns = "aims"
+damping = 0.95
+stands_within = 250
+exits = [{ finished = true, over = "end" }]
+
+# In the air it aims, flies straight at its target and falls.
+[plans.near_in_air]
+raises_dust = true
+range = "near_in_air"
+
+[[plans.near_in_air.stages]]
+sequence = "near_1"
+pace = { blended = 0 }
+turns = "always"
+pitches = "always"
+glide = 0.95
+start = { speed = 0, vertical_speed = 0, gravity = 0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+pitches = "always"
+flight = { speed = 30 }
+exits = [{ ticks = 40, looped = true }]
+
+[[plans.near_in_air.stages]]
+sequence = "near_2"
+pitch_damping = 0.9
+heading = "kept"
+start = { falls = true }
+exits = [
+    { finished = true, landed = true, over = "land", recovery = 1 },
+    { ticks = 120, over = "fall", stops = true },
+]
+
+# What hangs from it.
+[chains]
+tail = { kind = "tail", table = "worm_tails", first = 0, joints = 5, clearance = 10 }

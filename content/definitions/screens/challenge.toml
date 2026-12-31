@@ -1,0 +1,170 @@
+# The challenge, from the choice of a course to the first battle: the players, their files and their forces.
+
+name = { en = "Challenge", fr = "Défi", de = "Herausforderung", ja = "チャレンジ" }
+uses = [
+    "menu_pages",
+    "menu_words",
+    "menu_question",
+    "menu_leaving",
+    "brought_files",
+    "player_names",
+    "battle_names",
+    "battle_starts",
+    "campaign_records",
+    "campaign_rules",
+    "stock_rules",
+    "challenge_choices",
+    "accepting",
+    "challenge_rounds",
+    "challenge_board",
+    "challenge_cards",
+    "challenge_courses",
+    "challenge_players",
+    "challenge_files",
+    "pieces",
+    "parts",
+    "force_disk",
+    "force_signs",
+    "force_view",
+    "missions",
+]
+palette = "letters"
+
+[scenes]
+menu = { file = "vsel01_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+scene = "menu"
+texts = "messages"
+title = "title"
+# Its place in the main menu, which selects it again.
+title_choice = 1
+garage = "garage"
+challenge = "challenge"
+opening = "battle_opening"
+# Screen whose rules tell what a player starts with.
+campaign = "campaign"
+# Numbers of the saves of the first player and of the second one.
+files = [0, 1]
+pages = ["course", "players", "loading", "force"]
+# The page the players come to first, those before it being left out.
+first_page = "course"
+music = 21
+field_of_view = 41
+# Colour the first opening comes out of.
+first_shade = [0.878, 0.878, 0.878]
+fade = 30
+# Ticks before the players can choose on a page, once a choice is made, while a file is read, and before the battle.
+arriving = 16
+leaving = 16
+reading = 8
+starting = 17
+starting_fade = 60
+# Ticks before a button that stays down counts again, then each time.
+repeat = { delay = 31, interval = 5 }
+# Most borgs of a force that is drawn.
+most_units = 30
+sounds = { move = 119, accept = 122, cancel = 123, refuse = 125 }
+
+# The background goes from the picture of a page to the one of another.
+[values.back]
+piece = 98
+ticks = 120
+step = 0.1
+looks = [
+    { page = "course", look = 0.0 },
+    { page = "players", look = 1.0 },
+    { page = "loading", look = 2.0 },
+    { page = "force", look = 3.0 },
+]
+
+[values.words]
+fading = 0.1
+beat = { ticks = 64, arriving = 16, first = [9.0, -1.0], next = [0.15, -0.15] }
+
+# Parts of each hint: letter, word, button and disc. The button has a second picture, which comes after the first one.
+[values.hints]
+place = [-96.8047, -297.0]
+parts = [{ x = 0.0, size = 0.4 }, { x = 7.4215, size = 0.5 }, { x = 0.0, size = 0.4 }, { x = 0.0, size = 0.4 }]
+blinking = 2
+ticks = 16
+far = 24.0
+share = 0.15
+# In the order of the bits of what is written.
+pages = ["loading", "players", "force", "course"]
+boards = { course = true }
+hold = [0.0, -1.0]
+board_hold = [0.0, -1.0]
+
+# The number of the file that is loaded.
+[values.number]
+open = 63
+away = 180.0
+
+# The courses, side by side, each made of three parts: the second one turns, and the third one is a label.
+[values.courses]
+parts = 3
+turning = 1
+lit = 2
+step = 106.0
+places = { start = [-106.0, -200.6231, -350.0], stay = [-106.0, -40.6231, -350.0], leave = [-106.0, -200.6231, -350.0] }
+share = 0.15
+fading = 0.15
+# Degrees at each tick.
+chosen_turn = 2.0
+turn = 0.5
+# Degrees of the turns of the disc, 65536 of which make a whole turn.
+turn_unit = 0.0054931640625
+most = 999999
+digit_step = 11.8114
+ring = { start = -250.0, stay = -106.0, step = 106.0, turn = 2.8125, share = 0.15, fading = 0.15, blink = 32, accepted_blink = 2 }
+
+# One player or two, each with a picture, a label and controllers that swing.
+[values.players]
+parts = 4
+lit = 1
+places = { start = [420.0, 0.0, -479.0], stay = [0.0, 0.0, -479.0], leave = [0.0, -235.0, -479.0] }
+share = 0.15
+fading = 0.15
+pale = 0.8
+swing = { from = 2, turn = 5.625, width = 10.0 }
+# Turn of the arrow when it shows the way back.
+other_way = 180.0
+# Both parts of the ring are always there.
+ways = 3
+ring = { start = -320.0, stay = -112.0, step = 224.0, turn = 2.8125, share = 0.15, fading = 0.15, blink = 32, accepted_blink = 2 }
+
+# The numbers of the players once they are two, the plate growing when the second one comes.
+[values.players.marks]
+first = 49
+growth = 0.05
+second = 3.0
+blink = 32
+
+[values.box]
+places = { start = [700.0, -139.585, -575.0], stay = [0.0, -139.585, -575.0], leave = [-700.0, -139.585, -575.0] }
+share = 0.15
+floor = { turn = -90.0, look = 1 }
+turn = 1.40625
+lights = { step = 0.5, count = 14.0 }
+
+[values.force]
+disk = { start = [610.0, -17.5026, -554.197], stay = [0.0, -17.5026, -554.197], out = [0.0, -387.503, -554.197], near = 5.0 }
+label = { start = [218.959, -114.557, -480.0], stay = [-71.0409, -114.557, -480.0], hold = [0.0, -1.0] }
+price = { start = [-136.994, -108.633, -242.0], stay = [-136.994, -108.633, -479.0], hold = [-1.0, -1.0] }
+share = 0.15
+fading = 0.1
+plate_opacity = 0.6
+
+[values.arrows]
+piece = 6
+place = [0.0, -13.5934, -330.0]
+ticks = { active = 32, accepted = 2 }
+
+[values.veil]
+piece = 103
+depth = -261.0
+step = 0.05

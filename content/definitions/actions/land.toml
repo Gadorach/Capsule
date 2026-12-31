@@ -1,0 +1,37 @@
+stance = "landing"
+motion = "ground"
+
+# The unit still attacks as if it was in the air when it has just come down.
+[enter]
+stance = "\"airborne\""
+sequence = "\"landing\""
+speed = "if borg.movement.run.slides { unit.speed } else { 0 }"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+treads = "true"
+
+[tick]
+stance = "\"landing\""
+speed = "unit.speed * 0.94"
+
+[transitions.fall]
+to = "fall"
+when = "!unit.grounded"
+priority = 100
+
+[transitions.jump]
+to = "prepare_jump"
+when = "input.jump && input.jump_asked"
+priority = 40
+
+[transitions.dash]
+to = "dash"
+when = "input.moves_anew && unit.upper_action == \"\""
+priority = 30
+
+[transitions.idle]
+to = "idle"
+when = "unit.sequence_over"
+priority = 10
+is_end = true

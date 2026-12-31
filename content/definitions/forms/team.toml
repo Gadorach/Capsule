@@ -1,0 +1,15 @@
+shows = ["commanders"]
+fields = [
+    { at = "commanders", form = "commander_plan", new = { is_player = false, commander = "commander_01", squad = [{ borg = "pl0100" }], repeats = false, level = 0, skill = 5, manner = 0, start = { place = [1000.0, 0.0, 1000.0], facing = "centre", arrival = 0 } } },
+    { at = "waves", form = "wave_step", items = ["wave"] },
+    { at = "handicap", range = [0, 31] },
+    { at = "energy", range = [0, 99999], new = 1000 },
+    { at = "has_energy" },
+    { at = "only_players_cost" },
+    { at = "outlives_squads" },
+    { at = "marked_to_lose", range = [0, 9], new = 1 },
+    { at = "seeks_players" },
+    { at = "besieges" },
+    { at = "halves_machine" },
+    { at = "gathers_by_commander" },
+]

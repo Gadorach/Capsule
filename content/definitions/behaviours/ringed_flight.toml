@@ -1,0 +1,32 @@
+# Something that turns around its first axis as it flies, with rings that open around it one after the other.
+# `extra` gives how it turns in each tick, the names of the rings, the ticks between two of them, those each one lasts and
+# its sizes by tick.
+# A ring starts anew once it has lasted its ticks, turned by chance.
+first = "flies"
+
+[phases.flies.enter]
+"own.turns" = "projectile.extra.rings.map(|ring| 0.0)"
+
+[phases.flies.tick]
+"own.turns" = """
+let turns = own.turns;
+if projectile.phase_ticks % projectile.extra.pause == 0 {
+    turns[projectile.phase_ticks / projectile.extra.pause % turns.len] = projectile.random(32) * 11.25;
+}
+turns
+"""
+pieces = """
+let pieces = #{ piece: #{ turn: vector(projectile.phase_ticks * projectile.extra.spin, 0, 0) } };
+for (ring, position) in projectile.extra.rings {
+    let age = projectile.phase_ticks - position * projectile.extra.pause;
+    pieces[ring] = if age < 0 {
+        #{ is_hidden: true }
+    } else {
+        #{
+            turn: vector(own.turns[position], 0, 0),
+            stretch: track(projectile.extra.sizes, age % projectile.extra.lasts),
+        }
+    };
+}
+pieces
+"""

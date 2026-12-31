@@ -1,0 +1,48 @@
+# A borg with wings starts to fly while it turns to the wanted direction.
+clip = "walk"
+stance = "airborne"
+motion = "air"
+is_limited = true
+
+[enter]
+acceleration = "0"
+heading = "input.heading"
+"memory.target" = "input.heading"
+"memory.angle" = "abs(angle_between(unit.facing, input.heading))"
+"memory.turn_ticks" = """
+let ticks = borg.movement.walk.turn_ticks;
+(ticks[0] + (ticks[4] - ticks[0]) * memory.angle / 180.0).to_int()
+"""
+"memory.turn_step" = "turn_step(memory.angle, memory.turn_ticks)"
+"memory.turn_length" = "turn_length(memory.angle, memory.turn_ticks)"
+# The clip of the walk takes the place of the last one over the same time.
+blend_ticks = "memory.turn_ticks"
+speed = "borg.movement.walk.speeds[direction(memory.angle, 5)]"
+
+# It does not turn in its first tick.
+[tick]
+facing = """
+if unit.ticks < 1 { unit.facing } else { approach(unit.facing, memory.target, memory.turn_step) }
+"""
+vertical_speed = "unit.vertical_speed * 0.9"
+
+[transitions.air_jump]
+to = "air_jump"
+when = "input.jump_pressed && unit.air_jumps < borg.movement.air_jump.maximum"
+priority = 50
+
+[transitions.dash]
+to = "soar_dash"
+when = "input.moves_anew"
+priority = 30
+
+[transitions.stop]
+to = "soar_stop"
+when = "!input.moves"
+priority = 20
+
+[transitions.run]
+to = "soar_run"
+when = "unit.ticks > memory.turn_length"
+priority = 10
+is_end = true

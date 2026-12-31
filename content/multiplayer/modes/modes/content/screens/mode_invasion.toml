@@ -1,0 +1,15 @@
+# What is shown over the battle of an invasion: the number of the wave comes with each of them.
+based_on = "challenge_battle"
+name = { en = "Modes: invasion", fr = "Modes : invasion", de = "Modi: Invasion", ja = "モードの侵攻" }
+uses = { add = ["mode_run", "mode_waves", "mode_steps", "mode_rewards"] }
+
+[values.wave]
+sound = 124
+style = "menus"
+field_of_view = 41
+place = [0.0, 48.0, -300.0]
+size = 0.9
+# Ticks it grows, stays and goes away.
+growing = 12
+staying = 70
+fading = 24

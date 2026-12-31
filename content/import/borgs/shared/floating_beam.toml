@@ -1,0 +1,45 @@
+# A beam that goes on while the unit floats, longer when buttons are pressed.
+[plans.floating_beam]
+
+[[plans.floating_beam.stages]]
+sequence = "special_2"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+start = { vertical_speed = 0, gravity = 0 }
+exits = [{ mark = "positive" }]
+
+[[plans.floating_beam.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+falls_when_free = true
+pace = { ended = 0.0 }
+mash = { gains = [1], most = 30 }
+start = { fires = "shot_charged", vertical_speed = 4 }
+exits = [{ ticks = 30, mark = "negative" }]
+
+[[plans.floating_beam.stages]]
+tilts = true
+pitch_damping = 0.9
+start = { lets_go = true }
+exits = [
+    { landed = true, mark = "negative", over = "land", recovery = 8 },
+    { finished = true, over = "end" },
+]
+
+# The wave its strike on the ground makes run along it.
+[projectiles]
+ground_wave = { table = "ground_wave", volleys = [[5]], is_free = true, changes = { leaves_floor = true, joint = 0, offset = [0.0, 0.0, 50.0] } }
+
+# What its sequences launch, by the number they give for it.
+[launches]
+ground_wave = { call = 3 }
+
+# What shows its parts coming together, which its sequences go through one by one.
+[sights]
+joining_ring = { call = 1, value = 0, until = [{ call = 1, value = 1 }, { call = 1, value = 2 }] }
+joining_small_ring = { call = 1, value = 1, until = [{ call = 1, value = 2 }] }
+joining_flash = { call = 1, value = 4 }

@@ -1,0 +1,44 @@
+stance = "running"
+motion = "ground"
+
+[enter]
+"memory.comes_from_walk" = "memory.last_action == \"walk\""
+
+[tick]
+# The last step of a walk goes on in its first tick.
+"memory.ends_walk" = "unit.ticks < 1 && memory.comes_from_walk"
+speed = "if memory.ends_walk { memory.walk_speed } else { borg.movement.run.speed }"
+facing = """
+if memory.ends_walk {
+    approach(unit.facing, memory.target, memory.turn_step)
+} else {
+    turn(unit.facing, input.heading, borg.movement.run.turn_rate)
+}
+"""
+heading = "unit.facing"
+# The steps of some borgs throw something up, by one foot after the other.
+effect = """
+if borg.extra.contains("step_effects") && unit.ticks % 5 == 0 {
+    borg.extra.step_effects[unit.ticks / 5 % borg.extra.step_effects.len()]
+}
+"""
+
+[transitions.fall]
+to = "fall"
+when = "!unit.grounded"
+priority = 100
+
+[transitions.jump]
+to = "prepare_jump"
+when = "input.jump && input.jump_asked"
+priority = 40
+
+[transitions.dash]
+to = "dash"
+when = "input.moves_anew && unit.upper_action == \"\""
+priority = 30
+
+[transitions.stop]
+to = "stop"
+when = "!input.moves"
+priority = 20

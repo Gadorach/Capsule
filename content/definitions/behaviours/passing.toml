@@ -1,0 +1,13 @@
+# What strikes along a way it goes over in one tick, whatever is on it.
+# `extra` gives how far it goes for its full size.
+first = "passes"
+
+[phases.passes]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.passes.enter]
+speed = "projectile.extra.length * projectile.size * projectile.scale"
+
+[phases.passes.transitions.over]
+to = "end"
+when = "projectile.phase_ticks > 1"

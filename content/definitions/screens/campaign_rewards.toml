@@ -1,0 +1,89 @@
+# What the player gains, a borg or a part of a borg at a time.
+
+name = { en = "Rewards", fr = "Gains", de = "Belohnungen", ja = "ごほうび" }
+preview = { arguments = { rewards = [{ kind = "whole", borg = "pl0615", colour = "normal" }] } }
+uses = ["rewards_scene"]
+
+[scenes]
+whole = { file = "gets.pzz", entry = 0 }
+part = { file = "gets.pzz", entry = 1 }
+combined_2 = { file = "gets.pzz", entry = 2 }
+combined_3 = { file = "gets.pzz", entry = 3 }
+combined_4 = { file = "gets.pzz", entry = 4 }
+combined_5 = { file = "gets.pzz", entry = 5 }
+power_up = { file = "gets.pzz", entry = 6 }
+gun = { file = "gets.pzz", entry = 7 }
+
+[values]
+# Number of the music.
+music = 18
+# Clips of the borgs, which follow a piece of the scene.
+clips = { idle = "idle", pose = "victory" }
+# Rules of the battles they stand as in.
+rules = "battle"
+colours = ["normal", "alternate", "gold", "silver", "crystal", "black"]
+
+[values.ticks]
+# Before the scene starts.
+wait = 10
+fade = 32
+# After the fade, before what follows.
+rest = 4
+
+[values.frames]
+# Where the scene goes when the player hurries it, a first time then a second one.
+reveal = 539
+# From this one on, the player can leave, and the end of the scene comes back to it.
+still = 660
+# After this one, the borgs strike their pose.
+pose = 580
+# When the name appears.
+name = 606
+
+[values.kinds.whole]
+scene = "whole"
+gun = 6
+borgs = [{ piece = 7, has_own_size = true }]
+plate = 9
+jingles = { start = 0x83c, reveal = 0x83d }
+
+[values.kinds.part]
+scene = "part"
+gun = 6
+crystal = 7
+jingles = { reveal = 0x83d }
+
+# Each part hangs from a branch of the first piece.
+[values.kinds.combined]
+scene = "combined"
+branches = 0
+borgs = [{ piece = 6, has_own_size = true }]
+plate = 8
+jingles = { start = 0x83e, reveal = 0x83d }
+
+[values.kinds.power_up]
+scene = "power_up"
+borgs = [{ piece = 6 }, { piece = 5, is_previous = true }]
+# What shines on a joint of the borg from a frame on, the head among the joints every borg shares.
+glow = { piece = 4, joint = 12, frame = 522 }
+jingles = { start = 0x83f, reveal = 0x840 }
+
+# A part: a crystal of the colour of the borg, with the picture of the borg inside.
+[values.crystal]
+file = { start = "it", end = "_mdl.arz" }
+picture = 6
+# Files that do not have the name of their borg.
+files = { pl0204 = "it020d_mdl.arz" }
+
+# The name of a borg that has no picture of it.
+[values.written]
+lettering = "borgs"
+size = 0.444
+place = [0.0, -52.0, -222.0]
+
+# What is written under a part: its colour, the number of its borg and its own number.
+[values.label]
+colours = { piece = 10, looks = [7, 0, 5, 6, 2, 1], place = [-13.0, -55.011, -222.191] }
+back = { piece = 9, place = [0.0, -46.484, -222.191] }
+digits = { piece = 11, places = [[-6.0, -55.011, -222.191], [0.0, -55.011, -222.191], [6.0, -55.011, -222.191]] }
+part = { piece = 10, place = [13.0, -55.011, -222.191] }

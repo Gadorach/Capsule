@@ -1,0 +1,212 @@
+# The unit falls on the ground, digs into it, goes to its target under it, and comes out of it into the air.
+# Its sequences are the attack its role names, then the same name followed by `_2` to `_5`.
+# The borg gives in `extra.special_burrow`: its first speed `down`, the `fall_ticks` it has to reach the ground, its
+# `depth` under it, the `ticks` it goes under it for, the `reach` it comes out at, its speed `out` and the least share of
+# it that goes up, the `free_ticks` of its flight, the `most_presses` that make it longer, the ticks it `slows` in, and
+# how its `pitch` and its `momentum` end.
+stance = "attacking"
+motion = "air"
+
+[enter]
+"memory.burrow" = "borg.extra.special_burrow"
+"memory.phase" = "\"prepare\""
+"memory.phase_ticks" = "0"
+"memory.follows" = "unit.has_target && unit.target_distance <= unit.ranges.special_in_air"
+"memory.climb" = "0.0"
+"memory.rise" = "0.0"
+"memory.presses" = "0"
+"memory.is_slowing" = "false"
+"memory.left" = "0"
+"memory.is_out" = "false"
+sequence = "borg.attacks[unit.role]"
+speed = "0"
+acceleration = "0"
+vertical_speed = "0"
+gravity = "0"
+
+[tick]
+"memory.waited" = "memory.phase_ticks + 1"
+"memory.last_phase" = "memory.phase"
+# It is on the ground as soon as this tick takes it there.
+"memory.lands" = "unit.grounded || unit.floor_gap + unit.vertical_speed <= 0.0"
+"memory.phase" = """
+let waited = memory.waited;
+if memory.phase == "prepare" && unit.sequence_finished {
+    "fall"
+} else if memory.phase == "fall" && waited >= memory.burrow.fall_ticks {
+    "fail"
+} else if memory.phase == "fall" && memory.lands && unit.clip_looped {
+    "dig"
+} else if memory.phase == "dig" && unit.sequence_finished {
+    "cross"
+} else if memory.phase == "cross" && (waited >= memory.burrow.ticks
+    || memory.follows && unit.has_target
+        && (unit.touches_target || unit.target_distance - unit.speed <= memory.burrow.reach)) {
+    "emerge"
+} else if memory.phase == "emerge" && unit.shift.y + memory.rise >= 0.0 && unit.clip_looped {
+    "fly"
+} else if memory.phase == "fly" && memory.left <= 1 && unit.clip_looped {
+    "end"
+} else {
+    memory.phase
+}
+"""
+"memory.changes" = "memory.phase != memory.last_phase"
+"memory.phase_ticks" = "if memory.changes { 0 } else { memory.waited }"
+# What it did before moves it a last time when it changes.
+"memory.starts" = "memory.phase_ticks == 1"
+sequence = """
+let number = switch memory.phase { "fall" => 2, "dig" => 3, "cross" => 4, "end" => 5, _ => 0 };
+if memory.changes && number > 0 { borg.attacks[unit.role + "_" + number] } else { "" }
+"""
+# It stands on the ground as it digs.
+flies = "memory.phase != \"dig\""
+# It turns to its target at once as it goes down, then follows it.
+facing = """
+if memory.phase != "cross" || !memory.follows || !unit.has_target {
+    unit.facing
+} else if memory.changes {
+    unit.target_heading
+} else {
+    approach(unit.facing, unit.target_heading, borg.aim.strike_turn_rate)
+}
+"""
+heading = "unit.facing"
+"memory.starts_out" = "memory.phase == \"emerge\" && memory.changes"
+"memory.climb" = """
+if memory.starts_out {
+    let aims = memory.follows && unit.has_target;
+    if aims && sine(unit.target_tilt) > sine(memory.burrow.least_climb) {
+        unit.target_tilt
+    } else {
+        memory.burrow.least_climb
+    }
+} else {
+    memory.climb
+}
+"""
+"memory.rise" = "if memory.starts_out { memory.burrow.out * sine(memory.climb) } else { memory.rise }"
+speed = """
+if memory.starts && memory.phase == "cross" {
+    let way = if memory.follows && unit.has_target {
+        max(unit.target_distance, unit.ranges.special)
+    } else {
+        unit.ranges.special
+    };
+    way / memory.burrow.ticks
+} else if memory.starts && memory.phase == "emerge" {
+    memory.burrow.out * cosine(memory.climb)
+} else if memory.phase == "end" && !memory.changes {
+    unit.speed * memory.burrow.momentum
+} else {
+    unit.speed
+}
+"""
+# Pressing the buttons makes its flight longer.
+"memory.new_presses" = """
+let presses = [input.attack_pressed, input.special_pressed, input.jump_pressed, input.moves_anew];
+if memory.phase == "emerge" && !memory.changes || memory.phase == "fly" && !memory.is_slowing {
+    min(presses.filter(|is_new| is_new).len(), memory.burrow.most_presses - memory.presses)
+} else {
+    0
+}
+"""
+"memory.presses" = "memory.presses + memory.new_presses"
+"memory.spare_ticks" = """
+if memory.starts_out {
+    0
+} else if memory.phase == "emerge" || memory.phase == "fly" {
+    memory.extra_ticks + memory.new_presses
+} else {
+    0
+}
+"""
+"memory.was_slowing" = "memory.is_slowing"
+"memory.is_slowing" = "memory.is_slowing || memory.phase == \"fly\" && memory.spare_ticks <= 0"
+"memory.extends" = "memory.phase == \"fly\" && !memory.is_slowing"
+"memory.extra_ticks" = "if memory.extends { memory.spare_ticks - 1 } else { memory.spare_ticks }"
+"memory.left" = """
+if memory.phase == "fly" && memory.changes || memory.extends {
+    memory.burrow.free_ticks
+} else {
+    memory.left - 1
+}
+"""
+vertical_speed = """
+if memory.phase == "fall" && memory.starts {
+    -memory.burrow.down
+} else if memory.phase == "cross" && memory.changes || memory.phase == "emerge" {
+    0.0
+} else if memory.phase == "fly" && memory.starts {
+    memory.rise
+} else if memory.phase == "end" && !memory.changes {
+    unit.vertical_speed * memory.burrow.momentum
+} else {
+    unit.vertical_speed
+}
+"""
+gravity = """
+if memory.phase == "prepare" || memory.phase == "emerge" {
+    0.0
+} else if memory.is_slowing && !memory.was_slowing {
+    -memory.rise / memory.burrow.slows
+} else if memory.phase == "fly" && !memory.is_slowing {
+    0.0
+} else if memory.phase == "fly" || memory.phase == "end" {
+    unit.gravity
+} else {
+    borg.movement.gravity.falling
+}
+"""
+# Only its body is under the ground, and it comes out of it before the unit itself rises.
+"memory.over" = "if memory.phase == \"fly\" && memory.changes { unit.shift.y + memory.rise } else { 0.0 }"
+position = "unit.position + vector(0.0, memory.over, 0.0)"
+is_passing = "memory.phase in [\"cross\", \"emerge\"]"
+passes_walls = "unit.is_passing"
+shift = """
+if memory.phase == "cross" {
+    vector(0.0, -memory.burrow.depth, 0.0)
+} else if memory.phase == "emerge" {
+    unit.shift + vector(0.0, if memory.changes { 0.0 } else { memory.rise }, 0.0)
+} else {
+    vector(0.0, 0.0, 0.0)
+}
+"""
+# It throws up dirt as it digs, as it goes under the ground, and once its middle comes out of it.
+"memory.was_out" = "memory.is_out"
+"memory.is_out" = """
+memory.is_out || memory.phase == "emerge" && !memory.changes && unit.position.y <= unit.aim_origin.y
+"""
+effect = """
+if memory.phase == "dig" && !memory.changes {
+    "dirt_puff"
+} else if memory.phase == "cross" && memory.changes {
+    ["dirt_puff", "dirt_mound"]
+} else if memory.phase == "cross" || memory.phase == "emerge" && !memory.is_out {
+    "dirt_ridge"
+} else if memory.is_out && !memory.was_out {
+    ["dirt_puff", "dirt_mound", "dirt_burst"]
+} else {
+    []
+}
+"""
+tilt = """
+if memory.phase == "emerge" {
+    memory.climb
+} else if memory.phase == "fly" {
+    atan(unit.vertical_speed, unit.speed) * 57.29578
+} else if memory.phase == "end" && !memory.changes {
+    unit.tilt * memory.burrow.pitch
+} else {
+    unit.tilt
+}
+"""
+
+[leave]
+shift = "vector(0.0, 0.0, 0.0)"
+
+[transitions.fall]
+to = "fall"
+when = "memory.phase == \"fail\" || memory.phase == \"end\" && unit.sequence_over"
+priority = 10
+is_end = true

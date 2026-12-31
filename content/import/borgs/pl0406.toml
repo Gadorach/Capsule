@@ -1,0 +1,45 @@
+based_on = "flying_kick"
+
+# Its actions, by role.
+[actions]
+near = "near_slide"
+near_in_step = "near_dash"
+near_landing = "near_dash"
+near_in_air = "near_swoop"
+
+# Sequence of each attack.
+[attacks]
+near = "near_0"
+near_2 = "near_1"
+near_3 = "near_2"
+near_in_step = "near_4"
+near_in_step_end = "near_5"
+near_landing = "near_3"
+near_in_air = "near_6"
+near_in_air_end = "near_7"
+
+# What its actions read.
+[extra.near_in_step]
+momentum = 0.98
+plays_early = true
+ticks = 20
+share = 1.0
+reach = 250.0
+slowdown = 0.98
+marked_rate = 0.0
+follows = true
+leaves_touched = false
+strike_slowdown = 0.98
+end_slowdown = 0.95
+
+[extra.near_landing]
+momentum = 0.0
+plays_early = false
+ticks = 30
+share = 1.5
+reach = 0.0
+slowdown = 0.95
+marked_rate = 0.0
+follows = false
+leaves_touched = false
+strike_slowdown = 0.9

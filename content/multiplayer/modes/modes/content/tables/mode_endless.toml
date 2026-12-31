@@ -1,0 +1,43 @@
+# The rivals gain a level at each battle, without any limit, while the players train their borgs one after the other.
+
+name = { en = "Endless progress", fr = "Progression infinie", de = "Endloser Aufstieg", ja = "エンドレス" }
+menu = "challenge"
+play = 3
+counts = "battles"
+rules = "mode_growth"
+comes_back = true
+# The level of the rivals is told before each battle.
+tells_level = true
+
+[story]
+en = """
+The enemies gain a level at each battle.
+Train your borgs to keep up!"""
+fr = """
+Les ennemis gagnent un niveau à chaque
+combat. Entraîne tes borgs pour tenir !"""
+de = """
+Die Gegner steigen in jedem Kampf auf.
+Trainiere deine Borgs!"""
+ja = """
+てきは どんどん つよくなる。
+ボーグを きたえて のこれ！"""
+
+[force]
+energy = 2500
+
+# What a victory gives: levels for one borg of the team.
+[reward]
+kinds = ["training", "training", "training"]
+words = { en = "TRAIN A BORG", fr = "ENTRAÎNE UN BORG", de = "TRAINIERE EINEN BORG", ja = "ボーグをきたえろ" }
+least = { from = 200, step = 0, most = 200 }
+dearest = { from = 500, step = 0, most = 500 }
+level = { from = 0, step = 1, most = 999 }
+training = 3
+
+[rivals]
+commanders = { from = 1, step = 0.25, most = 3 }
+skill = { from = 3, step = 0.5, most = 15 }
+energy = { from = 1200, step = 60, most = 5000 }
+dearest = { from = 600, step = 40, most = 2000 }
+level = { from = 0, step = 1, most = 9999 }

@@ -1,0 +1,4 @@
+# How the controllers vibrate; the disc has the patterns.
+# Ticks a controller can follow patterns without a pause, then the ticks of its rest.
+longest_ticks = 120
+rest_ticks = 60

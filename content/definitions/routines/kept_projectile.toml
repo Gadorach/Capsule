@@ -1,0 +1,3 @@
+# Something that a borg has with it as long as it is there: what `borg.extra.kept_projectile` names leaves once.
+[start]
+fire = "borg.extra.kept_projectile"

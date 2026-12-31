@@ -1,0 +1,19 @@
+[package]
+name = "capsule_disc"
+description = "Reads the player's own disc image: file system, archives, containers and executable"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+encoding_rs.workspace = true
+miniz_oxide.workspace = true
+ruzstd.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+unicode-normalization.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,324 @@
+# Look of the menus of the online games, besides the one of every menu on the whole window.
+
+# Colour the menu of the title leaves.
+arriving_colour = [0.878, 0.878, 0.878]
+fade = 32
+sounds = { move = 119, accept = 122, cancel = 123, refuse = 125, talk = 124 }
+
+# The sides of a game, by how many there are, then in order: their colour and what they are called.
+sides = [
+    [{ tint = "edge", words = "only_side" }],
+    [{ tint = "green", words = "green_side" }, { tint = "red", words = "red_side" }],
+]
+
+# The globe that turns beside the name of the screen, and the large one behind the pages.
+[emblem]
+shape = "small_globe"
+rim = "small_ring"
+size = 18.0
+lean = [14.0, 0.0, -20.0]
+turn = [0.0, 0.8, 0.0]
+
+[[backdrop]]
+shape = "globe"
+rim = "ring"
+corner = [1, -1]
+place = [-150.0, 130.0]
+size = 215.0
+lean = [14.0, 0.0, -20.0]
+turn = [0.0, 0.12, 0.0]
+
+# Colours that only these menus have, or that they have instead of those of the others.
+[tints]
+back = [0.050, 0.340, 0.450]
+deep = [0.020, 0.090, 0.180]
+gear = [0.085, 0.410, 0.520]
+rule = [0.015, 0.060, 0.120]
+edge = [0.110, 0.500, 0.780]
+panel = [0.025, 0.110, 0.205]
+well = [0.012, 0.055, 0.115]
+bar = [0.080, 0.420, 0.690]
+ink = [0.015, 0.070, 0.140]
+dim = [0.480, 0.660, 0.760]
+faint = [0.110, 0.290, 0.400]
+green = [0.150, 0.560, 0.330]
+red = [0.720, 0.170, 0.240]
+night = [0.030, 0.020, 0.090]
+
+# What the buttons do on each kind of page. The pages that follow each other have one more.
+[kind_hints]
+menu = [{ buttons = ["confirm"], word = "choose" }, { buttons = ["cancel"], word = "back" }]
+list = [{ buttons = ["confirm"], word = "choose" }, { buttons = ["cancel"], word = "back" }]
+form = [{ buttons = ["cancel"], word = "back" }]
+lobby = [{ buttons = ["confirm"], word = "choose" }, { buttons = ["cancel"], word = "back" }]
+choices = [{ buttons = ["confirm"], word = "change" }, { buttons = ["cancel"], word = "back" }]
+person = [{ buttons = ["confirm"], word = "choose" }, { buttons = ["cancel"], word = "back" }]
+facing = [{ buttons = ["cancel"], word = "back" }]
+# The screen of a party is the same for everybody, whatever each player holds.
+forces = []
+turning = [{ buttons = ["previous", "next"], word = "page" }]
+
+# What happens, over the hints.
+[told]
+style = "window_middle"
+size = 0.72
+step = 14.0
+inside = 4.0
+room = 34.0
+margin = 7.0
+edge = 2.0
+
+# What is over the lines of a panel.
+[heading]
+style = "window_titles"
+size = 0.62
+height = 30.0
+colour = "sun"
+
+# A page of buttons.
+[menu]
+width = 292.0
+margin = 34.0
+step = 34.0
+
+# A page of lines, some of which show the card of a player.
+[list]
+width = 470.0
+step = 27.0
+side = 38.0
+end = 20.0
+word = { style = "window_words", size = 0.92 }
+note = { style = "window_words", size = 0.76 }
+field = { width = 230.0, height = 20.0, side = 9.0, style = "window_words", size = 0.86 }
+card = { step = 50.0, size = [236.0, 38.0], fact = { style = "window_words", size = 0.72 }, apart = 9.0, room = 170.0 }
+
+# The colours of what is beside a line.
+[tones]
+usual = "light"
+calls = "sun"
+away = "dim"
+closed = "dim"
+
+[caret]
+size = [1.6, 13.0]
+ticks = 40
+shown = 24
+
+# The card of a player: the picture behind, their character on the right, their name and what is under it.
+# Its letters follow its height.
+[card]
+edge = 2.0
+round = 3.0
+side = 0.16
+# A card that is not as high as this only has the name.
+least = 26.0
+# How dark it is behind the name.
+shade = 0.5
+name = { style = "window_titles", size = 0.0185, height = 0.13 }
+line = { style = "window_titles", size = 0.0064, height = -0.28 }
+# Card of one player alone, and those of two who face each other.
+alone = [340.0, 72.0]
+facing = [270.0, 72.0]
+apart = 64.0
+
+# The room of a party: the sides on the left, over what is written and the stage, and what can be done on the right.
+[lobby]
+margin = 14.0
+gap = 10.0
+most = 860.0
+highest = 400.0
+# The same in a window that is higher than wide.
+tallest = 640.0
+column = 226.0
+# Width of the stage, and the share of the room that it takes at most.
+stage = { most = 196.0, share = 0.38 }
+inside = 7.0
+[lobby.side]
+head = 19.0
+inside = 5.0
+word = { style = "window_titles", size = 0.36 }
+# Height of a card, and room between two.
+card = { least = 15.0, most = 46.0, gap = 5.0 }
+# Share of the room that the sides take at most.
+share = 0.62
+[lobby.rule]
+step = 16.5
+word = { style = "window_words", size = 0.62 }
+[lobby.button]
+step = 29.0
+height = 21.0
+[lobby.talk]
+step = 13.0
+height = 18.0
+style = "window_words"
+size = 0.66
+[lobby.stage_picture]
+area = [0, 6, 128, 84]
+# Each picture of the disc has two stages side by side, the second one being upside down.
+second = { area = [128, 6, 128, 84], stages = [3, 9, 10, 11, 12, 13, 14, 15, 17], turn = 180.0 }
+# The number after those of the stages, for the luck.
+luck = 17
+# All the names are in one picture, one under the other.
+name = { piece = 96, area = [0, 0, 192, 24], height = 21.0 }
+first = 112
+scene = "vsel00_mdl.arc"
+word = { style = "window_middle", size = 0.7 }
+
+# What each player chooses before a battle: their force with an arrow on each side, and its first borgs.
+[picks]
+most = 150.0
+gap = 5.0
+force = { style = "window_middle", size = 0.9, height = 21.0, arrows = 22.0 }
+# The borgs are over the middle of their pictures, by `lift`.
+borg = { width = 42.0, height = 52.0, size = 0.55, lift = 13.0, unpaid = 0.25 }
+# Height of the picture of the stage, when the players choose one.
+stage = 88.0
+
+# The pictures that can be behind a player, which are parts of those of the disc: where they start and how wide they are.
+[[backs]]
+id = "stars"
+name = { en = "STARS", fr = "ÉTOILES", de = "STERNE", ja = "ほし" }
+picture = { scene = { file = "eyecatch0.tpl" }, piece = 0 }
+corner = [330, 14]
+width = 300
+
+[[backs]]
+id = "dusk"
+name = { en = "DUSK", fr = "CRÉPUSCULE", de = "DÄMMERUNG", ja = "ゆうやけ" }
+picture = { scene = { file = "eyecatch1.tpl" }, piece = 0 }
+corner = [4, 224]
+width = 290
+
+[[backs]]
+id = "gears"
+name = { en = "GEARS", fr = "ENGRENAGES", de = "ZAHNRÄDER", ja = "ギア" }
+picture = { scene = { file = "eyecatch3.tpl" }, piece = 0 }
+corner = [4, 92]
+width = 220
+
+[[backs]]
+id = "faces"
+name = { en = "FACES", fr = "VISAGES", de = "GESICHTER", ja = "なかま" }
+picture = { scene = { file = "eyecatch2.tpl" }, piece = 0 }
+corner = [10, 108]
+width = 620
+
+[[backs]]
+id = "friends"
+name = { en = "FRIENDS", fr = "LA BANDE", de = "FREUNDE", ja = "ともだち" }
+picture = { scene = { file = "eyecatch3.tpl" }, piece = 0 }
+corner = [10, 204]
+width = 610
+
+[[backs]]
+id = "force"
+name = { en = "THE FORCE", fr = "LA FORCE", de = "DIE FORCE", ja = "フォース" }
+picture = { scene = { file = "eyecatch4.tpl" }, piece = 0 }
+corner = [20, 216]
+width = 560
+
+# The characters a player can be, by the number of their commander: the middle of their head in their picture, whose pixels are
+# twice as wide as high, and how much of its height a card shows.
+[character]
+size = [256, 448]
+stretch = 2.0
+# Most of the width of a card that the picture takes.
+share = 0.62
+
+[[figures]]
+id = "0"
+number = 0
+picture = { scene = { file = "face0001.tpl" }, piece = 0 }
+head = [128, 150]
+height = 210
+
+[[figures]]
+id = "1"
+number = 1
+picture = { scene = { file = "face0101.tpl" }, piece = 0 }
+head = [150, 110]
+height = 210
+
+[[figures]]
+id = "2"
+number = 2
+picture = { scene = { file = "face0201.tpl" }, piece = 0 }
+head = [130, 130]
+height = 220
+
+[[figures]]
+id = "3"
+number = 3
+picture = { scene = { file = "face0301.tpl" }, piece = 0 }
+head = [120, 110]
+height = 210
+
+[[figures]]
+id = "4"
+number = 4
+picture = { scene = { file = "face0401.tpl" }, piece = 0 }
+head = [128, 100]
+height = 210
+
+[[figures]]
+id = "5"
+number = 5
+picture = { scene = { file = "face0501.tpl" }, piece = 0 }
+head = [120, 90]
+height = 220
+
+[[figures]]
+id = "6"
+number = 6
+picture = { scene = { file = "face0601.tpl" }, piece = 0 }
+head = [90, 70]
+height = 200
+
+[[figures]]
+id = "7"
+number = 7
+picture = { scene = { file = "face0701.tpl" }, piece = 0 }
+head = [130, 110]
+height = 210
+
+[[figures]]
+id = "8"
+number = 8
+picture = { scene = { file = "face0801.tpl" }, piece = 0 }
+head = [130, 110]
+height = 220
+
+[[figures]]
+id = "9"
+number = 9
+picture = { scene = { file = "face0901.tpl" }, piece = 0 }
+head = [140, 150]
+height = 260
+
+[[figures]]
+id = "10"
+number = 10
+picture = { scene = { file = "face0a01.tpl" }, piece = 0 }
+head = [130, 120]
+height = 230
+
+[[figures]]
+id = "11"
+number = 11
+picture = { scene = { file = "face0b01.tpl" }, piece = 0 }
+head = [130, 100]
+height = 220
+
+[[figures]]
+id = "12"
+number = 12
+picture = { scene = { file = "face0c01.tpl" }, piece = 0 }
+head = [128, 110]
+height = 220
+
+[[figures]]
+id = "13"
+number = 13
+picture = { scene = { file = "face0d01.tpl" }, piece = 0 }
+head = [128, 110]
+height = 220

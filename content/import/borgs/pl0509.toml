@@ -1,0 +1,18 @@
+# Actions it shares.
+based_on = "fire_dragon"
+
+# The hits do not wear its poise while it attacks.
+[extra]
+withstands = "attacks"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+foot_ring = { table = "flame_ring", volleys = [[1]], changes = { joint = 0x17 } }
+other_foot_ring = { table = "flame_ring", volleys = [[1]] }
+shot = { table = "fireball", volleys = [[1]] }
+special = { table = "dragon_breath", volleys = [[0]], ammunition = "special", changes = { extra = { flame = "flame" } } }
+flame = { table = "dragon_flame", volleys = [[0]], changes = { extra = { ticks = 10, sizes = [[0, 0.0, 0.0, 0.0], [5, 1.0, 1.0, 1.5], [10, 0.0, 0.0, 1.8]] } } }
+
+# What hangs from it.
+[chains]
+tail = { kind = "tail", table = "dragon_tails", first = 0, joints = 5, clearance = 100 }

@@ -1,0 +1,142 @@
+# Speakers that float near a singer: each comes to its place little by little, goes up and down there and turns.
+# `speakers` in `borg.extra` gives how they float and how they swell with each note.
+# `floating` of a part gives the way it turns, and where it goes while the borg sings and when it has won.
+# The weapon of the sequences only counts when it changes.
+
+[start]
+"memory.speakers" = """
+#{
+    mode: "rests", weapon: 0, phase: 0.0, size: 0.0, sinks: false, ticks: 0, raised: 0.0, loss: 0.0, spin: 0.0,
+    spots: #{}, turns: #{},
+}
+"""
+
+[tick]
+"memory.speakers" = """
+let rule = borg.extra.speakers;
+let speakers = memory.speakers;
+let asked = if unit.weapon == speakers.weapon { () } else { unit.weapon };
+speakers.weapon = unit.weapon;
+if asked == 0 {
+    speakers.mode = "rests";
+} else if asked == 1 && speakers.mode == "rests" {
+    speakers.mode = "sings";
+    speakers.sinks = false;
+} else if asked == 2 {
+    speakers.mode = "gathers";
+    speakers.loss = (speakers.size + rule.gathered) / rule.gathering_ticks;
+    speakers.raised = rule.raised;
+} else if asked == 3 && speakers.mode == "gathers" {
+    speakers.mode = "calls";
+    speakers.ticks = 0;
+} else if asked == 7 {
+    speakers.mode = "rises";
+    speakers.raised = rule.raised;
+} else if asked == 8 && speakers.mode == "rises" {
+    speakers.mode = "swells";
+    speakers.ticks = 0;
+}
+switch speakers.mode {
+    "rests" => speakers.size = max(speakers.size - rule.rest_loss, 0.0),
+    "sings" => if !speakers.sinks {
+        speakers.size = rule.note;
+        speakers.sinks = true;
+        speakers.ticks = 0;
+    } else if speakers.ticks < rule.note_ticks {
+        speakers.size -= rule.first_loss;
+        speakers.ticks += 1;
+    } else {
+        speakers.size -= rule.loss;
+        if speakers.size < -rule.lowest {
+            speakers.size = -rule.lowest;
+            speakers.sinks = false;
+        }
+    },
+    "gathers" => speakers.size = max(speakers.size - speakers.loss, -rule.gathered),
+    "calls" | "swells" => {
+        speakers.ticks += 1;
+        if speakers.ticks % 2 == 1 {
+            speakers.size = rule.called;
+        } else {
+            speakers.size = speakers.raised;
+            speakers.raised = min(speakers.raised + rule.rise, rule.called);
+            if speakers.mode == "swells" && speakers.raised >= rule.called {
+                speakers.mode = "swings";
+                speakers.phase = 0.0;
+                speakers.spin = 0.0;
+            }
+        }
+    },
+    "swings" => speakers.spin = min(speakers.spin + rule.spin_gain, rule.spin),
+}
+let has_won = speakers.mode in ["rises", "swells", "swings"];
+if !has_won || speakers.mode == "swings" {
+    speakers.phase = (speakers.phase + rule.turn) % 360.0;
+}
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("floating") {
+        continue;
+    }
+    let share = if has_won { rule.won_share } else { rule.share };
+    if unit.part_places.contains(name) {
+        let place = unit.part_places[name].place;
+        speakers.spots[name] = if speakers.spots.contains(name) { towards(speakers.spots[name], place, share) } else { place };
+    }
+    let turns = if speakers.turns.contains(name) { speakers.turns[name] } else { #{ pitch: 0.0, yaw: part.rotation[1], roll: 0.0 } };
+    let way = part.extra.floating.way;
+    let is_iced = unit.role == "iced";
+    if speakers.mode in ["sings", "gathers", "calls"] {
+        if unit.has_target && speakers.spots.contains(name) {
+            let ahead = forward(turns.yaw, -turns.pitch);
+            let gap = towards(ahead, unit.aim_point - speakers.spots[name], rule.aim_share);
+            turns.pitch = -gap.pitch;
+            turns.yaw = gap.heading;
+        } else {
+            turns = #{ pitch: -unit.pitch, yaw: unit.facing, roll: unit.roll };
+        }
+    } else {
+        turns.pitch = -unit.pitch;
+        turns.yaw = unit.facing + part.rotation[1];
+        if !is_iced {
+            turns.roll = switch speakers.mode {
+                "rests" => unit.roll + way * speakers.phase,
+                "rises" => turns.roll + way * rule.turn,
+                "swings" => turns.roll + way * speakers.spin,
+                _ => turns.roll,
+            };
+        }
+    }
+    speakers.turns[name] = turns;
+}
+speakers
+"""
+part_changes = """
+let rule = borg.extra.speakers;
+let speakers = memory.speakers;
+let changes = unit.part_changes;
+let height = switch speakers.mode {
+    "rises" | "swells" => 0.0,
+    "swings" => rule.won_height,
+    _ => rule.height,
+};
+for name in speakers.turns.keys() {
+    let part = borg.parts[name];
+    let turns = speakers.turns[name];
+    let change = #{
+        translation: switch speakers.mode {
+            "rests" => part.translation,
+            "sings" | "gathers" | "calls" => part.extra.floating.singing,
+            _ => part.extra.floating.won,
+        },
+        joint_rotation: [turns.pitch, turns.yaw, 0.0],
+        rotation: [0.0, 0.0, turns.roll % 360.0],
+        size: 1.0 + speakers.size,
+    };
+    if speakers.spots.contains(name) {
+        change.place = speakers.spots[name] + vector(0.0, height * unit.size * sine(speakers.phase), 0.0);
+    }
+    changes[name] = change;
+}
+changes
+"""

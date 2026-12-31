@@ -1,0 +1,14 @@
+# A place that several things leave in every direction around the height of its joint.
+# `extra` gives what they are, how many leave, and how far from the place they appear.
+first = "opens"
+
+[phases.opens.enter]
+leaves = """
+let left = [];
+for number in 0..projectile.extra.count {
+    let way = turned_around(projectile.direction, projectile.height, number * 360.0 / projectile.extra.count);
+    left.push(#{ name: projectile.extra.ring, position: projectile.position + way * projectile.extra.radius, direction: way });
+}
+left
+"""
+is_gone = "true"

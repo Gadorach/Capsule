@@ -1,0 +1,14 @@
+# A tournament that starts as soon as four players are there, then opens again.
+
+# What the players read, by language.
+titles = { en = "Express", fr = "Express", de = "Express", ja = "エクスプレス" }
+# Most players, from 2 to 64.
+size = 4
+# Energy of each side, seconds a battle lasts and level of every borg.
+rules = { energy = 2000, seconds = 600, level = 4 }
+
+# What only some tournaments have:
+#   starts = "2027-01-09T21:00:00[Europe/Paris]"   It starts then, and not once it is full.
+#   every_days = 7                                 It comes back every seven days.
+#   least = 4                                      Fewest players it starts with, 2 otherwise.
+#   prize = "my_borg"                              What the winner gets: the name of a folder of `prizes`.

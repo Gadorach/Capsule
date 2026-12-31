@@ -1,0 +1,190 @@
+# How most knights strike.
+[actions]
+near = "planned_strike"
+near_in_step = "planned_strike"
+near_landing = "planned_strike"
+near_in_air = "planned_strike"
+
+# It goes to its target and slashes, up to three times.
+[plans.near]
+raises_dust = false
+range = "near"
+
+[[plans.near.stages]]
+sequence = "near_0"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true, moves_at_once = true }, { ticks = 60, moves_at_once = true }]
+
+[[plans.near.stages]]
+turns = "always"
+start = { way_ticks = 20, way = "farthest" }
+pace = { blended = 0.0 }
+exits = [{ ticks = 1, blind = true, to = ["slash"] }, { ticks = 1 }]
+
+[[plans.near.stages]]
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ ticks = 20 }, { reach = 300 }]
+
+[[plans.near.stages]]
+turns = "always"
+stands = true
+pace = { usual = 0.125 }
+exits = [{ ticks = 7 }]
+
+[[plans.near.stages]]
+name = "slash"
+turns = "aims"
+stands = true
+listens = true
+exits = [
+    { pressed = true, link = "negative", stays = true, before_clip = true },
+    { mark = "negative", moves = true, over = "end" },
+    { mark = "negative", jumps = true, over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.near.stages]]
+sequence = "near_1"
+turns = "aims"
+start = { way_ticks = 8, way_share = 2, blind_share = 0 }
+damping = 0.8
+near_damping = 0.8
+near_reach = 300
+pace = { usual = 0.25, blind = 1.0 }
+listens = true
+exits = [{ blind = true }, { ticks = 8 }]
+
+[[plans.near.stages]]
+turns = "aims"
+stands = true
+listens = true
+exits = [
+    { pressed = true, link = "negative", stays = true, before_clip = true },
+    { mark = "negative", moves = true, over = "end" },
+    { mark = "negative", jumps = true, over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.near.stages]]
+sequence = "near_2"
+turns = "aims"
+start = { way_ticks = 8, way_share = 2, blind_share = 0 }
+damping = 0.8
+near_damping = 0.8
+near_reach = 300
+pace = { usual = 0.25, blind = 1.0 }
+exits = [{ blind = true }, { ticks = 8 }]
+
+[[plans.near.stages]]
+turns = "aims"
+stands = true
+exits = [
+    { mark = "negative", moves = true },
+    { mark = "negative", jumps = true },
+    { finished = true },
+]
+
+# It goes half of the way to its target and slashes once.
+[plans.near_in_step]
+raises_dust = false
+range = "near"
+
+[[plans.near_in_step.stages]]
+sequence = "near_4"
+turns = "always"
+stands = true
+pace = { usual = 0.0 }
+exits = [{ aimed = true, moves_at_once = true }, { ticks = 60, moves_at_once = true }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+start = { way_ticks = 20, way_share = 0.5, way = "farthest_gap" }
+pace = { marked = 0.0 }
+exits = [{ ticks = 1 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+pace = { marked = 0.0 }
+exits = [{ ticks = 20 }, { reach = 300 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+stands = true
+pace = { marked = 0.25 }
+exits = [{ ticks = 1 }]
+
+[[plans.near_in_step.stages]]
+turns = "aims"
+drives = true
+damping = 0.8
+exits = [{ finished = true }]
+
+[plans.near_landing]
+raises_dust = false
+range = "near"
+
+[[plans.near_landing.stages]]
+sequence = "near_3"
+turns = "always"
+stands = true
+pace = { usual = 0.0 }
+exits = [{ aimed = true, moves_at_once = true }, { ticks = 60, moves_at_once = true }]
+
+[[plans.near_landing.stages]]
+turns = "always"
+start = { way_ticks = 20, way_share = 0.5, way = "farthest_gap" }
+pace = { marked = 0.0 }
+exits = [{ ticks = 1 }]
+
+[[plans.near_landing.stages]]
+turns = "always"
+pace = { marked = 0.0 }
+exits = [{ ticks = 20 }, { reach = 300 }]
+
+[[plans.near_landing.stages]]
+turns = "always"
+stands = true
+pace = { marked = 0.25 }
+exits = [{ ticks = 1 }]
+
+[[plans.near_landing.stages]]
+turns = "aims"
+drives = true
+damping = 0.8
+exits = [{ finished = true }]
+
+# It flies straight to its target and slashes.
+[plans.near_in_air]
+range = "near_in_air"
+recovery = 1
+
+[[plans.near_in_air.stages]]
+sequence = "near_5"
+turns = "always"
+first_turn = 1
+pitches = "always"
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+pitches = "always"
+flight = { speed = 30.0 }
+pace = { marked = 0.0 }
+exits = [{ ticks = 20 }, { gap = 300 }]
+
+[[plans.near_in_air.stages]]
+limited = true
+start = { speed_share = 0.25 }
+pace = { marked = 0.25 }
+exits = [{ ticks = 8 }]
+
+[[plans.near_in_air.stages]]
+start = { speed_share = 0.5 }
+damping = 0.95
+falls_when_free = true
+cuts_rise = true
+exits = [{ landed = true, mark = "negative", over = "land" }, { finished = true, over = "fall", recovery = 0 }]

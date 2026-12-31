@@ -1,0 +1,22 @@
+based_on = ["beam_wing_strikes", "wing_shots", "wing_shot_charged"]
+
+# What its sequences show.
+[sights]
+fist_gleam = { call = 2 }
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "clear_joint_part", table = "beam_wing_parts", record = 0x0 }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot_charged = { table = "slow_orb", volleys = [[1]] }
+shot = { table = "beam", volleys = [[0x2, 0x3]] }
+
+# Its legs have poses of their own.
+[extra.strafe]
+legs = ["shot_21", "shot_22", "shot_23", "shot_24", "shot_25"]
+# It shoots again at the end of each shot if the button has been pressed.
+waits_for_clip = true
+shots = 1
+reload = 8

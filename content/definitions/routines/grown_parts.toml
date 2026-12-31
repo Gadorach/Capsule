@@ -1,0 +1,14 @@
+# Parts that a unit only has from a level on.
+# `from_level` of a part gives this level, the lowest one being 0.
+
+[start]
+part_changes = """
+let changes = unit.part_changes;
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if part.contains("extra") && part.extra.contains("from_level") && unit.level < part.extra.from_level {
+        changes[name] = #{ size: 0.0 };
+    }
+}
+changes
+"""

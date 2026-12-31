@@ -1,0 +1,29 @@
+# A quick step in the air.
+based_on = "dash"
+motion = "air"
+
+[enter]
+effect = "\"boost_ring\""
+# It starts as a step on the ground, which brings down a unit that is no higher than what its steps go over.
+flies = "false"
+
+[tick]
+flies = "unit.ticks > 0"
+
+[transitions.fall]
+remove = true
+
+[transitions.jump]
+to = "air_jump"
+when = "input.jump_pressed && unit.air_jumps < borg.movement.air_jump.maximum"
+priority = 40
+
+[transitions.end]
+to = "soar_dash_end"
+when = "unit.mark != 0 && (!memory.step_is_held || memory.step.hold_ticks <= 1)"
+priority = 20
+
+[transitions.hold]
+to = "soar_dash_hold"
+when = "unit.mark != 0"
+priority = 10

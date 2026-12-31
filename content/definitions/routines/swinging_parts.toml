@@ -1,0 +1,40 @@
+# Parts that swing from pose to pose, as the weapon of the sequences asks.
+# `borg.extra.swinging` gives the poses of each weapon in turn, and the ticks each of them lasts.
+# `swinging` of a part gives the axis it swings around, its place among the parts of a pose, and the rows of the poses:
+# the angle of each part, then what it turns by in a tick.
+
+[start]
+"memory.swinging" = "#{ weapon: -1, turn: 0, ticks: 0.0 }"
+part_changes = "#{}"
+
+[tick]
+"memory.swinging" = """
+let rule = borg.extra.swinging;
+let swinging = memory.swinging;
+if unit.weapon != swinging.weapon {
+    swinging = #{ weapon: unit.weapon, turn: 0, ticks: 0.0 };
+} else {
+    swinging.ticks += unit.tempo;
+    if swinging.ticks >= rule.ticks[unit.weapon] {
+        swinging.ticks = 0.0;
+        swinging.turn = (swinging.turn + 1) % rule.poses[unit.weapon].len();
+    }
+}
+swinging
+"""
+part_changes = """
+let changes = unit.part_changes;
+let pose = borg.extra.swinging.poses[unit.weapon][memory.swinging.turn];
+for name in borg.parts.keys() {
+    let part = borg.parts[name];
+    if !part.contains("extra") || !part.extra.contains("swinging") {
+        continue;
+    }
+    let swinging = part.extra.swinging;
+    let row = 2 * (pose * swinging.width + swinging.place);
+    let rotation = if changes.contains(name) { changes[name].rotation } else { part.rotation };
+    rotation[swinging.axis] = approach(rotation[swinging.axis], swinging.rows[row], swinging.rows[row + 1]);
+    changes[name] = #{ rotation: rotation };
+}
+changes
+"""

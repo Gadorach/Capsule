@@ -1,0 +1,60 @@
+# The player chooses the force that fights, before a battle of the campaign.
+
+name = { en = "Choice of the force", fr = "Choix de la force", de = "Wahl der Truppe", ja = "フォースえらび" }
+preview = { needs_game = true }
+uses = ["pieces", "parts", "stock_rules", "force_disk", "force_signs", "force_choice_panel", "accepting", "missions"]
+palette = "letters"
+
+[scenes]
+choice = { file = "vsel01_mdl.arc" }
+
+[texts]
+messages = { file = "msg00.mdt" }
+
+[values]
+# Screens of the battle, of the forces and of the campaign.
+battle = "campaign_versus"
+garage = "garage"
+campaign = "campaign"
+music = 24
+field_of_view = 41
+sounds = { move = 119, accept = 122, cancel = 123, refuse = 125 }
+# Ticks before the player can choose, and those the choice stays before it goes away.
+ready = 4
+chosen = 32
+
+[values.fades]
+arriving = 60
+battle = 60
+leaving = 30
+
+# Everything the panel shows, which other screens can place elsewhere.
+[values.panel]
+# The background keeps one of its colours while it moves.
+back = { piece = 98, look = 3, ticks = 120 }
+# The letters of the title grow, then beat, their width and their height going the other way.
+title = { piece = 24, place = [0.0, 67.4281, -270.0], ticks = 64, arriving = 16, first = [9.0, -1.0], next = [0.15, -0.15] }
+arrows = { piece = 6, place = [0.0, -13.5934, -330.0], ticks = { choosing = 32, chosen = 2 } }
+repeat = { delay = 31, interval = 5 }
+
+# Parts of each hint, from the farthest one to the nearest one: disc, button, word and letter.
+# The button has a second picture, which comes after the first one.
+[values.panel.hints]
+hold = [0.0, -1.0]
+place = [-96.8047, -297.0]
+kinds = [
+    { x = -74.7878, pieces = [54, 59, 83, 69] },
+    { x = -8.171, pieces = [54, 57, 82, 68] },
+    { x = 58.4458, pieces = [54, 61, 87, 70] },
+]
+parts = [{ x = 0.0, size = 0.4 }, { x = 0.0, size = 0.4 }, { x = 7.4215, size = 0.5 }, { x = 0.0, size = 0.4 }]
+blinking = 1
+ticks = 16
+
+# Where the disk of the borgs, the plate of the name and the one of the energy are.
+[values.panel.places]
+# Sides of a picture of another shape the last two go with.
+holds = { label = [0.0, -1.0], price = [-1.0, -1.0] }
+disk = [0.0, -7.5026, -554.197]
+label = [-71.0409, -114.557, -480.0]
+price = [-136.994, -108.633, -479.0]

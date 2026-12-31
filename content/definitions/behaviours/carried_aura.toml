@@ -1,0 +1,48 @@
+# Something that surrounds its unit from a joint as long as the unit goes on with its attack.
+# `extra` gives its sizes and its opacities by tick, then the ticks it lasts, or what it leaves when its unit starts another
+# sequence of the same attack.
+first = "surrounds"
+
+[phases.surrounds]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.surrounds.enter]
+is_still = "true"
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+stretch = "track(projectile.extra.sizes, 0)"
+"own.role" = "unit.role"
+"own.sequence" = "unit.sequence"
+
+[phases.surrounds.tick]
+position = "projectile.home"
+direction = "projectile.home_direction"
+height = "projectile.home_height"
+stretch = "track(projectile.extra.sizes, projectile.phase_ticks)"
+opacity = """
+if projectile.extra.opacities.is_empty() {
+    1.0
+} else {
+    track(projectile.extra.opacities, projectile.phase_ticks)
+}
+"""
+
+[phases.surrounds.leave]
+leaves = """
+if projectile.extra.contains("next") && unit.role == own.role {
+    [projectile.extra.next]
+} else {
+    []
+}
+"""
+
+[phases.surrounds.transitions.over]
+to = "end"
+when = """
+unit.role != own.role || if projectile.extra.contains("next") {
+    unit.sequence != own.sequence
+} else {
+    projectile.phase_ticks >= projectile.extra.ticks
+}
+"""

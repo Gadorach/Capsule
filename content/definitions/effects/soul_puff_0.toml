@@ -1,0 +1,9 @@
+# A puff that a soul leaves behind it, the first shape chance chooses from.
+scene = { file = "efct00_mdl.arc" }
+
+[[pieces]]
+piece = 132
+ticks = 15
+rise = 2.5
+any_turn = [true, true, false]
+sizes = [[0.0, 1.0, 1.0, 1.0], [15.0, 0.5, 0.5, 0.5]]

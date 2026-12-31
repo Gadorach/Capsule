@@ -1,0 +1,127 @@
+based_on = ["dragon_shot", "dragon_strikes"]
+
+# The cards on its back.
+[parts]
+card = { layout = "arm_part", table = "master_cards", record = 0, changes = { opacities = { crystal = 0.4 } } }
+second_card = { layout = "arm_part", table = "master_cards", record = 1, changes = { opacities = { crystal = 0.4 } } }
+third_card = { layout = "arm_part", table = "master_cards", record = 2, changes = { opacities = { crystal = 0.4 } } }
+fourth_card = { layout = "arm_part", table = "master_cards", record = 3, changes = { opacities = { crystal = 0.4 } } }
+
+# Its actions, by role.
+[actions]
+near_landing = "planned_strike"
+special = "planned_special"
+special_in_air = "planned_special"
+
+[extra]
+strike_reach = 150
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x7d]] }
+special = { table = "puppet", volleys = [[0], [1], [2], [3]], ammunition = "special", first_there = true, takes = [["card"], ["second_card"], ["third_card"], ["fourth_card"]] }
+slash_16 = { table = "flying_slash", volleys = [[0x10]] }
+
+[launches]
+slash_16 = { slash = 16 }
+
+# It dashes to its target and strikes once.
+[plans.near_in_step]
+range = "near"
+follows_way = true
+
+[[plans.near_in_step.stages]]
+sequence = "near_10"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 20 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+motion = "ground"
+start = { way_ticks = 30, way = "farthest" }
+pace = { marked = 0.0 }
+exits = [{ ticks = 30 }, { reach = 300 }, { blind = true }]
+
+[[plans.near_in_step.stages]]
+turns = "aims"
+motion = "ground"
+damping = 0.9
+exits = [{ finished = true }]
+
+[plans.near_landing]
+range = "near"
+like = "near_in_step"
+
+# It calls its puppets, then sends them away.
+[plans.special]
+raises_dust = false
+
+[[plans.special.stages]]
+sequence = "special_0"
+turns = "always"
+stands = true
+pace = { usual = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special.stages]]
+exits = [{ mark = 4, link = 3 }]
+
+[[plans.special.stages]]
+start = { fires = "special" }
+exits = [{ mark = 4, link = 2 }, { finished = true }]
+
+[[plans.special.stages]]
+start = { calls = "puppet" }
+exits = [{ mark = -1, moves_at_once = true }, { finished = true }]
+
+# It can already do something else.
+[[plans.special.stages]]
+lets_act = true
+exits = [
+    { moves = true, over = "end" },
+    { jumps = true, over = "end" },
+    { finished = true },
+]
+
+[plans.special_in_air]
+keeps_speed = true
+recovery = 60
+
+[[plans.special_in_air.stages]]
+sequence = "special_1"
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+start = { gravity = 0 }
+damping = 0.9
+pace = { usual = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+damping = 0.9
+exits = [{ mark = 4, link = 3 }]
+
+[[plans.special_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+start = { fires = "special" }
+damping = 0.9
+exits = [{ mark = 4, link = 2 }, { finished = true, over = "fall" }]
+
+[[plans.special_in_air.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+start = { calls = "puppet" }
+damping = 0.9
+exits = [{ finished = true, over = "fall" }]
+
+[chains]
+beard = { kind = "scarf", table = "elder_ribbons", joints = 2 }
+front_ribbon = { kind = "scarf", table = "elder_ribbons", first = 2, joints = 3 }
+back_ribbon = { kind = "scarf", table = "elder_ribbons", first = 5, joints = 3 }

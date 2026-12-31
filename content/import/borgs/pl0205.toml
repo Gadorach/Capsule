@@ -1,0 +1,262 @@
+# Its strikes from a step and from the air are the ones of the other knights.
+based_on = ["knight_strikes", "long_slashes"]
+# Its body floats above its place, and bobs while it stands, walks or runs.
+routines = ["vanishing_step", "dark_steps", "floating_body"]
+
+# The poses it glides in, where it is and to somewhere.
+[movement_sequences]
+glide = 0x2a
+glide_ahead = 0x2b
+
+# What its sequences show.
+[sights]
+blade_gleam = { call = 2 }
+
+# What it shows besides its body.
+[parts]
+half_shield = { layout = "half_shield", record = [0, 0] }
+second_half_shield = { layout = "half_shield", record = [1, 1] }
+
+# Its actions, by role.
+[actions]
+fall = "glide"
+near_in_boost = "planned_strike"
+special = "planned_special"
+special_in_air = "planned_special"
+shot_charged = "planned_shot"
+shot_charged_in_air = "planned_shot"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot_charged_mirrored = { table = "crossing_light", volleys = [[0]] }
+shot_charged = { table = "beam", volleys = [[0x25, 0x26, 0x27, 0x28, 0x29, 0x2a]] }
+fire = { table = "fire_trail", volleys = [[0]] }
+
+# What leaves as its sequences ask for it.
+[launches]
+fire = { call = 6 }
+
+# It goes to its target and slashes, up to three times.
+[plans.near]
+dash_effect = "none"
+range = "near"
+
+[[plans.near.stages]]
+sequence = "near_0"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true, moves_at_once = true }, { ticks = 60, moves_at_once = true }]
+
+[[plans.near.stages]]
+turns = "always"
+start = { way_ticks = 20, way = "farthest" }
+pace = { blended = 0.0 }
+exits = [{ ticks = 1, blind = true, to = ["slash"] }, { ticks = 1 }]
+
+[[plans.near.stages]]
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ ticks = 20 }, { reach = 300 }]
+
+[[plans.near.stages]]
+turns = "always"
+stands = true
+pace = { usual = 0.125 }
+exits = [{ ticks = 7 }]
+
+[[plans.near.stages]]
+name = "slash"
+turns = "aims"
+damping = 0.8
+listens = true
+exits = [
+    { pressed = true, link = "negative", stays = true, before_clip = true },
+    { mark = "negative", moves = true, over = "end" },
+    { mark = "negative", jumps = true, over = "end" },
+    { finished = true, over = "end" },
+]
+
+[[plans.near.stages]]
+name = "slide"
+sequence = "near_1"
+turns = "aims"
+start = { way_ticks = 8, way_share = 2, blind_share = 1 }
+damping = 0.8
+near_damping = 0.8
+near_reach = 300
+pace = { usual = 0.25, blind = 1.0 }
+listens = true
+exits = [{ blind = true }, { ticks = 8 }]
+
+[[plans.near.stages]]
+like = "slash"
+
+[[plans.near.stages]]
+like = "slide"
+sequence = "near_2"
+start = { way_ticks = 8, way_share = 2, blind_share = 1 }
+
+[[plans.near.stages]]
+like = "slash"
+
+[plans.near_landing]
+dash_effect = "none"
+stages = []
+like = "near"
+
+# It rushes further and further through its target, then falls.
+[plans.near_in_boost]
+dash_effect = "none"
+raises_dust = true
+range = "near"
+
+[[plans.near_in_boost.stages]]
+sequence = "near_6"
+turns = "always"
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_boost.stages]]
+turns = "always"
+glide = 0.95
+exits = [{ mark = "any" }]
+
+[[plans.near_in_boost.stages]]
+turns = "always"
+pitches = "always"
+pitch_damping = 0.5
+tilts = true
+flight = { speed = 40, gain = 2 }
+exits = [{ ticks = 60 }]
+
+[[plans.near_in_boost.stages]]
+sequence = "near_7"
+pitch_damping = 0.45
+tilts = true
+start = { falls = true }
+exits = [{ finished = true }]
+
+# It stays where it is while it draws its power.
+[plans.special]
+recovery = 1
+
+[[plans.special.stages]]
+sequence = "special_0"
+turns = "aims"
+turn_speed = "aim"
+glide = 0.95
+falls_when_free = true
+exits = [{ airborne = true, mark = "negative", over = "fall" }, { signal = 7 }]
+
+[[plans.special.stages]]
+turns = "aims"
+turn_speed = "aim"
+glide = 0.95
+falls_when_free = true
+start = { glow = "fade" }
+exits = [{ airborne = true, mark = "negative", over = "fall" }, { finished = true }]
+
+[plans.special_in_air]
+recovery = 1
+like = "special"
+
+# It throws blades all at once, which push it back.
+[plans.shot_charged]
+recovery = 8
+
+[[plans.shot_charged.stages]]
+sequence = "shot_9"
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+glide = 0.95
+keeps_ground = true
+exits = [{ mark = "positive" }]
+
+[[plans.shot_charged.stages]]
+tilts = true
+heading = "backwards"
+start = { fires = "shot_charged", thrust = -30, falls = true }
+damping = 0.95
+exits = [{ finished = true, stops = true }]
+
+[plans.shot_charged_in_air]
+recovery = 8
+like = "shot_charged"
+
+# Its other sword strikes on the spot, and throws a wave once it leaves the ground.
+[plans.near_mirrored]
+recovery = 1
+
+[[plans.near_mirrored.stages]]
+sequence = "near_3"
+turns = "aims"
+turn_speed = "aim"
+glide = 0.95
+falls_when_free = true
+exits = [{ airborne = true, mark = "negative", over = "fall" }, { finished = true }]
+
+[plans.near_landing_mirrored]
+recovery = 1
+like = "near_mirrored"
+
+[plans.near_in_step_mirrored]
+recovery = 1
+
+[[plans.near_in_step_mirrored.stages]]
+sequence = "near_8"
+turns = "aims"
+turn_speed = "aim"
+glide = 0.95
+start = { vertical_speed = 2 }
+falls_when_free = true
+exits = [{ airborne = true, mark = "negative", over = "fall" }, { finished = true }]
+
+[plans.near_in_air_mirrored]
+recovery = 1
+like = "near_in_step_mirrored"
+
+[plans.near_in_boost_mirrored]
+recovery = 1
+like = "near_in_step_mirrored"
+
+[plans.shot_charged_mirrored]
+recovery = 8
+
+[[plans.shot_charged_mirrored.stages]]
+sequence = "shot_10"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+exits = [{ mark = "positive" }]
+
+[[plans.shot_charged_mirrored.stages]]
+glide = 0.95
+start = { fires = "shot_charged" }
+exits = [{ finished = true }]
+
+[plans.shot_charged_in_air_mirrored]
+recovery = 8
+like = "shot_charged_mirrored"
+
+# The special button, pressed while it is busy, makes it change its sword once it is free.
+[extra]
+floating = { height = 10.0, swing = 6.0, roles = ["idle", "walk", "run", "stop"], turn = 2.109375, gain = 0.05 }
+# It vanishes in its step, and leaves dark dust on the floor.
+vanishing = { opacity = 0.5, opacities = { crystal = 0.4 }, loss = 0.1 }
+dark_steps = "dark_step"
+changes_side = true
+# The blade of each side, and the attacks that change the side.
+blades = { plain = [20], mirrored = [21], growth = 0.2, away_with = ["special", "special_in_air"] }
+# Its guard never breaks.
+holds_guard = true
+
+[plans.near_in_air]
+dash_effect = "none"
+raises_dust = true
+
+[plans.near_in_step]
+dash_effect = "none"
+raises_dust = true

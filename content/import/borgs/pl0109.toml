@@ -1,0 +1,366 @@
+# Its actions, by role.
+[actions]
+near = "planned_strike"
+near_in_step = "planned_strike"
+near_landing = "planned_strike"
+near_in_air = "planned_strike"
+near_in_boost = "planned_strike"
+special = "planned_special"
+special_in_air = "planned_special"
+
+# It rushes to its target with its claws ready, and strikes up to four times.
+[plans.near]
+range = "near"
+
+[[plans.near.stages]]
+sequence = "near_2"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near.stages]]
+name = "rush"
+turns = "always"
+damping = 0.95
+start = { driven = true, way_ticks = 20, way = "gap", way_share = 2.0, blind_share = 1.0 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 150 }, { blind = true }]
+
+[[plans.near.stages]]
+name = "strike"
+turns = "aims"
+damping = 0.95
+near_gap = 150
+near_damping = 0.5
+listens = true
+start = { driven = true, way_ticks = 20, way = "gap", way_share = 2.0, blind_share = 1.0 }
+exits = [
+    { link = "negative", pressed = true, times = 1, to = ["second"], stays = true },
+    { link = "negative", pressed = true, times = 2, to = ["third"], stays = true },
+    { link = "negative", pressed = true, times = 3, to = ["fourth"], stays = true },
+    { finished = true, over = "end" },
+]
+
+[[plans.near.stages]]
+name = "second"
+sequence = "near_3"
+turns = "always"
+damping = 0.95
+start = { takes_drive = true, way_ticks = 20, way = "gap", way_share = 2.0, blind_share = 1.0 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20, to = ["strike"] }, { gap = 150, to = ["strike"] }, { blind = true, to = ["strike"] }]
+
+[[plans.near.stages]]
+name = "third"
+sequence = "near_4"
+turns = "always"
+damping = 0.95
+start = { takes_drive = true, way_ticks = 20, way = "gap", way_share = 2.0, blind_share = 1.0 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20, to = ["strike"] }, { gap = 150, to = ["strike"] }, { blind = true, to = ["strike"] }]
+
+[[plans.near.stages]]
+name = "fourth"
+sequence = "near_5"
+turns = "always"
+damping = 0.95
+start = { takes_drive = true, way_ticks = 20, way = "gap", way_share = 2.0, blind_share = 1.0 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20, to = ["strike"] }, { gap = 150, to = ["strike"] }, { blind = true, to = ["strike"] }]
+
+[plans.near_in_step]
+range = "near"
+
+[[plans.near_in_step.stages]]
+sequence = "near_0"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+name = "rush"
+turns = "always"
+damping = 0.9
+start = { driven = true, way_ticks = 20, way = "gap", way_share = 2.0, blind_share = 1.0 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 150 }, { blind = true }]
+
+[[plans.near_in_step.stages]]
+name = "strike"
+turns = "aims"
+damping = 0.9
+near_gap = 150
+near_damping = 0.5
+listens = true
+start = { driven = true, way_ticks = 20, way = "gap", way_share = 2.0, blind_share = 1.0 }
+exits = [{ link = "negative", pressed = true, times = 1, to = ["second"], stays = true }, { finished = true, over = "end" }]
+
+[[plans.near_in_step.stages]]
+name = "second"
+sequence = "near_1"
+turns = "always"
+damping = 0.9
+start = { takes_drive = true, way_ticks = 20, way = "gap", way_share = 2.0, blind_share = 1.0 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20, to = ["strike"] }, { gap = 150, to = ["strike"] }, { blind = true, to = ["strike"] }]
+
+# A landing is followed by a long spin, which stops slowly.
+[plans.near_landing]
+range = "near"
+
+[[plans.near_landing.stages]]
+sequence = "near_11"
+turns = "always"
+start = { blend_ticks = 6, waits = true }
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_landing.stages]]
+turns = "always"
+damping = 0.95
+start = { driven = true, drives_late = true, speed = 30, effects = ["dash_dust"] }
+exits = [{ ticks = 120, repeated = true }]
+
+[[plans.near_landing.stages]]
+name = "stop"
+sequence = "near_12"
+damping = 0.9
+pace = { usual = 0.0 }
+exits = [{ speed = 1 }]
+
+[[plans.near_landing.stages]]
+damping = 0.9
+exits = [{ finished = true, over = "end" }]
+
+# In the air it dives at its target and falls as soon as it touches it.
+[plans.near_in_air]
+range = "near_in_air"
+recovery = 8
+
+[[plans.near_in_air.stages]]
+sequence = "near_6"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+flight = { speed = 30 }
+pace = { marked = 0.0, after_blending = true }
+start = { weighs = true }
+exits = [{ ticks = 20 }, { gap = 300 }]
+
+[[plans.near_in_air.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+damping = 0.5
+pace = { marked = 0.0 }
+exits = [{ blind = true }, { ticks = 10 }]
+
+[[plans.near_in_air.stages]]
+turns = "aims"
+pitches = "aims"
+tilts = true
+flight = { speed = 30, kept = 0.99 }
+exits = [
+    { touched = true, to = ["stop"] },
+    { drive = "negative", moves_at_once = true },
+    { finished = true, over = "end" },
+]
+
+[[plans.near_in_air.stages]]
+name = "fall"
+tilts = true
+heading = "kept"
+pitch_damping = 0.96
+damping = 0.99
+start = { falls = true }
+exits = [{ touched = true, to = ["stop"] }, { landed = true, mark = "negative", over = "land" }, { finished = true, over = "end" }]
+
+[[plans.near_in_air.stages]]
+name = "stop"
+tilts = true
+heading = "kept"
+pitch_damping = 0.96
+start = { speed = 0, vertical_speed = 0, falls = true }
+exits = [{ landed = true, mark = "negative", over = "land" }, { finished = true, over = "end" }]
+
+# Out of a boost it strikes on and on, as long as it touches something and the button is pressed.
+[plans.near_in_boost]
+range = "near_in_air"
+recovery = 1
+
+[[plans.near_in_boost.stages]]
+sequence = "near_7"
+turns = "always"
+pitches = "always"
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_boost.stages]]
+turns = "always"
+pitches = "always"
+flight = { speed = 30 }
+pace = { marked = 0.0 }
+exits = [{ ticks = 20 }, { gap = 150 }]
+
+[[plans.near_in_boost.stages]]
+name = "first"
+turns = "aims"
+pitches = "aims"
+damping = 0.95
+touch_holds_up = true
+listens = true
+exits = [
+    { link = "negative", pressed = true, touched = true, to = ["left"], stays = true },
+    { drive = "negative", to = ["fall_first"], moves_at_once = true },
+    { finished = true, over = "end", recovery = 0 },
+]
+
+[[plans.near_in_boost.stages]]
+name = "fall_first"
+heading = "kept"
+damping = 0.95
+touch_holds_up = true
+listens = true
+start = { falls = true }
+exits = [
+    { link = "negative", pressed = true, touched = true, to = ["left"], stays = true },
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, over = "end", recovery = 0 },
+]
+
+[[plans.near_in_boost.stages]]
+name = "left"
+sequence = "near_8"
+turns = "aims"
+pitches = "aims"
+heading = "kept"
+damping = 0.95
+touch_holds_up = true
+listens = true
+exits = [
+    { link = "negative", pressed = true, touched = true, to = ["right"], stays = true },
+    { drive = "negative", to = ["fall_left"], moves_at_once = true },
+    { finished = true, over = "end", recovery = 0 },
+]
+
+[[plans.near_in_boost.stages]]
+name = "fall_left"
+heading = "kept"
+damping = 0.95
+touch_holds_up = true
+listens = true
+start = { falls = true }
+exits = [
+    { link = "negative", pressed = true, touched = true, to = ["right"], stays = true },
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, over = "end", recovery = 0 },
+]
+
+[[plans.near_in_boost.stages]]
+name = "right"
+sequence = "near_7"
+turns = "aims"
+pitches = "aims"
+heading = "kept"
+damping = 0.95
+touch_holds_up = true
+listens = true
+exits = [
+    { link = "negative", pressed = true, touched = true, to = ["left"], stays = true },
+    { drive = "negative", to = ["fall_right"], moves_at_once = true },
+    { finished = true, over = "end", recovery = 0 },
+]
+
+[[plans.near_in_boost.stages]]
+name = "fall_right"
+heading = "kept"
+damping = 0.95
+touch_holds_up = true
+listens = true
+start = { falls = true }
+exits = [
+    { link = "negative", pressed = true, touched = true, to = ["left"], stays = true },
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, over = "end", recovery = 0 },
+]
+
+# It rushes to its target with all its blades.
+[plans.special]
+range = "special"
+
+[[plans.special.stages]]
+sequence = "near_9"
+turns = "always"
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special.stages]]
+turns = "always"
+damping = 0.95
+start = { driven = true, way_ticks = 20, way = "gap", way_share = 2.0, blind_share = 1.0 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 20 }, { gap = 150 }, { blind = true }]
+
+[[plans.special.stages]]
+turns = "aims"
+damping = 0.95
+near_gap = 150
+near_damping = 0.5
+start = { driven = true, way_ticks = 20, way = "gap", way_share = 2.0, blind_share = 1.0 }
+exits = [{ finished = true, over = "end" }]
+
+[plans.special_in_air]
+dash_effect = "boost_ring"
+range = "special_in_air"
+recovery = 8
+
+[[plans.special_in_air.stages]]
+sequence = "near_10"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.special_in_air.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+flight = { speed = 30 }
+pace = { marked = 0.0, after_blending = true }
+start = { weighs = true }
+exits = [{ ticks = 20 }, { gap = 200 }]
+
+[[plans.special_in_air.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+damping = 0.9
+pace = { marked = 0.0 }
+exits = [{ ticks = 1 }]
+
+[[plans.special_in_air.stages]]
+turns = "aims"
+pitches = "aims"
+tilts = true
+start = { falls = true }
+flight = { speed = 30, kept = 0.9 }
+exits = [{ drive = "negative", moves_at_once = true }, { finished = true, over = "end" }]
+
+[[plans.special_in_air.stages]]
+tilts = true
+heading = "kept"
+pitch_damping = 0.96
+damping = 0.9
+start = { falls = true }
+exits = [{ landed = true, mark = "negative", over = "land" }, { finished = true, over = "end" }]

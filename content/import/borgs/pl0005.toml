@@ -1,0 +1,149 @@
+based_on = "pl0009"
+
+# The actions that only it has, by role.
+[actions]
+special_charged = "planned_special"
+special_charged_in_air = "planned_special"
+
+[extra.closed_without]
+special = ["special"]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "hunting_slash", volleys = [[0x25, 0x26]] }
+shadow = { table = "placed_swing", volleys = [[3]] }
+
+# It vanishes and goes on where it went, or through the target it has just struck.
+[plans.special]
+dash_effect = "none"
+recovery = 0
+
+[[plans.special.stages]]
+name = "vanish"
+glide = 1
+start = { spends = "special" }
+pace = { usual = 0.0 }
+is_untouchable = true
+exits = [{ ticks = 4, struck = true, to = ["chase"] }, { ticks = 4, to = ["drift"] }]
+
+[[plans.special.stages]]
+name = "chase"
+pitches = "always"
+turn_speed = "at_once"
+heading = "target"
+start = { thrust = 88.888889, sound = 242 }
+damping = 0.9
+glow = "blink"
+is_hidden = true
+is_untouchable = true
+exits = [{ ticks = 1 }]
+
+[[plans.special.stages]]
+heading = "kept"
+damping = 0.9
+glow = "blink"
+is_hidden = true
+is_untouchable = true
+exits = [{ ticks = 15, to = ["fall"] }]
+
+[[plans.special.stages]]
+name = "drift"
+glide = 4.6
+start = { sound = 242 }
+glow = "blink"
+is_hidden = true
+is_untouchable = true
+exits = [{ ticks = 1 }]
+
+[[plans.special.stages]]
+glide = 0.9
+glow = "blink"
+is_hidden = true
+is_untouchable = true
+exits = [{ ticks = 15, landed = true }, { ticks = 15, to = ["fall"] }]
+
+[[plans.special.stages]]
+start = { clip = "idle", blend_ticks = 2, waits = true, speed = 0, vertical_speed = 0, falls = true, sound = 242, glow = "short_fade" }
+is_untouchable = true
+exits = [{ ticks = 2, over = "end" }]
+
+[[plans.special.stages]]
+name = "fall"
+start = { clip = "drop", blend_ticks = 2, waits = true, speed = 0, vertical_speed = 0, falls = true, sound = 242, glow = "short_fade" }
+is_untouchable = true
+exits = [{ ticks = 2, over = "end" }]
+
+[plans.special_in_air]
+recovery = 0
+like = "special"
+first = "vanish"
+
+# It vanishes, goes as a shadow through its target, and strikes all it meets.
+[plans.special_charged]
+range = "special"
+recovery = 4
+
+[[plans.special_charged.stages]]
+name = "draw"
+sequence = "special_0"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+start = { blend_ticks = 6, waits = true }
+pace = { blended = 0.0 }
+exits = [{ aimed = true, to = ["vanish"] }, { ticks = 60, to = ["vanish"] }]
+
+[[plans.special_charged.stages]]
+name = "draw_in_air"
+like = "draw"
+sequence = "special_2"
+start = { blend_ticks = 6, waits = true }
+
+[[plans.special_charged.stages]]
+name = "vanish"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+exits = [{ link = "any" }, { finished = true }]
+
+[[plans.special_charged.stages]]
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+glow = "blink"
+is_untouchable = true
+exits = [{ finished = true }]
+
+[[plans.special_charged.stages]]
+tilts = true
+start = { thrust = 100, gravity = 0, sound = 242 }
+trail = { name = "shadow", first_delay = 15 }
+damping = 0.95
+is_hidden = true
+is_untouchable = true
+passes_units = true
+exits = [{ ticks = 10, landed = true, to = ["appear"] }, { ticks = 10, to = ["appear_in_air"] }]
+
+[[plans.special_charged.stages]]
+name = "appear"
+sequence = "special_1"
+pitch_damping = 0.9
+tilts = true
+touch_camera = "attack_from_below"
+start = { speed = 0, vertical_speed = 0, falls = true, sound = 242, glow = "short_fade" }
+exits = [{ landed = true, mark = "negative", over = "land", recovery = 16 }, { finished = true, over = "end" }]
+
+[[plans.special_charged.stages]]
+name = "appear_in_air"
+like = "appear"
+sequence = "special_3"
+start = { speed = 0, vertical_speed = 0, falls = true, sound = 242, glow = "short_fade" }
+
+[plans.special_charged_in_air]
+range = "special"
+recovery = 4
+like = "special_charged"
+first = "draw_in_air"

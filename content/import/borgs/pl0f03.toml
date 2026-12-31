@@ -1,0 +1,5 @@
+based_on = "pl0f02"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "charge_beam", volleys = [[0xb]] }

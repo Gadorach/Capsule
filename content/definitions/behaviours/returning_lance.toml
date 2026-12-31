@@ -1,0 +1,123 @@
+# A weapon that swells and turns on itself as it flies, then comes back to its hand.
+# Each strike slows it and stops its turn for a while.
+# It comes back after some of them, when it meets a wall or the edge of the stage, or once it has flown enough.
+# `extra` gives how it turns and grows in a tick, its largest size, the strikes it can make, what each one leaves of its
+# speed and how long it rests then, the ticks of its flight and of its wait, its way back, and what is heard as it flies.
+first = "leaves"
+
+[phases.leaves]
+endures = ["strikes", "walls", "limits", "time", "pull"]
+
+[phases.leaves.enter]
+"own.strikes" = "0"
+"own.rest" = "0"
+
+[phases.leaves.transitions.now]
+to = "flies"
+when = "true"
+
+[phases.flies]
+endures = ["strikes", "walls", "limits", "time", "pull"]
+
+[phases.flies.tick]
+held_sound = "projectile.extra.held_sound"
+turn = "projectile.turn + vector(projectile.extra.spin, 0, 0)"
+size = "min(projectile.size + projectile.extra.growth, projectile.extra.largest)"
+
+[phases.flies.transitions.over]
+to = "waits"
+when = """
+projectile.has_met_wall || projectile.is_outside || projectile.is_swallowed
+    || projectile.ticks > projectile.extra.flight
+    || projectile.has_struck && own.strikes + 1 >= projectile.extra.strikes
+"""
+priority = 10
+
+[phases.flies.transitions.strikes]
+to = "rests"
+when = "projectile.has_struck"
+
+[phases.rests]
+endures = ["strikes", "walls", "limits", "time", "pull"]
+
+[phases.rests.enter]
+"own.strikes" = "own.strikes + 1"
+speed = "projectile.speed * projectile.extra.share"
+
+[phases.rests.tick]
+held_sound = "projectile.extra.held_sound"
+size = "min(projectile.size + projectile.extra.growth, projectile.extra.largest)"
+
+[phases.rests.transitions.over]
+to = "waits"
+when = """
+projectile.has_met_wall || projectile.is_outside || projectile.is_swallowed
+    || projectile.ticks > projectile.extra.flight
+    || projectile.has_struck && projectile.phase_ticks > 0 && own.strikes + 1 >= projectile.extra.strikes
+"""
+priority = 20
+
+[phases.rests.transitions.strikes]
+to = "rests"
+when = "projectile.has_struck && projectile.phase_ticks > 0"
+priority = 10
+
+[phases.rests.transitions.goes_on]
+to = "flies"
+when = "projectile.phase_ticks >= projectile.extra.rest"
+
+# It strikes no more, and keeps pointing away.
+[phases.waits]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.waits.enter]
+is_still = "true"
+swing = "\"\""
+speed = "0.0"
+turn = "vector(0, projectile.turn.y, 0)"
+"own.way" = "projectile.direction * -1.0"
+"own.rest" = "if projectile.has_struck { projectile.extra.rest } else { 1 }"
+
+[phases.waits.tick]
+size = """
+if projectile.phase_ticks >= own.rest { max(projectile.size - projectile.extra.shrinking, 1.0) } else { projectile.size }
+"""
+
+[phases.waits.transitions.over]
+to = "returns"
+when = "projectile.phase_ticks >= projectile.extra.wait"
+
+[phases.returns]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.returns.enter]
+speed = "projectile.extra.first_return"
+direction = "vector(-own.way.x, own.way.y, -own.way.z)"
+
+[phases.returns.tick]
+size = "max(projectile.size - projectile.extra.shrinking, 1.0)"
+"own.moves" = "projectile.phase_ticks > 0"
+speed = """
+if own.moves {
+    min(projectile.speed + projectile.extra.brake, projectile.extra.fastest_return)
+} else {
+    projectile.speed
+}
+"""
+"own.way" = """
+if own.moves {
+    turned_to(own.way, projectile.at_home(vector(0, 0, 0)) - projectile.position, projectile.extra.turn)
+} else {
+    own.way
+}
+"""
+position = "if own.moves { projectile.position + own.way * projectile.speed } else { projectile.position }"
+direction = "vector(-own.way.x, own.way.y, -own.way.z)"
+
+[phases.returns.transitions.home]
+to = "end"
+when = """
+projectile.is_over || projectile.phase_ticks > 0
+    && (projectile.at_home(vector(0, 0, 0)) - projectile.position).length
+        < min(projectile.speed + projectile.extra.brake, projectile.extra.fastest_return)
+"""

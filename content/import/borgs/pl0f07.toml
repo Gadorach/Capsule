@@ -1,0 +1,37 @@
+# Its body leans with the ground.
+support = [10.0, 10.0]
+# The machine never aims at it.
+escapes_minds = true
+
+# How it moves the parts of its body.
+routines = ["crawling_legs"]
+
+# What it shows besides its body.
+[parts]
+left_front_leg = { layout = "own_part", changes = { part = 1, joint = 1, translation = [13.62, -14.41, 14.41], rotation = [45.0, 22.5, 0.0], extra = { crawl = { side = 1.0, first = 22.5, way = 1.0, is_lifted = false, nearest = 22.5, farthest = 157.5, speed = 18.28125, lifting = 24.375, height = 90.0 } } } }
+right_front_leg = { layout = "own_part", changes = { part = 1, joint = 1, translation = [-13.62, -14.41, 14.41], rotation = [45.0, -157.5, 0.0], extra = { crawl = { side = -1.0, first = 157.5, way = -1.0, is_lifted = false, nearest = 22.5, farthest = 157.5, speed = 18.28125, lifting = 24.375, height = 90.0 } } } }
+left_back_leg = { layout = "own_part", changes = { part = 1, joint = 1, translation = [13.62, -14.41, -14.41], rotation = [45.0, 157.5, 0.0], extra = { crawl = { side = 1.0, first = 157.5, way = -1.0, is_lifted = true, nearest = 22.5, farthest = 157.5, speed = 18.28125, lifting = 24.375, height = 90.0 } } } }
+right_back_leg = { layout = "own_part", changes = { part = 1, joint = 1, translation = [-13.62, -14.41, -14.41], rotation = [45.0, -22.5, 0.0], extra = { crawl = { side = -1.0, first = 22.5, way = 1.0, is_lifted = false, nearest = 22.5, farthest = 157.5, speed = 18.28125, lifting = 24.375, height = 90.0 } } } }
+
+# Its actions, by role.
+[actions]
+shot = "gun_shot"
+shot_moving = "gun_shot"
+shot_in_air = "gun_shot"
+
+# Guns that turn to the target by themselves, and how the machines use them.
+
+# Guns that turn to the target by themselves.
+[guns.turret]
+shot = "shot"
+joints = [
+    { joint = 1, holder = 0, yaw = [-180.0, 180.0], pitch = [-45.0, 45.0], speed = 0.5 },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x7b]] }
+
+# What its actions read.
+[extra]
+gun = { aim_ticks = 20, waits_to_aim = false, changes = false, follows = true, shots = 1, held_shots = 1, reload = 0, rest = 40, recovery = 0 }

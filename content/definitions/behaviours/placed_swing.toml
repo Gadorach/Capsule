@@ -1,0 +1,54 @@
+# A swing that nothing shows, held by a joint of its unit or left at the place it appears at.
+# `extra` gives the ticks it strikes for after the first one, how many times it strikes, what is heard then, and whether
+# it stays where it appears.
+# It first waits for the ticks its unit has asked for.
+first = "starts"
+
+[phases.starts]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.starts.enter]
+is_still = "true"
+"own.wait" = "projectile.delay - unit.tempo"
+"own.waits" = "projectile.delay > 0.0"
+"own.left" = "if own.waits { projectile.extra.ticks } else { projectile.extra.ticks - unit.tempo }"
+"own.strikes" = "projectile.extra.strikes"
+"own.swing" = "projectile.swing"
+swing = "if own.waits { \"\" } else { own.swing }"
+
+[phases.starts.transitions.waits]
+to = "waits"
+when = "own.waits"
+priority = 10
+
+[phases.starts.transitions.strikes]
+to = "strikes"
+when = "true"
+
+[phases.waits]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.waits.tick]
+"own.wait" = "own.wait - unit.tempo"
+position = "if projectile.extra.stays { projectile.position } else { projectile.link_place }"
+
+[phases.waits.leave]
+swing = "own.swing"
+
+[phases.waits.transitions.ready]
+to = "strikes"
+when = "own.wait <= 0.0"
+
+[phases.strikes]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.strikes.tick]
+"own.strikes" = "if projectile.has_struck { own.strikes - 1 } else { own.strikes }"
+sound = "if projectile.has_struck && projectile.extra.sound >= 0 { projectile.extra.sound } else { () }"
+"own.left" = "own.left - unit.tempo"
+position = "if projectile.extra.stays { projectile.position } else { projectile.link_place }"
+direction = "if projectile.extra.stays { projectile.direction } else { forward(unit.facing) }"
+
+[phases.strikes.transitions.over]
+to = "end"
+when = "own.left < 0.0 || own.strikes < 1 || projectile.is_outside"

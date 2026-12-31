@@ -1,0 +1,30 @@
+# Two guns that shoot five times by themselves, turning a little to the target each time.
+[actions]
+shot = "planned_upper_shot"
+shot_in_air = "planned_upper_shot"
+
+[plans.shot]
+gun = "guns"
+covers_legs = true
+recovery = 8
+
+[[plans.shot.stages]]
+name = "shoot"
+sequence = "shot_1"
+start = { fires = "shot" }
+exits = [
+    { missed = true, lacks = "shot", to = ["empty"] },
+    { ticks = 5, times = 4, has = "shot", to = ["shoot"] },
+    { finished = true, ticks = 15, over = "end" },
+]
+
+[[plans.shot.stages]]
+name = "empty"
+start = { clip = "idle" }
+exits = [{ ticks = 4, times = 4, has = "shot", to = ["shoot"] }, { ticks = 4, over = "end" }]
+
+[plans.shot_in_air]
+like = "shot"
+gun = "guns"
+covers_legs = true
+recovery = 8

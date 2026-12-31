@@ -1,0 +1,16 @@
+[materials.0]
+colour_source = "vertex"
+is_lit = false
+
+[materials.1]
+colour_source = "vertex"
+is_lit = false
+
+[materials.2]
+colour_source = "vertex"
+is_lit = false
+
+[materials.3]
+colour_source = "vertex"
+is_lit = false
+added_layers = [{ texture = 3, coordinates = "reflection", placement = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0], wrap = ["clamp", "clamp"], target = "diffuse", colour = "add", alpha = "keep", amount = 0.85 }]

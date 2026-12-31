@@ -1,0 +1,28 @@
+# The light around a unit that something slows down.
+scene = { file = "efct00_mdl.arc" }
+keeps_axes = true
+spot = { joint = 1, counts_bulk = true, follows = true }
+
+[[pieces]]
+piece = 48
+any_turn = [true, false, true]
+shared_spin = { turn = 2.8125, axes = [0, 2] }
+sway = { from = 2.0, to = 3.0, ticks = 120.03 }
+
+[[pieces]]
+piece = 48
+any_turn = [true, false, true]
+shared_spin = { turn = 2.8125, axes = [0, 2] }
+sway = { from = 2.0, to = 3.0, ticks = 120.03 }
+
+[[pieces]]
+piece = 49
+facing = "upright"
+spin = [0.0, 0.0, -5.9985]
+sway = { from = 2.0, to = 3.0, ticks = 120.03 }
+
+[[pieces]]
+piece = 50
+facing = "upright"
+spin = [0.0, 0.0, -0.5]
+sway = { from = 2.0, to = 3.0, ticks = 120.03 }

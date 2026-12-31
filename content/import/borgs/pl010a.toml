@@ -1,0 +1,91 @@
+# What it shows besides its body.
+[parts]
+left_flying_hand = { layout = "arm_part", table = "returning_hands", record = 0x4 }
+right_flying_hand = { layout = "arm_part", table = "returning_hands", record = 0x5 }
+
+# Its actions, by role.
+[actions]
+shot = "planned_shot"
+shot_moving = "planned_shot"
+shot_in_air = "planned_shot"
+
+# It aims with its whole body, and what leaves its back pushes it back.
+[plans.shot]
+raises_dust = false
+recovery = 1
+
+[[plans.shot.stages]]
+sequence = "special_0"
+turns = "always"
+turn_speed = "aim"
+glide = 0.95
+keeps_ground = true
+exits = [{ link = "positive" }]
+
+[[plans.shot.stages]]
+heading = "back"
+start = { fires = "shot", speed = 20, acceleration = -0.3, vertical_speed = 10, falls = true }
+exits = [{ landed = true }, { finished = true, over = "end" }]
+
+[[plans.shot.stages]]
+heading = "back"
+damping = 0.1
+exits = [{ landed = true, mark = "negative" }, { finished = true }]
+
+[plans.shot_moving]
+recovery = 1
+like = "shot"
+
+[plans.shot_in_air]
+halves_tilt = true
+recovery = 1
+
+[[plans.shot_in_air.stages]]
+sequence = "special_1"
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+glide = 0.95
+keeps_ground = true
+exits = [{ link = "positive" }]
+
+[[plans.shot_in_air.stages]]
+pitch_damping = 0.9
+tilts = true
+heading = "back"
+start = { fires = "shot", speed = 20, acceleration = -0.3, vertical_speed = 10, falls = true }
+exits = [{ landed = true }, { finished = true, over = "end" }]
+
+[[plans.shot_in_air.stages]]
+pitch_damping = 0.9
+tilts = true
+heading = "back"
+damping = 0.1
+exits = [
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, landed = true, over = "land" },
+    { finished = true },
+]
+
+# It does not strike while its hands are away.
+[extra.closed_without]
+near = ["shot"]
+
+# What it shoots: the table of the disc, then the records of each shot in turn with the places they leave from.
+[projectiles]
+shot = { table = "returning_hand", volleys = [[[2, 4], [2, 5]]], sound = 0xdb, takes = [["left_flying_hand"], ["right_flying_hand"]], gives_back = true }
+slash_10 = { table = "flying_slash", volleys = [[0x0a]] }
+slash_11 = { table = "flying_slash", volleys = [[0x0b]] }
+slash_12 = { table = "flying_slash", volleys = [[0x0c]] }
+slash_13 = { table = "flying_slash", volleys = [[0x0d]] }
+slash_14 = { table = "flying_slash", volleys = [[0x0e]] }
+slash_15 = { table = "flying_slash", volleys = [[0x0f]] }
+
+[launches]
+slash_10 = { slash = 10 }
+slash_11 = { slash = 11 }
+slash_12 = { slash = 12 }
+slash_13 = { slash = 13 }
+slash_14 = { slash = 14 }
+slash_15 = { slash = 15 }

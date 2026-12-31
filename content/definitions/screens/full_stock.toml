@@ -1,0 +1,33 @@
+# What the player does with a reward there is no place for: make some, or leave it.
+
+name = { en = "Full box", fr = "Boîte pleine", de = "Volle Box", ja = "まんたんのボックス" }
+preview = { needs_game = true }
+uses = ["choice_menu", "stock_rules", "pieces", "missions"]
+
+[scenes]
+menu = { file = "story04_mdl.arc" }
+
+[values]
+# Screen where the player makes some place.
+garage = "garage"
+fade = 16
+title = { piece = 3, place = [0.0, 8.1627, -198.5] }
+# Abscissa of the gear, whose panel is wider than those of the other menus.
+gear = -31.6402
+# Choice that is chosen first, and once the garage has made no place.
+first = 0
+after_garage = 1
+
+[values.kinds.borgs]
+page = "main"
+choices = [
+    { act = "leave", piece = 4, place = [4.5, 0.0, -198.5], cursor = 0.0 },
+    { act = "tidy", piece = 5, place = [4.5, -7.5, -198.5], cursor = -7.5 },
+]
+
+[values.kinds.parts]
+page = "crystals"
+choices = [
+    { act = "leave", piece = 6, place = [4.5, 0.0, -198.5], cursor = 0.0 },
+    { act = "tidy", piece = 7, place = [4.5, -7.5, -198.5], cursor = -7.5 },
+]

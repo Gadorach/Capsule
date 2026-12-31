@@ -1,0 +1,6 @@
+# Dust behind the start of a quick step.
+keeps_unit_time = true
+
+[spot]
+is_on_floor = true
+counts_bulk = true

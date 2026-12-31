@@ -1,0 +1,77 @@
+# A beam that goes out along a turret once light has gathered at its muzzle, and strikes until it has faded.
+# `extra` gives the light and how long it gathers, the tilt of the beam without target, the limits of the one that goes
+# to its target, its lean, its length, how long it takes to grow and to fade, what flashes where it leaves, and what
+# flashes where it meets the stage.
+first = "gathers"
+
+[phases.gathers]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.gathers.enter]
+is_still = "true"
+opacity = "0.0"
+"own.wait" = "projectile.extra.wait.to_float()"
+"own.pitch" = """
+if projectile.has_target {
+    let target = projectile.in_home(projectile.target_point);
+    let pitch = -climb_angle(target.y, target.level.length);
+    max(min(pitch, projectile.extra.highest), projectile.extra.lowest)
+} else {
+    projectile.extra.pitch
+}
+"""
+"own.share" = "0.0"
+leaves = """
+[#{
+    name: projectile.extra.light,
+    direction: projectile.along_home(turned(vector(0, 0, 1), own.pitch, 0.0, projectile.extra.roll)),
+    height: projectile.along_home(turned(vector(0, 1, 0), own.pitch, 0.0, projectile.extra.roll)),
+    size: 1.0
+}]
+"""
+
+[phases.gathers.tick]
+"own.wait" = "own.wait - unit.tempo"
+position = "projectile.home"
+
+[phases.gathers.transitions.over]
+to = "shines"
+when = "own.wait <= unit.tempo"
+
+[phases.shines]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.shines.enter]
+opacity = "1.0"
+swing = "projectile.later_swing"
+strikes_along = "true"
+near_sound = "projectile.extra.sound"
+effect = "projectile.extra.departure"
+
+# It is stretched as fast as it is wide, then has its own length once it fades.
+[phases.shines.tick]
+"own.is_whole" = "projectile.phase_ticks >= projectile.extra.growth"
+"own.share" = "if own.is_whole { 1.0 } else { own.share + projectile.extra.width / projectile.extra.growth }"
+opacity = """
+if projectile.phase_ticks > projectile.extra.growth {
+    projectile.opacity - 1.0 / projectile.extra.fading
+} else {
+    1.0
+}
+"""
+direction = "projectile.along_home(turned(vector(0, 0, 1), own.pitch, 0.0, projectile.extra.roll))"
+height = "projectile.along_home(turned(vector(0, 1, 0), own.pitch, 0.0, projectile.extra.roll))"
+tail = "projectile.home"
+position = "projectile.home + projectile.direction * (projectile.extra.length * own.share)"
+leaves = """
+if projectile.phase_ticks == projectile.extra.growth {
+    let met = stage.crossing(projectile.tail, stage.cut(projectile.tail, projectile.position));
+    if met == () { [] } else { [#{ name: projectile.extra.flash, position: met.place }] }
+} else {
+    []
+}
+"""
+
+[phases.shines.transitions.over]
+to = "end"
+when = "projectile.phase_ticks > projectile.extra.growth + projectile.extra.fading"

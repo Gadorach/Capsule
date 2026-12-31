@@ -1,0 +1,102 @@
+# How a name is written with a grid of letters.
+
+# Scene and letters of the screen that uses it.
+scene = "names"
+messages = "messages"
+# Letters of the grid, a text for each page.
+table = "name_letters"
+field_of_view = 30
+ticks = 32
+far = -1500.0
+shade = 0.6274510
+turn = -1.40625
+whole_turn = 360
+# What asks for the name comes from the kind of name.
+title_place = [0.0, 355.0, -2495.0]
+parts = [
+    { piece = 0, place = [0.0, 0.0, -2500.0] },
+    { piece = 5, place = [0.0, -55.0, -2495.0] },
+    { piece = 7, place = [0.0, -425.0, -2490.0] },
+    { piece = 8, place = [-56.25, -425.0, -2489.0] },
+]
+# What each page of letters shows.
+pages = [
+    [{ piece = 9, place = [494.375, -425.0, -2489.0] }, { piece = 24, place = [0.0, -55.0, -2494.0] }],
+    [{ piece = 10, place = [494.375, -425.0, -2489.0] }, { piece = 25, place = [0.0, -55.0, -2494.0] }],
+    [{ piece = 11, place = [494.375, -425.0, -2489.0] }, { piece = 26, place = [0.0, -55.0, -2494.0] }],
+]
+# Buttons, up then down.
+hint_ticks = 30
+hints = [
+    { pieces = [12, 13], place = [-502.875, -425.0, -2488.0] },
+    { pieces = [14, 15], place = [-269.375, -425.0, -2488.0] },
+    { pieces = [17, 16], place = [-52.125, -425.0, -2488.0] },
+    { pieces = [18, 19], place = [165.125, -425.0, -2488.0] },
+    { pieces = [22, 23], place = [382.375, -425.0, -2488.0] },
+]
+
+[stars]
+piece = 1
+places = [[-760.0, 495.0, -2499.0], [760.0, 495.0, -2499.0], [-760.0, -495.0, -2499.0], [760.0, -495.0, -2499.0]]
+
+[caption]
+piece = 2
+place = [0.0, 480.0, -2495.0]
+jump = 24
+start = 10.0
+narrowing = 9.15
+top = 1.15
+wave = 0.15
+pulse = 0.0981748
+
+[prompt]
+place = [0.0, 295.0, -2494.0]
+# Ticks its lights take, and ticks of each of their frames.
+cycle = 150
+step = 15.0
+# Once the name is accepted.
+blink = 4
+blink_ticks = 30
+fade = 16
+
+[cursor]
+piece = 6
+place = [0.0, 0.0, -2493.0]
+columns = [-645.583, -558.458, -471.333, -384.208, -297.083, -177.083, -89.958, -2.833, 84.292, 171.417, 291.417, 378.542, 465.667, 552.792, 639.917]
+rows = [208.036, 119.911, 31.786, -56.339, -144.464, -232.589, -320.714]
+
+# The letter under the cursor.
+[letters]
+columns = [71, 102, 134, 165, 197, 239, 270, 302, 333, 365, 406, 437, 469, 500, 532]
+rows = [137, 166, 196, 225, 255, 285, 314]
+shift = [0, 0]
+size = 1.5
+advance = 22
+colour = 6
+
+[name]
+y = 90
+size = 1.25
+advance = 38
+colour = 5
+
+[caret]
+letter = "_"
+ticks = 30
+shown = 20
+
+# What asks for the name, what asks to accept it, its longest length, the place of its first letter,
+# and how many wide letters there is room for, a longer name being written smaller.
+[kinds.player]
+title = 27
+prompt = 28
+most_letters = 6
+x = 209
+room = 6.0
+
+[kinds.force]
+title = 3
+prompt = 4
+most_letters = 10
+x = 133
+room = 10.0

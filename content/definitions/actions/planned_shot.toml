@@ -1,0 +1,15 @@
+# An attack of the whole body that shoots, told as stages.
+based_on = "planned_strike"
+stance = "shooting"
+
+[enter]
+# What turned its upper body before goes away, unless this attack turns it.
+"memory.torso_share" = """
+let share = 0.5;
+for stage in memory.stages {
+    if stage.torso_reach > 0.0 {
+        share = 1.0;
+    }
+}
+share
+"""

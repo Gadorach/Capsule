@@ -1,0 +1,28 @@
+# Both fists leave while the unit rises.
+[plans.launched_fists]
+recovery = 1
+
+[[plans.launched_fists.stages]]
+sequence = "special_2"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+keeps_ground = true
+start = { vertical_speed = 4, gravity = 0 }
+exits = [{ mark = "positive" }]
+
+[[plans.launched_fists.stages]]
+heading = "back"
+tilts = true
+glide = 0.95
+keeps_ground = true
+pitch_damping = 0.9
+ground_damping = 0.1
+falls_when_free = true
+start = { fires = "shot_charged" }
+exits = [
+    { landed = true, mark = "negative", over = "land" },
+    { landed = true, finished = true, over = "land" },
+    { finished = true, over = "end" },
+]

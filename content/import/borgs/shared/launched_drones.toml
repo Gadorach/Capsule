@@ -1,0 +1,21 @@
+# The unit stops while five drones leave it one after the other.
+[plans.launched_drones]
+recovery = 8
+
+[[plans.launched_drones.stages]]
+sequence = "shot_0"
+stands = true
+start = { spends = "special" }
+exits = [{ missed = true, over = "end", recovery = 16 }, { blended = true }]
+
+[[plans.launched_drones.stages]]
+name = "launch"
+keeps_ground = true
+stands = true
+start = { fires = "drones" }
+exits = [{ ticks = 13, times = 4, to = ["launch"] }, { ticks = 13 }]
+
+[[plans.launched_drones.stages]]
+stands = true
+start = { clip = "idle", blend_ticks = 10, waits = true }
+exits = [{ blended = true, over = "end" }]

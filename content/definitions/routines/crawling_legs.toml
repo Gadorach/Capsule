@@ -1,0 +1,52 @@
+# Legs that sweep forwards on the ground and come back lifted, as long as the unit walks or is in the air.
+# `crawl` of a part gives the side of the leg, the angles it sweeps between, how fast it does so in a tick,
+# how high it is lifted, how fast it goes through the curve of its lift, and where it starts.
+
+[start]
+"memory.legs" = """
+let legs = #{};
+for name in borg.parts.keys() {
+    if borg.parts[name].contains("extra") && borg.parts[name].extra.contains("crawl") {
+        let crawl = borg.parts[name].extra.crawl;
+        legs[name] = #{ turn: crawl.first, speed: crawl.speed * crawl.way, phase: 0.0, is_lifted: crawl.is_lifted };
+    }
+}
+legs
+"""
+part_changes = "#{}"
+
+[tick]
+"memory.legs" = """
+let legs = memory.legs;
+let moves = unit.role == "walk" || unit.role == "run" || !unit.grounded;
+for name in if moves { legs.keys() } else { [] } {
+    let crawl = borg.parts[name].extra.crawl;
+    let leg = legs[name];
+    leg.turn += leg.speed * unit.tempo;
+    if leg.is_lifted {
+        leg.phase += crawl.lifting * unit.tempo;
+    }
+    if leg.turn > crawl.farthest {
+        leg.turn = crawl.farthest;
+        leg.speed = -crawl.speed;
+        leg.phase = 0.0;
+        leg.is_lifted = true;
+    } else if leg.turn < crawl.nearest {
+        leg.turn = crawl.nearest;
+        leg.speed = crawl.speed;
+        leg.is_lifted = false;
+    }
+    legs[name] = leg;
+}
+legs
+"""
+part_changes = """
+let changes = unit.part_changes;
+for name in memory.legs.keys() {
+    let part = borg.parts[name];
+    let leg = memory.legs[name];
+    let lift = if leg.is_lifted { max(sine(leg.phase), 0.0) * part.extra.crawl.height } else { 0.0 };
+    changes[name] = #{ rotation: [part.rotation[0] - lift, leg.turn * part.extra.crawl.side, 0.0] };
+}
+changes
+"""

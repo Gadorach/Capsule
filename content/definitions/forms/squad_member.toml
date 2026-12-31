@@ -1,0 +1,6 @@
+shows = ["borg", "colour"]
+fields = [
+    { at = "borg" },
+    { at = "colour", from = [{ values = { kind = "tables", id = "stock", at = "colours" } }], new = "normal" },
+    { at = "level", range = [0, 9], new = 0 },
+]

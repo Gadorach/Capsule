@@ -1,0 +1,34 @@
+# A piece that slows down, then shrinks where it is once something is in its way or its time is over.
+# `extra` gives how much its speed changes at each tick, for the fastest pieces.
+first = "flies"
+
+[phases.flies]
+endures = ["strikes", "walls", "limits", "time", "pull"]
+
+[phases.flies.enter]
+"own.share" = "0.5625 + 0.0625 * projectile.random(8)"
+speed = "projectile.speed * own.share"
+
+[phases.flies.tick]
+speed = "max(projectile.speed + projectile.extra.speeding * own.share, 0.05)"
+
+[phases.flies.transitions.over]
+to = "shrinks"
+when = """
+projectile.has_struck || projectile.has_met_wall || projectile.is_outside || projectile.is_swallowed
+    || projectile.is_over
+"""
+
+[phases.shrinks]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.shrinks.enter]
+is_still = "true"
+swing = "\"\""
+
+[phases.shrinks.tick]
+size = "projectile.size * 0.8"
+
+[phases.shrinks.transitions.gone]
+to = "end"
+when = "projectile.size < 0.001"

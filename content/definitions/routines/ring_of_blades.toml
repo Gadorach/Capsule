@@ -1,0 +1,90 @@
+# Blades around a ring on the back, one for each shot of an ammunition.
+# `ring` in `borg.extra` names the ammunition and the blades in the order they are taken, and gives the angles
+# in 65536ths of a turn. The ring turns by one place once a blade has left. Before the ammunition comes back,
+# the blades spring out again as the ring spins. The next blade goes to the hand that throws it.
+
+[start]
+"memory.ring" = """
+#{
+    shown: unit.ammunition[borg.extra.ring.ammunition], comes_back: false, moves: "", turned: 0.0, angle: 0.0,
+    ticks: 0.0, grown: 0.0, shrinks: false, length: 1.0, used: 0, step: 0, hand: (),
+}
+"""
+
+[tick]
+"memory.ring" = """
+let rule = borg.extra.ring;
+let ring = memory.ring;
+let count = unit.ammunition[rule.ammunition];
+let supply = unit.supplies[rule.ammunition];
+let left = if count == 0 { supply.reload_ticks - unit.reloads[rule.ammunition] } else { 0.0 };
+if ring.shown == 0 && left <= 0.0 {
+    ring.comes_back = false;
+    ring.shown = count;
+}
+if ring.moves == "turns" {
+    let step = rule.turning * unit.tempo;
+    ring.turned += step;
+    if ring.turned > rule.place {
+        ring.moves = "";
+        step -= ring.turned - rule.place;
+    }
+    ring.angle -= step;
+} else if ring.moves == "springs" {
+    ring.ticks -= unit.tempo;
+    if ring.ticks <= 0.0 {
+        ring.moves = "";
+        ring.angle = 0.0;
+        ring.length = 1.0;
+    } else {
+        ring.angle += rule.spinning * unit.tempo;
+        if !ring.shrinks && ring.grown >= rule.growing_ticks {
+            ring.length = rule.longest;
+            ring.shrinks = true;
+        }
+        let change = if ring.shrinks { -rule.shrinking } else { rule.growing };
+        ring.length += change * unit.tempo;
+        ring.grown += unit.tempo;
+    }
+}
+if ring.shown == 0 && left <= rule.returning_ticks && !ring.comes_back {
+    let late = rule.returning_ticks - left;
+    ring.moves = "springs";
+    ring.shrinks = false;
+    ring.ticks = rule.springing_ticks - late;
+    ring.angle += rule.spinning * late;
+    ring.comes_back = true;
+    ring.length = rule.growing * late;
+    ring.grown = late;
+}
+if count != ring.shown {
+    ring.shown = count;
+    ring.moves = "turns";
+    ring.turned = 0.0;
+}
+let used = supply.maximum - count;
+if used != ring.used || unit.weapon == 0 && unit.equipment == 0 {
+    ring.step = 0;
+}
+ring.used = used;
+let steps = rule.hands;
+while ring.step < steps.len() && unit.weapon == steps[ring.step].weapon && unit.equipment == steps[ring.step].equipment {
+    ring.step += 1;
+}
+ring.hand = if ring.step == 0 { () } else { steps[ring.step - 1].joint };
+ring
+"""
+part_changes = """
+let ring = memory.ring;
+let changes = unit.part_changes;
+for (name, number) in borg.extra.ring.blades {
+    changes[name] = if number < ring.used && !ring.comes_back {
+        #{ size: 0.0 }
+    } else if number == ring.used && ring.hand != () && ring.hand >= 0 {
+        #{ joint: ring.hand, translation: [0.0, 0.0, 0.0], rotation: [0.0, 0.0, 0.0], size: [1.0, 1.0, ring.length] }
+    } else {
+        #{ joint_rotation: [0.0, 0.0, ring.angle * 360.0 / 65536.0], size: [1.0, 1.0, ring.length] }
+    };
+}
+changes
+"""

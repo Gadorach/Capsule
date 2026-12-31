@@ -1,0 +1,188 @@
+# A wire that goes through each place where its unit has shot it, until it is called back: then it is thrown and pulls
+# what it strikes back from place to place, or it pulls its unit itself when nothing says how it is thrown.
+# `extra` gives what stands where the wire starts and how it is turned, how high the wire is above the floor, how many
+# times it bends at most, how it is thrown, for how long it flies and what swing it strikes with, how it spins, what it
+# winds up in a tick, how near it brings what it pulls to each place, how long it pulls a prey without getting there and
+# anyone without moving them, the ammunition it gives back, and what is heard.
+# The `part` of what it throws is the one of the body of its unit that is not there as long as the wire is.
+sees_units = true
+first = "laid"
+
+# Nothing is seen at the end of the wire as long as the unit holds it.
+[phases.laid]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.laid.enter]
+is_still = "true"
+"unit.loses" = "if projectile.extra.contains(\"push\") { projectile.extra.push.part } else { \"\" }"
+swing = "\"\""
+opacity = "0.0"
+"own.home" = "projectile.home"
+"own.height" = "stage.floor(own.home, 0.0) + projectile.extra.clearance * projectile.scale"
+link_place = "stage.inside(vector(own.home.x, max(own.home.y, own.height), own.home.z))"
+leaves = """
+let direction = forward(unit.facing + projectile.extra.post_turn);
+[#{ name: projectile.extra.post, position: projectile.link_place, direction: direction }]
+"""
+
+[phases.laid.tick]
+position = "projectile.home"
+"own.height" = "stage.floor(projectile.position, 0.0) + projectile.extra.clearance * projectile.scale"
+link_points = """
+let bends = projectile.link_points;
+let place = projectile.position;
+if projectile.is_renewed && bends.len() < projectile.extra.bends {
+    bends.push(stage.inside(vector(place.x, max(place.y, own.height), place.z)));
+}
+bends
+"""
+held_sound = "projectile.extra.held_sound"
+restarted_sound = "if projectile.is_renewed { projectile.extra.held_sound }"
+
+[phases.laid.transitions.thrown]
+to = "flies"
+when = "projectile.is_called && projectile.extra.contains(\"push\")"
+
+[phases.laid.transitions.climbed]
+to = "pulls"
+when = "projectile.is_called && !(projectile.extra.contains(\"push\"))"
+
+[phases.flies]
+endures = ["strikes", "walls", "limits", "time", "health", "pull"]
+
+[phases.flies.enter]
+"own.push" = "projectile.extra.push"
+position = "projectile.owner.at_joint(own.push.joint, vector(own.push.offset))"
+"own.axis" = """
+projectile.owner.at_joint(own.push.joint, vector(own.push.offset) + vector(own.push.axis)) - projectile.position
+"""
+height = """
+projectile.owner.at_joint(own.push.joint, vector(own.push.offset) + vector(0, 1, 0)) - projectile.position
+"""
+"own.way" = "unit.aim_point - projectile.position"
+"own.aims" = """
+unit.has_target && dot(own.axis.normalized, own.way.normalized) >= cosine(projectile.extra.aim_angle)
+"""
+direction = "if own.aims { own.way } else { own.axis.level }"
+follows = "own.aims"
+opacity = "1.0"
+swing = "projectile.extra.swing"
+spends = """
+let left = [];
+for number in 0..unit.ammunition[projectile.extra.ammunition] {
+    left.push(projectile.extra.ammunition);
+}
+left
+"""
+
+[phases.flies.tick]
+is_still = "false"
+turn = "projectile.turn + vector(0.0, 0.0, projectile.extra.spin)"
+
+[phases.flies.transitions.catches]
+to = "pulls"
+when = "projectile.struck_unit != () && projectile.struck_unit.weight < rules.immovable_weight"
+priority = 10
+
+[phases.flies.transitions.over]
+to = "loosed"
+when = """
+projectile.has_struck || projectile.has_met_wall || projectile.is_outside || projectile.is_swallowed
+    || projectile.phase_ticks >= projectile.extra.flight
+"""
+
+[phases.pulls]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.pulls.enter]
+is_still = "true"
+swing = "\"\""
+"own.climbs" = "!(projectile.extra.contains(\"push\"))"
+grips = "!own.climbs"
+"own.waits" = "0"
+"own.stuck" = "0"
+"own.is_back" = "false"
+
+[phases.pulls.tick]
+"own.pulled" = "if own.climbs { projectile.owner } else { projectile.held }"
+position = "if own.climbs { projectile.home } else { projectile.held_place }"
+held_sound = "projectile.extra.held_sound"
+"own.stuck" = "if own.pulled.last_movement.length <= projectile.extra.stir * projectile.scale { own.stuck + 1 } else { 0 }"
+"own.places" = "[projectile.link_place] + projectile.link_points"
+"own.way" = "own.places[own.places.len() - 1] - projectile.position"
+"own.arrives" = "own.way.length <= projectile.extra.near * projectile.scale"
+"own.is_back" = "own.arrives && own.places.len() == 1"
+"own.waits" = "if own.arrives { 0 } else { own.waits + 1 }"
+regains = "if own.climbs && own.arrives { [projectile.extra.ammunition] } else { [] }"
+restarted_sound = "if own.arrives && !own.is_back { projectile.extra.held_sound }"
+# What it pulls takes off once it is pulled high enough, and does not fall as long as it goes up if it is in the air.
+# A slowed unit is pulled more slowly.
+pushes = """
+let held = own.pulled;
+let near = projectile.extra.near * projectile.scale;
+let step = if own.way.length > 2.0 * near {
+    projectile.extra.pull * projectile.scale * (if held.conditions.contains("slowed") { held.tempo } else { 1.0 })
+} else {
+    own.way.length
+};
+let way = own.way.normalized;
+let lifts = if held.grounded { way.y >= 0.5 && abs(own.way.y) >= near } else { way.y > 0.0 };
+let rise = if held.grounded { 0.0 } else { max(held.vertical_speed, 0.0) };
+if own.is_back || way.length == 0.0 {
+    []
+} else {
+    [#{ unit: held, by: way * step, lifts: lifts, vertical_speed: if lifts { rise } }]
+}
+"""
+link_points = """
+if own.arrives && own.places.len() > 1 { own.places.extract(1, own.places.len() - 2) } else { projectile.link_points }
+"""
+
+[phases.pulls.transitions.back]
+to = "arrives"
+when = "own.is_back"
+priority = 10
+
+[phases.pulls.transitions.over]
+to = "loosed"
+when = """
+let pulled = if own.climbs { projectile.owner } else { projectile.held };
+let is_free = if own.climbs { !pulled.is_fighting || pulled.is_nowhere } else { !pulled.can_be_held };
+is_free || own.stuck >= projectile.extra.still_ticks
+    || projectile.extra.contains("ticks") && own.waits >= projectile.extra.ticks
+"""
+
+[phases.arrives]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.arrives.enter]
+"unit.regains" = "if projectile.extra.contains(\"push\") { projectile.extra.push.part } else { \"\" }"
+sound = "projectile.extra.end_sound"
+regains = """
+let shots = [];
+for shot in 0..unit.supplies[projectile.extra.ammunition].maximum {
+    shots.push(projectile.extra.ammunition);
+}
+shots
+"""
+
+[phases.arrives.transitions.now]
+to = "end"
+when = "true"
+
+[phases.loosed]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.loosed.enter]
+"unit.regains" = "if projectile.extra.contains(\"push\") { projectile.extra.push.part } else { \"\" }"
+regains = """
+let shots = [];
+for shot in 0..unit.supplies[projectile.extra.ammunition].maximum {
+    shots.push(projectile.extra.ammunition);
+}
+shots
+"""
+
+[phases.loosed.transitions.now]
+to = "end"
+when = "true"

@@ -1,0 +1,76 @@
+based_on = ["demon_wing_strikes", "demon_wing_shot"]
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "clear_joint_part", table = "demon_wing_parts", record = 0x1 }
+
+[actions]
+shot_charged = "planned_shot"
+shot_charged_in_air = "planned_shot"
+
+# It strikes from any distance instead of using what it could shoot with, unless its button has been held long enough.
+[extra]
+always_closed = ["shot"]
+
+# It rushes through its target.
+[[plans.near_in_boost.stages]]
+sequence = "near_5"
+turns = "always"
+pitches = "always"
+tilts = true
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_boost.stages]]
+turns = "always"
+heading = "target"
+pitches = "always"
+tilts = true
+flight = { speed = 30 }
+exits = [{ ticks = 30 }, { touched_ticks = 20 }]
+
+[[plans.near_in_boost.stages]]
+pitch_damping = 0.9
+tilts = true
+exits = [{ looped = true }]
+
+[[plans.near_in_boost.stages]]
+sequence = "near_6"
+pitch_damping = 0.9
+tilts = true
+damping = 0.95
+exits = [{ finished = true }]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "waiting_blade", volleys = [[[2, 0], [2, 1], [2, 2]], [[2, 3], [2, 4], [2, 5]], [[2, 6], [2, 7], [2, 0]], [[2, 1], [2, 2], [2, 3]], [[2, 4], [2, 5], [2, 6]], [[2, 7], [2, 0], [2, 1]], [[2, 2], [2, 3], [2, 4]], [[2, 5], [2, 6], [2, 7]]], is_free = true }
+blade = { table = "hunting_blade", volleys = [[1]] }
+
+# What its sequences launch at a moment of their own, by the number they give it.
+[launches]
+blade = { call = 3 }
+shot = { call = 4 }
+
+# It turns and tilts to its target all along, and its sequence launches what it throws.
+[plans.shot]
+raises_dust = false
+recovery = 0
+
+[[plans.shot.stages]]
+sequence = "special_0"
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+glide = 0.95
+exits = [{ finished = true, stops = true, over = "fall" }]
+
+[plans.shot_charged]
+raises_dust = false
+recovery = 0
+like = "shot"
+
+[plans.shot_charged_in_air]
+recovery = 0
+like = "shot"

@@ -1,0 +1,70 @@
+# Its rotors turn.
+routines = ["turning_joints"]
+
+# What it shows besides its body.
+[parts]
+bomb = { layout = "joint_part", table = "helicopter_bombs", record = 0x0, changes = { drawn = { growth = 0.1, returns = { loaded = "special" } } } }
+second_bomb = { layout = "joint_part", table = "helicopter_bombs", record = 0x1, changes = { drawn = { growth = 0.1, returns = { loaded = "special" } } } }
+hull = { layout = "joint_part", table = "helicopter_parts", record = 0x0 }
+
+# Its actions, by role.
+[actions]
+shot = "sliding_gun_shot"
+shot_moving = "sliding_gun_shot"
+shot_in_air = "sliding_gun_shot"
+special = "planned_special"
+special_in_air = "planned_special"
+special_charged = "planned_upper_shot"
+special_charged_in_air = "planned_upper_shot"
+
+# Guns that turn to the target by themselves.
+[guns.nose]
+shot = "shot"
+joints = [
+    { joint = 8, holder = 1, yaw = [0.0, 0.0], pitch = [-45.0, 90.0], speed = 0.2 },
+]
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "object", volleys = [[0x12], [0x13]] }
+special = { table = "helicopter_bomb", volleys = [[[0, 0], [0, 1]]], takes = [["bomb"], ["second_bomb"]] }
+special_charged = { table = "helicopter_hook", volleys = [[[0, 0]]], is_free = true, takes = [["hull"]] }
+
+# What its actions and its routines read.
+[extra]
+turning_joints = { 6 = { by = [0.0, 0.0, 11.25] }, 7 = { by = [0.0, 0.0, 11.25] }, 9 = { by = [0.0, 69.0106, 0.0] } }
+gun = { aim_ticks = 16, waits_to_aim = false, changes = false, follows = false, shots = 2, held_shots = 20, reload = 4, rest = 30, recovery = 0, slides = { run_share = 0.6, gain = 0.2, damping = 0.9 } }
+
+# It turns to its target as it goes on, then lets both of its bombs go.
+[plans.special]
+raises_dust = false
+keeps_speed = true
+
+[[plans.special.stages]]
+turns = "always"
+turn_speed = "aim"
+heading = "kept"
+limited = true
+start = { acceleration = 0, gravity = 0 }
+exits = [{ aimed = true }, { ticks = 21 }]
+
+[[plans.special.stages]]
+heading = "kept"
+limited = true
+start = { fires = "special" }
+exits = [{ ticks = 30, over = "fall" }]
+
+[plans.special_in_air]
+like = "special"
+keeps_speed = true
+
+# It lets its hull down as it goes on its way, unless it has not come back yet.
+[[plans.special_charged.stages]]
+exits = [{ ticks = 1 }]
+
+[[plans.special_charged.stages]]
+start = { fires = "special_charged" }
+exits = [{ missed = true, recovery = 10 }, { ticks = 15 }]
+
+[plans.special_charged_in_air]
+like = "special_charged"

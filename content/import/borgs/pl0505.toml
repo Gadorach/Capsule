@@ -1,0 +1,59 @@
+# Its actions, by role.
+[actions]
+fuse = "fuse_in_silence"
+shot = "gun_shot"
+shot_moving = "gun_shot"
+shot_in_air = "gun_shot"
+special = "planned_upper_shot"
+special_moving = "planned_upper_shot"
+special_in_air = "planned_upper_shot"
+
+# Guns that turn to the target by themselves.
+[guns.mouth]
+shot = "shot"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x67, 0x68]] }
+special = { table = "breath_of_flames", volleys = [[16]], ammunition = "special" }
+
+# What its actions read.
+[extra]
+flight_damping = 0.9
+gun = { aim_ticks = 0, waits_to_aim = false, changes = false, follows = false, shots = 1, held_shots = 1, reload = 0, rest = 6, recovery = 12 }
+
+# It opens its mouth, breathes, and closes it, without moving.
+[plans.special]
+recovery = 12
+
+[[plans.special.stages]]
+stands = true
+nods = { to = -45, step = 3.7463 }
+exits = [{ ticks = 12 }]
+
+[[plans.special.stages]]
+stands = true
+start = { fires = "special" }
+exits = [{ ticks = 30 }]
+
+[[plans.special.stages]]
+stands = true
+exits = [{ ticks = 10 }]
+
+[[plans.special.stages]]
+stands = true
+nods = { to = 0, step = 2.2467 }
+exits = [{ ticks = 21 }]
+
+[plans.special_moving]
+like = "special"
+recovery = 12
+
+[plans.special_in_air]
+like = "special"
+recovery = 12
+
+# Where it goes to become one with the other half of the dragon, which it moves then.
+[fusion]
+leads = true
+place = { heights = 0.4, lift = 2088, ahead = 1638, faces_target = true }

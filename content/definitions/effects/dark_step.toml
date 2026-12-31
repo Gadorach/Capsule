@@ -1,0 +1,8 @@
+# Dark dust left under a unit.
+keeps_unit_time = true
+has_any_heading = true
+again = { ticks = 13.0, distance = 100.0 }
+
+[spot]
+is_on_floor = true
+counts_bulk = true

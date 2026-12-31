@@ -1,0 +1,9 @@
+# What a unit throws when no wire holds it, and which another thing of its unit that is there does in its place.
+# `extra` gives the name of this other thing and how it spins.
+first = "flies"
+
+[phases.flies.enter]
+is_gone = "projectile.extra.tied in unit.launched"
+
+[phases.flies.tick]
+turn = "projectile.turn + vector(0.0, 0.0, projectile.extra.spin)"

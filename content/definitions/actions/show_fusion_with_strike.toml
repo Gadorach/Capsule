@@ -1,0 +1,12 @@
+# The borg two units have become shows itself with one of its strikes, for two seconds at most.
+based_on = "show_fusion"
+
+[enter]
+"memory.pose" = "\"near_2\""
+camera = "\"gathering\""
+
+[transitions.fall]
+when = "(unit.sequence_finished || unit.ticks >= 120) && !unit.grounded"
+
+[transitions.stand]
+when = "unit.sequence_finished || unit.ticks >= 120"

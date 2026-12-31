@@ -1,0 +1,28 @@
+# A double that stands beside the unit and does all that it does.
+# `double` in `borg.extra` gives the attack that calls it and the stage of this attack where it comes, the ticks it takes,
+# the joint it leaves along its first axis, how far it stands for a unit of the usual size, and how little it is seen
+# through as it comes.
+# A unit that is thrown loses it.
+
+[start]
+double = "()"
+"memory.double_ticks" = "0.0"
+
+[tick]
+"memory.double_ticks" = """
+let rule = borg.extra.double;
+if unit.role.starts_with(rule.attack) && memory.stage.name == rule.stage { memory.double_ticks + unit.tempo } else { 0.0 }
+"""
+double = """
+let rule = borg.extra.double;
+let ticks = memory.double_ticks;
+if unit.stance == "hurt" && !unit.grounded {
+    ()
+} else if ticks > 0.0 {
+    let left = max(rule.ticks - ticks, 0.0) / rule.ticks;
+    let away = vector(rule.distance * cosine(90.0 * left), 0.0, 0.0);
+    #{ away: unit.along_joint(rule.joint, away), opacity: if ticks > rule.ticks { 1.0 } else { rule.opacity } }
+} else if unit.double != () {
+    #{ away: unit.double.away.normalized * rule.distance * borg.body.scale, opacity: 1.0 }
+}
+"""

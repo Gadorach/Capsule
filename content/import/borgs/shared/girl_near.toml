@@ -1,0 +1,186 @@
+# How the girls strike.
+[actions]
+near = "planned_strike"
+near_in_step = "planned_strike"
+near_landing = "planned_strike"
+near_in_air = "planned_strike"
+near_in_boost = "planned_strike"
+
+# The sequences whose place changes from a girl to another.
+[attacks]
+strike_in_air = "near_4"
+strike_in_air_again = "near_5"
+strike_in_step = "near_5"
+strike_in_step_again = "near_6"
+strike_in_boost = "near_7"
+strike_landing = "near_8"
+
+# It turns to its target, slides to it and slashes, up to three times.
+[plans.near]
+range = "near"
+
+[[plans.near.stages]]
+turns = "always"
+pace = { usual = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near.stages]]
+sequence = "near_0"
+turns = "always"
+start = { way_ticks = 20, takes_drive = true, blind_share = 0 }
+damping = 0.95
+exits = [{ blind = true }, { ticks = 20 }, { reach = 200 }]
+
+[[plans.near.stages]]
+name = "slash"
+sequence = "near_1"
+turns = "aims"
+start = { speed_share = 0.5, way_ticks = 20, driven = true, after_blending = true, blind_share = 0 }
+damping = 0.95
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "end" }]
+
+[[plans.near.stages]]
+like = "slash"
+sequence = "near_2"
+start = { way_ticks = 20, driven = true, after_blending = true, blind_share = 0 }
+
+[[plans.near.stages]]
+like = "slash"
+sequence = "near_3"
+start = { way_ticks = 20, driven = true, after_blending = true, blind_share = 0 }
+
+# It goes on where it went, then to its target.
+[plans.near_in_step]
+range = "near"
+follows_way = true
+
+[[plans.near_in_step.stages]]
+sequence = "strike_in_step"
+turns = "always"
+glide = 0.98
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+turns = "always"
+start = { way_ticks = 30, way = "farthest" }
+exits = [{ ticks = 30 }, { reach = 200 }, { touched = true }]
+
+[[plans.near_in_step.stages]]
+name = "slash"
+turns = "aims"
+damping = 0.95
+listens = true
+exits = [{ pressed = true, link = "negative", stays = true }, { finished = true, over = "end" }]
+
+[[plans.near_in_step.stages]]
+like = "slash"
+sequence = "strike_in_step_again"
+start = { way_ticks = 20, driven = true, blind_share = 1 }
+
+[plans.near_landing]
+range = "near"
+
+[[plans.near_landing.stages]]
+sequence = "strike_landing"
+turns = "always"
+pace = { usual = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_landing.stages]]
+turns = "always"
+start = { way_ticks = 20, way = "farthest" }
+damping = 0.95
+pace = { marked = 0.0 }
+exits = [{ ticks = 20 }, { reach = 150 }, { touched = true }]
+
+[[plans.near_landing.stages]]
+start = { loses_target = true }
+damping = 0.9
+exits = [{ finished = true }]
+
+# It flies straight to its target and goes through it.
+[plans.near_in_air]
+raises_dust = true
+range = "near_in_air"
+recovery = 1
+
+[[plans.near_in_air.stages]]
+sequence = "strike_in_air"
+turns = "always"
+pitches = "always"
+glide = 0.95
+pace = { blended = 0.0 }
+exits = [{ blind = true, to = ["alone"] }, { aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_air.stages]]
+name = "fly"
+turns = "always"
+heading = "target"
+pitches = "always"
+flight = { speed = 30 }
+pace = { blended = 0.0 }
+exits = [{ ticks = 20, to = ["strike"] }, { gap = 150, to = ["strike"] }]
+
+[[plans.near_in_air.stages]]
+name = "strike"
+heading = "kept"
+start = { way_ticks = 20, way = "gap", way_share = 2.5, driven = true, blind_share = 1 }
+damping = 0.95
+falls_when_free = true
+cuts_rise = true
+listens = true
+exits = [
+    { pressed = true, link = "negative", blind = true, to = ["again_alone"], stays = true },
+    { pressed = true, link = "negative", to = ["again"], stays = true },
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, over = "fall", recovery = 0 },
+]
+
+[[plans.near_in_air.stages]]
+name = "alone"
+like = "strike"
+start = { falls = true, way_ticks = 20, driven = true, blind_share = 1 }
+
+[[plans.near_in_air.stages]]
+name = "again"
+like = "fly"
+sequence = "strike_in_air_again"
+
+# Without a target it stops instead of flying.
+[[plans.near_in_air.stages]]
+name = "again_alone"
+sequence = "strike_in_air_again"
+start = { speed = 0, vertical_speed = 0, falls = true }
+pace = { blended = 0.0 }
+exits = [{ ticks = 1, to = ["alone"] }]
+
+[plans.near_in_boost]
+range = "near_in_air"
+follows_way = true
+recovery = 1
+
+[[plans.near_in_boost.stages]]
+sequence = "strike_in_boost"
+turns = "always"
+pitches = "always"
+glide = 0.98
+pace = { blended = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_boost.stages]]
+turns = "always"
+heading = "target"
+pitches = "always"
+flight = { speed = 30 }
+pace = { marked = 0.0, after_blending = true }
+exits = [{ ticks = 30 }, { gap = 150 }, { touched = true }]
+
+[[plans.near_in_boost.stages]]
+damping = 0.9
+falls_when_free = true
+cuts_rise = true
+exits = [
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, over = "fall", recovery = 0 },
+]

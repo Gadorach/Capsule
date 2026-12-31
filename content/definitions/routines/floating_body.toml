@@ -1,0 +1,43 @@
+# A body that floats above its place, and may bob.
+# `borg.extra.floating` gives its height, and for one that bobs how far it does, how far its wave goes in a tick in degrees
+# and how much of it comes or goes at each tick. It bobs all the time, during the actions of some `roles`, or while the
+# equipment number of its sequences is not 0, each new one starting the wave again and the `still` one ending it at once.
+# Whatever moves the body sideways goes on doing so.
+
+[start]
+"memory.floating" = "#{ share: 0.0, angle: 0.0, number: 0 }"
+
+[tick]
+"memory.floating" = """
+let rule = borg.extra.floating;
+let floating = memory.floating;
+if rule.contains("swing") {
+    let bobs = !rule.contains("roles") || rule.roles.contains(unit.role);
+    if rule.contains("still") {
+        let number = unit.equipment;
+        bobs = number != 0 && number != rule.still;
+        if number != floating.number {
+            floating.number = number;
+            floating.angle = 0.0;
+        }
+        if number == rule.still {
+            floating.share = 0.0;
+        }
+    }
+    if bobs {
+        floating.share = min(floating.share + rule.gain * unit.tempo, 1.0);
+        floating.angle = (floating.angle + rule.turn * unit.tempo) % 360.0;
+    } else {
+        floating.share = max(floating.share - rule.gain * unit.tempo, 0.0);
+    }
+}
+floating
+"""
+joint_shifts = """
+let rule = borg.extra.floating;
+let wave = if rule.contains("swing") { rule.swing * memory.floating.share * sine(memory.floating.angle) } else { 0.0 };
+let shifts = unit.joint_shifts;
+let shift = if "1" in shifts { shifts["1"] } else { [0.0, 0.0, 0.0] };
+shifts["1"] = [shift[0], rule.height + wave, shift[2]];
+shifts
+"""

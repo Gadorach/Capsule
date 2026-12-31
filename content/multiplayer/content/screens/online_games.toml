@@ -1,0 +1,14 @@
+# The first screen of a game that a party plays, which is also there instead of the main menu: it opens what the first of the
+# party has chosen, then sends everybody back to their room.
+
+name = { en = "Online: start of a game", fr = "En ligne : début d'une partie", de = "Online: Beginn eines Spiels", ja = "オンラインゲームの開始" }
+uses = ["online_notes", "wording"]
+palette = "letters"
+
+[scenes]
+
+[texts]
+
+[values]
+# The main menu, some of whose choices lead somewhere else with other mods.
+title = "title"

@@ -1,0 +1,4 @@
+id = "online"
+name = { en = "Online", fr = "En ligne", de = "Online", ja = "オンライン" }
+version = "1.0.0"
+description = { en = "Friends play together from their own computers.", fr = "Jouer entre amis, chacun sur son ordinateur." }

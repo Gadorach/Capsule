@@ -1,0 +1,80 @@
+# The results of three or four players, a quarter of the screen each.
+views = 4
+
+[common]
+shows = "awards"
+speaks = false
+divider = { piece = 63, place = [0.0, 0.0, -890.0] }
+cover = 84
+
+[common.word]
+height = 61.6
+size = [2.0, 2.0]
+
+[common.prompt]
+hold = [-1.0, -1.0]
+place = [-176.375, -130.0, -600.0]
+size = [2.0, 2.0]
+
+# The number of the player and the name.
+[common.plate]
+piece = 64
+hold = [1.0, -1.0]
+players = [31, 32, 33, 34]
+place = [215.3, -130.0, -600.0]
+number_shift = [-80.0, 34.0, 150.0]
+# To the middle of the first letter.
+name_shift = [-253.8, 51.5, 240.0]
+# The letters are 23 points high, every 21 points.
+letters = { texts = "messages", size = 0.9583333, advance = 21.0, colour = 0 }
+
+# What each player is known for, shown one after the other for everybody.
+[common.awards]
+wait = 30
+# Lines seen at once.
+seen = 2
+step = 36.0
+
+# The name grows, then goes up to leave its place to the next one.
+[common.awards.names]
+pieces = [37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47]
+place = [0.0, -44.0, 10.0]
+from = [3.0, 0.1]
+growing = 30
+pace = 1.8
+moving = 20
+
+# The picture turns over its stand, all of them staying around the middle.
+[common.awards.pictures]
+place = [0.0, -100.0, -590.0]
+apart = 50.0
+moving = 5
+pace = 5.0
+turn = 5.625
+pieces = [
+    { piece = 71, stand = 82 },
+    { piece = 72, stand = 83, look = 0 },
+    { piece = 73, stand = 82 },
+    { piece = 74, stand = 83, look = 1 },
+    { piece = 75, stand = 82 },
+    { piece = 76, stand = 83, look = 2 },
+    { piece = 77, stand = 82 },
+    { piece = 78, stand = 83, look = 3 },
+    { piece = 79, stand = 83, look = 4 },
+    { piece = 80, stand = 82 },
+    { piece = 81, stand = 83, look = 5 },
+]
+
+# What gives the awards, in their order.
+[common.awards.rules]
+# Attacks, threats and shares from which the accuracy and the dodges are looked at.
+attacks = 100
+threats = 100
+half = 50.0
+# A clear victory.
+clear = { damage_given = 2000.0, damage_taken = 5000.0, destroyed = 0.5, lost = 0.25 }
+# Hardly any part in the battle.
+idle = { damage_given = 1000.0, attacks = 100, threats = 50 }
+# Hits on the allies.
+clumsy = 1000.0
+careless = 200.0

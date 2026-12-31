@@ -1,0 +1,60 @@
+# Sixteen teams, those of the commanders of the game and those of the players. A defeat ends it for a team, and the
+# borgs that are defeated do not come back.
+
+name = { en = "Tournament", fr = "Tournoi", de = "Turnier", ja = "トーナメント" }
+menu = "challenge"
+play = 1
+counts = "places"
+comes_back = false
+# The screen where the players see how far they are, and the one that leads their battles.
+camp = "mode_tournament"
+battle = "mode_match"
+
+[story]
+en = """
+16 teams, and one defeat puts a team out.
+A fallen borg does not come back."""
+fr = """
+16 équipes, et une défaite élimine.
+Un borg détruit ne revient plus."""
+de = """
+16 Teams, eine Niederlage und es ist aus.
+Besiegte Borgs kommen nicht zurück."""
+ja = """
+１６チームの トーナメント。
+まけたら そこで おわり。"""
+
+# Most energy of a team.
+[force]
+energy = 3000
+
+[bracket]
+teams = 16
+# Where the teams of the players are, far from each other.
+seats = [0, 8, 4, 12]
+# Least energy of the other teams, which have as much as the strongest one of the players.
+least = 900
+# Those who lead them.
+commanders = [
+    "commander_01",
+    "commander_02",
+    "commander_03",
+    "commander_04",
+    "commander_05",
+    "commander_06",
+    "commander_07",
+    "commander_08",
+    "commander_09",
+    "commander_10",
+    "commander_11",
+    "commander_12",
+    "commander_13",
+    "commander_15",
+    "commander_16",
+]
+# Most energy one of their borgs can cost, how well they play from the first round to the last one, and their level.
+dearest = 1200
+skill = { from = 6, step = 3, most = 15 }
+level = { from = 0, step = 1, most = 9 }
+# Share of its force that the winner of a battle nobody sees loses, at least and at most, in hundredths.
+losses = [20, 60]

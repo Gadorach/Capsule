@@ -1,0 +1,18 @@
+# What asks whether to leave: its first part opens, then the others grow. The answers are 0 for yes and 1 for no.
+
+depth = -260.0
+open = 42
+written = 8
+growth = 0.15
+wheel = 1
+marks = [1, 2]
+turn = 1.40625
+step = 55.8114
+answers = 4
+no = 1
+chosen = 0
+lit = 1
+other = 2
+blink_ticks = 4
+ticks = 10
+sure_ticks = 24

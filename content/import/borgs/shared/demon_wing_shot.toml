@@ -1,0 +1,35 @@
+# A shot of the whole body that turns and tilts to its target all along.
+[actions]
+shot = "planned_shot"
+shot_moving = "planned_shot"
+shot_in_air = "planned_shot"
+
+[plans.shot]
+raises_dust = false
+recovery = 0
+
+[[plans.shot.stages]]
+sequence = "special_0"
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+glide = 0.95
+exits = [{ mark = "positive" }]
+
+[[plans.shot.stages]]
+start = { fires = "shot" }
+turns = "always"
+pitches = "always"
+turn_speed = "aim"
+tilts = true
+glide = 0.95
+exits = [{ finished = true, stops = true, over = "fall" }]
+
+[plans.shot_moving]
+recovery = 0
+like = "shot"
+
+[plans.shot_in_air]
+recovery = 0
+like = "shot"

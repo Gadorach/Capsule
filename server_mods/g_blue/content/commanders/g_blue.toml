@@ -1,0 +1,26 @@
+# He fights alone, as he is a borg himself.
+squads = [["g_blue"]]
+# In the scenes of the story.
+figures = "figure_g_blue"
+
+[name]
+de = "G Blau"
+en = "G Blue"
+fr = "G Bleu"
+
+# In the bubbles before a battle.
+[face]
+scene = "head_g_blue"
+piece = 0
+picture = { scene = { file = "face0e02_mdl.arc", dye = "g_blue" }, piece = 0 }
+
+# Where the player chooses who comes.
+[portrait]
+scene = "head_g_blue"
+piece = 1
+picture = { scene = { file = "stf0e_mdl.arz", dye = "g_blue" }, piece = 5 }
+
+# In the battles.
+[speaking]
+scene = "speaking_g_blue"
+piece = 0

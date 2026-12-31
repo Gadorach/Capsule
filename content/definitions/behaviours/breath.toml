@@ -1,0 +1,24 @@
+# Fire that leaves flames along it as long as its unit blows.
+# `extra` gives the two kinds of flames, the ticks between two of each, and the sizes it goes through again and again.
+# It can also give what bursts as the fire comes out.
+first = "blows"
+
+[phases.blows]
+
+[phases.blows.enter]
+leaves = "if projectile.extra.contains(\"burst\") { [projectile.extra.burst] } else { [] }"
+
+[phases.blows.tick]
+stretch = "track(projectile.extra.flicker, projectile.ticks % projectile.extra.flicker.len())"
+leaves = """
+let flames = [];
+if !projectile.is_fading {
+    if projectile.ticks % projectile.extra.flame_ticks == 0 {
+        flames.push(#{ name: projectile.extra.flame, size: 1.0 });
+    }
+    if projectile.ticks % projectile.extra.spark_ticks == 0 {
+        flames.push(#{ name: projectile.extra.spark, size: 1.0 });
+    }
+}
+flames
+"""

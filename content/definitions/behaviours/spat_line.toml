@@ -1,0 +1,39 @@
+# A line from its unit to what it goes to, which stays where it is once its end has met something.
+# `extra` gives the longest it can be, then how many ticks it stays and how many hits end it.
+first = "flies"
+
+[phases.flies]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.flies.enter]
+tail = "projectile.position"
+
+[phases.flies.tick]
+tail = "projectile.home"
+
+[phases.flies.transitions.meets]
+to = "stays"
+when = """
+projectile.has_struck || projectile.has_met_wall || projectile.is_outside
+    || (projectile.position - projectile.tail).length >= projectile.extra.longest
+"""
+
+[phases.stays]
+endures = ["strikes", "walls", "limits", "time"]
+
+[phases.stays.enter]
+is_still = "true"
+strikes_along = "true"
+swing = "projectile.later_swing"
+"own.hits" = "0"
+
+[phases.stays.tick]
+"own.hits" = "if projectile.has_struck { own.hits + 1 } else { own.hits }"
+
+# Its unit can only shoot again once it is over.
+[phases.stays.leave]
+"unit.regain" = "projectile.extra.ammunition"
+
+[phases.stays.transitions.over]
+to = "end"
+when = "projectile.phase_ticks > projectile.extra.ticks || own.hits >= projectile.extra.hits"

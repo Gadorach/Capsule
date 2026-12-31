@@ -1,0 +1,11 @@
+# A borg with wings slides at the end of a quick step.
+based_on = "dash_end"
+
+[tick]
+speed = "if unit.ticks == 0 { unit.speed } else { unit.speed * 0.98 }"
+
+[transitions.idle]
+to = "idle"
+when = "unit.sequence_over"
+priority = 20
+is_end = true

@@ -1,0 +1,9 @@
+# Dust all around a heavy foot, or a weapon that hits the ground.
+keeps_unit_time = true
+keeps_size = true
+keeps_axes = true
+
+[spot]
+joint = 0
+offset = [-50.0, 0.0, 0.0]
+is_on_floor = true

@@ -1,0 +1,32 @@
+based_on = ["rider", "stamped_ring"]
+
+# What it shows besides its body.
+[parts]
+first_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x0 }
+second_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x1 }
+third_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x2 }
+fourth_engine = { layout = "sized_part", table = "mechanical_dragon_parts", record = 0x3 }
+
+# The hits never wear its poise.
+[extra]
+withstands = "always"
+
+# Its guns leave its body one after the other, and it has no other attack of its own.
+[actions]
+show_fusion = "watch_fusion_with_strike"
+special = { remove = true }
+
+[plans]
+special = { remove = true }
+
+[plans.shot]
+raises_dust = false
+recovery = 20
+
+[[plans.shot.stages]]
+start = { fires = "shot" }
+exits = [{ ticks = 1 }]
+
+# What it shoots.
+[projectiles]
+shot = { table = "roaming_gun", volleys = [[[1, 0]], [[1, 1]], [[1, 2]], [[1, 3]]], is_free = true, first_there = true, takes = [["first_engine"], ["second_engine"], ["third_engine"], ["fourth_engine"]] }

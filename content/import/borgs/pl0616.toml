@@ -1,0 +1,21 @@
+based_on = "red_machine"
+
+# What it shows besides its body.
+[parts]
+gun = { layout = "drawn_weapon", record = 0x12, changes = { drawn = { weapons = [1] } } }
+blade = { layout = "drawn_weapon", record = 0x13, changes = { drawn = { weapons = [2] } } }
+handle = { layout = "drawn_weapon", record = 0x14, changes = { drawn = { weapons = [2, 3], growth = 1.0 } } }
+sheathed_handle = { layout = "drawn_weapon", record = 0x15, changes = { drawn = { weapons = [0, 1], growth = 1.0 } } }
+
+# Sequence of each attack.
+[attacks]
+near_landing = "near_13"
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "beam", volleys = [[0x3e]] }
+special = { table = "charge_beam", volleys = [[0xd]] }
+
+# What its actions read.
+[extra]
+near_landing = { slowdown = 0.9 }

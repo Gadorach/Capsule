@@ -1,0 +1,5 @@
+id = "campaign_coop"
+name = { en = "Co-op", fr = "Coop", de = "Koop", ja = "協力プレイ" }
+version = "1.0.0"
+description = { en = "Two to four players fight the battles of the campaign together.", fr = "La campagne de deux à quatre joueurs." }
+is_on = false

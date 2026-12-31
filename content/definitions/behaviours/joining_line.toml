@@ -1,0 +1,16 @@
+# A line between two places of the body of its unit, which lasts as long as the sequence that shows it.
+first = "joins"
+
+[phases.joins]
+endures = ["strikes", "walls", "limits", "time", "health"]
+
+[phases.joins.enter]
+is_still = "true"
+"own.sequence" = "unit.sequence"
+
+[phases.joins.tick]
+position = "projectile.home"
+
+[phases.joins.transitions.over]
+to = "end"
+when = "unit.sequence != own.sequence"

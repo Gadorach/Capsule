@@ -1,0 +1,77 @@
+# The same ninja with other weapons.
+based_on = "pl0000"
+
+# What it shows besides its body.
+[parts]
+blade = { layout = "held_weapon", record = [6, 0], changes = { drawn = { weapons = [0, 2], growth = 1.0 } } }
+sheathed_blade = { layout = "sheathed_weapon", record = [6, 0], changes = { drawn = { weapons = [1], growth = 1.0 } } }
+second_blade = { layout = "held_weapon", record = [7, 1] }
+
+# What it plays before the title.
+[scenes]
+opening = { group = 5, animations = { file = "dp000a.pzz", entry = 3 } }
+
+# What it shoots: the table of the disc, and the records that leave together for each shot in turn.
+[projectiles]
+shot = { table = "thrown", volleys = [[0x4]] }
+special = { table = "ball", volleys = [[3]] }
+slash = { table = "flying_slash", volleys = [[0x29]] }
+second_slash = { table = "flying_slash", volleys = [[0x2a]] }
+
+# It slides through its target.
+[plans.near_in_step]
+range = "near"
+
+[[plans.near_in_step.stages]]
+sequence = "special_4"
+turns = "always"
+glide = 0.95
+pace = { marked = 0.0 }
+exits = [{ aimed = true }, { ticks = 60 }]
+
+[[plans.near_in_step.stages]]
+turns = "aims"
+start = { way_ticks = 20, way = "farthest_gap" }
+damping = 0.97
+exits = [{ mark = "negative", over = "end" }, { drive = "negative", moves_at_once = true }]
+
+[[plans.near_in_step.stages]]
+stands = true
+exits = [{ mark = "negative" }]
+
+[plans.near_landing]
+range = "near"
+like = "near_in_step"
+
+# It bounces back when its flight ends on something.
+[plans.near_in_air]
+range = "near_in_air"
+recovery = 1
+
+[[plans.near_in_air.stages]]
+sequence = "near_9"
+turns = "always"
+heading = "target"
+pitches = "always"
+flight = { speed = 30 }
+pace = { marked = 0.0 }
+exits = [{ ticks = 20 }, { gap = 250 }]
+
+[[plans.near_in_air.stages]]
+turns = "aims"
+heading = "target"
+damping = 0.95
+falls_when_free = true
+cuts_rise = true
+exits = [
+    { touched = true },
+    { landed = true, mark = "negative", over = "land" },
+    { finished = true, over = "fall" },
+    { ticks = 120, over = "fall" },
+]
+
+[[plans.near_in_air.stages]]
+heading = "back"
+start = { speed = 8, vertical_speed = 20, falls = true }
+damping = 0.95
+exits = [{ landed = true, mark = "negative", over = "land" }, { ticks = 120, over = "fall" }]
