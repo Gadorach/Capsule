@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="content/assets/capsule_logo.png" alt="Capsule" width="560">
+</p>
+
 # Capsule
 
 A PC port of **Gotcha Force** (GameCube, Capcom, 2003), with its engine rewritten in Rust and drawn with [wgpu](https://wgpu.rs).
