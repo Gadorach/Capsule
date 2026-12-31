@@ -1,4 +1,5 @@
 use capsule_content::definition::common::DefinitionId;
+use capsule_content::layer::LayerError;
 use capsule_content::library::LibraryError;
 use tracing::warn;
 
@@ -32,10 +33,14 @@ pub(super) fn load_without_faulty_mods<T>(
 
 /// The last mod that has completed the definition that cannot be read.
 fn faulty_mod(error: &anyhow::Error) -> Option<DefinitionId> {
-    let LibraryError::InvalidDefinition { layers, .. } = error.downcast_ref()? else {
-        return None;
+    let layer = match error.downcast_ref()? {
+        LibraryError::InvalidDefinition { layers, .. } => layers.last()?,
+        LibraryError::Layer(
+            LayerError::MissingBase { layer, .. } | LayerError::InvalidBase { layer, .. },
+        ) => layer,
+        _ => return None,
     };
-    layers.last()?.parse().ok()
+    layer.parse().ok()
 }
 
 #[cfg(test)]
@@ -88,6 +93,26 @@ mod tests {
                 .ok_or_else(|| incomplete("changes"))
         });
         assert_eq!(loaded.expect("the rest of the content").len(), 1);
+    }
+
+    #[test]
+    fn a_mod_based_on_what_is_not_there_is_left_out() {
+        let id: DefinitionId = "changes".parse().expect("a valid name");
+        let loaded = load_without_faulty_mods(source(), |source| {
+            let is_out = source.settings.content.modifications.get(&id) == Some(&false);
+            is_out.then_some(()).ok_or_else(|| {
+                let error = LayerError::MissingBase {
+                    key: DefinitionKey {
+                        kind: DefinitionKind::Dye,
+                        id: "emerald".parse().expect("a valid name"),
+                    },
+                    layer: "changes".to_owned(),
+                    base: "g_blue".to_owned(),
+                };
+                LibraryError::from(error).into()
+            })
+        });
+        assert!(loaded.is_ok());
     }
 
     #[test]

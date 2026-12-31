@@ -5,6 +5,7 @@ use capsule_authoring::bench::History;
 use capsule_content::definition::common::DefinitionId;
 use capsule_content::definition::contents::LayerPlace;
 use capsule_content::library::ContentLibrary;
+use capsule_modelling::transform::GestureKind;
 use capsule_render::renderer::DrawTarget;
 use egui::{Key, KeyboardShortcut, Modifiers, Ui};
 use tracing::warn;
@@ -15,13 +16,14 @@ use super::space_panels::SpacePanels;
 use crate::drawing::PicturePainter;
 use crate::editor::contents_panels::{KnownThings, ScreensMenu};
 use crate::editor::pieces::{EditedScreen, SelectedPiece};
+use crate::editor::space::PieceGesture;
 use crate::editor::{
-    EditDraft, EditorError, EditorQuestion, EditorRequest, EditorView, FileWatch, PictureCanvas, PictureShelf,
+    EditDraft, EditorError, EditorQuestion, EditorRequest, EditorView, FileWatch, PictureShelf,
 };
 use crate::free_view::ViewKey;
 use crate::interface::InterfaceTexts;
 use crate::panel_look::{PanelStyle, UnsavedAnswer, UnsavedDialog};
-use crate::screen::{NewMusic, ScreenPiece, ScreenView, SeenPiece, SpaceScreen};
+use crate::screen::{NewMusic, ScreenPiece, ScreenView, SpaceScreen};
 
 const UNDO: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
 const REDO: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, Key::Y);
@@ -45,6 +47,10 @@ pub struct MenuEditor {
     pub(super) world: SpaceScreen,
     /// What shows the screen from anywhere, or nothing while it is seen as the player does.
     pub(super) space: Option<SpacePanels>,
+    /// What the handles of the selected piece do.
+    pub(super) tool: GestureKind,
+    /// What the mouse does to the selected piece by its handles, on the picture of the player.
+    pub(super) gesture: Option<PieceGesture>,
     /// Whether the player leaves while something has not been written.
     is_leaving: bool,
     /// Whether the screen goes on, without anybody using it.
@@ -87,6 +93,8 @@ impl MenuEditor {
             pointed: None,
             world: SpaceScreen::default(),
             space: None,
+            tool: GestureKind::Move,
+            gesture: None,
             is_leaving: false,
             is_running: false,
             longest_side: usize::MAX,
@@ -120,6 +128,7 @@ impl MenuEditor {
     /// Shows the screen from anywhere, or as the player sees it.
     pub fn show_space(&mut self, is_shown: bool) {
         self.space = is_shown.then(|| self.space.take().unwrap_or_default());
+        self.gesture = None;
     }
 
     /// Whether the screen is seen from anywhere, on the whole window.
@@ -139,6 +148,11 @@ impl MenuEditor {
         }
     }
 
+    /// Whether a gesture takes the keys and the mouse.
+    fn is_busy(&self) -> bool {
+        self.gesture.is_some() || self.space.as_ref().is_some_and(|space| space.view.is_busy())
+    }
+
     /// Selects a piece.
     pub fn select(&mut self, piece: ScreenPiece) {
         self.layer = None;
@@ -150,8 +164,7 @@ impl MenuEditor {
 
     /// Leaves what is being done, and tells whether there was nothing to leave.
     pub fn leave(&mut self) -> bool {
-        let is_busy = self.space.as_ref().is_some_and(|space| space.view.is_busy());
-        !is_busy && !std::mem::take(&mut self.is_leaving)
+        !self.is_busy() && !std::mem::take(&mut self.is_leaving)
     }
 
     /// Asks what becomes of the changes that are not written before the editor is left, and tells whether there are none.
@@ -197,9 +210,8 @@ impl MenuEditor {
         self.take_shortcuts(ui, view);
         let request = self.ask(ui, view).or(request);
         let is_held = ui.input(|input| input.pointer.any_down()) || ui.ctx().text_edit_focused();
-        let is_going = self.space.as_ref().is_some_and(|space| space.view.is_busy());
         // What has just been added is not at its place yet.
-        if !is_held && !is_going && self.arriving.is_empty() {
+        if !is_held && !self.is_busy() && self.arriving.is_empty() {
             self.history.follow(&self.draft);
         }
         let changed = view
@@ -246,6 +258,7 @@ impl MenuEditor {
             let new = Self::new(view.session.library(), screen, view.texts);
             let former = std::mem::replace(self, new);
             self.space = former.space;
+            self.tool = former.tool;
             self.is_running = former.is_running;
             self.screen = former.screen;
             self.arriving = former.arriving;
@@ -255,32 +268,10 @@ impl MenuEditor {
         }
         if self.screen.replace(screen.id().clone()).is_some() {
             (self.selected, self.pointed, self.layer) = (None, None, None);
+            self.gesture = None;
         }
         if let Some(space) = &mut self.space {
             space.view.leave_screen();
-        }
-    }
-
-    /// Follows the mouse on the picture.
-    fn touch(&mut self, ui: &Ui, view: &EditorView, pieces: &[SeenPiece]) {
-        let Some(screen) = view.edited_screen() else {
-            return;
-        };
-        let canvas = PictureCanvas {
-            picture: view.picture(ui.ctx().pixels_per_point()),
-            pieces,
-            pointed: self.pointed.as_ref(),
-        };
-        let mut piece = self.selected.as_ref().map(|selected| selected.piece.clone());
-        let moved = canvas.show(ui, &mut piece);
-        self.take(piece, &screen);
-        if let Some((moved, selected)) = moved.zip(self.selected.as_ref()) {
-            let root = self.world.root(&selected.piece);
-            if let Some(before) = screen.values(&self.draft, &selected.piece, &root) {
-                let mut after = before;
-                after.place += moved;
-                screen.change(&mut self.draft, selected, [&before, &after]);
-            }
         }
     }
 
@@ -323,8 +314,7 @@ impl MenuEditor {
         if pressed(REDO) {
             self.redo();
         }
-        let is_free = !ui.ctx().egui_wants_keyboard_input()
-            && self.space.as_ref().is_none_or(|space| !space.view.is_busy());
+        let is_free = !ui.ctx().egui_wants_keyboard_input() && !self.is_busy();
         if is_free && pressed(DELETE) {
             self.remove(view);
         }

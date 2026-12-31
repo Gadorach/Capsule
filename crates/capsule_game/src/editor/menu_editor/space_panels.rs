@@ -1,12 +1,11 @@
 //! What is around the screen when it is seen from anywhere.
 
-use capsule_modelling::transform::GestureKind;
 use egui::{CentralPanel, Frame, Id, LayerId, Panel, ScrollArea, Ui, UiBuilder};
 
 use super::MenuEditor;
 use crate::editor::space::{ScreenTree, SpaceView, SpaceWork};
 use crate::editor::{EditorRequest, EditorView};
-use crate::panel_look::{Icon, PanelStyle};
+use crate::panel_look::PanelStyle;
 use crate::screen::SeenPiece;
 
 /// Usual width of the list, then the least and the greatest ones.
@@ -22,12 +21,6 @@ const NARROW: f32 = 1.0;
 /// Share of the height of a narrow window that is under the view, and the largest one.
 const UNDER_SHARE: f32 = 0.45;
 const LARGEST_UNDER: f32 = 0.7;
-/// What the handles can do, with the text of each one.
-const TOOLS: [(GestureKind, Icon, &str); 3] = [
-    (GestureKind::Move, Icon::Move, "move"),
-    (GestureKind::Turn, Icon::Turn, "turn"),
-    (GestureKind::Scale, Icon::Resize, "resize"),
-];
 
 /// What shows the screen from anywhere.
 #[derive(Debug, Clone, Default)]
@@ -116,6 +109,7 @@ impl MenuEditor {
             selected: &mut self.selected,
             layer: &mut self.layer,
             pointed: self.pointed.as_ref(),
+            tool: self.tool,
             spread: view.session.spread(),
         });
         if self.selected.is_some() && self.selected != before {
@@ -151,12 +145,7 @@ impl MenuEditor {
             ui.separator();
             self.show_history(ui, texts);
             ui.separator();
-            for (kind, icon, title) in TOOLS {
-                let button = icon.choice(ui, space.view.tool == kind);
-                if button.on_hover_text(texts.interface(title)).clicked() {
-                    space.view.tool = kind;
-                }
-            }
+            self.show_tools(ui, texts);
             request
         })
         .inner

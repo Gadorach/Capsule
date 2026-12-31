@@ -45,7 +45,12 @@ impl WorkView {
             forward: self.forward(),
             mouse: self.position(),
             snaps,
-            step: self.camera.square() / STEPS_PER_SQUARE,
+            step: gesture_step(self.camera.place().height),
         }
     }
+}
+
+/// Length of a step of a move in a view that shows some height.
+pub fn gesture_step(height: f32) -> f32 {
+    OrbitCamera::square_for(height) / STEPS_PER_SQUARE
 }

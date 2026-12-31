@@ -3,7 +3,7 @@
 # Its words and its label go along with it, their places being counted from its own.
 [contents.pieces.globe]
 layer = 0
-place = [-999.25, 314.0, 482.37]
+place = [-1060.0383, 184.6549, 520.6164]
 turn = [0.0, 0.0, -23.5]
 size = [1.12, 1.12, 1.12]
 shows = { piece = { scene = { file = "globe.glb" }, piece = 0 } }

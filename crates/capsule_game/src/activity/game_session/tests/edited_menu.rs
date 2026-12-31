@@ -5,7 +5,9 @@ use std::fs;
 use capsule_content::definition::RetouchDefinition;
 use capsule_content::definition::common::{DefinitionId, ListPosition};
 use capsule_content::layer::typed_text;
+use capsule_modelling::view::ViewSpace;
 use egui::{Key, Modifiers, Pos2, Vec2};
+use glam::Vec3;
 
 use super::shown_editor::{GEAR, ShownEditor, WINDOW, folder, is_gear, seen_pieces};
 use crate::screen::SeenPiece;
@@ -19,6 +21,8 @@ const MOVE: Vec2 = Vec2::new(48.0, -36.0);
 const TOLERANCE: f32 = 0.01;
 /// Places of a piece that are tried along each side, to find one that no smaller piece hides.
 const TRIES: usize = 12;
+/// Where the mouse takes the handle of an axis, in points from the piece.
+const HANDLE: f32 = 40.0;
 
 /// A place where the mouse takes the gear.
 fn grip(menu: &mut ShownEditor) -> Pos2 {
@@ -88,5 +92,33 @@ fn a_piece_goes_with_the_mouse_and_stays_there_the_next_time() {
         assert!(is_near(&menu.gear(), start), "the gear does not come back");
         assert_eq!(written(&menu), None);
         fs::remove_dir_all(&folder).expect("a folder that can be removed");
+    }
+}
+
+#[test]
+fn a_handle_takes_a_piece_along_an_axis_on_the_picture_of_the_player() {
+    for (number, disc) in discs().into_iter().enumerate() {
+        let folder = folder("handled_menu", number);
+        let mut menu = ShownEditor::over_menu(library(&disc).expect("the content"), &folder);
+        let first = menu.gear();
+        let place = grip(&mut menu);
+        menu.drag(place, Vec2::ZERO);
+        let held = first.grip.expect("a gear before the camera");
+        let size = glam::Vec2::from(WINDOW.map(|length| length as f32));
+        let space = ViewSpace::new(held.projection, glam::Vec2::ZERO, size);
+        let along = held.space.rotation() * Vec3::X * space.point_length(held.pivot) * HANDLE;
+        let seen = |place: Vec3| {
+            let place = space.place(place).expect("a place before the camera").position;
+            Pos2::new(place.x, place.y)
+        };
+        let handle = seen(held.pivot + along);
+        // The mouse goes away from the axis, along which the piece stays.
+        menu.drag(handle, (handle - seen(held.pivot)) + Vec2::new(0.0, 25.0));
+        let moved = menu.gear().grip.expect("a gear before the camera").pivot - held.pivot;
+        assert!(moved.x.abs() > along.length() * 0.5, "{moved} {along}");
+        assert!(moved.y.abs() < 1e-2 && moved.z.abs() < 1e-2, "{moved}");
+        menu.press(Modifiers::COMMAND, Key::Z);
+        let back = menu.gear().grip.expect("a gear before the camera").pivot;
+        assert!(back.abs_diff_eq(held.pivot, 1e-2), "{back} {}", held.pivot);
     }
 }

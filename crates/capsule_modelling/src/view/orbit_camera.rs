@@ -168,7 +168,13 @@ impl OrbitCamera {
     /// Length of a square of the floor, so that some of them are seen whatever the distance is.
     #[must_use]
     pub fn square(&self) -> f32 {
-        10.0_f32.powf((self.place().height / LEAST_SQUARES).log10().floor())
+        Self::square_for(self.place().height)
+    }
+
+    /// Length of a square of the floor for a view that shows some height.
+    #[must_use]
+    pub fn square_for(height: f32) -> f32 {
+        10.0_f32.powf((height / LEAST_SQUARES).log10().floor())
     }
 
     /// Where the camera is.

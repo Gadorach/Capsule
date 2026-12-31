@@ -40,8 +40,6 @@ pub struct SpaceView {
     pub main: Option<MainLayer>,
     /// The layers the player does not want to see here.
     pub hidden: BTreeSet<LayerPlace>,
-    /// What the handles do.
-    pub tool: GestureKind,
     /// The piece all of which is to be seen.
     pub framed: Option<ScreenPiece>,
     /// Where it is in the window, once it has been shown.
@@ -61,7 +59,6 @@ impl Default for SpaceView {
             is_placed: false,
             main: None,
             hidden: BTreeSet::new(),
-            tool: GestureKind::Move,
             framed: None,
             part: None,
             window_aspect_ratio: Framing::ORIGINAL_ASPECT_RATIO,
@@ -89,6 +86,8 @@ pub struct SpaceWork<'a> {
     pub layer: &'a mut Option<LayerPlace>,
     /// The one that is shown in the list under the mouse.
     pub pointed: Option<&'a ScreenPiece>,
+    /// What the handles do.
+    pub tool: GestureKind,
     /// Width and height of what the picture of the player shows, 1 being those of what the original shows.
     pub spread: Vec2,
 }
@@ -101,10 +100,7 @@ impl SpaceView {
 
     /// Goes in front of another screen, which is there from now on.
     pub fn leave_screen(&mut self) {
-        *self = Self {
-            tool: self.tool,
-            ..Self::default()
-        };
+        *self = Self::default();
     }
 
     /// Whether a gesture takes the keys and the mouse.
@@ -132,8 +128,9 @@ impl SpaceView {
         self.follow_keys(ui, rect, work);
         let view = WorkView::new(ui, self.space(rect), self.camera);
         if let Some(gesture) = &mut self.gesture {
-            let end = gesture.follow(ui, &view, &work.screen, work.draft);
-            show_view_text(ui, rect, ViewText::Status(&gesture.text(&view, work.texts)));
+            let seen = view.gesture(ui.input(|input| input.modifiers.command));
+            let end = gesture.follow(ui, &seen, &work.screen, work.draft);
+            show_view_text(ui, rect, ViewText::Status(&gesture.text(&seen, work.texts)));
             if let Some(GestureEnd::Done | GestureEnd::Left) = end {
                 self.gesture = None;
             }
@@ -196,7 +193,7 @@ impl SpaceView {
         let taken = work.selected.as_ref().and_then(|selected| taken(selected, work));
         let handles = taken
             .as_ref()
-            .and_then(|taken| PieceHandles::new(self.tool, taken.piece.pivot, taken.axes(self.tool), view));
+            .and_then(|taken| PieceHandles::new(work.tool, taken.pivot, taken.axes(work.tool), &view.space));
         let position = response.hover_pos();
         let handle_at = |place: Option<Pos2>| handles.as_ref()?.at(place?);
         let pointed = handle_at(position);
@@ -220,10 +217,10 @@ impl SpaceView {
         let mut gesture = None;
         if let Some((taken, origin)) = taken.as_ref().zip(origin) {
             let handle = handle_at(Some(origin)).or_else(|| {
-                let is_hit = hits(origin).contains(&taken.piece.piece);
+                let is_hit = hits(origin).contains(&taken.selected.piece);
                 is_hit.then_some(Handle::Middle)
             });
-            gesture = handle.map(|handle| (self.tool, Some(handle)));
+            gesture = handle.map(|handle| (work.tool, Some(handle)));
         }
         if !ui.ctx().egui_wants_keyboard_input() {
             let pressed = |key| ui.input_mut(|input| input.consume_key(Modifiers::NONE, key));
@@ -231,8 +228,9 @@ impl SpaceView {
             gesture = keys.map(|(_, kind)| (kind, None)).next_back().or(gesture);
         }
         let gesture = gesture.zip(taken.as_ref());
-        let gesture =
-            gesture.map(|((kind, handle), taken)| PieceGesture::new(kind, taken, work.draft, view, handle));
+        let gesture = gesture.map(|((kind, handle), taken)| {
+            PieceGesture::new(kind, taken, work.draft, view.position(), handle)
+        });
         if let Some(place) = response.interact_pointer_pos().filter(|_| response.clicked()) {
             let hits = hits(place);
             let selected = work.selected.as_ref().map(|selected| &selected.piece);
@@ -312,8 +310,9 @@ fn taken<'a>(selected: &'a SelectedPiece, work: &SpaceWork<'a>) -> Option<TakenP
     let (layer, piece) = work.world.find(&selected.piece)?;
     Some(TakenPiece {
         selected,
-        layer,
-        piece,
+        space: layer.space,
+        root: piece.root,
+        pivot: piece.pivot,
         values: work.screen.values(work.draft, &selected.piece, &piece.root)?,
     })
 }

@@ -1,5 +1,5 @@
 use capsule_model::scene::{Fitting, Framing, ScreenPart};
-use glam::{Mat4, Vec2, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3};
 
 use super::CameraView;
 
@@ -38,10 +38,33 @@ impl PictureView {
         let share = (place * Vec2::new(1.0, -1.0) + Vec2::ONE) / 2.0;
         Some(self.part.corner + share * self.part.size)
     }
+
+    /// What goes from the world to the whole picture, whose sides are at -1 and 1, for what is around a place of
+    /// something, or nothing when that place is behind the camera.
+    #[must_use]
+    pub fn around(&self, place: Vec3, fitting: Fitting) -> Option<Mat4> {
+        let seen = self.projection * place.extend(1.0);
+        if seen.w <= 0.0 {
+            return None;
+        }
+        let place = seen.truncate().truncate() / seen.w;
+        let change = fitting.change(self.spread);
+        let fitted = stretched(change.scale, change.apply(place) - place * change.scale);
+        let middle = self.part.corner * 2.0 + self.part.size - Vec2::ONE;
+        let part = stretched(self.part.size, middle * Vec2::new(1.0, -1.0));
+        Some(part * fitted * self.projection)
+    }
+}
+
+/// Multiplies what is across and up a picture, then moves it.
+fn stretched(scale: Vec2, shift: Vec2) -> Mat4 {
+    Mat4::from_scale_rotation_translation(scale.extend(1.0), Quat::IDENTITY, shift.extend(0.0))
 }
 
 #[cfg(test)]
 mod tests {
+    use capsule_model::scene::Filling;
+
     use super::*;
     use crate::scene::{Lens, LensShape};
 
@@ -77,5 +100,25 @@ mod tests {
         assert_eq!(place(whole, ratio * 2.0, side), Some([750.0, 500.0]));
         let right = ScreenPart::from([0.5, 0.0, 0.5, 1.0]);
         assert_eq!(place(right, ratio, Vec3::ZERO), Some([750.0, 500.0]));
+    }
+
+    #[test]
+    fn what_is_around_a_place_goes_with_it() {
+        let part = ScreenPart::from([0.5, 0.25, 0.5, 0.75]);
+        let view = PictureView::new(&CAMERA, part, false, Framing::ORIGINAL_ASPECT_RATIO * 1.5);
+        let held = Vec3::new(20.0, -10.0, 5.0);
+        for filling in [Filling::Whole, Filling::Stretched, Filling::Reaching] {
+            let fitting = Fitting {
+                filling,
+                hold: Vec2::new(1.0, 0.0),
+                ..Fitting::default()
+            };
+            let seen = view.around(held, fitting).expect("a place before the camera");
+            let seen = seen.project_point3(held).truncate();
+            let share = (seen * Vec2::new(1.0, -1.0) + Vec2::ONE) / 2.0;
+            let known = view.place(held, fitting).expect("a place before the camera");
+            assert!(share.abs_diff_eq(known, 1e-4), "{share} {known}");
+        }
+        assert_eq!(view.around(Vec3::Z * 200.0, Fitting::default()), None);
     }
 }

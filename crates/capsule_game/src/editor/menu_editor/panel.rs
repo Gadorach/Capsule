@@ -1,5 +1,6 @@
 //! What is told of the screen and of the piece the player works on.
 
+use capsule_modelling::transform::GestureKind;
 use egui::{Align2, Button, Id, ScrollArea, Ui, Vec2, Window};
 
 use super::MenuEditor;
@@ -13,6 +14,12 @@ const WIDTH: f32 = 310.0;
 const MARGIN: f32 = 8.0;
 /// Space the panel leaves under it at least.
 const SPACE_BELOW: f32 = 48.0;
+/// What the handles can do, with the text of each one.
+const TOOLS: [(GestureKind, Icon, &str); 3] = [
+    (GestureKind::Move, Icon::Move, "move"),
+    (GestureKind::Turn, Icon::Turn, "turn"),
+    (GestureKind::Scale, Icon::Resize, "resize"),
+];
 
 impl MenuEditor {
     /// Draws the panel over the picture of the player.
@@ -42,6 +49,9 @@ impl MenuEditor {
                     let request = ui.horizontal_wrapped(|ui| self.show_menus(ui, view)).inner;
                     ui.horizontal(|ui| {
                         self.show_history(ui, texts);
+                        ui.separator();
+                        self.show_tools(ui, texts);
+                        ui.separator();
                         if ui.button(texts.interface("space_view")).clicked() {
                             self.show_space(true);
                         }
@@ -138,6 +148,16 @@ impl MenuEditor {
         let mut piece = self.selected.as_ref().map(|selected| selected.piece.clone());
         self.pointed = panel.list(ui, &mut piece, &self.draft);
         self.take(piece, &screen);
+    }
+
+    /// Draws what the handles of the selected piece can do.
+    pub(super) fn show_tools(&mut self, ui: &mut Ui, texts: &InterfaceTexts) {
+        for (kind, icon, title) in TOOLS {
+            let button = icon.choice(ui, self.tool == kind);
+            if button.on_hover_text(texts.interface(title)).clicked() {
+                self.tool = kind;
+            }
+        }
     }
 
     /// Draws what makes the screen go on, what goes back and what goes on.

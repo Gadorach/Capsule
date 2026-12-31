@@ -1,8 +1,10 @@
 use egui::{
-    Area, Color32, Id, Key, Order, Painter, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, Vec2,
+    Area, Color32, CursorIcon, Id, Key, Order, Painter, PointerButton, Pos2, Rect, Response, Sense, Stroke,
+    StrokeKind, Ui, Vec2,
 };
 use glam::Vec3;
 
+use super::space::{Handle, PieceHandles};
 use crate::screen::{ScreenPiece, SeenPiece};
 
 const SELECTED: Stroke = Stroke {
@@ -32,27 +34,58 @@ pub struct PictureCanvas<'a> {
     pub pieces: &'a [SeenPiece],
     /// The one that is shown in the list under the mouse.
     pub pointed: Option<&'a ScreenPiece>,
+    /// The handles of the selected piece.
+    pub handles: Option<&'a PieceHandles>,
+    /// The one that the mouse holds, the pieces and the arrows being left alone until it drops it.
+    pub held: Option<Handle>,
+}
+
+/// What the mouse and the arrows do on the picture.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CanvasTouch {
+    /// The place of the selected piece changes by this much.
+    Moved(Vec3),
+    /// The mouse takes a handle of the selected piece at a place of the window.
+    Taken(Handle, Pos2),
 }
 
 impl PictureCanvas<'_> {
-    /// Follows the mouse and the arrows, and tells what the place of the selected piece changes by.
-    pub fn show(&self, ui: &Ui, selected: &mut Option<ScreenPiece>) -> Option<Vec3> {
+    /// Follows the mouse and the arrows.
+    pub fn show(&self, ui: &Ui, selected: &mut Option<ScreenPiece>) -> Option<CanvasTouch> {
         let area = Area::new(Id::unique("edited picture"))
             .order(Order::Background)
             .fixed_pos(self.picture.min)
             .constrain(false);
         let area = area.show(ui.ctx(), |ui| {
             let response = ui.allocate_rect(self.picture, Sense::click_and_drag());
-            let place = response.hover_pos().map(|place| self.share(place));
+            let handle_at = |place: Option<Pos2>| self.handles?.at(place?);
+            let handle = self.held.or_else(|| handle_at(response.hover_pos()));
+            // What is under a handle is not what the mouse takes.
+            let place = response.hover_pos().filter(|_| handle.is_none());
+            let place = place.map(|place| self.share(place));
             let hovered = place.and_then(|place| self.next_at(place, selected.as_ref()));
             let hovered = hovered.map(|piece| &piece.piece).or(self.pointed);
             self.outline(ui.painter(), hovered, HOVERED);
             self.outline(ui.painter(), selected.as_ref(), SELECTED);
-            self.follow(ui, &response, selected)
+            if let Some(handles) = self.handles {
+                handles.paint(ui.painter(), handle);
+            }
+            if handle.is_some() {
+                ui.ctx().set_cursor_icon(CursorIcon::Grab);
+            }
+            if self.held.is_some() || (response.clicked() && handle.is_some()) {
+                return None;
+            }
+            let origin = ui.input(|input| input.pointer.press_origin());
+            let origin = origin.filter(|_| response.drag_started_by(PointerButton::Primary));
+            if let Some((handle, origin)) = handle_at(origin).zip(origin) {
+                return Some(CanvasTouch::Taken(handle, origin));
+            }
+            let moved = self.follow(ui, &response, selected);
+            let piece = self.find(selected.as_ref()?)?;
+            (moved != Vec2::ZERO).then(|| CanvasTouch::Moved(piece.stride(self.shares(moved))))
         });
-        let moved = area.inner;
-        let piece = self.find(selected.as_ref()?)?;
-        (moved != Vec2::ZERO).then(|| piece.stride(self.shares(moved)))
+        area.inner
     }
 
     /// Selects what the mouse takes, and tells by how many points the selected piece moves.
@@ -153,6 +186,7 @@ mod tests {
                 [corners[1], corners[3], corners[2]],
             ],
             strides: [Vec3::X, Vec3::NEG_Y],
+            grip: None,
         }
     }
 
@@ -163,6 +197,8 @@ mod tests {
             picture: Rect::from_min_size(Pos2::new(100.0, 0.0), Vec2::new(200.0, 100.0)),
             pieces: &pieces,
             pointed: None,
+            handles: None,
+            held: None,
         };
         let place = canvas.share(Pos2::new(120.0, 10.0));
         assert_eq!(place, Share::splat(0.1));

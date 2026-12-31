@@ -4,7 +4,8 @@ use capsule_screen::board::added::ShownLayer;
 use glam::{Affine3A, Mat2, Vec3};
 
 use super::read_actor::{ReadActor, read_actors};
-use super::{Reading, SeenPiece, flat_view, seen_from};
+use super::{PieceGrip, Reading, SeenPiece, flat_view, seen_from};
+use crate::screen::LayerSpace;
 
 /// The pieces a screen shows on a picture of some shape, from the first one drawn to the last one.
 pub fn seen_pieces(board: &ScreenBoard, reading: Reading, aspect_ratio: f32) -> Vec<SeenPiece> {
@@ -20,8 +21,9 @@ fn layer_pieces(shown: &ShownLayer, reading: Reading, aspect_ratio: f32) -> Vec<
     if !layer.is_visible {
         return Vec::new();
     }
-    let camera = layer.camera.moment();
-    let camera = camera.as_ref().map_or_else(|| flat_view(layer.part), seen_from);
+    let moment = layer.camera.moment();
+    let space = LayerSpace::new([moment.as_ref(); 2], [layer.part; 2], None);
+    let camera = moment.as_ref().map_or_else(|| flat_view(layer.part), seen_from);
     let view = Affine3A::from_mat4(camera.view());
     let picture = PictureView::new(&camera, layer.part, layer.is_alone, aspect_ratio);
     let actors = read_actors(&shown.actors(&layer.actors), reading, &view, &layer);
@@ -30,6 +32,7 @@ fn layer_pieces(shown: &ShownLayer, reading: Reading, aspect_ratio: f32) -> Vec<
         let is_shown = read.is_opaque() && !triangles.is_empty();
         is_shown.then(|| SeenPiece {
             strides: strides(&read, &picture, &view),
+            grip: PieceGrip::new(read.root(), read.fitting(), space, &camera, &picture),
             piece: read.piece,
             triangles,
         })

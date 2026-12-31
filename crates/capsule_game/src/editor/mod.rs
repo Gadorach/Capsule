@@ -37,7 +37,7 @@ pub use editor_view::EditorView;
 use file_watch::FileWatch;
 pub use menu_editor::MenuEditor;
 use music_panel::MusicPanel;
-use picture_canvas::PictureCanvas;
+use picture_canvas::{CanvasTouch, PictureCanvas};
 pub use picture_files::{copy_name, file_identifier, identifier, read_picture, write_picture};
 use picture_shelf::{PictureShelf, ShelvedPicture};
 use pictures_panel::{PicturesPanel, PicturesRequest};

@@ -1,13 +1,13 @@
-use capsule_modelling::transform::{GestureKind, TransformGesture, TransformStep};
+use capsule_modelling::transform::{GestureKind, GestureView, TransformGesture, TransformStep};
 use egui::Ui;
-use glam::{Affine3A, Quat};
+use glam::{Affine3A, Quat, Vec2, Vec3};
 
 use super::Handle;
 use crate::editor::EditDraft;
 use crate::editor::pieces::{EditedScreen, PieceValues, SelectedPiece};
-use crate::free_view::{GestureInput, WorkView, gesture_values};
+use crate::free_view::{GestureInput, gesture_values};
 use crate::interface::InterfaceTexts;
-use crate::screen::{LayerSpace, SpaceLayer, SpacePiece};
+use crate::screen::LayerSpace;
 
 /// A piece that goes with the mouse.
 #[derive(Debug, Clone)]
@@ -19,8 +19,8 @@ pub struct PieceGesture {
     before: EditDraft,
     values: PieceValues,
     space: LayerSpace,
-    /// Whether the button of the mouse holds the piece, which it drops once it is up.
-    is_held: bool,
+    /// What the button of the mouse holds, which it drops once it is up, or nothing when a key has started it.
+    pub handle: Option<Handle>,
 }
 
 /// What becomes of a gesture.
@@ -37,10 +37,12 @@ pub enum GestureEnd {
 pub struct TakenPiece<'a> {
     /// Which one it is.
     pub selected: &'a SelectedPiece,
-    /// The layer it is on.
-    pub layer: &'a SpaceLayer,
-    /// Where it is there.
-    pub piece: &'a SpacePiece,
+    /// The space of its layer.
+    pub space: LayerSpace,
+    /// Its first joint, in its layer.
+    pub root: Affine3A,
+    /// Where it is in the world.
+    pub pivot: Vec3,
     /// What the player has changed in it.
     pub values: PieceValues,
 }
@@ -50,9 +52,9 @@ impl TakenPiece<'_> {
     ///
     /// It has its own size along its own axes, and its place along those of its layer.
     pub fn axes(&self, kind: GestureKind) -> Quat {
-        let layer = self.layer.space.rotation();
+        let layer = self.space.rotation();
         match kind {
-            GestureKind::Scale => layer * turn_of(&self.piece.root),
+            GestureKind::Scale => layer * turn_of(&self.root),
             GestureKind::Move | GestureKind::Turn => layer,
         }
     }
@@ -65,15 +67,16 @@ fn turn_of(place: &Affine3A) -> Quat {
 }
 
 impl PieceGesture {
-    /// Takes a piece by one of its handles, or with a key when the button of the mouse does not hold it.
+    /// Takes a piece from where the mouse is, by one of its handles or with a key when the button of the mouse does not
+    /// hold it.
     pub fn new(
         kind: GestureKind,
         taken: &TakenPiece,
         draft: &EditDraft,
-        view: &WorkView,
+        mouse: Vec2,
         handle: Option<Handle>,
     ) -> Self {
-        let mut gesture = TransformGesture::new(kind, taken.piece.pivot, view.position());
+        let mut gesture = TransformGesture::new(kind, taken.pivot, mouse);
         gesture.axes = taken.axes(kind);
         if let Some(handle) = handle {
             gesture.constraint = handle.constraint();
@@ -83,8 +86,8 @@ impl PieceGesture {
             selected: taken.selected.clone(),
             before: draft.clone(),
             values: taken.values,
-            space: taken.layer.space,
-            is_held: handle.is_some(),
+            space: taken.space,
+            handle,
         }
     }
 
@@ -92,11 +95,11 @@ impl PieceGesture {
     pub fn follow(
         &mut self,
         ui: &Ui,
-        view: &WorkView,
+        view: &GestureView,
         screen: &EditedScreen,
         draft: &mut EditDraft,
     ) -> Option<GestureEnd> {
-        let modifiers = ui.input(|input| input.modifiers);
+        let is_exact = ui.input(|input| input.modifiers.shift);
         let is_released = ui.input(|input| !input.pointer.primary_down());
         let input = GestureInput::take(ui, &mut self.gesture.number);
         for constraint in input.constraints {
@@ -106,11 +109,10 @@ impl PieceGesture {
             *draft = self.before.clone();
             return Some(GestureEnd::Left);
         }
-        let seen = view.gesture(modifiers.command);
-        self.gesture.follow(&seen, modifiers.shift);
-        let step = self.gesture.step(&seen);
+        self.gesture.follow(view, is_exact);
+        let step = self.gesture.step(view);
         self.apply(&step, screen, draft);
-        let is_done = input.is_done || (self.is_held && is_released);
+        let is_done = input.is_done || (self.handle.is_some() && is_released);
         is_done.then_some(GestureEnd::Done)
     }
 
@@ -124,13 +126,19 @@ impl PieceGesture {
     }
 
     /// What it does and its values, as the player reads them.
-    pub fn text(&self, view: &WorkView, texts: &InterfaceTexts) -> String {
+    pub fn text(&self, view: &GestureView, texts: &InterfaceTexts) -> String {
         let title = match self.gesture.kind {
             GestureKind::Move => "move",
             GestureKind::Turn => "turn",
             GestureKind::Scale => "resize",
         };
-        let values = gesture_values(&self.gesture, &view.gesture(false));
+        let values = gesture_values(
+            &self.gesture,
+            &GestureView {
+                snaps: false,
+                ..*view
+            },
+        );
         let parts = [texts.interface(title).to_owned()].into_iter().chain(values);
         parts.collect::<Vec<_>>().join("   ")
     }

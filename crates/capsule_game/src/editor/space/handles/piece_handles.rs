@@ -1,11 +1,12 @@
 use std::f32::consts::TAU;
 
 use capsule_modelling::transform::GestureKind;
+use capsule_modelling::view::ViewSpace;
 use egui::{Color32, Painter, Pos2, Rect, Shape, Stroke, StrokeKind};
 use glam::{Quat, Vec2, Vec3};
 
 use super::Handle;
-use crate::free_view::{AXIS_COLOURS, WorkView};
+use crate::free_view::AXIS_COLOURS;
 
 /// Length of the arrows and radius of the rings, in points when they face the camera.
 const REACH: f32 = 78.0;
@@ -38,13 +39,13 @@ pub struct PieceHandles {
 
 impl PieceHandles {
     /// The handles of a piece whose place in the world is `pivot`, or nothing when it is behind the camera.
-    pub fn new(kind: GestureKind, pivot: Vec3, axes: Quat, view: &WorkView) -> Option<Self> {
+    pub fn new(kind: GestureKind, pivot: Vec3, axes: Quat, space: &ViewSpace) -> Option<Self> {
         let place = |place: Vec3| {
-            let Vec2 { x, y } = view.space.place(place)?.position;
+            let Vec2 { x, y } = space.place(place)?.position;
             Some(Pos2::new(x, y))
         };
         let middle = place(pivot)?;
-        let reach = view.space.point_length(pivot) * REACH;
+        let reach = space.point_length(pivot) * REACH;
         let lines = std::array::from_fn(|axis| {
             let mut ways = Vec3::AXES;
             ways.rotate_left(axis);
@@ -150,29 +151,25 @@ fn distance([start, end]: [Pos2; 2], place: Pos2) -> f32 {
 #[cfg(test)]
 mod tests {
     use capsule_model::scene::{Framing, ScreenPart};
-    use capsule_modelling::view::{OrbitCamera, ViewSide, ViewSpace};
+    use capsule_modelling::view::{OrbitCamera, ViewSide};
 
     use super::*;
     use crate::free_view::camera_view;
 
     const SIZE: f32 = 600.0;
 
-    fn view() -> WorkView {
+    fn space() -> ViewSpace {
         let mut camera = OrbitCamera::at(Vec3::ZERO, 100.0);
         camera.look_from(ViewSide::Front);
         let framing = Framing::new(ScreenPart::WHOLE, 1.0);
         let seen = camera_view(&camera, framing);
         let matrix = seen.lens.projection(framing) * seen.view();
-        WorkView {
-            space: ViewSpace::new(matrix, Vec2::ZERO, Vec2::splat(SIZE)),
-            camera,
-            mouse: Pos2::ZERO,
-        }
+        ViewSpace::new(matrix, Vec2::ZERO, Vec2::splat(SIZE))
     }
 
     #[test]
     fn the_mouse_takes_the_axis_it_is_on() {
-        let handles = PieceHandles::new(GestureKind::Move, Vec3::ZERO, Quat::IDENTITY, &view());
+        let handles = PieceHandles::new(GestureKind::Move, Vec3::ZERO, Quat::IDENTITY, &space());
         let handles = handles.expect("something in front of the camera");
         let middle = Pos2::new(SIZE / 2.0, SIZE / 2.0);
         let at = |x: f32, y: f32| handles.at(middle + egui::vec2(x, y));
@@ -184,7 +181,7 @@ mod tests {
 
     #[test]
     fn a_ring_is_taken_all_around_the_piece() {
-        let handles = PieceHandles::new(GestureKind::Turn, Vec3::ZERO, Quat::IDENTITY, &view());
+        let handles = PieceHandles::new(GestureKind::Turn, Vec3::ZERO, Quat::IDENTITY, &space());
         let handles = handles.expect("something in front of the camera");
         let middle = Pos2::new(SIZE / 2.0, SIZE / 2.0);
         let ring = handles.axes[2][0].distance(middle);

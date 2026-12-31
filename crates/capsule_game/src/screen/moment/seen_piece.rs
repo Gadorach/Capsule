@@ -1,5 +1,6 @@
 use glam::{Vec2, Vec3};
 
+use super::PieceGrip;
 use crate::screen::changes::ScreenPiece;
 
 /// A piece where the player sees it.
@@ -11,6 +12,8 @@ pub struct SeenPiece {
     pub triangles: Vec<[Vec2; 3]>,
     /// What its place changes by when it goes across the whole picture, then down the whole picture.
     pub strides: [Vec3; 2],
+    /// Where the mouse takes it, unless its place is behind the camera.
+    pub grip: Option<PieceGrip>,
 }
 
 impl SeenPiece {
@@ -65,6 +68,7 @@ mod tests {
                 Vec2::new(0.25, 0.75),
             ]],
             strides: [Vec3::X * 640.0, Vec3::Y * -480.0],
+            grip: None,
         };
         assert!(piece.covers(Vec2::new(0.3, 0.3)));
         assert!(!piece.covers(Vec2::new(0.7, 0.7)));

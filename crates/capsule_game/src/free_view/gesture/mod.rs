@@ -8,4 +8,4 @@ mod work_view;
 pub use gesture_axes::gesture_axes;
 pub use gesture_input::GestureInput;
 pub use gesture_values::{gesture_number, gesture_values};
-pub use work_view::WorkView;
+pub use work_view::{WorkView, gesture_step};
