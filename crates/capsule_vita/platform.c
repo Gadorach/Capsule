@@ -163,6 +163,14 @@ int open_screen(void) {
     if (sceTouchGetPanelInfo(SCE_TOUCH_PORT_FRONT, &panel) == 0)
         sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
+#ifdef CAPSULE_VITA3K
+    // Vita3K has no installed PSM shader compiler and stubs the budget and
+    // mspace queries. The private emulator build uses vitaGL2's own compiler
+    // and fixed pools; hardware continues to use the OS memory thresholds.
+    startup_message("Starting vitaGL2 with vita-shaderc (Vita3K)\n");
+    vglInitWithCustomSizes(0, 960, 544, 32 * 1024 * 1024, 80 * 1024 * 1024,
+        0, 0, SCE_GXM_MULTISAMPLE_NONE);
+#else
     SceIoStat info;
     if (sceIoGetstat("ur0:data/libshacccg.suprx", &info) == 0 ||
         sceIoGetstat("ur0:data/external/libshacccg.suprx", &info) == 0)
@@ -174,6 +182,7 @@ int open_screen(void) {
     // other thresholds are those of our previous vglInitExtended call.
     vglInitWithCustomThreshold(0, 960, 544, 16 * 1024 * 1024, 0,
         32 * 1024 * 1024, 0x8c6000, SCE_GXM_MULTISAMPLE_NONE);
+#endif
     sample_clocks(3);
     vglWaitVblankStart(GL_TRUE);
     char line[96];

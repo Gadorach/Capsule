@@ -24,14 +24,36 @@ fn main() {
     println!("cargo:rerun-if-env-changed=VITADEBUGGER_DIR");
     println!("cargo:rerun-if-env-changed=CAPSULE_PASSIVE_CLOCKS");
     println!("cargo:rerun-if-env-changed=CAPSULE_VITAGL_DIR");
+    println!("cargo:rerun-if-env-changed=CAPSULE_VITA3K_DIR");
     if !vita && !cfg!(feature = "preview") {
         return;
     }
     println!("cargo:rerun-if-changed=platform.c");
     let mut build = cc::Build::new();
     build.file("platform.c");
+    let emulator = std::env::var_os("CAPSULE_VITA3K_DIR");
     if vita {
         build.define("VITA", None);
+        if let Some(path) = &emulator {
+            assert!(
+                std::env::var_os("VITADEBUGGER_DIR").is_some(),
+                "Vita3K testing requires Capsule Debug"
+            );
+            assert!(
+                std::env::var_os("CAPSULE_VITAGL_DIR").is_none(),
+                "Choose one vitaGL build"
+            );
+            let dir = std::path::Path::new(path)
+                .canonicalize()
+                .expect("CAPSULE_VITA3K_DIR");
+            for file in ["vitaGL.h", "libvitaGL.a", "libvita_shaderc.a"] {
+                let file = dir.join(file);
+                assert!(file.is_file(), "Missing {}", file.display());
+                println!("cargo:rerun-if-changed={}", file.display());
+            }
+            build.include(&dir).define("CAPSULE_VITA3K", None);
+            println!("cargo:rustc-link-search=native={}", dir.display());
+        }
         println!("cargo:rerun-if-changed=movie.c");
         build.file("movie.c");
         if std::env::var("CAPSULE_PASSIVE_CLOCKS").as_deref() == Ok("1") {
@@ -80,7 +102,11 @@ fn main() {
         }
     }
     let libraries = if vita {
-        if let Some(directory) = std::env::var_os("CAPSULE_VITAGL_DIR") {
+        if emulator.is_some() {
+            println!("cargo:rustc-link-lib=static=vitaGL");
+            println!("cargo:rustc-link-lib=static=vita_shaderc");
+            println!("cargo:rustc-link-lib=SceRtc_stub");
+        } else if let Some(directory) = std::env::var_os("CAPSULE_VITAGL_DIR") {
             let path = std::path::PathBuf::from(directory)
                 .canonicalize()
                 .expect("CAPSULE_VITAGL_DIR");
@@ -92,12 +118,19 @@ fn main() {
         } else {
             println!("cargo:rustc-link-lib=static=vitaGL");
         }
-        "stdc++ SceAvPlayer_stub SceLibKernel_stub SceAppMgr_stub SceAppUtil_stub mathneon c \
+        let compiler = if emulator.is_some() {
+            ""
+        } else {
+            "vitashark SceShaccCgExt taihen_stub SceShaccCg_stub"
+        };
+        format!(
+            "stdc++ SceAvPlayer_stub SceLibKernel_stub SceAppMgr_stub SceAppUtil_stub mathneon c \
          SceCommonDialog_stub m SceGxm_stub SceDisplay_stub SceSysmodule_stub \
-         zip z vitashark SceShaccCgExt taihen_stub SceShaccCg_stub SceKernelDmacMgr_stub \
+         zip z {compiler} SceKernelDmacMgr_stub \
          SceCtrl_stub SceTouch_stub ScePower_stub SceAudio_stub SceIofilemgr_stub SceSysmem_stub SceKernelThreadMgr_stub"
+        )
     } else {
-        "SDL2 GL"
+        "SDL2 GL".to_owned()
     };
     for library in libraries.split_whitespace() {
         println!("cargo:rustc-link-lib={library}");
