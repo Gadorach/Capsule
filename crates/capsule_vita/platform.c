@@ -4,6 +4,7 @@
 #ifdef VITA
 #include <vitaGL.h>
 #include <psp2/ctrl.h>
+#include <psp2/touch.h>
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
 #include <psp2/kernel/cpu.h>
@@ -146,8 +147,19 @@ uint32_t poll_pad(uint8_t *axes) {
     return pad.buttons;
 }
 
+static SceTouchPanelInfo panel;
+int menu_pointer(float *xy) {
+    SceTouchData sample = {0};
+    if (sceTouchPeek(SCE_TOUCH_PORT_FRONT, &sample, 1) < 1 || !sample.reportNum) return 0;
+    xy[0] = (sample.report[0].x - panel.minAaX) * 960.f / (1 + panel.maxAaX - panel.minAaX);
+    xy[1] = (sample.report[0].y - panel.minAaY) * 544.f / (1 + panel.maxAaY - panel.minAaY);
+    return 1;
+}
+
 int open_screen(void) {
     request_battle_clocks();
+    if (sceTouchGetPanelInfo(SCE_TOUCH_PORT_FRONT, &panel) == 0)
+        sceTouchSetSamplingState(SCE_TOUCH_PORT_FRONT, SCE_TOUCH_SAMPLING_STATE_START);
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
     SceIoStat info;
     if (sceIoGetstat("ur0:data/libshacccg.suprx", &info) == 0 ||
@@ -193,6 +205,14 @@ uint32_t poll_pad(uint8_t *axes) {
            keys[SDL_SCANCODE_U] << 12 | keys[SDL_SCANCODE_K] << 13 |
            (keys[SDL_SCANCODE_SPACE] || keys[SDL_SCANCODE_RETURN]) << 14 |
            keys[SDL_SCANCODE_J] << 15;
+}
+
+int menu_pointer(float *xy) {
+    int x, y;
+    uint32_t buttons = SDL_GetMouseState(&x, &y);
+    xy[0] = (float)x;
+    xy[1] = (float)y;
+    return (buttons & SDL_BUTTON_LMASK) != 0;
 }
 
 int open_screen(void) {
@@ -308,13 +328,25 @@ void transform(const float *matrix, int depth) {
     else glDisable(GL_DEPTH_TEST);
 }
 
+void scene_pass(int cull, int writes) {
+    glDepthMask(writes ? GL_TRUE : GL_FALSE);
+    glDepthFunc(cull < 0 ? GL_LESS : GL_LEQUAL);
+    glFrontFace(cull < 0 ? GL_CCW : GL_CW);
+    if (cull > 0) {
+        glEnable(GL_CULL_FACE);
+        glCullFace(cull == 1 ? GL_BACK : GL_FRONT);
+    } else glDisable(GL_CULL_FACE);
+}
+
+void clear_panel_depth(void) {
+    glDepthMask(GL_TRUE);
+    glClear(GL_DEPTH_BUFFER_BIT);
+}
+
 // Only the three-dimensional gauges use depth within the panel. The first
 // gauge starts a fresh depth buffer without disturbing the scene colour.
 void gauge_pass(int cull, int write_depth, int clear_depth) {
-    if (clear_depth) {
-        glDepthMask(GL_TRUE);
-        glClear(GL_DEPTH_BUFFER_BIT);
-    }
+    if (clear_depth) clear_panel_depth();
     if (!cull) {
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_CULL_FACE);

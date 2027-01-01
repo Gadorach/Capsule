@@ -153,6 +153,7 @@ pub struct Panel {
     pub marks: Vec<Mark>,
     pub active: bool,
     pub ticks: u32,
+    pub finish_ticks: u32,
 }
 
 impl Panel {

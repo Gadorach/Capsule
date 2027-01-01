@@ -72,6 +72,67 @@ pub struct History {
 }
 
 impl Visuals {
+    pub(crate) fn opening_figure(
+        &mut self,
+        unit: &BattleUnit,
+        place: Affine3A,
+        tick: usize,
+        ribbon: &mut Vec<[Vec3; 2]>,
+        spark: Option<(usize, Vec3)>,
+    ) {
+        let transform = place * unit.pose().placement.inverse();
+        let flames = FlamePoser {
+            unit,
+            before: &[],
+            movement: Vec3::ZERO,
+            tick,
+        };
+        for flame in flames.flames() {
+            let piece = self.picture(&flame.picture, transform * flame.placement);
+            self.pieces.push(piece);
+        }
+        if let Some((age, origin)) = spark
+            && age < 25
+        {
+            let size = if age < 5 {
+                1. + age as f32 * 0.05
+            } else {
+                1.25 + (age - 5) as f32 * 0.0125
+            };
+            let name = "efct00_mdl.arc".to_owned().try_into().expect("effect archive");
+            let source = self.source(&AssetReference::whole(name));
+            let mut piece = Piece::new(
+                source,
+                5,
+                Affine3A::from_translation(origin) * Affine3A::from_scale(Vec3::splat(size)),
+            );
+            piece.opacity = ((25 - age) as f32 / 20.).min(1.);
+            self.pieces.push(piece);
+        }
+        if unit.state().body.sequence.mark == 2
+            && let Some(def) = unit.profile().borg.trails.get("trail_126")
+        {
+            let joint = transform * unit.pose().joint(Some(def.joint));
+            ribbon.push(def.ends.map(|p| joint.transform_point3(Vec3::from(p))));
+            if ribbon.len() > def.length {
+                ribbon.remove(0);
+            }
+            if ribbon.len() >= 2 {
+                let start = self.places.len();
+                self.places.extend(ribbon.iter().rev().copied());
+                let mut colour = def.colour;
+                colour[3] *= def.opacity;
+                self.trails.push(Trail {
+                    places: start..self.places.len(),
+                    picture: def.picture,
+                    blend: def.blend.into(),
+                    colour,
+                });
+            }
+        } else {
+            ribbon.clear();
+        }
+    }
     fn source(&mut self, file: &AssetReference) -> usize {
         if let Some(i) = self.files.iter().position(|key| key == file) {
             return i;

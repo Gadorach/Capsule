@@ -15,7 +15,10 @@ use glam::{
 };
 use std::collections::{BTreeMap, HashMap};
 mod effects;
+pub(crate) use effects::Effects;
 mod hud;
+pub mod results;
+pub mod screen;
 mod skin;
 mod veil;
 use skin::Skin;
@@ -467,8 +470,13 @@ impl World {
     }
 
     pub fn draw(&mut self, scene: &Frame) {
+        self.draw_view(scene, true);
+    }
+
+    pub fn draw_view(&mut self, scene: &Frame, hud: bool) {
         let eye = scene.eye;
-        let camera = opengl::perspective(49f32.to_radians(), 960. / 544., 8., 100000.)
+        let fov = if hud { 49f32 } else { 41f32 };
+        let camera = opengl::perspective(fov.to_radians(), 960. / 544., 8., 100000.)
             * view::look_at_mat4(eye, scene.focus, Vec3::Y);
         unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
         self.veil.update(scene);
@@ -541,7 +549,9 @@ impl World {
             unsafe { silhouette(0., 0) }
         }
         let start = crate::diagnostics::micros();
-        self.hud.draw(scene, camera);
+        if hud {
+            self.hud.draw(scene, camera);
+        }
         self.hud_us = crate::diagnostics::micros() - start;
     }
 }
@@ -594,6 +604,16 @@ impl Ui {
     pub fn rect(&mut self, rect: [f32; 4], colour: Colour) {
         self.batch.quad(rect, [0.5 / 1024., 0.5 / 512., 0., 0.], colour);
     }
+    pub fn centred(&mut self, x: f32, y: f32, size: f32, text: &str, colour: Colour) {
+        let width = text
+            .chars()
+            .take(96)
+            .map(|c| self.advances[if c.is_ascii() { c as usize } else { 63 }])
+            .sum::<f32>()
+            * size
+            / 44.;
+        self.text(x - width * 0.5, y, size, text, colour);
+    }
     pub fn text(&mut self, mut x: f32, y: f32, size: f32, text: &str, colour: Colour) {
         let scale = size / 44.;
         for ch in text.chars().take(96) {
@@ -614,6 +634,12 @@ impl Ui {
         let ortho = opengl::orthographic(0., 960., 544., 0., -1., 1.);
         unsafe { transform(ortho.to_cols_array().as_ptr(), 0) }
         self.batch.draw();
+    }
+    pub fn overlay(&mut self, colour: Colour) {
+        self.rect([0., 0., 960., 544.], colour);
+        self.flush();
+        self.batch.vertices.clear();
+        self.batch.indices.clear();
     }
     pub fn finish(&self) {
         self.flush();

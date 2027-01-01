@@ -1,0 +1,599 @@
+use super::*;
+use crate::{
+    audio::{Audio, Prepared},
+    render::screen::{ASPECT, Figure},
+};
+use glam::{
+    Affine3A, Mat4, Vec3,
+    camera::rh::{proj::opengl, view},
+};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Page {
+    Story,
+    Challenge,
+    Versus,
+    Force,
+    Trade,
+    Options,
+    Collection,
+    Quit,
+}
+const GEARS: [Page; 7] = [
+    Page::Story,
+    Page::Challenge,
+    Page::Versus,
+    Page::Force,
+    Page::Trade,
+    Page::Options,
+    Page::Collection,
+];
+
+pub(super) struct Menu {
+    pub choice: Selection,
+    pub workers: usize,
+    pub music: usize,
+    pub effects: usize,
+    pub won: bool,
+    pub cleared: bool,
+    selected: usize,
+    page: Option<Page>,
+    row: usize,
+    mission: usize,
+    course: usize,
+    collection: usize,
+    #[cfg(vita_debugger)]
+    remote: crate::remote::Remote,
+}
+
+impl Menu {
+    pub fn new(game: &Game) -> Self {
+        Self {
+            choice: game.defaults(),
+            workers: 2,
+            music: 10,
+            effects: 10,
+            won: false,
+            cleared: false,
+            selected: 0,
+            page: None,
+            row: 0,
+            mission: 0,
+            course: 0,
+            collection: 0,
+            #[cfg(vita_debugger)]
+            remote: Default::default(),
+        }
+    }
+
+    pub fn choose(&mut self, game: &Game, pad: &mut Pad, ui: &mut Ui, opening: bool) -> Result<bool> {
+        let mut desk = desk::Desk::load(game)?;
+        let mut audio = Prepared::load(&game.library, None).start();
+        audio.levels(self.music, self.effects);
+        if opening {
+            if !desk.opening(game, ui, pad, &mut audio)? {
+                return Ok(false);
+            }
+        } else {
+            audio.music(&game.library, 29, 1.);
+        }
+        let mut camera = if opening { 400. } else { 449. };
+        let mut speed = 0f32;
+        let mut preview = Preview::default();
+        let mut repeat = Repeat::default();
+        let mut age = 0u32;
+        let mut idle = 0u32;
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("pages") {
+            for (i, page) in GEARS.into_iter().enumerate() {
+                ui.begin();
+                desk.show(449., Some(i))?;
+                screenshot(ui, &format!("gear-{i}.ppm"))?;
+                ui.finish();
+                for tick in 0..12 {
+                    ui.begin();
+                    desk.show(if page == Page::Options { 589. } else { 449. }, None)?;
+                    self.draw(game, page, &mut preview, ui)?;
+                    if tick == 11 {
+                        screenshot(ui, &format!("page-{i}.ppm"))?;
+                    }
+                    ui.finish();
+                }
+            }
+            return Ok(false);
+        }
+        checkpoint!(
+            "Desk ready: {} fighters, {} stages, {} missions",
+            game.roster.len(),
+            game.stages.len(),
+            game.missions.len()
+        );
+        loop {
+            pad.read();
+            if pad.pressed & QUIT != 0 {
+                return Ok(false);
+            }
+            #[cfg(vita_debugger)]
+            if pad.pressed & SQUARE != 0 && self.remote.status.is_none() {
+                if let Err(e) = choose_remote(&mut self.remote, ui, pad) {
+                    report(&e, pad, ui);
+                }
+                continue;
+            }
+            let mut buttons = pad.pressed | repeat.read(pad);
+            #[cfg(all(feature = "preview", not(target_os = "vita")))]
+            if std::env::var_os("CAPSULE_CAPTURE").is_some() && camera == 449. {
+                let story = std::env::var("CAPSULE_MISSION")
+                    .ok()
+                    .and_then(|s| s.parse::<usize>().ok())
+                    .and_then(|n| n.checked_sub(1))
+                    .filter(|&n| n < game.missions.len());
+                if let Some(i) = story {
+                    self.mission = i;
+                }
+                buttons = if self.page.is_none() {
+                    if self.selected == 0 && story.is_none() {
+                        LEFT
+                    } else {
+                        CROSS
+                    }
+                } else if age > 18 {
+                    CROSS
+                } else {
+                    0
+                };
+            }
+            if buttons & TRIANGLE != 0 {
+                self.workers = self.workers % 3 + 1;
+                audio.sound(119);
+            }
+            if camera < 449. {
+                speed = (speed + 1. / 30.).min(1.);
+                camera = (camera + speed).min(449.);
+                if buttons & (START | CROSS) != 0 {
+                    camera = 449.;
+                }
+            } else if self.page == Some(Page::Options) && camera < 589. {
+                camera = camera.max(549.) + 1.;
+            } else if self.page != Some(Page::Options) && camera > 449. {
+                camera -= 1.;
+                if camera <= 549. {
+                    camera = 449.;
+                }
+            } else if let Some(page) = self.page {
+                if buttons & CIRCLE != 0 {
+                    audio.sound(123);
+                    self.page = None;
+                    preview = Preview::default();
+                    self.cleared = false;
+                    idle = 0;
+                } else {
+                    self.change(game, page, buttons, &mut audio);
+                    if buttons & (CROSS | START) != 0 {
+                        match page {
+                            Page::Story | Page::Versus | Page::Challenge => {
+                                if page == Page::Story && game.missions.is_empty() {
+                                    audio.sound(125);
+                                    continue;
+                                }
+                                self.choice.mission = (page == Page::Story).then_some(self.mission);
+                                self.choice.challenge = (page == Page::Challenge).then_some((self.course, 0));
+                                self.cleared = false;
+                                audio.fade();
+                                audio.sound(124);
+                                for step in 1..=32 {
+                                    ui.begin();
+                                    desk.show(camera, None)?;
+                                    ui.overlay([224, 224, 224, (step * 255 / 32) as u8]);
+                                    ui.finish();
+                                }
+                                return Ok(true);
+                            }
+                            Page::Quit => return Ok(false),
+                            Page::Collection => {
+                                self.choice.player = self.collection;
+                                audio.sound(122);
+                                self.page = None;
+                            }
+                            Page::Options if self.row == 3 => {
+                                self.page = None;
+                                if !desk.opening(game, ui, pad, &mut audio)? {
+                                    return Ok(false);
+                                }
+                                camera = 400.;
+                                speed = 0.;
+                            }
+                            _ => {
+                                audio.sound(122);
+                                self.page = None;
+                            }
+                        }
+                        preview = Preview::default();
+                    }
+                }
+            } else {
+                let previous = self.selected;
+                if desk.touch(&mut self.selected, buttons != 0)? {
+                    buttons |= CROSS;
+                }
+                idle = if buttons != 0 || previous != self.selected {
+                    0
+                } else {
+                    idle + 1
+                };
+                let next = desk.direction(self.selected, buttons);
+                if previous != next {
+                    audio.sound(119);
+                    self.selected = next;
+                }
+                if buttons & (CROSS | START | CIRCLE) != 0 {
+                    let page = if buttons & CIRCLE != 0 {
+                        Page::Quit
+                    } else {
+                        GEARS[self.selected]
+                    };
+                    audio.sound(if page == Page::Trade { 125 } else { 122 });
+                    self.page = Some(page);
+                    self.row = 0;
+                    age = 0;
+                    if page == Page::Collection {
+                        self.collection = self.choice.player;
+                    }
+                }
+                if idle == 1800 {
+                    if !desk.opening(game, ui, pad, &mut audio)? {
+                        return Ok(false);
+                    }
+                    camera = 400.;
+                    speed = 0.;
+                    idle = 0;
+                }
+            }
+            ui.begin();
+            let active = self.page.is_none() && camera == 449.;
+            desk.show(camera, active.then_some(self.selected))?;
+            if active {
+                capture(ui, "menu", true)?;
+            }
+            if let Some(page) = self.page
+                && (page != Page::Options || camera == 589.)
+            {
+                self.draw(game, page, &mut preview, ui)?;
+                capture(ui, "setup", age == 16)?;
+            }
+            ui.finish();
+            age = age.wrapping_add(1);
+        }
+    }
+
+    fn change(&mut self, game: &Game, page: Page, b: u32, audio: &mut Audio<'_>) {
+        let rows = match page {
+            Page::Story | Page::Challenge => 2,
+            Page::Versus | Page::Options => 4,
+            Page::Force => 3,
+            _ => 1,
+        };
+        let vertical = i32::from(b & DOWN != 0) - i32::from(b & UP != 0);
+        self.row = wrap(self.row, vertical, rows);
+        let step = i32::from(b & RIGHT != 0) - i32::from(b & LEFT != 0)
+            + 10 * (i32::from(b & R != 0) - i32::from(b & L != 0));
+        if vertical != 0 || step != 0 {
+            audio.sound(119);
+        }
+        if step == 0 {
+            return;
+        }
+        let c = &mut self.choice;
+        let len = game.roster.len();
+        match (page, self.row) {
+            (Page::Story | Page::Challenge | Page::Versus | Page::Force, 0) => {
+                c.player = wrap(c.player, step, len)
+            }
+            (Page::Story, 1) => self.mission = wrap(self.mission, step, game.missions.len().max(1)),
+            (Page::Challenge, 1) => {
+                self.course = wrap(self.course, step, 3);
+                self.cleared = false;
+            }
+            (Page::Versus, 1) => c.enemy = wrap(c.enemy, step, len),
+            (Page::Versus, 2) => c.stage = wrap(c.stage, step, game.stages.len()),
+            (Page::Versus, 3) => c.skill = wrap(c.skill as usize, step, 16) as u32,
+            (Page::Force, n) => {
+                let reserve = &mut c.reserves[n - 1];
+                *reserve = wrap(reserve.map_or(0, |i| i + 1), step, len + 1).checked_sub(1);
+            }
+            (Page::Collection, _) => self.collection = wrap(self.collection, step, len),
+            (Page::Options, 0) => self.music = wrap(self.music, step, 11),
+            (Page::Options, 1) => self.effects = wrap(self.effects, step, 11),
+            (Page::Options, 2) => self.workers = 1 + wrap(self.workers - 1, step, 3),
+            _ => {}
+        }
+        if page == Page::Options {
+            audio.levels(self.music, self.effects);
+        }
+    }
+
+    fn draw(&self, game: &Game, page: Page, preview: &mut Preview, ui: &mut Ui) -> Result<()> {
+        let c = self.choice;
+        let name = |i: usize| {
+            let text = &game.index.entries[&game.roster[i]].name;
+            if text.is_ascii() {
+                text.clone()
+            } else {
+                format!("No. {:03}", i + 1)
+            }
+        };
+        let title = match page {
+            Page::Story => "STORY",
+            Page::Challenge => "CHALLENGE",
+            Page::Versus => "VERSUS",
+            Page::Trade => "TRADE",
+            Page::Options => "OPTION",
+            Page::Force => "FORCE EDIT",
+            Page::Collection => "COLLECTION",
+            Page::Quit => "QUIT GAME?",
+        };
+        ui.overlay([5, 12, 30, 170]);
+        if matches!(page, Page::Trade | Page::Quit) {
+            ui.rect([146., 163., 668., 218.], DARK);
+            ui.centred(480., 187., 48., title, GOLD);
+            let message = if page == Page::Trade {
+                "Trading between save files is unavailable on Vita."
+            } else {
+                "Cross   Quit     /     Circle   Back"
+            };
+            ui.centred(480., 269., 30., message, WHITE);
+            if page == Page::Trade {
+                ui.centred(480., 326., 24., "Circle   Back", BLUE);
+            }
+            return Ok(());
+        }
+        let mut rows = Vec::new();
+        let mut extra = String::new();
+        let mut action = "Start battle";
+        let mut model = Some(c.player);
+        let stage_name = |id: &capsule_content::definition::common::DefinitionId| {
+            let stage = &game.library.stages[id];
+            stage
+                .name
+                .in_languages(["en"])
+                .map(str::to_owned)
+                .unwrap_or_else(|| {
+                    let index = game.stages.iter().position(|s| s == id).unwrap_or(0);
+                    format!("Stage {:02}", index + 1)
+                })
+        };
+        match page {
+            Page::Story => {
+                rows.push(("Borg", name(c.player)));
+                rows.push((
+                    "Mission",
+                    format!("{:03} / {}", self.mission + 1, game.missions.len()),
+                ));
+                if let Some(id) = game.missions.get(self.mission) {
+                    extra = stage_name(&game.library.missions[id].battle.stage);
+                }
+            }
+            Page::Challenge => {
+                rows.push(("Borg", name(c.player)));
+                rows.push(("Course", format!("{} battles", game.rounds(self.course)?)));
+                extra = if self.cleared {
+                    "Course clear!".into()
+                } else {
+                    "Win each round to advance".into()
+                };
+                action = "Start course";
+            }
+            Page::Versus => {
+                rows.extend([
+                    ("Borg", name(c.player)),
+                    ("CPU", name(c.enemy)),
+                    ("Stage", stage_name(&game.stages[c.stage])),
+                    ("CPU level", c.skill.to_string()),
+                ]);
+                if self.row == 1 {
+                    model = Some(c.enemy);
+                }
+            }
+            Page::Force => {
+                rows.push(("Leader", name(c.player)));
+                for (label, index) in ["Reserve 1", "Reserve 2"].into_iter().zip(c.reserves) {
+                    rows.push((label, index.map_or_else(|| "Empty".into(), name)));
+                }
+                if self.row > 0 {
+                    model = c.reserves[self.row - 1];
+                }
+                action = "Done";
+                extra = "Current session".into();
+            }
+            Page::Collection => {
+                model = Some(self.collection);
+                rows.push(("Borg", name(self.collection)));
+                action = "Use as leader";
+            }
+            Page::Options => {
+                model = None;
+                rows.extend([
+                    ("Music", self.music.to_string()),
+                    ("Effects", self.effects.to_string()),
+                    ("Workers", self.workers.to_string()),
+                    ("Opening", "Replay".into()),
+                ]);
+                action = "Confirm";
+            }
+            _ => unreachable!(),
+        }
+        if let Some(index) = model {
+            preview.show(game, index, ui)?;
+            ui.centred(
+                205.,
+                408.,
+                25.,
+                &format!("{:03} / {}", index + 1, game.roster.len()),
+                GOLD,
+            );
+        }
+        let x = if page == Page::Options { 196. } else { 386. };
+        ui.rect([x, 53., 568., 404.], DARK);
+        ui.centred(x + 284., 65., 46., title, GOLD);
+        for (i, (label, value)) in rows.iter().enumerate() {
+            let y = 135. + 60. * i as f32;
+            let selected = i == self.row;
+            ui.rect(
+                [x + 16., y, 536., 52.],
+                if selected {
+                    [218, 87, 18, 245]
+                } else {
+                    [27, 61, 99, 236]
+                },
+            );
+            ui.text(x + 31., y + 11., 28., label, if selected { WHITE } else { BLUE });
+            let size = (570. / value.len().max(1) as f32).clamp(18., 30.);
+            ui.centred(x + 349., y + 11., size, value, WHITE);
+            if selected {
+                ui.text(x + 167., y + 10., 29., "<", GOLD);
+                ui.text(x + 521., y + 10., 29., ">", GOLD);
+            }
+        }
+        if page == Page::Options {
+            #[cfg(target_os = "vita")]
+            ui.text(
+                x + 25.,
+                381.,
+                24.,
+                &format!("CPU {} MHz", crate::diagnostics::clock_mhz()),
+                BLUE,
+            );
+            #[cfg(vita_debugger)]
+            ui.text(
+                x + 25.,
+                412.,
+                23.,
+                self.remote.status.as_deref().unwrap_or("Square   VitaDebugger"),
+                GOLD,
+            );
+        } else {
+            ui.centred(x + 284., 355., 26., &extra, WHITE);
+            ui.centred(
+                x + 284.,
+                408.,
+                22.,
+                &format!("L / R   Skip ten      Triangle   Workers: {}", self.workers),
+                BLUE,
+            );
+        }
+        ui.rect([0., 480., 960., 64.], DARK);
+        ui.centred(
+            480.,
+            493.,
+            30.,
+            &format!("D-pad   Choose          Cross   {action}          Circle   Back"),
+            WHITE,
+        );
+        Ok(())
+    }
+}
+
+#[derive(Default)]
+struct Repeat {
+    last: u32,
+    ticks: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn navigation_repeats_after_delay_and_never_repeats_confirm() {
+        let mut input = Repeat::default();
+        let mut pad = Pad {
+            axes: [0, 128],
+            held: CROSS,
+            ..Default::default()
+        };
+        assert_eq!(input.read(&pad), LEFT);
+        for _ in 0..30 {
+            assert_eq!(input.read(&pad), 0);
+        }
+        assert_eq!(input.read(&pad), LEFT);
+        for _ in 0..4 {
+            assert_eq!(input.read(&pad), 0);
+        }
+        assert_eq!(input.read(&pad), LEFT);
+        pad.axes = [128, 0];
+        assert_eq!(input.read(&pad), UP);
+        pad.axes = [128; 2];
+        assert_eq!(input.read(&pad), 0);
+    }
+}
+impl Repeat {
+    fn read(&mut self, pad: &Pad) -> u32 {
+        let [x, y] = pad.axes;
+        let stick = if y < 60 {
+            UP
+        } else if y > 196 {
+            DOWN
+        } else if x < 60 {
+            LEFT
+        } else if x > 196 {
+            RIGHT
+        } else {
+            0
+        };
+        let now = pad.held | stick;
+        let pressed = now & !self.last;
+        if now != self.last {
+            self.ticks = 0;
+        } else {
+            self.ticks = self.ticks.wrapping_add(1);
+        }
+        self.last = now;
+        let events = if self.ticks >= 31 && (self.ticks - 31) % 5 == 0 {
+            now
+        } else {
+            pressed
+        };
+        events & (UP | DOWN | LEFT | RIGHT | L | R)
+    }
+}
+
+#[derive(Default)]
+struct Preview {
+    index: Option<usize>,
+    figure: Option<Figure>,
+    age: u32,
+}
+impl Preview {
+    fn show(&mut self, game: &Game, index: usize, ui: &mut Ui) -> Result<()> {
+        if self.index != Some(index) {
+            self.index = Some(index);
+            self.figure = None;
+            self.age = 0;
+        }
+        self.age = self.age.wrapping_add(1);
+        // Let paging settle before reading another model from the card.
+        if self.age == 7 {
+            self.figure = Figure::load(game, game.roster[index].as_str())
+                .map_err(|e| checkpoint!("Model preview skipped: {e:#}"))
+                .ok();
+        }
+        if let Some(f) = &mut self.figure {
+            let borg = &f.borg.unit().profile().borg;
+            let centre = Vec3::Y * borg.body.height * 0.5;
+            let angle = self.age as f32 * 0.013;
+            let distance = borg.body.height.max(borg.body.width).max(1.) * 3.65;
+            let eye = centre + Vec3::new(angle.sin(), 0.16, angle.cos()) * distance;
+            let projection = Mat4::from_translation(Vec3::new(-0.57, 0.17, 0.))
+                * opengl::perspective(36f32.to_radians(), ASPECT, distance / 100., distance * 8.);
+            let hp = borg.health_at(&borg.default_colour, 0).unwrap_or_default();
+            let cost = borg
+                .energy_cost
+                .get(&borg.default_colour)
+                .copied()
+                .unwrap_or_default();
+            ui.centred(205., 369., 28., &format!("HP  {hp}     GF  {cost}"), WHITE);
+            f.preview(projection * view::look_at_mat4(eye, centre, Vec3::Y));
+            f.borg.advance(Affine3A::IDENTITY)?;
+        }
+        Ok(())
+    }
+}

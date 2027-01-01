@@ -6,6 +6,18 @@ use anyhow::{Context, Result, ensure};
 use capsule_content::library::ContentPaths;
 use capsule_simulation::{battle::BattleOutcome, input::UnitCommand};
 use std::path::Path;
+mod desk;
+mod ending;
+mod menu;
+use menu::Menu;
+
+fn capture(_ui: &Ui, _name: &str, _when: bool) -> Result<()> {
+    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+    if _when && std::env::var_os("CAPSULE_CAPTURE").is_some() {
+        screenshot(_ui, &format!("{_name}.ppm"))?;
+    }
+    Ok(())
+}
 
 unsafe extern "C" {
     fn open_screen() -> i32;
@@ -208,120 +220,6 @@ mod tests {
     }
 }
 
-struct Menu {
-    choice: Selection,
-    row: usize,
-    workers: usize,
-}
-
-impl Menu {
-    fn change(&mut self, game: &Game, buttons: u32) {
-        if buttons & TRIANGLE != 0 {
-            self.workers = self.workers % 3 + 1;
-        }
-        let c = &mut self.choice;
-        let rows = if c.mission.is_some() { 3 } else { 5 };
-        let vertical = i32::from(buttons & DOWN != 0) - i32::from(buttons & UP != 0);
-        self.row = wrap(self.row, vertical, rows);
-        let step = i32::from(buttons & RIGHT != 0) - i32::from(buttons & LEFT != 0)
-            + 10 * (i32::from(buttons & R != 0) - i32::from(buttons & L != 0));
-        if step == 0 {
-            return;
-        }
-        match self.row {
-            0 if !game.missions.is_empty() => c.mission = if c.mission.is_some() { None } else { Some(0) },
-            1 => c.player = wrap(c.player, step, game.roster.len()),
-            2 => {
-                if let Some(mission) = &mut c.mission {
-                    *mission = wrap(*mission, step, game.missions.len());
-                } else {
-                    c.enemy = wrap(c.enemy, step, game.roster.len());
-                }
-            }
-            3 => c.stage = wrap(c.stage, step, game.stages.len()),
-            4 => c.skill = wrap(c.skill as usize, step, 16) as u32,
-            _ => {}
-        }
-    }
-
-    fn draw(&self, game: &Game, ui: &mut Ui) {
-        let c = self.choice;
-        let borg = |i: usize| {
-            let id = &game.roster[i];
-            let name = &game.index.entries[id].name;
-            format!("{:03}    {name}", i + 1)
-        };
-        let mode = if c.mission.is_some() {
-            "Mission battle"
-        } else {
-            "Versus CPU"
-        };
-        let mut rows = vec![("Mode", mode.to_owned()), ("Your borg", borg(c.player))];
-        if let Some(i) = c.mission {
-            let id = &game.missions[i];
-            let stage = &game.library.missions[id].battle.stage;
-            let name = game.library.stages[stage]
-                .name
-                .in_languages(["en"])
-                .unwrap_or(stage.as_str());
-            rows.push((
-                "Mission",
-                format!("{} / {}    {name}", i + 1, game.missions.len()),
-            ));
-        } else {
-            let id = &game.stages[c.stage];
-            let name = game.library.stages[id]
-                .name
-                .in_languages(["en"])
-                .unwrap_or(id.as_str());
-            rows.extend([
-                ("Opponent", borg(c.enemy)),
-                ("Stage", format!("{:02}    {name}", c.stage + 1)),
-                ("CPU level", c.skill.to_string()),
-            ]);
-        }
-        ui.begin();
-        ui.text(48., 21., 64., "CAPSULE", WHITE);
-        ui.text(276., 49., 26., "/  PS VITA", BLUE);
-        ui.text(
-            441.,
-            46.,
-            24.,
-            match self.workers {
-                3 => "Triangle   3 threads",
-                2 => "Triangle   2 threads",
-                _ => "Triangle   1 thread",
-            },
-            BLUE,
-        );
-        ui.text(670., 46., 26., "L / R   Skip ten entries", GOLD);
-        for (i, (label, value)) in rows.iter().enumerate() {
-            let y = 110. + i as f32 * 60.;
-            let selected = i == self.row;
-            ui.rect(
-                [48., y, 864., 54.],
-                if selected { [27, 74, 103, 255] } else { DARK },
-            );
-            if selected {
-                ui.rect([48., y, 6., 54.], GOLD);
-            }
-            ui.text(70., y + 9., 32., label, BLUE);
-            ui.text(312., y + 9., 32., value, WHITE);
-            if selected {
-                ui.text(830., y + 8., 32., "<   >", GOLD);
-            }
-        }
-        ui.text(
-            50.,
-            443.,
-            27.,
-            "D-pad   Choose     /     Cross   Start battle     /     Circle   Exit",
-            WHITE,
-        );
-        ui.text(50.,489.,23.,"Cross   Jump      Square   Attack      Circle   Special      Triangle   Burst      L / R   Target", BLUE);
-    }
-}
-
 fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool> {
     let choice = menu.choice;
     checkpoint!(
@@ -370,11 +268,24 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         }
     }
     let mut audio = audio.start();
-    crate::pipeline::run(&mut scene, &mut audio, menu.workers, |exchange, available| {
+    audio.levels(menu.music, menu.effects);
+    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+    if matches!(std::env::var("CAPSULE_CAPTURE").as_deref(), Ok("finish" | "loss")) {
+        ending::preview(&mut scene)?;
+        ending::show(game, &mut scene, choice.mission, &mut world, &mut audio, pad, ui)?;
+        return Ok(false);
+    }
+    let keep = crate::pipeline::run(&mut scene, &mut audio, menu.workers, |exchange, available| {
         menu.workers = menu.workers.min(available);
         checkpoint!("Simulation threads={}", menu.workers);
         display(game, menu, pad, ui, &mut world, exchange, available)
-    })
+    })?;
+    if keep && scene.battle.outcome().is_some() {
+        menu.won = scene.battle.outcome() == Some(BattleOutcome::Won(0));
+        ending::show(game, &mut scene, choice.mission, &mut world, &mut audio, pad, ui)
+    } else {
+        Ok(keep)
+    }
 }
 
 fn display(
@@ -428,23 +339,7 @@ fn display(
             log_start = sample_start;
         }
         let now = micros();
-        if let Some(outcome) = scene.outcome {
-            let title = match outcome {
-                BattleOutcome::Won(0) => "Victory",
-                BattleOutcome::Won(_) => "Defeat",
-                _ => "Draw",
-            };
-            ui.begin();
-            world.draw(&scene);
-            ui.rect([255., 349., 450., 68.], DARK);
-            ui.text(425., 350., 33., title, GOLD);
-            ui.text(316., 385., 24., "Cross   Return to battle selection", WHITE);
-            ui.finish();
-            if pad.pressed & CROSS != 0 {
-                checkpoint!("Battle result: {outcome:?}");
-                return Ok(true);
-            }
-        } else if paused {
+        if paused {
             if pad.pressed & TRIANGLE != 0 {
                 menu.workers = if menu.workers == 1 { available } else { 1 };
                 checkpoint!("Simulation threads={}", menu.workers);
@@ -596,6 +491,9 @@ fn display(
             #[cfg(vita_debugger)]
             if scene.outcome.is_some() {
                 trace.save();
+            }
+            if scene.outcome.is_some() {
+                return Ok(true);
             }
             if first_frame {
                 log.record(format_args!("First battle frame presented"));
@@ -758,7 +656,9 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
     checkpoint!("Creating UI and uploading font");
     let mut ui = Ui::new();
     let mut pad = Pad::default();
-    ui.message("Capsule", "Reading battle definitions and compiling scripts...");
+    ui.begin();
+    ui.overlay([0, 0, 0, 255]);
+    ui.finish();
     checkpoint!("Loading screen presented");
     let start = micros();
     ui.warm_up_effects();
@@ -772,83 +672,83 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
             cache.is_file(),
             "Missing battle.cvdata. Run the PC preparation tool first."
         );
-        Game::load(paths, cache).context("Failed to load Capsule")
+        let (library, index) = crate::cache::load(paths, cache)?;
+        let logos = crate::render::screen::logos(&library)?;
+        let mut skip = false;
+        // Keep the disc logos on screen while compiling the battle scripts.
+        let game = std::thread::scope(|scope| -> Result<Game> {
+            let worker = std::thread::Builder::new()
+                .stack_size(4 * 1024 * 1024)
+                .spawn_scoped(scope, move || Game::from_data(library, index))?;
+            let mut tick = 0u32;
+            while tick < 240 || !worker.is_finished() {
+                pad.read();
+                skip |= pad.pressed & (START | CROSS | CIRCLE | QUIT) != 0;
+                if skip && worker.is_finished() {
+                    break;
+                }
+                ui.begin();
+                ui.overlay([0, 0, 0, 255]);
+                logos();
+                let share = tick.min(240u32.saturating_sub(tick)).min(60);
+                ui.overlay([0, 0, 0, 255 - (255 * share / 60) as u8]);
+                capture(&ui, "logos", tick == 120)?;
+                ui.finish();
+                if tick != 180 || worker.is_finished() {
+                    tick += 1;
+                }
+            }
+            worker
+                .join()
+                .map_err(|_| anyhow::anyhow!("Battle loader failed"))?
+        })?;
+        Ok((game, !skip))
     })();
-    let game = match result {
-        Ok(game) => game,
+    let (game, mut opening) = match result {
+        Ok(pair) => pair,
         Err(error) => {
             report(&error, &mut pad, &mut ui);
             return Err(error);
         }
     };
-    let mut menu = Menu {
-        choice: game.defaults(),
-        row: 0,
-        workers: 2,
-    };
-    #[cfg(vita_debugger)]
-    let mut remote = crate::remote::Remote::default();
-    #[cfg(target_os = "vita")]
-    let mut clock_label = (0u64, String::new());
-    checkpoint!(
-        "Menu ready: {} fighters, {} stages, {} missions",
-        game.roster.len(),
-        game.stages.len(),
-        game.missions.len()
-    );
+    let mut menu = Menu::new(&game);
     loop {
-        pad.read();
-        if pad.pressed & (CIRCLE | QUIT) != 0 {
-            break;
-        }
-        #[cfg(vita_debugger)]
-        if pad.pressed & SQUARE != 0 && remote.status.is_none() {
-            if let Err(error) = choose_remote(&mut remote, &mut ui, &mut pad) {
+        // Leaving choose releases the room, figures and menu mixer before
+        // the battle allocates its stage and takes the audio port.
+        match menu.choose(&game, &mut pad, &mut ui, opening) {
+            Ok(true) => {}
+            Ok(false) => break,
+            Err(error) => {
                 report(&error, &mut pad, &mut ui);
+                return Err(error);
             }
-            continue;
         }
-        menu.change(&game, pad.pressed);
-        menu.draw(&game, &mut ui);
-        #[cfg(target_os = "vita")]
-        {
-            let now = micros();
-            if now >= clock_label.0 {
-                let mode = if option_env!("CAPSULE_PASSIVE_CLOCKS") == Some("1") {
-                    "Passive"
-                } else {
-                    "App"
-                };
-                clock_label = (
-                    now + 250_000,
-                    format!("{mode}   CPU {} MHz", crate::diagnostics::clock_mhz()),
-                );
-            }
-            ui.text(664., 409., 24., &clock_label.1, GOLD);
-        }
-        #[cfg(vita_debugger)]
-        ui.text(
-            50.,
-            409.,
-            24.,
-            remote
-                .status
-                .as_deref()
-                .unwrap_or("Square   VitaDebugger   /   Offline"),
-            GOLD,
-        );
-        #[cfg(all(feature = "preview", not(target_os = "vita")))]
-        if std::env::var_os("CAPSULE_CAPTURE").is_some() {
-            screenshot(&ui, "menu.ppm")?;
-            pad.pressed = CROSS;
-        }
-        ui.finish();
-        if pad.pressed & CROSS != 0 {
+        opening = false;
+        loop {
+            menu.won = false;
             match play(&game, &mut menu, &mut pad, &mut ui) {
+                Ok(false) => return Ok(()),
+                Err(error) => {
+                    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+                    if std::env::var_os("CAPSULE_CAPTURE").is_some() {
+                        return Err(error);
+                    }
+                    report(&error, &mut pad, &mut ui);
+                    break;
+                }
                 Ok(true) => {}
-                Ok(false) => break,
-                Err(error) => report(&error, &mut pad, &mut ui),
             }
+            if !menu.won {
+                break;
+            }
+            let Some((course, round)) = menu.choice.challenge else {
+                break;
+            };
+            if round + 1 >= game.rounds(course)? {
+                menu.cleared = true;
+                break;
+            }
+            menu.choice.challenge = Some((course, round + 1));
         }
     }
     Ok(())

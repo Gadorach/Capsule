@@ -63,7 +63,7 @@ fn pass(blend: BlendMode) -> u8 {
 }
 
 pub(super) struct Surface {
-    pass: u8,
+    pub(super) pass: u8,
     pub(super) culling: capsule_model::mesh::FaceCulling,
     pub(super) writes_depth: bool,
     pub(super) texture: u32,
@@ -390,7 +390,7 @@ impl Groups {
     }
 }
 
-pub(super) struct Effects {
+pub(crate) struct Effects {
     scenes: BTreeMap<AssetReference, Art>,
     ribbons: Vec<(u32, Vec<[Vec2; 2]>)>,
     groups: Groups,
@@ -398,7 +398,10 @@ pub(super) struct Effects {
 }
 
 impl Effects {
-    pub fn new(lib: &ContentLibrary, scene: &mut crate::game::Match) -> anyhow::Result<Self> {
+    pub(crate) fn shared(
+        lib: &ContentLibrary,
+        rules: &capsule_simulation::battle::BattleRules,
+    ) -> anyhow::Result<Self> {
         let mut effects = Self {
             scenes: BTreeMap::new(),
             ribbons: Vec::new(),
@@ -410,7 +413,7 @@ impl Effects {
         for asset in lib.effects.values().filter_map(|fx| fx.scene.as_ref()) {
             effects.load(lib, asset)?;
         }
-        for ribbon in &scene.battle.rules().definition().trails.pictures {
+        for ribbon in &rules.definition().trails.pictures {
             let picture = &ribbon.picture;
             effects.load(lib, &picture.scene)?;
             let (texture, size) = effects.scenes[&picture.scene]
@@ -429,6 +432,11 @@ impl Effects {
             art.idle = None;
         }
         checkpoint!("Preloaded {} effect scenes", effects.scenes.len());
+        Ok(effects)
+    }
+
+    pub fn new(lib: &ContentLibrary, scene: &mut crate::game::Match) -> anyhow::Result<Self> {
+        let mut effects = Self::shared(lib, scene.battle.rules())?;
         // Keep the decoded scene and its uploaded textures in one place.
         // Loading a private shot during combat used to decode this file again.
         for (key, file) in std::mem::take(&mut scene.models) {

@@ -35,17 +35,21 @@ diagnostic build. Multi-fighter performance needs further testing.
    editions or if it predates the AI walk timer fix. The knockdown fix works
    with existing v3 caches: the loader updates the two previous stock actions
    in memory and leaves edited actions and the file on disk alone.
-5. Launch **Capsule**. Try the default duel first. Use Left or Right on
-   **Mode** to switch to **Mission battle**. If loading fails, check the
+5. Launch **Capsule**. Choose **Story** for a mission or **Versus** for a
+   duel against the CPU. If loading fails, check the
    on-screen message and `error.txt` or `panic.txt` in the data folder.
 
 ## Controls
 
 | Action | Vita |
 | --- | --- |
-| Select row / change value | D-pad Up, Down / Left, Right |
+| Skip the opening | Start, Cross or Circle |
+| Choose a gear | D-pad, left stick or front touchscreen |
+| Open a choice | Cross, Start or release a touch on a gear |
+| Select row / change value | D-pad or left stick Up, Down / Left, Right |
 | Move ten entries | L / R |
-| Start battle or dismiss result | Cross |
+| Start battle | Cross or Start |
+| Skip the last-blow camera / clear the win or loss banner / leave statistics | Cross or Start |
 | Move | Left stick |
 | Jump / attack / special / burst | Cross / Square / Circle / Triangle |
 | Previous / next target | L / R |
@@ -55,17 +59,34 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Toggle single-threaded simulation and the battle's worker pool | Triangle while paused |
 | Toggle performance display during play | Tap Select alone |
 | Return to selection | Circle while paused |
-| Quit | Circle at selection screen |
+| Quit | Circle at the desk, then Cross |
 
 Select + Up/Down and L + R + Start/Select are reserved for plugin menus.
 Use Circle to leave a menu; Select alone has no action on the selection screen.
 
 ## Scope
 
-- Versus CPU lets you choose a fighter, opponent, stage and CPU level.
-  Mission battle uses the selected fighter in the first player's slot and the
-  mission's teams and waves. There is no story progression, save system, garage,
-  local multiplayer, networking, mods, launcher or editor in this frontend.
+- Startup uses the disc logos, room, opening clips, animated cameras and
+  title lettering. The desk uses the seven original gears and their directional
+  links. Touch follows the projected models and text. Drag off a choice before
+  releasing to cancel. After 30 seconds idle the opening plays again. The
+  demonstration battle, some lighting, shadows and transition effects differ.
+- The destination screens are Vita adaptations. Story selects individual
+  missions with their original teams and waves. Versus lets you choose a
+  fighter, opponent, stage and CPU level. Challenge draws squads for the
+  three single-player courses. Collection previews a fighter; Force Edit
+  sets a leader and up to two reserves for the current session. Option
+  changes audio levels and simulation workers and can replay the opening.
+  Trade is unavailable. There is no campaign progression, save system,
+  multiplayer, mods, launcher or desktop editor in this frontend.
+- The ending shows Finish, the last blow at reduced then normal speed, the
+  attacker when available and the results over the fighters. The single-player
+  board uses the local commander's tally, including reserves, the disc's two
+  energy score tables and a first-hit bonus. Story adds the animated victory
+  or defeat portrait on the left. Missions without a fixed partner that
+  allow a partner choice use the initial campaign partner. Press Start or
+  Cross to show any rival portraits, move the verdict aside and leave the
+  board in turn. Commander dialogue is absent.
 - Rendering uses 960×544 vitaGL and a follow camera. The camera tracks
   elevation using the borg's aim angles and pulls back when the player
   and target would no longer fit vertically. Changing elevation leaves
@@ -105,10 +126,11 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   coloured surfaces, and the wheel turns under a fixed panel light.
   The panel keeps the original proportions and anchors its corners to the
   wider screen. It samples changing gauges at fixed increments and simplifies
-  lighting and transitions. Commander names, reserve portraits, the original
-  pause menu and the results sequence are not implemented.
+  lighting and transitions. Commander names, reserve portraits and the original
+  pause menu are not implemented.
 - The Vita mixes banked one-shot effects and the starting ADX track of a
-  mission when available. Voices, held sounds and music changes are incomplete.
+  mission when available. Opening, title and result tracks use the same mixer.
+  Voices, held sounds and mid-battle music changes are incomplete.
   A temporary worker prepares audio while the display thread uploads the
   stage and HUD. If the worker cannot start, preparation runs sequentially.
   The Ready animation begins after loading, before the first simulation tick.
@@ -251,17 +273,22 @@ cargo run --release --locked -p capsule_vita --features preview -- preview /path
 ```
 
 Use arrows, Enter, WASD, Space, J, K, U, Q/E, Escape and Backspace in the
-preview. `SDL_VIDEODRIVER=offscreen CAPSULE_CAPTURE=1` saves local `menu.ppm`
-and `battle.ppm` snapshots and exits. Keep these snapshots private too.
+preview. The left mouse button emulates a front touch. `SDL_VIDEODRIVER=offscreen
+CAPSULE_CAPTURE=1` saves local opening, menu, setup and battle snapshots and
+exits. Set `CAPSULE_CAPTURE=pages` to see all seven choices or `finish` for
+an automated duel through the results screen (`loss` leaves the player idle).
+Add `CAPSULE_MISSION=3` to run Mission 3 through the same sequence.
+Keep these snapshots private.
 
 ### Hardware test checklist
 
-1. Launch with the shader compiler installed and verify the loading screen,
-   selection menu and readable text. Start the default duel.
+1. Launch with the shader compiler installed and verify the opening and desk.
+   Choose Versus (Left from Story) and start the default duel.
 2. Move the left stick in a circle. Check that centring it stops movement.
    Jump, fire, and confirm that hit points decrease and effects are audible.
-3. Use Start to pause and resume. Finish the duel, return with Cross and
-   start a mission. Check targeting, audio and new enemies entering the stage.
+3. Use Start to pause and resume. Finish the duel, check the statistics and
+   return with Cross. Use Circle to go back to the desk and choose Story.
+   Start a mission and check targeting, audio and new enemies entering the stage.
 4. Pause, press Circle and repeat with another stage. If a failure occurs,
    record the mode, fighter, opponent or mission number and stage along with
    the error text. Avoid sharing disc images or cache files.
@@ -313,7 +340,7 @@ plugins before comparing worker counts. The app changes no persistent settings.
 For a controlled comparison, build with `CAPSULE_PASSIVE_CLOCKS=1 bash vita/build.sh`.
 This keeps the title ID and `param.sfo` unchanged and omits CPU and bus clock
 requests entirely. The build checks the linked ELF for clock setters. The
-selection menu displays `Passive` or `App` and the reported CPU frequency.
+Option screen displays the reported CPU frequency.
 Compare the same mission and worker count, leaving plugin settings unchanged.
 In Capsule Debug, `p clock_count` and `p clock_history` in GDB show up to 32
 recent clock samples in a circular buffer (oldest index `max(clock_count-32,0) % 32`).
@@ -386,9 +413,9 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   before starting another match. Open it with the upstream profiler GUI or
   `python3 "$VITADEBUGGER_DIR/profiler/tools/vitaprofiler_trace.py" view battle.vptrace`.
 - **Remote:** Write the PC's private IPv4 address as plain text in
-  `ux0:data/capsule/debug-pc.txt`. On the selection screen press Square, then
+  `ux0:data/capsule/debug-pc.txt`. At the desk or in setup press Square, then
   Cross to send live logs to that PC (UDP 18194), or Triangle for GDB
-  (TCP 1234). The Vita's IP appears on the menu. Quit before switching modes.
+  (TCP 1234). Connection status appears under Option. Quit before switching modes.
   The GDB accept filter permits the configured PC address only. Neither
   transport is authenticated or encrypted. Use a trusted private LAN only,
   never forward these ports, and close Capsule Debug after use.

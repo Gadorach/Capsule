@@ -4,7 +4,9 @@ use capsule_content::definition::battle::{
     BattlePlan, CommanderPlan, Place, SquadMember, StartPlan, TeamPlan,
 };
 use capsule_content::definition::common::DefinitionId as Id;
-use capsule_content::library::{ContentLibrary, ContentPaths};
+use capsule_content::library::ContentLibrary;
+#[cfg(not(target_os = "vita"))]
+use capsule_content::library::ContentPaths;
 use capsule_model::model::Model;
 use capsule_model::scene::SceneFile;
 use capsule_simulation::angle::Heading;
@@ -13,12 +15,14 @@ use capsule_simulation::battle::{Battle, BattleRules, Forces, Obstacle, draw_gro
 use capsule_simulation::input::UnitCommand;
 use capsule_simulation::unit::{AnimationFiles, UnitId, UnitProfile};
 use glam::{Vec2, Vec3Swizzles};
+#[cfg(not(target_os = "vita"))]
+use std::path::Path;
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::Path,
     sync::Arc,
 };
 mod camera;
+mod challenge;
 
 // Standalone CPU benchmark. Interactive builds use a separate pool in pipeline.rs.
 #[cfg(not(target_os = "vita"))]
@@ -54,7 +58,7 @@ pub struct Game {
     pub roster: Vec<Id>,
     pub stages: Vec<Id>,
     pub missions: Vec<Id>,
-    rules: Arc<BattleRules>,
+    pub(crate) rules: Arc<BattleRules>,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -64,6 +68,8 @@ pub struct Selection {
     pub stage: usize,
     pub mission: Option<usize>,
     pub skill: u32,
+    pub reserves: [Option<usize>; 2],
+    pub challenge: Option<(usize, usize)>,
 }
 
 pub struct Match {
@@ -82,8 +88,13 @@ pub struct Match {
 }
 
 impl Game {
+    #[cfg(not(target_os = "vita"))]
     pub fn load(paths: ContentPaths, cache: &Path) -> Result<Self> {
         let (library, index) = crate::cache::load(paths, cache)?;
+        Self::from_data(library, index)
+    }
+
+    pub fn from_data(library: ContentLibrary, index: crate::cache::Index) -> Result<Self> {
         checkpoint!("Compiling rules and AI scripts");
         let mut rules = BattleRules::compile(&library, library.rules.keys().next().context("No rules")?)?;
         let optimized = rules.optimize_unit_updates();
@@ -129,11 +140,17 @@ impl Game {
             level: None,
             health: None,
         };
+        let force = || {
+            std::iter::once(choice.player)
+                .chain(choice.reserves.into_iter().flatten())
+                .map(member)
+                .collect()
+        };
         if let Some(index) = choice.mission {
             let mut plan = self.library.missions[&self.missions[index]].battle.clone();
             let leader = &mut plan.teams[0].commanders[0];
             leader.is_player = true;
-            leader.squad = vec![member(choice.player)];
+            leader.squad = force();
             return plan;
         }
         let team = |is_player: bool, index| TeamPlan {
@@ -141,7 +158,7 @@ impl Game {
             commanders: vec![CommanderPlan {
                 is_player,
                 skill: choice.skill,
-                squad: vec![member(index)],
+                squad: if is_player { force() } else { vec![member(index)] },
                 start: StartPlan {
                     place: Place::At([0., 0., if is_player { -550. } else { 550. }]),
                     ..Default::default()
@@ -171,6 +188,9 @@ impl Game {
     pub(crate) fn start_with_updates(&self, choice: Selection, seed: u64, native: bool) -> Result<Match> {
         let lib = &self.library;
         let mut plan = self.plan(choice);
+        if let Some((course, round)) = choice.challenge {
+            self.challenge(&mut plan, course, round, seed)?;
+        }
         draw_groups(&mut plan, &lib.groups, seed as usize);
         let stage = &lib.stages[&plan.stage];
         #[cfg(any(target_os = "vita", feature = "preview"))]

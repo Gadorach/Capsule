@@ -107,7 +107,7 @@ fn buttons() -> Vec<u8> {
 
 // Bake the disc's colour equations once. Fixed-function GL then needs just
 // the normal texture multiply, even for different target safety colours.
-fn recolour(pixels: &mut [u8], equation: Recolouring) {
+pub(super) fn recolour(pixels: &mut [u8], equation: Recolouring) {
     let sample = |rgb: Vec3, alpha: f32| {
         let [a, b, t, d] = equation.inputs.map(|input| match input {
             ColourInput::Zero => Vec3::ZERO,
@@ -473,7 +473,7 @@ impl Hud {
             self.piece(58, wheel, fill);
         }
         let banner = match (scene.outcome, scene.timing.ticks) {
-            (Some(BattleOutcome::Draw), _) => Some((42, 1.)),
+            (Some(BattleOutcome::Draw), _) if p.finish_ticks >= 90 => Some((42, 1.)),
             (Some(_), _) => Some((41, 1.)),
             (None, 0) => Some((
                 40,

@@ -12,6 +12,52 @@ use capsule_simulation::unit::UnitSound;
 use std::collections::HashMap;
 use std::time::Duration;
 
+enum Cue {
+    Effect(Effect),
+    Music(PendingSound, f32),
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    Levels(capsule_audio::mixer::Levels),
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    Fade,
+}
+
+impl Cue {
+    fn play(self, mixer: &mut SoundMixer) {
+        match self {
+            Self::Effect(effect) => mixer.play_effect(effect),
+            Self::Music(track, volume) => mixer.play_music(track, volume),
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            Self::Levels(levels) => mixer.set_levels(levels),
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            Self::Fade => {
+                mixer.end_effects();
+                mixer.fade_music(capsule_audio::mixer::MusicFade {
+                    share: 0.,
+                    length: Duration::from_millis(533),
+                    ends: true,
+                });
+            }
+        }
+    }
+}
+
+fn track(lib: &ContentLibrary, number: u32, share: f32) -> Option<Cue> {
+    let music = lib.musics.values().find(|m| m.number == Some(number.into()))?;
+    let bytes = lib.assets.read(&AssetReference::whole(music.file.clone())).ok()?;
+    let stream = AdxStream::open(
+        bytes.into(),
+        music.repeats.map(|part| Repeat {
+            start: part.start,
+            end: part.end,
+        }),
+    )
+    .ok()?;
+    Some(Cue::Music(
+        PendingSound::ready(Box::new(stream)),
+        music.volume * 0.55 * share,
+    ))
+}
+
 pub struct Audio<'a> {
     banks: HashMap<(AssetName, AssetName), SampleBank>,
     sounds: HashMap<SoundName, (usize, &'a SoundDefinition)>,
@@ -50,18 +96,8 @@ impl<'a> Prepared<'a> {
             }
         }
         let mut mixer = SoundMixer::new(48000, false);
-        if let Some(number) = music
-            && let Some(track) = lib.musics.values().find(|m| m.number == Some(number.into()))
-            && let Some(bytes) = read(&track.file)
-            && let Ok(stream) = AdxStream::open(
-                bytes.into(),
-                track.repeats.map(|part| Repeat {
-                    start: part.start,
-                    end: part.end,
-                }),
-            )
-        {
-            mixer.play_music(PendingSound::ready(Box::new(stream)), track.volume * 0.55);
+        if let Some(cue) = music.and_then(|n| track(lib, n, 1.)) {
+            cue.play(&mut mixer);
         }
         Self { banks, sounds, mixer }
     }
@@ -85,52 +121,85 @@ impl<'a> Audio<'a> {
         Prepared::load(lib, music).start()
     }
 
+    fn send(&mut self, cue: Cue) {
+        #[cfg(target_os = "vita")]
+        if let Some(worker) = &self.worker {
+            worker.queue(cue);
+        }
+        #[cfg(not(target_os = "vita"))]
+        cue.play(&mut self.mixer);
+    }
+
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub fn music(&mut self, lib: &ContentLibrary, number: u32, share: f32) {
+        if let Some(cue) = track(lib, number, share) {
+            self.send(cue);
+        }
+    }
+
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub fn fade(&mut self) {
+        self.send(Cue::Fade);
+    }
+
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub fn levels(&mut self, music: usize, effects: usize) {
+        self.send(Cue::Levels(capsule_audio::mixer::Levels {
+            music: music as f32 * 0.1,
+            effects: effects as f32 * 0.1,
+            ..Default::default()
+        }));
+    }
+
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub fn sound(&mut self, number: i64) {
+        self.effect(&SoundName::Number(number), 0);
+    }
+
+    fn effect(&mut self, sound: &SoundName, owner: usize) -> bool {
+        let Some(&(index, def)) = self.sounds.get(sound) else {
+            return false;
+        };
+        let layers: Vec<_> = def
+            .layers
+            .iter()
+            .filter_map(|layer| {
+                let bank = layer.bank.as_ref()?;
+                let samples = self.banks.get(&(layer.file.clone(), bank.file.clone()))?;
+                let stream = samples.open(bank.entry.unwrap_or_default()).ok()?;
+                Some(EffectLayer {
+                    sound: PendingSound::ready(Box::new(stream)),
+                    volume: layer.volume,
+                    pan: layer.pan,
+                    release: Duration::from_secs_f64(layer.release.max(0.)),
+                    channel: layer.channel,
+                    is_exclusive: layer.is_exclusive,
+                    priority: layer.priority,
+                })
+            })
+            .collect();
+        if layers.is_empty() {
+            return false;
+        }
+        let origin = EffectOrigin {
+            owner,
+            ..Default::default()
+        };
+        let effect = Effect {
+            sound: index,
+            origin,
+            layers,
+        };
+        self.send(Cue::Effect(effect));
+        true
+    }
+
     pub fn tick(&mut self, battle: &Battle) -> usize {
         let mut count = 0;
         for event in battle.sounds() {
-            let UnitSound::Played { sound, .. } = &event.sound else {
-                continue;
-            };
-            let Some(&(index, def)) = self.sounds.get(sound) else {
-                continue;
-            };
-            let layers: Vec<_> = def
-                .layers
-                .iter()
-                .filter_map(|layer| {
-                    let bank = layer.bank.as_ref()?;
-                    let samples = self.banks.get(&(layer.file.clone(), bank.file.clone()))?;
-                    let stream = samples.open(bank.entry.unwrap_or_default()).ok()?;
-                    Some(EffectLayer {
-                        sound: PendingSound::ready(Box::new(stream)),
-                        volume: layer.volume,
-                        pan: layer.pan,
-                        release: Duration::from_secs_f64(layer.release.max(0.)),
-                        channel: layer.channel,
-                        is_exclusive: layer.is_exclusive,
-                        priority: layer.priority,
-                    })
-                })
-                .collect();
-            if layers.is_empty() {
-                continue;
+            if let UnitSound::Played { sound, .. } = &event.sound {
+                count += usize::from(self.effect(sound, event.unit.map_or(0, |id| id.index() + 1)));
             }
-            let origin = EffectOrigin {
-                owner: event.unit.map_or(0, |id| id.index() + 1),
-                ..Default::default()
-            };
-            let effect = Effect {
-                sound: index,
-                origin,
-                layers,
-            };
-            #[cfg(target_os = "vita")]
-            if let Some(worker) = &self.worker {
-                worker.queue(effect);
-            }
-            #[cfg(not(target_os = "vita"))]
-            self.mixer.play_effect(effect);
-            count += 1;
         }
         #[cfg(not(target_os = "vita"))]
         self.mixer.render(&mut [[0.; 2]; 800]);
@@ -140,7 +209,7 @@ impl<'a> Audio<'a> {
 
 #[cfg(target_os = "vita")]
 mod output {
-    use super::{Effect, SoundMixer};
+    use super::{Cue, SoundMixer};
     use std::{sync::mpsc, thread};
 
     unsafe extern "C" {
@@ -150,13 +219,13 @@ mod output {
     }
 
     pub struct Worker {
-        sender: Option<mpsc::SyncSender<Effect>>,
+        sender: Option<mpsc::SyncSender<Cue>>,
         thread: Option<thread::JoinHandle<()>>,
     }
 
     impl Worker {
         pub fn start(mut mixer: SoundMixer) -> Option<Self> {
-            let (sender, receiver) = mpsc::sync_channel(32);
+            let (sender, receiver) = mpsc::sync_channel::<Cue>(32);
             let thread = thread::Builder::new()
                 .stack_size(512 * 1024)
                 .spawn(move || {
@@ -172,7 +241,7 @@ mod output {
                     'play: loop {
                         loop {
                             match receiver.try_recv() {
-                                Ok(effect) => mixer.play_effect(effect),
+                                Ok(cue) => cue.play(&mut mixer),
                                 Err(mpsc::TryRecvError::Empty) => break,
                                 Err(mpsc::TryRecvError::Disconnected) => break 'play,
                             }
@@ -201,7 +270,7 @@ mod output {
                 thread: Some(thread),
             })
         }
-        pub fn queue(&self, effect: Effect) {
+        pub fn queue(&self, effect: Cue) {
             if let Some(sender) = &self.sender {
                 let _ = sender.try_send(effect);
             }
