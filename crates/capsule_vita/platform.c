@@ -308,6 +308,29 @@ void transform(const float *matrix, int depth) {
     else glDisable(GL_DEPTH_TEST);
 }
 
+// Only the three-dimensional gauges use depth within the panel. The first
+// gauge starts a fresh depth buffer without disturbing the scene colour.
+void gauge_pass(int cull, int write_depth, int clear_depth) {
+    if (clear_depth) {
+        glDepthMask(GL_TRUE);
+        glClear(GL_DEPTH_BUFFER_BIT);
+    }
+    if (!cull) {
+        glDisable(GL_DEPTH_TEST);
+        glDisable(GL_CULL_FACE);
+        glFrontFace(GL_CCW);
+        glDepthFunc(GL_LESS);
+        glDepthMask(GL_TRUE);
+        return;
+    }
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LEQUAL);
+    glDepthMask(write_depth ? GL_TRUE : GL_FALSE);
+    glFrontFace(GL_CW);
+    glEnable(GL_CULL_FACE);
+    glCullFace(cull > 0 ? GL_BACK : GL_FRONT);
+}
+
 // Opaque, translucent, additive and unweighted additive surfaces respectively.
 // The final call restores the UI's blend, alpha test and the next depth clear.
 void effect_pass(int mode) {

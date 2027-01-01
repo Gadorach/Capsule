@@ -1,5 +1,5 @@
-//! Use Capsule's disc decoders and mixer. Keep filesystem reads on the loading
-//! thread; the Vita audio worker only mixes ready streams and submits PCM.
+//! Read the banks and prepare the mixer during loading. Only start playback
+//! when the battle is ready; the output worker never reads the disc.
 use capsule_audio::adx::AdxStream;
 use capsule_audio::bank::SampleBank;
 use capsule_audio::mixer::{Effect, EffectLayer, EffectOrigin, PendingSound, SoundMixer};
@@ -21,8 +21,14 @@ pub struct Audio<'a> {
     mixer: SoundMixer,
 }
 
-impl<'a> Audio<'a> {
-    pub fn new(lib: &'a ContentLibrary, music: Option<u32>) -> Self {
+pub struct Prepared<'a> {
+    banks: HashMap<(AssetName, AssetName), SampleBank>,
+    sounds: HashMap<SoundName, (usize, &'a SoundDefinition)>,
+    mixer: SoundMixer,
+}
+
+impl<'a> Prepared<'a> {
+    pub fn load(lib: &'a ContentLibrary, music: Option<u32>) -> Self {
         let mut banks = HashMap::new();
         let mut sounds = HashMap::new();
         let read = |name: &AssetName| lib.assets.read(&AssetReference::whole(name.clone())).ok();
@@ -44,7 +50,6 @@ impl<'a> Audio<'a> {
             }
         }
         let mut mixer = SoundMixer::new(48000, false);
-        checkpoint!("Loaded {} audio banks", banks.len());
         if let Some(number) = music
             && let Some(track) = lib.musics.values().find(|m| m.number == Some(number.into()))
             && let Some(bytes) = read(&track.file)
@@ -58,14 +63,26 @@ impl<'a> Audio<'a> {
         {
             mixer.play_music(PendingSound::ready(Box::new(stream)), track.volume * 0.55);
         }
-        Self {
-            banks,
-            sounds,
+        Self { banks, sounds, mixer }
+    }
+
+    pub fn start(self) -> Audio<'a> {
+        checkpoint!("Loaded {} audio banks", self.banks.len());
+        Audio {
+            banks: self.banks,
+            sounds: self.sounds,
             #[cfg(target_os = "vita")]
-            worker: output::Worker::start(mixer),
+            worker: output::Worker::start(self.mixer),
             #[cfg(not(target_os = "vita"))]
-            mixer,
+            mixer: self.mixer,
         }
+    }
+}
+
+impl<'a> Audio<'a> {
+    #[cfg(not(target_os = "vita"))]
+    pub fn new(lib: &'a ContentLibrary, music: Option<u32>) -> Self {
+        Prepared::load(lib, music).start()
     }
 
     pub fn tick(&mut self, battle: &Battle) -> usize {

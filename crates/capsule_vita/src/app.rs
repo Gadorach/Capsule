@@ -334,20 +334,42 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     #[cfg(target_os = "vita")]
     crate::diagnostics::request_clocks();
     let mut scene = game.start(choice, micros())?;
-    checkpoint!("Uploading stage");
-    let mut world = World::new(&mut scene, &game.library)?;
-    // Present the opening view while audio is loading. This also warms the
-    // panel's draw paths before starting either the battle or its profiler.
+    checkpoint!("Preparing graphics and audio");
+    let lib = &game.library;
+    let music = scene.music;
+    let (mut world, audio) = std::thread::scope(|scope| -> Result<_> {
+        // DiscImage serialises reads. The GL context stays on this thread
+        // while the loader prepares the audio mixer and sample banks.
+        let load = || crate::audio::Prepared::load(lib, music);
+        let pending = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn_scoped(scope, load);
+        let world = World::new(&mut scene, lib)?;
+        let audio = match pending {
+            Ok(worker) => worker
+                .join()
+                .map_err(|_| anyhow::anyhow!("Audio loader failed"))?,
+            Err(_) => load(),
+        };
+        Ok((world, audio))
+    })?;
+    // The opening never waits on disc I/O or advances the battle clock.
+    checkpoint!("Starting ready animation");
     {
         let mut opening = Frame::default();
         opening.capture(&scene, &mut Default::default());
         world.load_visible(&opening, &game.library)?;
-        ui.begin();
-        world.draw(&opening);
-        ui.finish();
+        let eye = opening.eye;
+        for tick in 1..=20 {
+            opening.panel.ticks = tick;
+            let remaining = 1. - tick as f32 / 20.;
+            opening.eye = eye + (eye - opening.focus) * (0.12 * remaining * remaining);
+            ui.begin();
+            world.draw(&opening);
+            ui.finish();
+        }
     }
-    checkpoint!("Starting audio");
-    let mut audio = crate::audio::Audio::new(&game.library, scene.music);
+    let mut audio = audio.start();
     crate::pipeline::run(&mut scene, &mut audio, menu.workers, |exchange, available| {
         menu.workers = menu.workers.min(available);
         checkpoint!("Simulation threads={}", menu.workers);

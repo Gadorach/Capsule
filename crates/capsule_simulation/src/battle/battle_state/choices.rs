@@ -44,19 +44,53 @@ impl Battle {
         }
     }
 
+    fn take_scene(&mut self) -> Arc<Scene> {
+        Arc::new(Scene {
+            arena: Arc::clone(&self.arena),
+            units: std::mem::take(&mut self.units),
+            marks: self.slots.iter().map(|slot| slot.is_marked).collect(),
+            projectiles: std::mem::take(&mut self.projectiles),
+            hits: std::mem::take(&mut self.hits),
+        })
+    }
+
+    fn restore_scene(&mut self, scene: Arc<Scene>, minds: Vec<Option<crate::battle::mind::MindState>>) {
+        // A script that keeps the scene keeps a copy of it.
+        let scene = Arc::unwrap_or_clone(scene);
+        self.units = scene.units;
+        self.projectiles = scene.projectiles;
+        self.hits = scene.hits;
+        for (unit, mind) in self.units.iter_mut().zip(minds) {
+            unit.give_mind(mind);
+        }
+    }
+
+    /// Prepare stock fighters' private starting values before the first
+    /// tick. Target selection and commands still use the live battle.
+    pub fn prepare_opening_minds(&mut self) -> usize {
+        if !self.rules.engine.native_updates {
+            return 0;
+        }
+        let mut minds: Vec<_> = self.units.iter_mut().map(BattleUnit::take_mind).collect();
+        let scene = self.take_scene();
+        let mut ready = 0;
+        for (index, mind) in minds.iter_mut().enumerate() {
+            if let Some(mind) = mind {
+                let me = PlayedUnit::new(UnitId(index), &scene.units[index]);
+                ready += usize::from(mind.prepare_opening(&self.rules.mind_engine, &scene, me));
+            }
+        }
+        self.restore_scene(scene, minds);
+        ready
+    }
+
     /// What the minds ask their units to do, or nothing for the units without a mind.
     pub(super) fn think(
         &mut self,
         decision: impl Fn(bool) + Sync,
     ) -> Result<Vec<Option<UnitCommand>>, BattleError> {
         let mut minds: Vec<_> = self.units.iter_mut().map(BattleUnit::take_mind).collect();
-        let scene = Arc::new(Scene {
-            arena: Arc::clone(&self.arena),
-            units: std::mem::take(&mut self.units),
-            marks: self.slots.iter().map(|slot| slot.is_marked).collect(),
-            projectiles: std::mem::take(&mut self.projectiles),
-            hits: std::mem::take(&mut self.hits),
-        });
+        let scene = self.take_scene();
         let (engine, everyone_plays) = (&self.rules.mind_engine, self.lets_play());
         // Keep results in unit order but don't schedule the player, arrivals
         // or defeated units. An idle AI still supplies its neutral command.
@@ -80,14 +114,7 @@ impl Battle {
             decision(false);
         });
         drop(thinkers);
-        // A script that keeps the scene keeps a copy of it.
-        let scene = Arc::unwrap_or_clone(scene);
-        self.units = scene.units;
-        self.projectiles = scene.projectiles;
-        self.hits = scene.hits;
-        for (unit, mind) in self.units.iter_mut().zip(minds) {
-            unit.give_mind(mind);
-        }
+        self.restore_scene(scene, minds);
         // The first failure is always the one of the same unit, whichever thread has met one first.
         let decisions: Result<_, _> = decisions.into_iter().map(Option::transpose).collect();
         Ok(decisions?)

@@ -60,12 +60,21 @@ impl CompiledMind {
             scripts: &library.scripts,
             edited: &BTreeMap::new(),
         };
-        let script = linker
+        let mut script = linker
             .link(&mind.uses, &mind.script)
             .map_err(|source| ScriptError::Link {
                 place: place(&key, SCRIPT),
                 source,
             })?;
+        let select_waits = stock_waits(library, mind);
+        if select_waits {
+            // Keep the complete start function for later arrivals and form
+            // changes. Opening fighters can run its setup while loading.
+            let extra = opening_functions(&mind.script);
+            if let Some(extra) = extra.and_then(|text| engine.engine.compile(text).ok()) {
+                script.combine(extra);
+            }
+        }
         let mut tables = Map::new();
         for (name, id) in &mind.tables {
             let Some(table) = library.free_tables.get(id) else {
@@ -81,7 +90,7 @@ impl CompiledMind {
             functions: ScriptFunctions::new(&engine.engine, script),
             values: converted(&place(&key, VALUES), &mind.values)?,
             tables: Dynamic::from_map(tables),
-            select_waits: stock_waits(library, mind),
+            select_waits,
             additions: converted(&place(&key, ADDITIONS), &library.additions_on())?,
             key,
         })
@@ -149,6 +158,32 @@ impl CompiledMind {
     pub(super) fn place(&self, function: &str) -> ScriptPlace {
         place(&self.key, function)
     }
+}
+
+// The stock prefix uses the profile, private random stream and orders.
+// Its only live inputs are position and facing (including begin_habit).
+// Refresh those at the decision tick before choosing a target. Keep the
+// same script for all random draws, on both sides of the split.
+fn opening_functions(text: &str) -> Option<String> {
+    let (_, start) = text.split_once("fn start() {")?;
+    let (setup, decision) = start.split_once("    this.choose_target();")?;
+    let (decision, _) = decision.split_once("\n}")?;
+    Some(format!(
+        r#"
+        fn prepare_opening() {{{setup}}}
+        fn finish_opening() {{
+            let place = this.me.position;
+            this.start_place = place;
+            this.last_place = place;
+            this.destination = place;
+            this.saved_destination = place;
+            this.climb.top = place;
+            this.habit_place = place;
+            this.view = this.me.facing;
+            this.choose_target();{decision}
+        }}
+    "#
+    ))
 }
 
 // An edited or additional helper could inspect the other rows.

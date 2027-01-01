@@ -257,6 +257,8 @@ impl Game {
         if native && room_to_prepare() {
             let ready = battle.prepare_wave_units(6);
             checkpoint!("Prepared private script values for {ready} wave arrivals");
+            let minds = battle.prepare_opening_minds();
+            checkpoint!("Prepared {minds} opening AI minds");
         }
         let mut scene: Model = lib.model(&stage.model)?;
         scene

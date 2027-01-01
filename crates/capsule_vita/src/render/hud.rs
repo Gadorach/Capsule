@@ -5,7 +5,9 @@ use super::{Batch, Colour, Texture, effects, opengl, transform};
 use crate::pipeline::panel::{Panel, Weapon};
 use capsule_content::{asset::AssetReference, library::ContentLibrary};
 use capsule_model::{
+    light::LightKind,
     material::{ColourInput, ColourSource, Recolouring, TextureLayer},
+    mesh::FaceCulling,
     scene::SceneFile,
 };
 use glam::{Affine3A, Mat4, Quat, Vec3};
@@ -14,13 +16,49 @@ const ASPECT: f32 = 960. / 544.;
 const TAN: f32 = 0.2679492; // half of a 30 degree vertical field of view
 const EDGE: f32 = (ASPECT - 4. / 3.) * TAN * 640.;
 
+unsafe extern "C" {
+    fn gauge_pass(cull: i32, write_depth: i32, clear_depth: i32);
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Pass {
+    cull: i32,
+    write: bool,
+}
+
+impl Pass {
+    fn for_surface(id: usize, surface: &effects::Surface) -> Self {
+        if !matches!(id, 22 | 23 | 26 | 61..=80) {
+            return Self::default();
+        }
+        let cull = match surface.culling {
+            FaceCulling::Back => 1,
+            FaceCulling::Front => -1,
+            FaceCulling::None => 0,
+        };
+        Self {
+            cull,
+            write: surface.writes_depth,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Submission {
+    batch: Batch,
+    pass: Pass,
+}
+
 pub(super) struct Hud {
     _textures: Vec<Texture>,
     buttons: Texture,
     shapes: Vec<Vec<effects::Shape>>,
     arrow_sizes: [[Vec3; 61]; 2],
-    batches: Vec<Batch>,
+    batches: Vec<Submission>,
+    light: Vec3,
+    ambient: Vec3,
     used: usize,
+    intro: u32,
 }
 
 fn at(x: f32, y: f32) -> Vec3 {
@@ -119,6 +157,45 @@ mod tests {
     use super::*;
 
     #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn gauge_shells_only_cover_pixels_outside_the_solid_face() -> anyhow::Result<()> {
+        use anyhow::Context;
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+        let (lib, _) = crate::cache::load(crate::paths(disc.into(), content), std::path::Path::new(&cache))?;
+        let key = AssetReference::whole("ckpt00_mdl.arc".to_owned().try_into()?);
+        let scene = lib.model::<SceneFile>(&key)?;
+        let mut meshes = vec![Vec::new(); scene.pieces.len()];
+        for (i, m) in scene.model.meshes.iter().enumerate() {
+            meshes[m.part].push(i);
+        }
+        let solid = Pass { cull: 1, write: true };
+        let outline = Pass {
+            cull: -1,
+            write: false,
+        };
+        for id in [22, 23, 26, 61, 70, 80] {
+            for frame in [0., 0.5, 1.] {
+                let shape = effects::bake(&scene, &meshes, |_| 1, Some(id), frame);
+                let states: Vec<_> = shape.surfaces.iter().map(|s| Pass::for_surface(id, s)).collect();
+                match id {
+                    22 | 23 => assert_eq!(states, [solid, outline]),
+                    26 => assert_eq!(
+                        states,
+                        [Pass {
+                            cull: 1,
+                            write: false
+                        }]
+                    ),
+                    _ => assert_eq!(states, [solid]),
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
     fn palette_uses_the_texture_and_preserves_its_alpha() {
         use ColourInput::*;
         let mut pixels = [0, 128, 255, 32, 255, 64, 0, 255];
@@ -166,6 +243,22 @@ impl Hud {
         let key = AssetReference::whole("ckpt00_mdl.arc".to_owned().try_into()?);
         let mut scene = lib.model::<SceneFile>(&key)?;
         anyhow::ensure!(scene.pieces.len() > 103, "Incomplete single-view battle panel");
+        let ambient = scene
+            .model
+            .lights
+            .iter()
+            .find(|l| matches!(l.kind, LightKind::Ambient))
+            .map_or(Vec3::splat(0.7), |l| l.colour);
+        let light = scene
+            .model
+            .lights
+            .iter()
+            .filter_map(|l| match l.kind {
+                LightKind::Directional { towards } => Some(towards),
+                _ => None,
+            })
+            .nth(1)
+            .unwrap_or(Vec3::new(-0.48, 0.65, 0.59));
         let mut meshes = vec![Vec::new(); scene.pieces.len()];
         for (i, m) in scene.model.meshes.iter_mut().enumerate() {
             if !matches!(m.part, 0..=5 | 14..=29 | 32..=42 | 47..=58 | 60..=87 | 90..=91 | 96..=99 | 101..=103)
@@ -176,12 +269,15 @@ impl Hud {
             if matches!(m.part, 0 | 1 | 61..=80) {
                 let mat = &mut scene.model.materials[m.material];
                 mat.colour_source = ColourSource::Vertex;
+                let local = scene.pieces[m.part].place().inverse();
                 for v in &mut m.vertices {
-                    let light = (v.normal.dot(Vec3::new(-0.3, 0.7, 0.64))).clamp(0., 1.);
                     let rgb = if m.part >= 61 {
-                        Vec3::splat(light)
+                        // The ring is painted at draw time. Pack its local normal
+                        // in the unused RGB channels so the two spinning halves
+                        // are lit consistently, including the inside edge.
+                        local.transform_vector3(v.normal).normalize_or_zero() * 0.5 + Vec3::splat(0.5)
                     } else {
-                        mat.ambient * 0.52 + mat.diffuse * light * 0.68
+                        mat.ambient * 0.52 + mat.diffuse * v.normal.dot(light).max(0.) * 0.68
                     };
                     v.colour = rgb.extend(v.colour.w);
                 }
@@ -245,10 +341,13 @@ impl Hud {
         Ok(Self {
             _textures: textures.into_iter().map(|(_, _, t)| t).collect(),
             buttons: Texture::new(256, 64, &buttons()),
+            ambient,
+            light,
             shapes,
             arrow_sizes,
             batches: Vec::new(),
             used: 0,
+            intro: 0,
         })
     }
 
@@ -258,9 +357,10 @@ impl Hud {
 
     fn button(&mut self, slot: usize, place: Vec3, angle: f32) {
         if self.used == self.batches.len() {
-            self.batches.push(Batch::default());
+            self.batches.push(Submission::default());
         }
-        let b = &mut self.batches[self.used];
+        self.batches[self.used].pass = Pass::default();
+        let b = &mut self.batches[self.used].batch;
         self.used += 1;
         b.vertices.clear();
         b.indices.clear();
@@ -278,8 +378,7 @@ impl Hud {
         }
     }
 
-    // Preserve painter's order. Only contiguous meshes with the same
-    // texture can share a submission when depth testing is disabled.
+    // Keep flat layers in painter's order and isolate each gauge depth state.
     fn put(&mut self, id: usize, p: Vec3, look: f32, rot: Quat, scale: Vec3, paint: Option<Colour>) {
         let (last, steps) = samples(id);
         let index = ((look * steps).round() as usize).min(last);
@@ -287,32 +386,40 @@ impl Hud {
             return;
         };
         let matrix = Affine3A::from_scale_rotation_translation(scale, rot, p);
-        let ring_shade = (61..=80).contains(&id).then(|| {
+        let ring_light = (61..=80).contains(&id).then(|| {
             let left = (80 - id) as f32 / 19.;
-            Vec3::new(0.9, 0.68, 0.).lerp(Vec3::new(0., 0.8, 0.085), left) * 155.
+            let shade = Vec3::new(0.9, 0.68, 0.).lerp(Vec3::new(0., 0.8, 0.085), left) * self.ambient;
+            (shade, rot.conjugate() * self.light)
         });
         for surface in &shape.surfaces {
+            let pass = Pass::for_surface(id, surface);
             if self.used == 0
-                || self.batches[self.used - 1].texture != surface.texture
-                || self.batches[self.used - 1].vertices.len() + surface.vertices.len() > u16::MAX as usize
+                || self.batches[self.used - 1].pass != pass
+                || self.batches[self.used - 1].batch.texture != surface.texture
+                || self.batches[self.used - 1].batch.vertices.len() + surface.vertices.len()
+                    > u16::MAX as usize
             {
                 if self.used == self.batches.len() {
-                    self.batches.push(Batch::default());
+                    self.batches.push(Submission::default());
                 }
-                let b = &mut self.batches[self.used];
+                self.batches[self.used].pass = pass;
+                let b = &mut self.batches[self.used].batch;
                 b.vertices.clear();
                 b.indices.clear();
                 b.texture = surface.texture;
                 self.used += 1;
             }
-            let b = &mut self.batches[self.used - 1];
+            let b = &mut self.batches[self.used - 1].batch;
             let base = b.vertices.len() as u16;
             b.vertices.extend(surface.vertices.iter().copied().map(|mut v| {
                 v.xyz = matrix.transform_point3(v.xyz.into()).into();
                 if let Some(mut rgba) = paint {
-                    if let Some(shade) = ring_shade {
+                    if let Some((shade, light)) = ring_light {
+                        let [x, y, z, _] = v.colour;
+                        let normal = Vec3::new(x as f32, y as f32, z as f32) * (2. / 255.) - Vec3::ONE;
+                        let light = (shade + Vec3::splat(light.dot(normal).max(0.))).min(Vec3::ONE);
                         for i in 0..3 {
-                            rgba[i] = (shade[i] + rgba[i] as f32 * v.colour[0] as f32 / 300.) as u8;
+                            rgba[i] = (rgba[i] as f32 * light[i]) as u8;
                         }
                     }
                     rgba[3] = (rgba[3] as u16 * v.colour[3] as u16 / 255) as u8;
@@ -328,17 +435,23 @@ impl Hud {
         use capsule_simulation::battle::BattleOutcome;
         let p = &scene.panel;
         self.used = 0;
+        let age = if scene.timing.ticks == 0 {
+            self.intro = p.ticks;
+            p.ticks
+        } else {
+            self.intro.saturating_add(p.ticks)
+        };
+        let slide = 1. - age.min(20) as f32 / 20.;
         self.reticles(p, camera);
-        self.energy(p);
+        self.energy(p, slide);
         if let Some((ticks, full)) = p.timer {
             self.timer(ticks, full, p.ticks);
         }
         if p.active {
-            self.health(p);
-            let slide = 200. * (1. - (p.ticks.min(20) as f32 / 20.));
+            self.health(p, slide);
             for (i, w) in p.weapons.iter().enumerate() {
                 if w.visible {
-                    self.weapon(i, w, slide, p.ticks);
+                    self.weapon(i, w, 200. * slide, p.ticks);
                 }
                 if p.alerts[i] > 0 {
                     let place = at(16., -94. - 34. * i as f32);
@@ -362,7 +475,14 @@ impl Hud {
         let banner = match (scene.outcome, scene.timing.ticks) {
             (Some(BattleOutcome::Draw), _) => Some((42, 1.)),
             (Some(_), _) => Some((41, 1.)),
-            (None, 0) => Some((40, 1.)),
+            (None, 0) => Some((
+                40,
+                match age {
+                    1..=10 => age as f32 * 0.1,
+                    11 => 0.8,
+                    _ => 1.,
+                },
+            )),
             (None, tick @ 1..=30) => Some((
                 47,
                 match tick {
@@ -383,15 +503,26 @@ impl Hud {
                 None,
             );
         }
-        let projection = opengl::perspective(30f32.to_radians(), ASPECT, 1., 2000.);
+        let projection = opengl::perspective(30f32.to_radians(), ASPECT, 100., 2000.);
         unsafe { transform(projection.to_cols_array().as_ptr(), 0) }
-        for b in &self.batches[..self.used] {
-            b.draw();
+        let mut current = Pass::default();
+        let mut clear = true;
+        for submission in &self.batches[..self.used] {
+            let pass = submission.pass;
+            if current != pass {
+                unsafe { gauge_pass(pass.cull, i32::from(pass.write), i32::from(clear)) }
+                clear = false;
+                current = pass;
+            }
+            submission.batch.draw();
+        }
+        if current != Pass::default() {
+            unsafe { gauge_pass(0, 0, 0) }
         }
     }
 
-    fn energy(&mut self, p: &Panel) {
-        let offset = -EDGE - 240. * (1. - p.ticks.min(20) as f32 / 20.);
+    fn energy(&mut self, p: &Panel, slide: f32) {
+        let offset = -EDGE - 240. * slide;
         self.piece(87, at(-117.5 + offset, 133.), 0.);
         for (i, m) in p.energy.iter().enumerate() {
             if m.maximum <= 0. {
@@ -429,10 +560,10 @@ impl Hud {
         }
     }
 
-    fn health(&mut self, p: &Panel) {
+    fn health(&mut self, p: &Panel, slide: f32) {
         let left = p.health.left();
         let lit = left <= 0.3 && p.ticks / 8 % 2 == 0;
-        let base = at(-195. - EDGE - 200. * (1. - p.ticks.min(20) as f32 / 20.), -132.);
+        let base = at(-195. - EDGE - 200. * slide, -132.);
         let turn = Quat::from_rotation_y(-10f32.to_radians());
         self.put(
             25,

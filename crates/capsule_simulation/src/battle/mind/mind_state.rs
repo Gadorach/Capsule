@@ -43,6 +43,9 @@ pub(in crate::battle) struct MindState {
     functions: ScriptFunctions,
     /// Borg the mind has started with.
     borg: Option<DefinitionId>,
+    // A speculative copy. Before the first real decision only `memory`
+    // contributes to the digest, including its unadvanced random stream.
+    opening: Option<(DefinitionId, Dynamic)>,
 }
 
 impl fmt::Debug for MindState {
@@ -53,6 +56,7 @@ impl fmt::Debug for MindState {
             memory,
             functions: _,
             borg,
+            opening: _,
         } = self;
         write!(formatter, "{mind:?} {borg:?} ")?;
         let memory = memory.as_map_ref().map_err(|_| fmt::Error)?;
@@ -92,7 +96,42 @@ impl MindState {
             mind,
             memory: memory.into(),
             borg: None,
+            opening: None,
         })
+    }
+
+    pub(in crate::battle) fn prepare_opening(
+        &mut self,
+        engine: &MindEngine,
+        scene: &Arc<Scene>,
+        me: PlayedUnit,
+    ) -> bool {
+        if !self.mind.select_waits || self.borg.is_some() || self.opening.is_some() {
+            return false;
+        }
+        let mut memory = self.memory.clone();
+        {
+            let Ok(mut map) = memory.as_map_mut() else {
+                return false;
+            };
+            map.insert(ME.into(), Dynamic::from(SeenUnit::new(scene, me.id)));
+            map.insert(BORG.into(), me.borg_value);
+            map.insert(BORG_ID.into(), me.borg.as_str().into());
+        }
+        if self
+            .functions
+            .call(&engine.engine, &mut memory, "prepare_opening", [])
+            .is_err()
+        {
+            return false;
+        }
+        // Never retain the loading scene through a SeenUnit.
+        if let Ok(mut map) = memory.as_map_mut() {
+            map.remove(ME);
+            map.remove(BORG);
+        }
+        self.opening = Some((me.borg.clone(), memory));
+        true
     }
 
     /// What the unit is asked to do in this tick.
@@ -104,6 +143,14 @@ impl MindState {
         scene: &Arc<Scene>,
         me: PlayedUnit,
     ) -> Result<UnitCommand, ScriptError> {
+        let prepared = if let Some((borg, memory)) = self.opening.take()
+            && &borg == me.borg
+        {
+            self.memory = memory;
+            true
+        } else {
+            false
+        };
         let before = self.remember(COMMAND, Dynamic::from(UnitCommand::default()));
         self.remember(BEFORE, before.unwrap_or_default());
         self.remember(ME, Dynamic::from(SeenUnit::new(scene, me.id)));
@@ -112,7 +159,7 @@ impl MindState {
             self.borg = Some(me.borg.clone());
             self.remember(BORG, me.borg_value);
             self.remember(BORG_ID, me.borg.as_str().into());
-            self.call(engine, START)?;
+            self.call(engine, if prepared { "finish_opening" } else { START })?;
         }
         self.call(engine, UPDATE)?;
         self.remember(ME, Dynamic::UNIT);
@@ -195,6 +242,7 @@ mod tests {
             mind: Arc::new(mind),
             memory: memory.into(),
             borg: None,
+            opening: None,
         }
     }
 

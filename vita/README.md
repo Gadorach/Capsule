@@ -96,12 +96,18 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   empty-weapon warnings, the timer in timed battles and battle banners.
   The weapon chambers show Square (attack) and Circle (special) using
   generated Vita glyphs that stay upright as the chamber rims turn.
+  The health wheel, flight gauge and air-jump markers use a separate
+  depth pass with the disc's face culling. The dark shells outline the
+  coloured surfaces, and the wheel turns under a fixed panel light.
   The panel keeps the original proportions and anchors its corners to the
   wider screen. It samples changing gauges at fixed increments and simplifies
   lighting and transitions. Commander names, reserve portraits, the original
   pause menu and the results sequence are not implemented.
 - The Vita mixes banked one-shot effects and the starting ADX track of a
   mission when available. Voices, held sounds and music changes are incomplete.
+  A temporary worker prepares audio while the display thread uploads the
+  stage and HUD. If the worker cannot start, preparation runs sequentially.
+  The Ready animation begins after loading, before the first simulation tick.
   The host checker and preview mix into memory silently.
 - The battle runs at up to 60 ticks per second. The default pool has two
   workers. A third is optional; it shares the Vita's three user cores with
@@ -123,7 +129,10 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   them. Different expressions and unsupported cases use the original scripts.
   The AI still makes a decision every eligible tick. When the fighter mind
   and its helpers match the stock scripts, each AI unit copies only the
-  decision timer rows for its commander and skill.
+  decision timer rows for its commander and skill. Opening fighters prepare
+  their private timer and attack data while the battle loads. Their first
+  decision still reads the live position, facing and targets. Later arrivals
+  and form changes use the full start function.
   The executable requests a 192 MiB newlib heap, a 4 MiB game stack and a
   3 MiB stack per simulation worker.
   The loading screen primes the textured and untextured effect shaders.
