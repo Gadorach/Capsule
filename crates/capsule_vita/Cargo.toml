@@ -28,6 +28,7 @@ toml.workspace = true
 [dev-dependencies]
 capsule_network = { path = "../capsule_network", default-features = false }
 postcard.workspace = true
+serde_json.workspace = true
 
 [build-dependencies]
 cc = "1"

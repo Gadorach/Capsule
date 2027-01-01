@@ -883,6 +883,7 @@ dependencies = [
  "rayon",
  "rmp-serde",
  "serde",
+ "serde_json",
  "toml",
 ]
 

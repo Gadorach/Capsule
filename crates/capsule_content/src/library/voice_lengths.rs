@@ -1,12 +1,12 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use capsule_content::definition::common::DefinitionId;
-use capsule_content::library::ContentLibrary;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::audio::recording_time;
+use super::ContentLibrary;
+use crate::asset::AssetName;
+use crate::definition::common::DefinitionId;
 
 /// Milliseconds that each clip of each voice lasts.
 ///
@@ -22,11 +22,15 @@ pub struct VoiceLengths(BTreeMap<DefinitionId, BTreeMap<String, u16>>);
 pub struct OtherVoices;
 
 impl VoiceLengths {
-    /// Looks at every clip of a content.
-    pub fn measure(library: &ContentLibrary) -> Self {
+    /// Measures every clip with the frontend's recording reader. An unreadable
+    /// or repeating recording contributes zero to the shared duration.
+    pub fn measure(
+        library: &ContentLibrary,
+        mut duration: impl FnMut(&AssetName) -> Option<Duration>,
+    ) -> Self {
         let voices = library.voices.iter().map(|(id, voice)| {
             let clips = voice.clips.iter().map(|(name, clip)| {
-                let length = recording_time(library, &clip.file).unwrap_or(Duration::ZERO);
+                let length = duration(&clip.file).unwrap_or(Duration::ZERO);
                 let length = u16::try_from(length.as_millis()).unwrap_or(u16::MAX);
                 (name.clone(), length)
             });
@@ -40,12 +44,11 @@ impl VoiceLengths {
     /// # Errors
     /// Fails when they are not those of the same clips.
     pub fn longest(mut self, others: &Self) -> Result<Self, OtherVoices> {
-        let own: Vec<_> = clips_of(&mut self.0).collect();
         let mut others = others.0.iter().flat_map(|(voice, clips)| {
             let clips = clips.iter();
             clips.map(move |(clip, length)| (voice, clip, length))
         });
-        for (voice, clip, length) in own {
+        for (voice, clip, length) in clips_of(&mut self.0) {
             let (other_voice, other_clip, other) = others.next().ok_or(OtherVoices)?;
             if (voice, clip) != (other_voice, other_clip) {
                 return Err(OtherVoices);

@@ -14,6 +14,67 @@ use capsule_simulation::{
 use glam::Vec2;
 use std::time::{Duration, Instant};
 
+// RoomOffer serializes the voices field as JSON inside SharedData. Measure
+// the Vita import separately from the full desktop library, then negotiate
+// the same per-clip maximum that both sides use to time dialogue.
+#[test]
+#[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+fn voice_timings_match_desktop_and_round_trip_between_editions() -> Result<()> {
+    use capsule_audio::stream::recording_length;
+    use capsule_content::library::{ContentLibrary, VoiceLengths};
+    use capsule_network::message::SharedData;
+    let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+    let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+    let paths = crate::paths(disc.into(), "../../content");
+    let (mut vita, _) = crate::cache::load(paths.clone(), std::path::Path::new(&cache))?;
+    let measure = |lib: &ContentLibrary| {
+        VoiceLengths::measure(lib, |name| {
+            recording_length(lib.assets.open(name).ok()?).ok().flatten()
+        })
+    };
+    let own = measure(&vita);
+    let desktop = measure(&ContentLibrary::load(&paths)?);
+    let encode = |times: &VoiceLengths| -> Result<VoiceLengths> {
+        let data = SharedData::pack(&serde_json::to_vec(times)?)?;
+        Ok(serde_json::from_slice(&data.unpack()?)?)
+    };
+    assert!(
+        encode(&own)? == desktop,
+        "Vita and desktop disagree on clip durations"
+    );
+    let peer = std::env::var_os("CAPSULE_PEER_DISC").map_or_else(
+        || Ok(desktop),
+        |disc| -> Result<_> {
+            let other = ContentLibrary::load(&crate::paths(disc.into(), "../../content"))?;
+            Ok(measure(&other))
+        },
+    )?;
+    let agreed = own.clone().longest(&encode(&peer)?)?;
+    assert!(
+        agreed == peer.longest(&encode(&own)?)?,
+        "Voice timing depends on host"
+    );
+    own.give(&mut vita);
+    let clips = |lib: &ContentLibrary| {
+        lib.voices
+            .values()
+            .flat_map(|v| v.clips.values().map(|c| c.length.unwrap_or(0)))
+            .collect::<Vec<_>>()
+    };
+    let local = clips(&vita);
+    agreed.give(&mut vita);
+    let merged = clips(&vita);
+    assert!(local.iter().any(|&length| length > 0));
+    assert!(local.iter().zip(&merged).all(|(a, b)| b >= a));
+    let longer = local.iter().zip(&merged).filter(|(a, b)| b > a).count();
+    eprintln!(
+        "Voice agreement: {} speakers, {} clips, {longer} extended",
+        vita.voices.len(),
+        local.len()
+    );
+    Ok(())
+}
+
 fn write(command: UnitCommand) -> Result<InputFrame> {
     Ok(postcard::to_allocvec(&WrittenTick::new(command, 0))?.try_into()?)
 }

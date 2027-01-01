@@ -38,7 +38,7 @@ impl KnownContent {
         Ok(Self {
             choices,
             fingerprint: fingerprint(&library).context("what the game is made of")?,
-            voices: VoiceLengths::measure(&library),
+            voices: VoiceLengths::measure(&library, |file| crate::audio::recording_time(&library, file)),
         })
     }
 }
