@@ -165,12 +165,10 @@ impl BattleUnit {
         is_end: bool,
     ) -> Result<Option<WayOut>, BattleError> {
         let is_upper = action.layer == ActionLayer::Upper;
-        let stance = self.state().layer().stance.clone();
-        for transition in action
-            .transitions
-            .iter()
-            .filter(|transition| transition.is_end == is_end && transition.is_open_from(&stance))
-        {
+        for (transition, gate) in action.exits(&self.state().layer().stance, is_end) {
+            if rules.engine.native_transitions && gate.blocked(&self.scope) {
+                continue;
+            }
             if let Some(form) = &transition.form {
                 if transition.when.is_true(&rules.engine, &mut self.scope)? {
                     let form = form.name(&rules.engine, &mut self.scope)?;

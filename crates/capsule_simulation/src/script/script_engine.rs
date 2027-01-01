@@ -28,6 +28,7 @@ pub(super) const STAGE: &str = "stage";
 pub struct ScriptEngine {
     pub(super) engine: Engine,
     pub(crate) native_updates: bool,
+    pub(crate) native_transitions: bool,
     pub(super) native_hits: bool,
 }
 
@@ -98,6 +99,7 @@ impl ScriptEngine {
         Self {
             engine,
             native_updates: false,
+            native_transitions: false,
             native_hits: false,
         }
     }

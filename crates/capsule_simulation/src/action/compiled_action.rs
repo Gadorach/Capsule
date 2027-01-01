@@ -1,10 +1,12 @@
 use std::fmt::{self, Formatter};
+use std::sync::Arc;
 
 use capsule_content::definition::action::{ActionDefinition, ActionLayer, Assignments, Motion};
 use capsule_content::layer::DefinitionKey;
 use rhai::{INT, ImmutableString};
 
 use super::CompiledTransition;
+use super::compiled_transition::{Gate, RuleExits};
 use crate::script::{
     AssignmentList, AssignmentSource, AssignmentSubject, Expression, ScriptEngine, ScriptError,
 };
@@ -35,7 +37,9 @@ pub(crate) struct CompiledAction {
     pub(crate) tick: AssignmentList,
     pub(crate) leave: AssignmentList,
     /// Ways out, the ones to try first before the others.
-    pub(crate) transitions: Vec<CompiledTransition>,
+    transitions: Vec<CompiledTransition>,
+    ends: Vec<CompiledTransition>,
+    rules: Arc<RuleExits>,
     legs: Vec<String>,
     stops_legs: Vec<String>,
 }
@@ -52,7 +56,7 @@ impl CompiledAction {
         engine: &ScriptEngine,
         key: &DefinitionKey,
         action: &ActionDefinition,
-        rules: &[CompiledTransition],
+        rules: Arc<RuleExits>,
     ) -> Result<Self, ScriptError> {
         let assignments = |assignments: &Assignments, part| {
             let source = AssignmentSource {
@@ -72,8 +76,8 @@ impl CompiledAction {
             .iter()
             .map(|(name, transition)| CompiledTransition::compile(engine, &source, name, transition))
             .collect::<Result<_, _>>()?;
-        transitions.extend(rules.iter().cloned());
         CompiledTransition::sort(&mut transitions);
+        let (ends, transitions) = transitions.into_iter().partition(|t| t.is_end);
         let goes_on_held = action.goes_on_held.as_ref().map(|condition| {
             let source = AssignmentSource {
                 definition: key,
@@ -98,6 +102,8 @@ impl CompiledAction {
             tick: assignments(&action.tick, "tick")?,
             leave: assignments(&action.leave, "leave")?,
             transitions,
+            ends,
+            rules,
             legs: action.legs.clone(),
             stops_legs: action.stops_legs.clone(),
         })
@@ -121,8 +127,22 @@ impl CompiledAction {
             tick: AssignmentList::default(),
             leave: AssignmentList::default(),
             transitions: Vec::new(),
+            ends: Vec::new(),
+            rules: Arc::default(),
             legs: Vec::new(),
             stops_legs: Vec::new(),
+        }
+    }
+
+    pub(crate) fn exits<'a>(
+        &'a self,
+        stance: &str,
+        is_end: bool,
+    ) -> impl Iterator<Item = (&'a CompiledTransition, Gate)> + use<'a> {
+        if is_end {
+            self.rules.merge(&self.ends, None)
+        } else {
+            self.rules.merge(&self.transitions, Some(stance))
         }
     }
 
@@ -134,5 +154,51 @@ impl CompiledAction {
     /// Whether the legs become free when an action of the upper body starts while they have a stance.
     pub(crate) fn frees_legs(&self, stance: &str) -> bool {
         !self.goes_with(stance) || self.stops_legs.iter().any(|legs| legs == stance)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use capsule_content::definition::{DefinitionKind, RuleTransition};
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn changing_stance_keeps_priority_ties_and_ends_separate() {
+        let engine = ScriptEngine::new();
+        let key = DefinitionKey {
+            kind: DefinitionKind::Action,
+            id: "test".parse().unwrap(),
+        };
+        let action = toml::from_str(
+            r#"
+            [transitions]
+            first = { to = "local", priority = 1, when = "true" }
+            second = { to = "last", priority = -1, when = "true" }
+            done = { to = "end", is_end = true, when = "true" }
+        "#,
+        )
+        .unwrap();
+        let rules: BTreeMap<String, RuleTransition> = toml::from_str(
+            r#"
+            a = { to = "first", stances = ["standing", "air", "standing"], priority = 1, when = "true" }
+            b = { to = "second", stances = ["standing"], priority = 1, when = "true" }
+            c = { to = "urgent", stances = ["air"], priority = 2, when = "true", form = "unit.role" }
+        "#,
+        )
+        .unwrap();
+        let index = RuleExits::compile(&engine, &key, &rules).unwrap();
+        let compiled = CompiledAction::compile(&engine, &key, &action, Arc::new(index)).unwrap();
+        let names = |stance: &str, end| {
+            compiled
+                .exits(stance, end)
+                .map(|(t, _)| t.to.as_str())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names("standing", false), ["local", "first", "second", "last"]);
+        assert_eq!(names("air", false), ["urgent", "local", "first", "last"]);
+        assert_eq!(names("other", false), ["local", "last"]);
+        assert_eq!(names("air", true), ["end"]);
+        assert_eq!(CompiledAction::show("test").exits("air", false).count(), 0);
     }
 }

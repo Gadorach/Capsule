@@ -17,6 +17,7 @@ pub(crate) struct UnitUpdates {
 
 #[derive(serde::Deserialize)]
 struct Stock {
+    transitions: std::collections::BTreeMap<String, capsule_content::definition::RuleTransition>,
     tick: Assignments,
     follow: Assignments,
     time: Assignments,
@@ -53,6 +54,7 @@ impl UnitUpdates {
             return false;
         };
         if rules.tick == stock.tick && rules.follow == stock.follow && rules.time == stock.time {
+            engine.native_transitions = rules.transitions == stock.transitions;
             engine.native_hits = rules.on_touch == stock.on_touch
                 && rules.hit_worth == stock.hit_worth
                 && rules.hit_damage == stock.hit_damage

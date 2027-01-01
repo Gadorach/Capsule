@@ -1,11 +1,13 @@
 use std::cmp::Reverse;
+use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use capsule_content::definition::RuleTransition;
 use capsule_content::definition::action::TransitionDefinition;
 use capsule_content::layer::DefinitionKey;
 use rhai::ImmutableString;
 
-use crate::script::{AssignmentSource, AssignmentSubject, Expression, ScriptEngine, ScriptError};
+use crate::script::{AssignmentSource, AssignmentSubject, Expression, ScriptEngine, ScriptError, UnitScope};
 
 /// A way out of an action.
 #[derive(Debug, Clone)]
@@ -75,14 +77,119 @@ impl CompiledTransition {
         })
     }
 
-    /// Whether it is open while the unit has a stance.
-    pub(crate) fn is_open_from(&self, stance: &str) -> bool {
-        let stances = self.stances.as_ref();
-        stances.is_none_or(|stances| stances.iter().any(|open| open == stance))
-    }
-
     /// Puts the ways out in the order to try them.
     pub(crate) fn sort(transitions: &mut [Self]) {
         transitions.sort_by_key(|transition| Reverse(transition.priority));
+    }
+}
+
+/// Global transitions never end an action by themselves. Share one index
+/// across actions, selecting the current stance each time (it can change).
+#[derive(Default)]
+pub(super) struct RuleExits(BTreeMap<ImmutableString, Vec<Arc<RuleExit>>>);
+
+struct RuleExit {
+    transition: CompiledTransition,
+    gate: Gate,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum Gate {
+    Always,
+    Attack,
+    Special,
+    Jump,
+    Exchange,
+    Memory(&'static str),
+    Spent,
+}
+
+impl Gate {
+    fn for_condition(text: &str) -> Self {
+        let text = text.trim();
+        if text.contains("||") {
+            return Self::Always;
+        }
+        match text.split(" && ").next().unwrap_or_default() {
+            "input.attack_pressed" => Self::Attack,
+            "input.special_pressed" => Self::Special,
+            "input.jump" => Self::Jump,
+            "memory.calls_special" => Self::Memory("calls_special"),
+            "memory.releases_shot" => Self::Memory("releases_shot"),
+            "memory.releases_special" => Self::Memory("releases_special"),
+            "memory.power == 0.0" => Self::Spent,
+            "rules.additions.borg_switch"
+                if text.starts_with("rules.additions.borg_switch && input.exchange && ") =>
+            {
+                Self::Exchange
+            }
+            _ => Self::Always,
+        }
+    }
+
+    /// Only reject a known false prerequisite. Missing or unexpected
+    /// values must still go through the usual role lookup and script.
+    pub(crate) fn blocked(self, scope: &UnitScope) -> bool {
+        match self {
+            Self::Always => false,
+            Self::Attack => !scope.input().attack_pressed,
+            Self::Special => !scope.input().special_pressed,
+            Self::Jump => !scope.input().jump,
+            Self::Exchange => !scope.input().exchange,
+            Self::Memory(key) => scope.memory().get(key).is_some_and(|v| v.as_bool() == Ok(false)),
+            Self::Spent => scope
+                .memory()
+                .get("power")
+                .is_some_and(|v| v.as_float().is_ok_and(|power| power.abs() > f32::EPSILON)),
+        }
+    }
+}
+
+impl RuleExits {
+    pub(super) fn compile(
+        engine: &ScriptEngine,
+        key: &DefinitionKey,
+        rules: &BTreeMap<String, RuleTransition>,
+    ) -> Result<Self, ScriptError> {
+        let mut index = Self::default();
+        for (name, rule) in rules {
+            let exit = Arc::new(RuleExit {
+                transition: CompiledTransition::compile_rule(engine, key, name, rule)?,
+                gate: Gate::for_condition(&rule.when),
+            });
+            for stance in exit.transition.stances.iter().flatten() {
+                let list = index.0.entry(stance.clone()).or_default();
+                if !list.last().is_some_and(|last| Arc::ptr_eq(last, &exit)) {
+                    list.push(exit.clone());
+                }
+            }
+        }
+        for list in index.0.values_mut() {
+            list.sort_by_key(|exit| Reverse(exit.transition.priority));
+        }
+        Ok(index)
+    }
+
+    /// Merge the two sorted lists in the original stable order: local
+    /// transitions win ties, followed by rules in definition key order.
+    pub(super) fn merge<'a>(
+        &'a self,
+        mut local: &'a [CompiledTransition],
+        stance: Option<&str>,
+    ) -> impl Iterator<Item = (&'a CompiledTransition, Gate)> + use<'a> {
+        let mut global = stance.and_then(|s| self.0.get(s)).map_or(&[][..], Vec::as_slice);
+        std::iter::from_fn(move || {
+            if let Some((rule, rest)) = global.split_first()
+                && local
+                    .first()
+                    .is_none_or(|t| t.priority < rule.transition.priority)
+            {
+                global = rest;
+                return Some((&rule.transition, rule.gate));
+            }
+            let (exit, rest) = local.split_first()?;
+            local = rest;
+            Some((exit, Gate::Always))
+        })
     }
 }

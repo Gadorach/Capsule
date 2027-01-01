@@ -6,7 +6,8 @@ use capsule_content::definition::common::DefinitionId;
 use capsule_content::definition::{DefinitionKind, RuleTransition};
 use capsule_content::layer::DefinitionKey;
 
-use super::{CompiledAction, CompiledTransition};
+use super::CompiledAction;
+use super::compiled_transition::RuleExits;
 use crate::script::{ScriptEngine, ScriptError};
 
 /// Every action, compiled.
@@ -23,10 +24,7 @@ impl ActionLibrary {
         rules: (&DefinitionKey, &BTreeMap<String, RuleTransition>),
     ) -> Result<Self, ScriptError> {
         let (rules_key, transitions) = rules;
-        let transitions = transitions
-            .iter()
-            .map(|(name, rule)| CompiledTransition::compile_rule(engine, rules_key, name, rule))
-            .collect::<Result<Vec<_>, _>>()?;
+        let transitions = Arc::new(RuleExits::compile(engine, rules_key, transitions)?);
         let actions = actions
             .iter()
             .map(|(id, action)| {
@@ -34,7 +32,7 @@ impl ActionLibrary {
                     kind: DefinitionKind::Action,
                     id: id.clone(),
                 };
-                let action = CompiledAction::compile(engine, &key, action, &transitions)?;
+                let action = CompiledAction::compile(engine, &key, action, transitions.clone())?;
                 Ok((id.clone(), Arc::new(action)))
             })
             .collect::<Result<_, ScriptError>>()?;
