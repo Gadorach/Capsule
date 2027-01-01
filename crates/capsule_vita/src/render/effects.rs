@@ -11,7 +11,7 @@ use glam::{Mat4, Vec2, Vec3};
 use std::collections::{BTreeMap, VecDeque};
 
 unsafe extern "C" {
-    fn effect_pass(mode: i32);
+    pub(super) fn effect_pass(mode: i32);
 }
 
 // Reserve the budget for shots and boosters first. Only decorative particles
@@ -552,11 +552,18 @@ impl Effects {
         Ok(())
     }
 
-    pub fn draw_unit(&mut self, unit: &Fighter, camera: Mat4, stats: &mut super::FighterStats) {
+    pub fn draw_unit(
+        &mut self,
+        unit: &Fighter,
+        camera: Mat4,
+        stats: &mut super::FighterStats,
+        late: bool,
+    ) -> bool {
         if let Some(art) = unit.appearance.as_ref().and_then(|key| self.scenes.get_mut(key)) {
             let (object, model) = art.prepare_fighter();
-            object.draw_unit(model, unit, camera, stats);
+            return object.draw_unit(model, unit, camera, stats, late);
         }
+        false
     }
 
     pub fn draw(&mut self, visuals: &Visuals, camera: Mat4) -> Stats {

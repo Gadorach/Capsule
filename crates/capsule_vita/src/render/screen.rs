@@ -182,7 +182,7 @@ struct Mirror {
     cull: FaceCulling,
 }
 
-fn culling(cull: FaceCulling) -> i32 {
+pub(super) fn culling(cull: FaceCulling) -> i32 {
     match cull {
         FaceCulling::Back => 1,
         FaceCulling::Front => 2,
@@ -638,7 +638,7 @@ unsafe extern "C" {
     fn scene_colour(rgba: *const f32);
     fn clear_panel_depth();
     fn effect_pass(mode: i32);
-    fn scene_pass(cull: i32, write: i32);
+    pub(super) fn scene_pass(cull: i32, write: i32);
     fn warp_white(enabled: i32);
 }
 
@@ -828,8 +828,14 @@ impl Figure {
         self.pose
             .set_pose(&self.borg.placed(place), &self.borg.pose().held_parts);
         unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
-        self.object
-            .draw_unit(&self.model, &self.pose, camera, &mut Default::default());
+        let mut stats = Default::default();
+        if self
+            .object
+            .draw_unit(&self.model, &self.pose, camera, &mut stats, false)
+        {
+            self.object
+                .draw_unit(&self.model, &self.pose, camera, &mut stats, true);
+        }
     }
     pub fn warp(&mut self, camera: Mat4, place: Affine3A) {
         unsafe { warp_white(1) }

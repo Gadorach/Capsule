@@ -331,6 +331,56 @@ impl Menu {
             return Ok(false);
         }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("blade") {
+            let seed = 1169261812;
+            let mut scene = game.deploy(game.demonstration(seed)?, seed, true)?;
+            crate::game::demonstration::Audience::start(&mut scene, seed, 3436, 60)?;
+            let mut world = World::spectator(&mut scene, &game.library)?;
+            let mut frame = Frame::default();
+            let mut history = Default::default();
+            for tick in 1..=1000 {
+                scene.tick(UnitCommand::default())?;
+                frame.capture(&scene, &mut history);
+                if tick == 100 {
+                    let knight = scene
+                        .battle
+                        .units()
+                        .map(|(_, u)| u)
+                        .find(|u| u.profile().id.as_str() == "pl0205")
+                        .context("No Dark Knight")?;
+                    ensure!(
+                        [11, 12].iter().all(|p| knight.pose().held_parts.contains(p)),
+                        "Missing blades"
+                    );
+                }
+                if matches!(
+                    tick,
+                    40 | 70
+                        | 100
+                        | 105
+                        | 110
+                        | 120
+                        | 130
+                        | 140
+                        | 150
+                        | 180
+                        | 220
+                        | 310
+                        | 390
+                        | 515
+                        | 725
+                        | 1000
+                ) {
+                    world.load_visible(&frame, &game.library)?;
+                    ui.begin();
+                    world.draw_view(&frame, false);
+                    screenshot(ui, &format!("blade-{tick}.ppm"))?;
+                    ui.finish();
+                }
+            }
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("parts") {
             for i in 0..32 {
                 ui.begin();

@@ -645,6 +645,8 @@ and crystal discard with an in-memory inventory.
 with and without the repeated legs. `CAPSULE_CAPTURE=chrono` charges
 Chrono Samurai's special and compares the same pose with and without
 the negative pass, with the HUD on and off, then checks time resumes.
+`CAPSULE_CAPTURE=blade` replays the Dark Knight demonstration and samples
+the coloured blade shells and additive cores during combat.
 `CAPSULE_CAPTURE=full_stock` fills the box and warehouse, declines a
 reward, then opens the full crystal list and makes room for a new part.
 `CAPSULE_CAPTURE=options` checks volume steps and mono output, runs the

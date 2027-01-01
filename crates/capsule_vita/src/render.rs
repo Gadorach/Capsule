@@ -251,6 +251,7 @@ impl Batch {
 struct Object {
     joints: Vec<Affine3A>,
     bounds: Vec<skin::Bounds>,
+    opaque: usize,
     batches: Vec<Batch>,
     skin: Vec<Skin>,
     roots: BTreeMap<usize, Affine3A>,
@@ -334,6 +335,18 @@ impl Object {
     fn fighter_data(model: &Model, texture_id: impl Fn(usize) -> u32) -> Self {
         let mut object = Self::assemble(model, &texture_id, lighting::Kind::Fighter);
         object.reflections(model, texture_id);
+        // Keep the authored order within each pass. Dark Knight's coloured
+        // blade surrounds an additive core. Neither may occlude the other.
+        for batch in &mut object.batches {
+            let mat = &model.materials[model.meshes[batch.mesh].material];
+            if !mat.writes_depth
+                && matches!(mat.blend, BlendMode::Alpha | BlendMode::Additive | BlendMode::Sum)
+            {
+                batch.layer = i32::from(effects::pass(mat.blend));
+            }
+        }
+        object.batches.sort_by_key(|b| b.layer != 0);
+        object.opaque = object.batches.partition_point(|b| b.layer == 0);
         object
     }
 
@@ -393,6 +406,7 @@ impl Object {
         Self {
             joints: Vec::new(),
             bounds: Vec::new(),
+            opaque: batches.len(),
             batches,
             skin: Vec::new(),
             roots,
@@ -448,32 +462,43 @@ impl Object {
         drawn
     }
 
-    fn draw_unit(&mut self, model: &Model, pose: &Fighter, camera: Mat4, stats: &mut FighterStats) {
+    fn draw_unit(
+        &mut self,
+        model: &Model,
+        pose: &Fighter,
+        camera: Mat4,
+        stats: &mut FighterStats,
+        late: bool,
+    ) -> bool {
         self.joints.clear();
         self.joints
             .extend(model.skeleton.skin(&pose.joints).map(|j| j.skin));
-        if pose.copies.is_empty() && skin::Bounds::outside(&self.bounds, &self.joints, camera) {
+        if !late && pose.copies.is_empty() && skin::Bounds::outside(&self.bounds, &self.joints, camera) {
             stats.culled += 1;
-            return;
+            return false;
         }
-        self.draw_parts(model, camera, stats, |part| {
-            part == 0 || pose.held.contains(&part)
-        });
+        let visible = |part: usize| part == 0 || pose.held.contains(&part);
+        let range = if late {
+            self.opaque..self.batches.len()
+        } else {
+            0..self.opaque
+        };
+        self.draw_parts(model, camera, stats, range.clone(), visible);
         for copy in &pose.copies {
-            let Some(range) = self
+            let Some(joints) = self
                 .joints
                 .get_mut(copy.first_joint..)
                 .and_then(|tail| tail.get_mut(..copy.joints.len()))
             else {
                 continue;
             };
-            for (joint, skin) in range
+            for (joint, skin) in joints
                 .iter_mut()
                 .zip(model.skeleton.skin_from(copy.first_joint, &copy.joints))
             {
                 *joint = skin.skin;
             }
-            self.draw_parts(model, camera, stats, |part| part == copy.part);
+            self.draw_parts(model, camera, stats, range.clone(), |part| part == copy.part);
             for (joint, skin) in self.joints[copy.first_joint..][..copy.joints.len()]
                 .iter_mut()
                 .zip(
@@ -485,6 +510,10 @@ impl Object {
                 *joint = skin.skin;
             }
         }
+        !late
+            && self.batches[self.opaque..]
+                .iter()
+                .any(|b| visible(b.part) || pose.copies.iter().any(|c| c.part == b.part))
     }
 
     fn draw_parts(
@@ -492,11 +521,13 @@ impl Object {
         model: &Model,
         camera: Mat4,
         stats: &mut FighterStats,
+        range: std::ops::Range<usize>,
         visible: impl Fn(usize) -> bool,
     ) {
         let joints = &self.joints;
         let mut current = None;
-        for (batch, skin) in self.batches.iter_mut().zip(&mut self.skin) {
+        let mut pass = None;
+        for (batch, skin) in self.batches[range.clone()].iter_mut().zip(&mut self.skin[range]) {
             if !visible(batch.part) {
                 continue;
             }
@@ -521,7 +552,24 @@ impl Object {
                 stats.cpu_vertices += batch.vertices.len();
                 skin.update(&mut batch.vertices, &model.meshes[batch.mesh], joints, &camera);
             }
+            if batch.layer != 0 {
+                let mesh = &model.meshes[batch.mesh];
+                let cull = screen::culling(model.materials[mesh.material].culling.unwrap_or(mesh.culling));
+                if pass != Some((batch.layer, cull)) {
+                    unsafe {
+                        effects::effect_pass(batch.layer);
+                        screen::scene_pass(cull, 0);
+                    }
+                    pass = Some((batch.layer, cull));
+                }
+            }
             batch.draw();
+        }
+        if pass.is_some() {
+            unsafe {
+                effects::effect_pass(-1);
+                screen::scene_pass(-1, 1);
+            }
         }
         if current.is_some() {
             unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
@@ -543,6 +591,7 @@ pub struct World {
     props: BTreeMap<AssetReference, Object>,
     obstacles: Vec<(AssetReference, usize, Option<usize>)>,
     effects: effects::Effects,
+    transparent: Vec<usize>,
     hud: Option<hud::Hud>,
     faces: faces::Faces,
     pub hud_us: u64,
@@ -608,6 +657,7 @@ impl World {
             props,
             obstacles,
             effects: effects::Effects::new(lib, scene)?,
+            transparent: Vec::new(),
             hud: None,
             faces: Default::default(),
             hud_us: 0,
@@ -681,8 +731,15 @@ impl World {
         }
         let start = crate::diagnostics::micros();
         self.fighters = FighterStats::default();
-        for unit in &scene.units {
-            self.effects.draw_unit(unit, camera, &mut self.fighters);
+        self.transparent.clear();
+        for (i, unit) in scene.units.iter().enumerate() {
+            if self.effects.draw_unit(unit, camera, &mut self.fighters, false) {
+                self.transparent.push(i);
+            }
+        }
+        for &i in &self.transparent {
+            self.effects
+                .draw_unit(&scene.units[i], camera, &mut self.fighters, true);
         }
         self.fighters.us = crate::diagnostics::micros() - start;
         let start = crate::diagnostics::micros();

@@ -144,6 +144,38 @@ mod tests {
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn dark_knight_blades_draw_their_shell_then_the_additive_core() -> anyhow::Result<()> {
+        use anyhow::Context as _;
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = crate::game::Game::load(
+            crate::paths(disc.into(), "../../content"),
+            std::path::Path::new(&cache),
+        )?;
+        let definition = game.index.borg(&"pl0205".parse()?)?;
+        let model: super::super::Model = game
+            .library
+            .model(&definition.appearances[&definition.default_colour])?;
+        let object = super::super::Object::fighter_data(&model, |i| i as u32 + 1);
+        assert!(object.batches[..object.opaque].iter().all(|b| b.layer == 0));
+        for part in [11, 12] {
+            let layers: Vec<_> = object.batches[object.opaque..]
+                .iter()
+                .filter(|b| b.part == part)
+                .collect();
+            assert_eq!(layers.iter().map(|b| b.layer).collect::<Vec<_>>(), [1, 2]);
+            assert!(
+                layers
+                    .iter()
+                    .all(|b| !model.materials[model.meshes[b.mesh].material].writes_depth)
+            );
+            assert!(layers[1].vertices.iter().all(|v| v.colour[..3] == [255; 3]));
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn stock_borg_textures_contribute_full_rgb_before_shading() -> anyhow::Result<()> {
         use anyhow::Context as _;
         let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
