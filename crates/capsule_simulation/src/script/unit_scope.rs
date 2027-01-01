@@ -108,7 +108,14 @@ impl UnitScope {
 
     /// Keeps a value for the next scripts.
     pub(crate) fn remember(&mut self, name: &str, value: Dynamic) {
-        self.memory_mut().insert(name.into(), value);
+        // Long names exceed the inline capacity of Rhai keys on 32-bit
+        // targets. Most assignments replace an existing value every tick.
+        let memory = self.memory_mut();
+        if let Some(slot) = memory.get_mut(name) {
+            *slot = value;
+        } else {
+            memory.insert(name.into(), value);
+        }
     }
 
     /// Lets the expressions change something the unit has shot, and the values it keeps, until it is taken back.

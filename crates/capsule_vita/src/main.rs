@@ -104,16 +104,35 @@ fn main() -> anyhow::Result<()> {
             .position(|p| p.as_str() == player)
             .ok_or_else(|| anyhow::anyhow!("Unknown player"))?;
         let mut expected = None;
-        for mode in [UnitThreads::One, UnitThreads::Several] {
-            let mut scene = game.start(choice, 99_399_340)?;
+        let idle = std::env::var("CAPSULE_IDLE_TICKS")
+            .ok()
+            .map(|s| s.parse::<u32>())
+            .transpose()?;
+        let seed = std::env::var("CAPSULE_SEED")
+            .ok()
+            .map(|s| s.parse::<u64>())
+            .transpose()?
+            .unwrap_or(99_399_340);
+        anyhow::ensure!(idle != Some(0), "CAPSULE_IDLE_TICKS must be positive");
+        for (native, mode) in [
+            (false, UnitThreads::One),
+            (false, UnitThreads::Several),
+            (true, UnitThreads::One),
+            (true, UnitThreads::Several),
+        ] {
+            let mut scene = game.start_with_updates(choice, seed, native)?;
             scene.battle.set_threads(mode);
-            for i in 0..1800 {
-                scene.tick(UnitCommand {
-                    attack: i % 25 < 4,
-                    special: i % 120 < 4,
-                    jump: i % 180 < 12,
-                    stick: game::stick(127, 32),
-                    ..Default::default()
+            for i in 0..idle.unwrap_or(1800) {
+                scene.tick(if idle.is_some() {
+                    UnitCommand::default()
+                } else {
+                    UnitCommand {
+                        attack: i % 25 < 4,
+                        special: i % 120 < 4,
+                        jump: i % 180 < 12,
+                        stick: game::stick(127, 32),
+                        ..Default::default()
+                    }
                 })?;
                 if scene.battle.outcome().is_some() {
                     break;
@@ -121,13 +140,13 @@ fn main() -> anyhow::Result<()> {
             }
             let digest = scene.battle.digest();
             println!(
-                "parallel={} {} digest={digest:x}",
+                "native={native} parallel={} {} digest={digest:x}",
                 mode == UnitThreads::Several,
                 scene.timing
             );
             anyhow::ensure!(
                 *expected.get_or_insert(digest) == digest,
-                "Thread modes disagreed"
+                "Scripted and native runs must agree in both thread modes"
             );
         }
         return Ok(());

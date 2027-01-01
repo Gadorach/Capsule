@@ -21,7 +21,7 @@ use crate::action::ActionLibrary;
 use crate::input::ControlRules;
 use crate::script::{
     AssignmentList, AssignmentSource, AssignmentSubject, ModificationScript, ScriptEngine, ScriptError,
-    ScriptPlace,
+    ScriptPlace, UnitUpdates,
 };
 
 /// Name of what is on or off among the rules, as the scripts see them.
@@ -46,15 +46,15 @@ pub struct BattleRules {
     pub(super) definition: RulesDefinition,
     pub(super) controls: ControlRules,
     pub(super) start: AssignmentList,
-    pub(super) tick: AssignmentList,
+    pub(super) tick: UnitUpdates,
     /// What changes right after that, and once more when an action gives way to another one during a tick.
-    pub(super) follow: AssignmentList,
+    pub(super) follow: UnitUpdates,
     pub(super) on_action: AssignmentList,
     pub(super) on_arrival: AssignmentList,
     pub(super) hit_worth: AssignmentList,
     pub(super) hit_damage: AssignmentList,
     pub(super) obstacle_damage: AssignmentList,
-    pub(super) time: AssignmentList,
+    pub(super) time: UnitUpdates,
     pub(super) on_touch: AssignmentList,
     pub(super) on_hit: AssignmentList,
     pub(super) on_guard: AssignmentList,
@@ -153,14 +153,14 @@ impl BattleRules {
                 jump_wait_ticks: definition.jump_wait_ticks,
             },
             start: assignments(&definition.start, "start")?,
-            tick: assignments(&definition.tick, "tick")?,
-            follow: assignments(&definition.follow, "follow")?,
+            tick: UnitUpdates::new(assignments(&definition.tick, "tick")?),
+            follow: UnitUpdates::new(assignments(&definition.follow, "follow")?),
             on_action: assignments(&definition.on_action, "on_action")?,
             on_arrival: assignments(&definition.on_arrival, "on_arrival")?,
             hit_worth: assignments(&definition.hit_worth, "hit_worth")?,
             hit_damage: assignments(&definition.hit_damage, "hit_damage")?,
             obstacle_damage: assignments(&definition.obstacle_damage, "obstacle_damage")?,
-            time: assignments(&definition.time, "time")?,
+            time: UnitUpdates::new(assignments(&definition.time, "time")?),
             on_touch: assignments(&definition.on_touch, "on_touch")?,
             on_hit: assignments(&definition.on_hit, "on_hit")?,
             on_guard: assignments(&definition.on_guard, "on_guard")?,
@@ -184,6 +184,12 @@ impl BattleRules {
             script_value,
             further_levels,
         })
+    }
+
+    /// Accelerates common stock unit updates on the Vita. Other rules keep
+    /// using the script engine. Call once, before sharing the rules.
+    pub fn optimize_unit_updates(&mut self) -> bool {
+        UnitUpdates::optimize(&self.definition, &mut self.tick, &mut self.follow, &mut self.time)
     }
 
     /// The rules as they are written.

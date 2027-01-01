@@ -11,7 +11,7 @@ use crate::unit::{UnitPose, UnitProfile, UnitState};
 pub(super) struct SeenBody {
     pub(super) profile: Arc<UnitProfile>,
     pub(super) state: UnitState,
-    pub(super) pose: UnitPose,
+    pub(super) pose: Arc<UnitPose>,
     /// Where it has gone in this tick, whatever has moved it.
     pub(super) movement: Vec3,
     /// Where it went in the tick before, whatever moved it.
@@ -32,7 +32,7 @@ impl SeenBody {
         Self {
             profile: Arc::clone(unit.profile()),
             state: unit.state().clone(),
-            pose: unit.pose().clone(),
+            pose: unit.shared_pose(),
             movement: unit.movement(),
             last_movement: unit.last_movement(),
             weight: body.weight,

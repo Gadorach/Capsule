@@ -73,7 +73,9 @@ impl Game {
     pub fn load(paths: ContentPaths, cache: &Path) -> Result<Self> {
         let (library, index) = crate::cache::load(paths, cache)?;
         checkpoint!("Compiling rules and AI scripts");
-        let rules = BattleRules::compile(&library, library.rules.keys().next().context("No rules")?)?;
+        let mut rules = BattleRules::compile(&library, library.rules.keys().next().context("No rules")?)?;
+        let optimized = rules.optimize_unit_updates();
+        checkpoint!("Native unit updates={optimized}");
         let roster: Vec<_> = index
             .entries
             .iter()
@@ -151,6 +153,10 @@ impl Game {
     }
 
     pub fn start(&self, choice: Selection, seed: u64) -> Result<Match> {
+        self.start_with_updates(choice, seed, true)
+    }
+
+    pub(crate) fn start_with_updates(&self, choice: Selection, seed: u64, native: bool) -> Result<Match> {
         let lib = &self.library;
         let mut plan = self.plan(choice);
         draw_groups(&mut plan, &lib.groups, seed as usize);
@@ -160,9 +166,19 @@ impl Game {
             plan.stage,
             choice.mission
         );
-        let rules = match &plan.rules {
-            Some(id) => Arc::new(BattleRules::compile(lib, id)?),
-            None => self.rules.clone(),
+        let rules = if native && plan.rules.is_none() {
+            self.rules.clone()
+        } else {
+            let id = plan
+                .rules
+                .as_ref()
+                .or_else(|| lib.rules.keys().next())
+                .context("No rules")?;
+            let mut rules = BattleRules::compile(lib, id)?;
+            if native {
+                rules.optimize_unit_updates();
+            }
+            Arc::new(rules)
         };
         let arena = Arena::load(&lib.assets, stage, rules.definition().into())?;
         let mut battle = Battle::new(rules, arena);
@@ -341,6 +357,27 @@ pub fn stick(x: u8, y: u8) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn edited_rules_keep_the_scripted_path() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("CAPSULE_DISC")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("CAPSULE_CACHE")?;
+        let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+        let (mut library, _) = crate::cache::load(crate::paths(disc.into(), content), Path::new(&cache))?;
+        let id = library.rules.keys().next().context("rules")?.clone();
+        assert!(BattleRules::compile(&library, &id)?.optimize_unit_updates());
+        let rules = library.rules.get_mut(&id).unwrap();
+        let (_, text) = rules
+            .tick
+            .0
+            .iter_mut()
+            .find(|(key, _)| key == "roll")
+            .context("roll")?;
+        *text = "unit.roll * 0.5".to_owned();
+        assert!(!BattleRules::compile(&library, &id)?.optimize_unit_updates());
+        Ok(())
+    }
 
     // Check the timer at the point the AI actually begins a route. Positions
     // alone can change because of landing, getting hit, or crowd separation.

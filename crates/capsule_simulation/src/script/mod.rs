@@ -18,6 +18,7 @@ mod stage;
 mod state_value;
 mod tracks;
 mod unit_scope;
+mod unit_updates;
 mod vectors;
 
 pub(crate) use assignment_list::AssignmentList;
@@ -34,4 +35,5 @@ pub(crate) use script_unit::ScriptUnit;
 pub(crate) use stage::{Stage, register_crossing};
 pub(crate) use state_value::write_map;
 pub(crate) use unit_scope::UnitScope;
+pub(crate) use unit_updates::UnitUpdates;
 pub(crate) use vectors::given_vector;

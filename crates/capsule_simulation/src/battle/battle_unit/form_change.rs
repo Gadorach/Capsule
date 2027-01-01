@@ -69,7 +69,7 @@ impl BattleUnit {
         state.tilt = 0.0;
         // It starts from where it is, as if it had not moved.
         state.last_movement = Vec3::ZERO;
-        self.pose = UnitPose::new(profile, state);
+        self.pose = Arc::new(UnitPose::new(profile, state));
         self.previous_pose = self.pose.clone();
         self.hanging.reset();
         self.following.reset();

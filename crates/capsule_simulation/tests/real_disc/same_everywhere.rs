@@ -2,17 +2,17 @@
 
 use std::fmt::Write as _;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::{fs, thread};
 
 use capsule_content::definition::common::DefinitionId;
 use capsule_content::library::ContentLibrary;
 use capsule_simulation::arena::Arena;
-use capsule_simulation::battle::Battle;
+use capsule_simulation::battle::{Battle, BattleRules};
 use capsule_simulation::input::UnitCommand;
 use glam::Vec3;
 
-use crate::support::{Spawner, battle_in, libraries};
+use crate::support::{Spawner, libraries, rules_of};
 
 /// Folder where the numbers of every tick of long battles are written, to compare them with those of another computer.
 const DIGESTS_VARIABLE: &str = "CAPSULE_TEST_DIGESTS";
@@ -29,11 +29,20 @@ const ADDRESS: &str = "0x0000";
 
 /// A battle that the machine plays alone.
 pub(crate) fn battle_of(library: &ContentLibrary, number: usize, squad: &[&DefinitionId]) -> Battle {
+    battle_with_rules(library, number, squad, rules_of(library))
+}
+
+fn battle_with_rules(
+    library: &ContentLibrary,
+    number: usize,
+    squad: &[&DefinitionId],
+    compiled: Arc<BattleRules>,
+) -> Battle {
     let stage = STAGES[number % STAGES.len()].parse::<DefinitionId>();
     let rules = library.rules.values().next().expect("rules");
     let stage = &library.stages[&stage.expect("a valid name")];
     let arena = Arena::load(&library.assets, stage, rules.into());
-    let mut battle = battle_in(library, arena.expect("a valid stage"));
+    let mut battle = Battle::new(compiled, arena.expect("a valid stage"));
     let mut spawner = Spawner::new(library);
     let (mind, _) = library.minds.first_key_value().expect("a mind");
     for (place, borg) in squad.iter().enumerate() {
@@ -47,6 +56,37 @@ pub(crate) fn battle_of(library: &ContentLibrary, number: usize, squad: &[&Defin
         battle.spawn(unit).expect("a borg that starts");
     }
     battle
+}
+
+#[test]
+fn native_updates_match_scripted_battles() {
+    for library in libraries() {
+        let id = library.rules.keys().next().unwrap();
+        let mut optimized = BattleRules::compile(library, id).unwrap();
+        assert!(optimized.optimize_unit_updates());
+        let optimized = Arc::new(optimized);
+        let borgs: Vec<_> = library.own_borgs().map(|(id, _)| id).collect();
+        let squads = Mutex::new(borgs.chunks(SQUAD).enumerate());
+        thread::scope(|scope| {
+            for _ in 0..THREADS {
+                scope.spawn(|| {
+                    loop {
+                        let next = squads.lock().unwrap().next();
+                        let Some((number, squad)) = next else { break };
+                        let mut reference = battle_of(library, number, squad);
+                        let mut native = battle_with_rules(library, number, squad, optimized.clone());
+                        for tick in 1..=TICKS {
+                            reference.advance(|_| UnitCommand::default()).unwrap();
+                            native.advance(|_| UnitCommand::default()).unwrap();
+                            if tick == 1 || tick % LOOK_TICKS == 0 {
+                                assert_eq!(reference.digest(), native.digest(), "{squad:?} at tick {tick}");
+                            }
+                        }
+                    }
+                });
+            }
+        });
+    }
 }
 
 #[test]

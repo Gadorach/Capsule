@@ -101,7 +101,7 @@ impl BattleUnit {
         let state = self.scope.unit_mut();
         state.size *= share;
         state.crowding = Vec3::ZERO;
-        self.pose.resize(state.position, share);
+        std::sync::Arc::make_mut(&mut self.pose).resize(state.position, share);
     }
 
     /// Keeps the unit between the sides of the stage, and notes what this one has done to it in this tick.

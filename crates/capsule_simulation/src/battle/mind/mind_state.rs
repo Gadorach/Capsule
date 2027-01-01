@@ -117,9 +117,12 @@ impl MindState {
         self.remember(ME, Dynamic::UNIT);
         self.remember(WORLD, Dynamic::UNIT);
         let memory = self.memory.as_map_ref();
-        let command = memory
-            .ok()
-            .and_then(|memory| memory.get(COMMAND)?.clone().try_cast());
+        let command = memory.ok().and_then(|memory| {
+            memory
+                .get(COMMAND)?
+                .read_lock::<UnitCommand>()
+                .map(|command| *command)
+        });
         Ok(command.unwrap_or_default())
     }
 

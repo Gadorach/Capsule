@@ -114,7 +114,7 @@ impl ShownBorg {
 
     /// Everything it shows, where a battle would put it.
     #[must_use]
-    pub const fn pose(&self) -> &UnitPose {
+    pub fn pose(&self) -> &UnitPose {
         self.unit.pose()
     }
 

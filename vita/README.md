@@ -77,6 +77,11 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   input, loads models and draws the latest complete snapshot. A slow draw can
   skip intermediate snapshots; each simulation tick still runs in order.
   Heavy simulation can still slow game time. Audio output has its own thread.
+  For the stock battle rules, the Vita evaluates common per-unit calculations
+  in Rust, including attack ranges, recovery, gauges and movement. It checks
+  all three update tables against the bundled rules before enabling this path.
+  Different tables and unsupported cases use the original scripts. The AI
+  still makes a decision every eligible tick.
   The executable requests a 192 MiB newlib heap, a 4 MiB game stack and a
   3 MiB stack per simulation worker.
   Fighter meshes are released as units leave, and projectile graphics load
@@ -113,9 +118,23 @@ The indexed PNGs are checked in; `python vita/art.py` regenerates them using Pil
 hits, audio events and outcomes. `sweep` tries the beginning of a range of
 matches, rotating through all roster entries and mission plans. It does not
 check that every mission can be finished. `bench` runs the first mission with
-scripted input, first with one simulation thread and then with two. It reports
-microseconds per tick by phase and compares the final simulation digests.
-Set `CAPSULE_PLAYER` to change the fighter used in this test.
+scripted input, using the original and optimized rules on one and two workers.
+It reports microseconds per tick by phase and compares all four final battle
+digests. `CAPSULE_PLAYER` selects the fighter (default `pl062a`), `CAPSULE_SEED`
+sets the battle seed, and `CAPSULE_IDLE_TICKS` keeps the player stationary for
+a positive number of ticks. To reproduce a five-fighter opening wave:
+
+```sh
+CAPSULE_SEED=284857219 CAPSULE_IDLE_TICKS=1200 \
+  cargo run --release --locked -p capsule_vita -- bench /path/to/game.iso battle.cvdata
+CAPSULE_TEST_DISCS=/path/to/game.iso \
+  cargo test --release --locked -p capsule_simulation --test real_disc native_updates_match_scripted_battles
+```
+
+The second command compares intermediate simulation digests across groups of
+fighters and stages. Re-run it after changing any stock rule or its Rust
+implementation. Host timings are useful for comparison; measure actual ticks/s
+on the console at the same CPU clock, worker count and active unit count.
 
 On Linux with SDL2 and OpenGL development headers:
 

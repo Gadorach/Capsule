@@ -73,6 +73,10 @@ impl Assignment {
     /// Changes a unit.
     pub(super) fn apply(&self, engine: &ScriptEngine, unit: &mut UnitScope) -> Result<(), ScriptError> {
         let value = self.expression.evaluate(engine, unit)?;
+        self.assign(unit, value)
+    }
+
+    pub(super) fn assign(&self, unit: &mut UnitScope, value: rhai::Dynamic) -> Result<(), ScriptError> {
         let actual = value.type_name();
         match &self.target {
             Target::Unit(field) => field.write(unit.unit_mut(), value),

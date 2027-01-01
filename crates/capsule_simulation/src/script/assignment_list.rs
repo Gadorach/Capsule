@@ -5,7 +5,7 @@ use super::{AssignmentSource, ScriptEngine, ScriptError, UnitScope};
 
 /// Assignments made one after the other.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct AssignmentList(Vec<Assignment>);
+pub(crate) struct AssignmentList(pub(super) Vec<Assignment>);
 
 impl AssignmentList {
     /// Compiles the assignments of a part of a definition.

@@ -83,7 +83,9 @@ impl BattleUnit {
         let act = self.state().body.act;
         self.follow_ends(rules, profiles)?;
         if self.state().body.act != act {
-            rules.follow.apply(&rules.engine, &mut self.scope)?;
+            rules
+                .follow
+                .apply(&rules.engine, &mut self.scope, &self.spawn.profile.borg)?;
         }
         self.follow_transitions(rules, profiles)?;
         if self.state().body.act != act {

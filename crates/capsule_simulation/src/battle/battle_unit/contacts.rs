@@ -15,7 +15,7 @@ impl BattleUnit {
             return;
         }
         self.scope.unit_mut().position += movement;
-        self.pose.shift(movement);
+        std::sync::Arc::make_mut(&mut self.pose).shift(movement);
         self.hanging.shift(movement);
         self.streaming.shift(movement);
         self.is_displaced = true;
@@ -90,7 +90,7 @@ impl BattleUnit {
         let state = self.scope.unit_mut();
         state.facing = state.facing.turned(turn);
         let centre = state.position;
-        self.pose.turn(centre, turn);
+        std::sync::Arc::make_mut(&mut self.pose).turn(centre, turn);
     }
 
     /// Notes that what the unit stood on does not carry it any more.

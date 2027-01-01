@@ -7,7 +7,9 @@ use crate::unit::{ConditionOrder, ConditionState};
 impl BattleUnit {
     /// Lets a tick of the battle pass, however slow the unit is.
     pub(super) fn pass_battle_time(&mut self, rules: &BattleRules) -> Result<(), BattleError> {
-        rules.time.apply(&rules.engine, &mut self.scope)?;
+        rules
+            .time
+            .apply(&rules.engine, &mut self.scope, &self.spawn.profile.borg)?;
         self.follow_conditions(rules)?;
         for name in self.condition_names() {
             let Some(condition) = rules.conditions.get(name.as_str()) else {

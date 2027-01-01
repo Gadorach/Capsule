@@ -80,9 +80,9 @@ pub struct BattleUnit {
     /// Buttons pressed since the last step of its own time.
     missed: Presses,
     lock: TargetLock,
-    pose: UnitPose,
+    pose: Arc<UnitPose>,
     /// The pose a tick ago.
-    previous_pose: UnitPose,
+    previous_pose: Arc<UnitPose>,
     /// Where it was a tick ago.
     previous_place: Vec3,
     /// Where it was a tick before that.
@@ -166,7 +166,7 @@ impl BattleUnit {
         });
         let first_borg = FirstBorg::new(&spawn);
         let cost = spawn.cost(&rules.definition.force);
-        let pose = UnitPose::new(&spawn.profile, &state);
+        let pose = Arc::new(UnitPose::new(&spawn.profile, &state));
         state.turn_guns(borg, &rules.definition.joints, &pose);
         let mut unit = Self {
             mind: mind.transpose()?,
@@ -209,7 +209,7 @@ impl BattleUnit {
             script.on_start(&rules.engine, &mut unit.scope)?;
         }
         unit.enter(rules, cast)?;
-        unit.pose = UnitPose::new(&unit.spawn.profile, unit.scope.unit());
+        unit.pose = Arc::new(UnitPose::new(&unit.spawn.profile, unit.scope.unit()));
         unit.previous_pose = unit.pose.clone();
         Ok(unit)
     }
@@ -275,12 +275,17 @@ impl BattleUnit {
 
     /// Where every joint of the unit is.
     #[must_use]
-    pub const fn pose(&self) -> &UnitPose {
+    pub fn pose(&self) -> &UnitPose {
         &self.pose
     }
 
+    /// Keep a snapshot for projectiles without copying all of the joints.
+    pub(super) fn shared_pose(&self) -> Arc<UnitPose> {
+        Arc::clone(&self.pose)
+    }
+
     /// Where every joint of the unit was a tick ago.
-    pub(super) const fn previous_pose(&self) -> &UnitPose {
+    pub(super) fn previous_pose(&self) -> &UnitPose {
         &self.previous_pose
     }
 
@@ -372,6 +377,8 @@ impl BattleUnit {
         command: Option<UnitCommand>,
     ) -> Result<Vec<ShotOrder>, BattleError> {
         let engine = &rules.engine;
+        // Keep the joint and part buffers until the new pose is ready.
+        // Only a push before planting needs a private copy of the old pose.
         self.previous_pose.clone_from(&self.pose);
         self.earlier_place = self.previous_place;
         self.previous_place = self.state().position;
@@ -489,21 +496,22 @@ impl BattleUnit {
             last_rise: self.pose.hip_rise,
             is_stopped,
         };
-        self.pose = UnitPose::planted(profile, state, Some(&planter));
+        let mut pose = UnitPose::planted(profile, state, Some(&planter));
         let surroundings = HangingSurroundings {
             profile,
             state,
             arena,
             is_stopped,
         };
-        self.hanging.follow(&mut self.pose, surroundings);
-        self.following.follow(&mut self.pose, profile, is_stopped);
-        self.dangling.follow(&mut self.pose, profile);
-        self.streaming.follow(&mut self.pose, profile, state.position);
-        self.pose.delay(&profile.skeleton, &self.previous_pose);
+        self.hanging.follow(&mut pose, surroundings);
+        self.following.follow(&mut pose, profile, is_stopped);
+        self.dangling.follow(&mut pose, profile);
+        self.streaming.follow(&mut pose, profile, state.position);
+        pose.delay(&profile.skeleton, &self.previous_pose);
         if is_stopped {
-            self.pose.moving_parts.iter_mut().for_each(|part| part.pace = 0.0);
+            pose.moving_parts.iter_mut().for_each(|part| part.pace = 0.0);
         }
+        self.pose = Arc::new(pose);
         let joints = profile.borg.measured_joints.iter();
         let measured = joints.map(|&joint| (joint, self.pose.measure(&self.previous_pose, joint)));
         let measured = measured.collect();
@@ -542,8 +550,12 @@ impl BattleUnit {
             } else {
                 input.held()
             };
-            rules.tick.apply(engine, &mut self.scope)?;
-            rules.follow.apply(engine, &mut self.scope)?;
+            rules
+                .tick
+                .apply(engine, &mut self.scope, &self.spawn.profile.borg)?;
+            rules
+                .follow
+                .apply(engine, &mut self.scope, &self.spawn.profile.borg)?;
             if is_first {
                 *self.scope.input_mut() = input;
                 self.follow_transitions(rules, profiles)?;
