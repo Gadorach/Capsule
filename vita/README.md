@@ -243,6 +243,11 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   Late terrain layers, including shadows, use a separate depth-tested pass
   with depth writes off. The renderer supports a separate terrain opacity
   mask; most other materials use one surface texture.
+- Borg previews and battles use the last full-strength RGB blend on
+  the surface. It replaces the material colour before lighting, so the
+  material tint does not darken the texture a second time. A final RGB
+  replacement also bypasses lighting. Directional shading remains a
+  baked approximation, and partial reflection blends are simplified.
 - Shots use disc models, scene pieces,
   beams, links and trails. The renderer groups repeated pieces by texture and
   blend mode, including jet flames, muzzle flashes and impacts. Cached effect

@@ -19,6 +19,7 @@ mod faces;
 pub(crate) use effects::Effects;
 mod hud;
 pub mod letters;
+mod lighting;
 pub mod results;
 pub mod screen;
 mod skin;
@@ -250,7 +251,11 @@ impl Object {
             .iter()
             .map(|t| Texture::new(t.width, t.height, &t.pixels))
             .collect();
-        let mut object = Self::with_textures(model, &textures);
+        let mut object = Self::assemble(
+            model,
+            |i| textures.get(i).map_or(0, |t| t.0),
+            lighting::Kind::Scenery,
+        );
         let mut masks = BTreeMap::new();
         for batch in &mut object.batches {
             let mat = &model.materials[model.meshes[batch.mesh].material];
@@ -313,20 +318,20 @@ impl Object {
         object
     }
 
-    fn with_textures(model: &Model, textures: &[Texture]) -> Self {
-        Self::assemble(model, |i| textures.get(i).map_or(0, |t| t.0))
+    fn fighter_data(model: &Model, texture_id: impl Fn(usize) -> u32) -> Self {
+        let mut object = Self::assemble(model, &texture_id, lighting::Kind::Fighter);
+        object.reflections(model, texture_id);
+        object
     }
 
-    fn assemble(model: &Model, texture_id: impl Fn(usize) -> u32) -> Self {
+    fn assemble(model: &Model, texture_id: impl Fn(usize) -> u32, kind: lighting::Kind) -> Self {
         let mut batches = Vec::new();
         for (index, mesh) in model.meshes.iter().enumerate() {
             let Some(mat) = model.materials.get(mesh.material) else {
                 continue;
             };
-            let layer = mat
-                .layers
-                .iter()
-                .find(|l| l.coordinates == TextureCoordinates::Surface);
+            let surface = kind.surface(mat);
+            let layer = surface.layer;
             let texture = layer.map_or(0, |l| texture_id(l.texture));
             if mesh
                 .indices
@@ -340,17 +345,7 @@ impl Object {
                 .iter()
                 .map(|v| {
                     let uv = layer.map_or(v.coordinates, |l| l.placement.transform_point2(v.coordinates));
-                    let mut base = match mat.colour_source {
-                        ColourSource::Material => mat.diffuse,
-                        ColourSource::Vertex => v.colour.truncate(),
-                        ColourSource::Both => mat.diffuse * v.colour.truncate(),
-                    };
-                    if layer.is_some_and(|l| l.colour == ColourCombine::Replace) {
-                        base = Vec3::ONE;
-                    }
-                    if mat.is_lit {
-                        base *= 0.78 + 0.22 * v.normal.y;
-                    }
+                    let base = surface.multiplier(v.colour.truncate(), v.normal.y);
                     let alpha = match mat.alpha_source {
                         ColourSource::Material => mat.alpha,
                         ColourSource::Vertex => v.colour.w,
@@ -415,8 +410,7 @@ impl Object {
         }
     }
     fn fighter(model: &Model, textures: &[Texture]) -> Self {
-        let mut object = Self::with_textures(model, textures);
-        object.reflections(model, |i| textures.get(i).map_or(0, |t| t.0));
+        let mut object = Self::fighter_data(model, |i| textures.get(i).map_or(0, |t| t.0));
         object.skin = object
             .batches
             .iter_mut()

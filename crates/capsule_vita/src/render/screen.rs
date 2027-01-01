@@ -699,8 +699,7 @@ impl FigureData {
         let profile = UnitProfile::load(&mut files, id, definition, model.skeleton.clone())?;
         let borg = ShownBorg::new(game.rules.clone(), Arc::new(profile), &colour, "idle")?;
         // One-based indices are replaced with actual handles on upload.
-        let mut object = Object::assemble(&model, |i| i as u32 + 1);
-        object.reflections(&model, |i| i as u32 + 1);
+        let mut object = Object::fighter_data(&model, |i| i as u32 + 1);
         object.skin = object
             .batches
             .iter_mut()
@@ -935,8 +934,7 @@ mod tests {
         let def = index.borg(&"pl0615".parse()?)?;
         for colour in ["gold", "silver", "crystal"] {
             let model = lib.model::<Model>(&def.appearances[colour])?;
-            let mut object = Object::assemble(&model, |i| i as u32 + 1);
-            object.reflections(&model, |i| i as u32 + 1);
+            let object = Object::fighter_data(&model, |i| i as u32 + 1);
             let metallic = object.batches.iter().filter(|b| b.texture > 0);
             assert!(
                 metallic.map(|b| b.vertices.len()).sum::<usize>() > 5000,
