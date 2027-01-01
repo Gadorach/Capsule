@@ -18,8 +18,8 @@ use std::{
     sync::Arc,
 };
 
-// Use the game thread and one persistent worker. Keep the third application
-// core available for the audio mixer, display and system work.
+// Standalone CPU benchmark. Interactive builds use a separate pool in pipeline.rs.
+#[cfg(not(target_os = "vita"))]
 pub fn parallel_available() -> bool {
     static ACTIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ACTIVE.get_or_init(|| {
@@ -231,7 +231,7 @@ impl Game {
     }
 }
 
-fn check_memory() -> Result<()> {
+pub fn check_memory() -> Result<()> {
     #[cfg(target_os = "vita")]
     {
         unsafe extern "C" {
@@ -336,4 +336,58 @@ impl Match {
 pub fn stick(x: u8, y: u8) -> Vec2 {
     let raw = Vec2::new(x as f32 - 127.5, 127.5 - y as f32);
     raw.normalize_or_zero() * ((raw.length() - 20.) / 107.5).clamp(0., 1.)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Check the timer at the point the AI actually begins a route. Positions
+    // alone can change because of landing, getting hit, or crowd separation.
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn opening_wave_times_the_new_destination() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("CAPSULE_DISC")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("CAPSULE_CACHE")?;
+        let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+        let mut game = Game::load(crate::paths(disc.into(), content), Path::new(&cache))?;
+        let walk = &mut game
+            .library
+            .scripts
+            .get_mut(&"mind_walk".parse()?)
+            .context("walk script")?
+            .script;
+        let header = "fn begin_walk() {";
+        assert!(walk.contains(header));
+        *walk = walk.replacen(
+            header,
+            r#"fn begin_walk() {
+            let timer = this.walk_ticks;
+            this.time_walk();
+            if this.walk_ticks != timer {
+                throw `Walk timer ${timer} does not match destination (${this.walk_ticks})`;
+            }"#,
+            1,
+        );
+        let rules = game.library.rules.keys().next().context("rules")?;
+        game.rules = Arc::new(BattleRules::compile(&game.library, rules)?);
+        let mut selection = game.defaults();
+        selection.mission = Some(0);
+        let mut scene = game.start(selection, 99_399_340)?;
+        let mut moved = [false; 4];
+        for _ in 1..=360 {
+            scene.tick(UnitCommand::default())?;
+            let opponents: Vec<_> = scene
+                .battle
+                .units()
+                .filter(|(_, u)| u.state().team == 1)
+                .collect();
+            assert_eq!(opponents.len(), 4);
+            for (flag, (_, unit)) in moved.iter_mut().zip(opponents) {
+                *flag |= unit.input().moves;
+            }
+        }
+        assert!(moved.iter().all(|m| *m));
+        Ok(())
+    }
 }

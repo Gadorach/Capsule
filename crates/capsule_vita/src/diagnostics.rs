@@ -5,6 +5,18 @@ unsafe extern "C" {
     fn clock_us() -> u64;
     fn heap_remaining() -> u32;
     fn log_simulation_cpu(worker: i32);
+    fn request_battle_clocks();
+    fn cpu_mhz() -> i32;
+}
+
+#[cfg(target_os = "vita")]
+pub fn request_clocks() {
+    unsafe { request_battle_clocks() }
+}
+
+#[cfg(target_os = "vita")]
+pub fn clock_mhz() -> i32 {
+    unsafe { cpu_mhz() }
 }
 
 pub fn simulation_cpu(worker: bool) {
@@ -56,13 +68,26 @@ pub fn micros() -> u64 {
     }
 }
 
-#[derive(Default)]
+#[derive(Default, Clone, Copy)]
 pub struct Simulation {
     pub ticks: u64,
     phases: [u64; 4],
 }
 
 impl Simulation {
+    #[cfg(any(target_os = "vita", feature = "preview", test))]
+    pub fn since(self, earlier: Self) -> Self {
+        Self {
+            ticks: self.ticks - earlier.ticks,
+            phases: std::array::from_fn(|i| self.phases[i] - earlier.phases[i]),
+        }
+    }
+
+    #[cfg(vita_debugger)]
+    pub fn phases(&self) -> [u64; 4] {
+        self.phases
+    }
+
     pub fn record(&mut self, phase: capsule_simulation::battle::BattlePhase, duration: u64) {
         self.phases[phase as usize] += duration;
     }

@@ -5,6 +5,7 @@
 #include <psp2/sysmodule.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
+#include <psp2/power.h>
 #include <uvdb.h>
 #include <vitaprofiler_stream.h>
 #include <stdio.h>
@@ -121,12 +122,15 @@ void capsule_remote_stop(void) {
 
 // Record a bounded sequence in memory. Flush only after pausing or leaving
 // battle, never on the render path. No network or KuBridge needed for this.
-enum { FRAME, SIM, ASSETS, DRAW, PRESENT, UNITS, COUNT };
+enum { FRAME, WAIT, ASSETS, DRAW, PRESENT, UNITS, PREP, THINK, MOVE, RESOLVE,
+       TICKS, STATIONARY, STEERING, FROZEN, CPU_MHZ, COUNT };
 static const char *const labels[COUNT] = {
-    "Frame", "Simulation + audio", "Asset loading", "Draw", "Present", "Active units"
+    "Frame", "Frame wait", "Asset loading", "Draw", "Present", "Active units",
+    "Prepare us per tick", "AI us per tick", "Move us per tick", "Resolve us per tick",
+    "Ticks", "Stationary AI", "Steering AI", "Battle stopped", "CPU MHz"
 };
 static struct vp_context profiler;
-static struct vp_slot slots[16384];
+static struct vp_slot slots[32768];
 static struct vp_name_dictionary names;
 static struct vp_name_entry entries[32];
 static char text[1024];
@@ -139,7 +143,7 @@ void capsule_trace_start(void) {
     struct vp_name_dictionary_config cfg = {
         .entries=entries, .entry_capacity=32, .text=text, .text_capacity=sizeof(text)
     };
-    if (vp_vita_init(&profiler,slots,16384) != VP_RESULT_OK) return;
+    if (vp_vita_init(&profiler,slots,sizeof(slots)/sizeof(slots[0])) != VP_RESULT_OK) return;
     if (vp_name_dictionary_init(&names,&cfg) != VP_RESULT_OK) {
         vp_deinit(&profiler);
         return;
@@ -160,16 +164,26 @@ void capsule_trace_step(int section, int active) {
     if (capturing != 1) return;
     if (in_zone) vp_zone_end(&profiler,&zone);
     in_zone = 0;
-    if (section == SIM) {
+    if (section == WAIT) {
         if (sceKernelGetProcessTimeWide() - start >= 20000000) {
             capturing = 2;
             return;
         }
         vp_frame_mark(&profiler,ids[FRAME]);
-        vp_counter(&profiler,ids[UNITS],active);
     }
-    if (section >= SIM && section <= PRESENT)
+    if (section == ASSETS) vp_counter(&profiler,ids[UNITS],active);
+    if (section >= WAIT && section <= PRESENT)
         in_zone = vp_zone_begin(&profiler,ids[section],&zone) == VP_RESULT_OK;
+}
+
+void capsule_trace_sample(const uint64_t *phases, uint64_t ticks, int stationary, int steering, int frozen) {
+    if (capturing != 1 || !ticks) return;
+    for (int i = 0; i < 4; i++) vp_counter(&profiler, ids[PREP+i], phases[i]/ticks);
+    vp_counter(&profiler, ids[TICKS], ticks);
+    vp_counter(&profiler, ids[STATIONARY], stationary);
+    vp_counter(&profiler, ids[STEERING], steering);
+    vp_counter(&profiler, ids[FROZEN], frozen);
+    vp_counter(&profiler, ids[CPU_MHZ], scePowerGetArmClockFrequency());
 }
 
 static int write_trace(void *file, const uint8_t *bytes, size_t len) {

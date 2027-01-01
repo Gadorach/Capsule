@@ -6,6 +6,8 @@ mod app;
 mod audio;
 mod cache;
 mod game;
+#[cfg(any(target_os = "vita", feature = "preview", test))]
+mod pipeline;
 #[cfg(vita_debugger)]
 mod remote;
 #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -175,7 +177,7 @@ fn main() -> anyhow::Result<()> {
             })?;
             hits += scene.battle.hits().len();
             scene.load_visible(&game.library)?;
-            effects += audio.tick(&game.library, &scene.battle);
+            effects += audio.tick(&scene.battle);
             if scene.battle.outcome().is_some() {
                 break;
             }

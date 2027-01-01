@@ -67,6 +67,26 @@ int run_on_stack(SceKernelChangeStackFunc entry) {
 
 uint64_t clock_us(void) { return sceKernelGetProcessTimeWide(); }
 
+// Ask through the standard per-app power API; leave firmware limits and
+// externally selected profiles in control. Wi-Fi may limit CPU requests.
+int cpu_mhz(void) { return scePowerGetArmClockFrequency(); }
+
+void request_battle_clocks(void) {
+    int before = cpu_mhz();
+    int bus = scePowerGetBusClockFrequency();
+    int bus_rc = bus > 0 && bus < 222 ? scePowerSetBusClockFrequency(222) : 0;
+    int rc = before < 444 ? scePowerSetArmClockFrequency(444) : 0;
+    int fallback = 0;
+    int current = cpu_mhz();
+    if (current > 0 && current < 333)
+        fallback = scePowerSetArmClockFrequency(333);
+    char line[176];
+    snprintf(line, sizeof(line),
+             "Clock request CPU %d -> %d MHz (444 rc=%d fallback rc=%d), bus %d -> %d MHz (rc=%d)\n",
+             before, cpu_mhz(), rc, fallback, bus, scePowerGetBusClockFrequency(), bus_rc);
+    startup_message(line);
+}
+
 void log_simulation_cpu(int worker) {
     char line[128];
     snprintf(line, sizeof(line),
@@ -86,7 +106,7 @@ uint32_t poll_pad(uint8_t *axes) {
 }
 
 int open_screen(void) {
-    scePowerSetArmClockFrequency(444);
+    request_battle_clocks();
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
     SceIoStat info;
     if (sceIoGetstat("ur0:data/libshacccg.suprx", &info) == 0 ||

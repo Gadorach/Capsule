@@ -118,8 +118,8 @@ fn ride_to_target() {
             this.press(habit.rides);
             this.is_riding = true;
             this.habit_ticks = habit.ticks;
-            this.time_walk();
             this.settle(target.position, target);
+            this.time_walk();
         }
     }
 }

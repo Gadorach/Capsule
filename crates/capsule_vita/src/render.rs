@@ -1,11 +1,12 @@
 //! Single-texture fixed function renderer shared by vitaGL and the SDL preview.
 use crate::game::Match;
+use crate::pipeline::{Fighter, Frame};
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use capsule_content::asset::AssetReference;
 use capsule_content::definition::common::DefinitionId;
+use capsule_content::library::ContentLibrary;
 use capsule_model::material::{ColourCombine, ColourSource, TextureCoordinates};
 use capsule_model::model::Model;
-use capsule_simulation::unit::UnitPose;
 use glam::{
     Affine3A, Mat4, Vec2, Vec3,
     camera::rh::{proj::opengl, view},
@@ -228,13 +229,13 @@ impl Object {
         drawn
     }
 
-    fn draw_unit(&mut self, model: &Model, pose: &UnitPose) {
+    fn draw_unit(&mut self, model: &Model, pose: &Fighter) {
         self.joints.clear();
         self.joints
-            .extend(model.skeleton.skin(pose.pose.joints()).map(|j| j.skin));
+            .extend(model.skeleton.skin(&pose.joints).map(|j| j.skin));
         let joints = &self.joints;
         for batch in &mut self.batches {
-            if batch.part != 0 && !pose.held_parts.contains(&batch.part) {
+            if batch.part != 0 && !pose.held.contains(&batch.part) {
                 continue;
             }
             let mesh = &model.meshes[batch.mesh];
@@ -262,8 +263,9 @@ impl Object {
 
 pub struct World {
     stage: Object,
-    units: BTreeMap<DefinitionId, Object>,
+    units: BTreeMap<DefinitionId, (Object, Model)>,
     props: BTreeMap<AssetReference, Object>,
+    obstacles: Vec<(AssetReference, usize, Option<usize>)>,
 }
 
 impl World {
@@ -278,28 +280,64 @@ impl World {
             stage.batches.len()
         );
         scene.stage = Model::default();
+        let units = std::mem::take(&mut scene.models)
+            .into_iter()
+            .map(|(key, mut model)| (key, (Object::new(&mut model), model)))
+            .collect();
+        let props = std::mem::take(&mut scene.props)
+            .into_iter()
+            .map(|(key, mut model)| (key, Object::new(&mut model)))
+            .collect();
+        let obstacles = scene
+            .battle
+            .obstacles()
+            .iter()
+            .map(|o| {
+                let def = o.definition();
+                (def.scene.clone(), def.piece, def.base)
+            })
+            .collect();
         Self {
             stage,
-            units: BTreeMap::new(),
-            props: BTreeMap::new(),
+            units,
+            props,
+            obstacles,
         }
     }
 
-    pub fn draw(&mut self, scene: &mut Match, ui: &mut Ui) {
-        self.units.retain(|id, _| scene.models.contains_key(id));
-        for (id, model) in &mut scene.models {
+    pub fn load_visible(&mut self, frame: &Frame, lib: &ContentLibrary) -> anyhow::Result<()> {
+        self.units
+            .retain(|key, _| frame.units.iter().any(|u| &u.profile.id == key));
+        for unit in &frame.units {
+            let id = &unit.profile.id;
             if !self.units.contains_key(id) {
-                self.units.insert(id.clone(), Object::new(model));
+                crate::game::check_memory()?;
+                let borg = &unit.profile.borg;
+                let asset = borg
+                    .appearances
+                    .get(&borg.default_colour)
+                    .ok_or_else(|| anyhow::anyhow!("No model for {id}"))?;
+                let mut model = lib.model::<Model>(asset)?;
+                self.units.insert(id.clone(), (Object::new(&mut model), model));
             }
         }
-        for (asset, model) in &mut scene.props {
+        let models = frame
+            .shots
+            .iter()
+            .filter_map(|shot| shot.model.as_ref().map(|(key, _)| key));
+        let pieces = frame.pieces.iter().filter_map(|p| p.scene.as_ref());
+        for asset in models.chain(pieces) {
             if !self.props.contains_key(asset) {
-                self.props.insert(asset.clone(), Object::new(model));
-                // Keep just the key so the next shot reuses the uploaded resource.
-                *model = Model::default();
+                crate::game::check_memory()?;
+                let mut model = lib.model::<Model>(asset)?;
+                self.props.insert(asset.clone(), Object::new(&mut model));
             }
         }
-        let eye = scene.focus + (Vec3::Y * 0.36 - scene.view.vector()) * scene.distance * 1.5;
+        Ok(())
+    }
+
+    pub fn draw(&mut self, scene: &Frame, ui: &mut Ui) {
+        let eye = scene.eye;
         let camera = opengl::perspective(49f32.to_radians(), 960. / 544., 8., 100000.)
             * view::look_at_mat4(eye, scene.focus, Vec3::Y);
         unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
@@ -312,109 +350,87 @@ impl World {
             (clip.w > 0. && p.x.abs() < 1. && p.y.abs() < 1.)
                 .then_some(Vec2::new((1. + p.x) * 480., (1. - p.y) * 272.))
         };
-        let battle = &scene.battle;
-        for obstacle in battle.obstacles().iter().filter(|o| o.is_there()) {
-            let def = obstacle.definition();
-            if let Some(object) = self.props.get(&def.scene) {
-                object.piece(def.piece, obstacle.placement(1.), camera);
-                if let Some((base, place)) = def.base.zip(obstacle.base_placement()) {
+        for &(index, placement, base_place) in &scene.obstacles {
+            let (asset, piece, base) = &self.obstacles[index];
+            if let Some(object) = self.props.get(asset) {
+                object.piece(*piece, placement, camera);
+                if let Some((base, place)) = base.zip(base_place) {
                     object.piece(base, place, camera);
                 }
             }
         }
         unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
-        let player = scene.player();
-        for (id, unit) in battle.units() {
-            let state = unit.state();
-            if state.is_gone {
-                continue;
+        for unit in &scene.units {
+            if let Some((object, model)) = self.units.get_mut(&unit.profile.id) {
+                object.draw_unit(model, unit);
             }
-            let key = &unit.profile().id;
-            if let Some(object) = self.units.get_mut(key) {
-                object.draw_unit(&scene.models[key], unit.pose());
-            }
-            let friendly = state.team == 0;
-            let fraction = (state.health / state.maximum_health.max(1.)).clamp(0., 1.);
-            if Some(id) == player {
+            let fraction = (unit.health / unit.maximum.max(1.)).clamp(0., 1.);
+            if unit.player {
                 ui.rect([20., 458., 284., 66.], DARK);
                 ui.text(
                     32.,
                     460.,
                     28.,
-                    &format!("{}   HP {}", name(unit), state.health.ceil()),
+                    &format!("{}   HP {}", name(unit), unit.health.ceil()),
                     WHITE,
                 );
                 ui.rect([32., 490., 260. * fraction, 11.], BLUE);
-                if let Some(team) = battle.teams().get(&0) {
-                    ui.rect(
-                        [
-                            32.,
-                            507.,
-                            260. * (team.burst.gathered / team.burst.full.max(1.)).clamp(0., 1.),
-                            6.,
-                        ],
-                        GOLD,
-                    );
-                }
-            } else if let Some(p) =
-                project(unit.target_point() + Vec3::Y * unit.profile().borg.body.height * state.size * 0.75)
-            {
+                ui.rect([32., 507., 260. * scene.burst, 6.], GOLD);
+            } else if let Some(p) = project(unit.marker) {
                 ui.rect([p.x - 37., p.y - 1., 74., 8.], DARK);
                 ui.rect(
                     [p.x - 36., p.y, 72. * fraction, 6.],
-                    if friendly { BLUE } else { RED },
+                    if unit.friendly { BLUE } else { RED },
                 );
             }
         }
-        for shot in battle.projectiles() {
+        for shot in &scene.shots {
             let mut drawn = false;
-            if let Some(object) = shot
-                .definition()
-                .and_then(|s| s.model.as_ref())
-                .and_then(|key| self.props.get(key))
+            if let Some((key, placement)) = &shot.model
+                && let Some(object) = self.props.get(key)
             {
-                let matrix = camera * Mat4::from(shot.placement_between(1.));
+                let matrix = camera * Mat4::from(*placement);
                 unsafe { transform(matrix.to_cols_array().as_ptr(), 1) }
                 for batch in &object.batches {
                     batch.draw();
                     drawn = true;
                 }
             }
-            for piece in shot.pieces(1.).chain(shot.link_ends(1.)) {
-                if let Some(asset) = &piece.piece.scene {
+            for piece in &scene.pieces[shot.pieces.clone()] {
+                if let Some(asset) = &piece.scene {
                     if let Some(object) = self.props.get(asset) {
-                        drawn |= object.piece(piece.index, piece.seen_from(eye), camera);
+                        drawn |= object.piece(piece.index, piece.transform, camera);
                     }
-                } else if let Some(object) = self.units.get(&shot.profile().id) {
-                    drawn |= object.piece(piece.index, piece.seen_from(eye), camera);
+                } else if let Some((object, _)) = self.units.get(&shot.owner) {
+                    drawn |= object.piece(piece.index, piece.transform, camera);
                 }
             }
             if !drawn && let Some(p) = project(shot.position) {
                 ui.rect(
                     [p.x - 5., p.y - 5., 10., 10.],
-                    if shot.team() == 0 { BLUE } else { RED },
+                    if shot.friendly { BLUE } else { RED },
                 );
                 ui.rect([p.x - 2., p.y - 2., 4., 4.], WHITE);
             }
         }
-        if let Some(target) = player.and_then(|id| battle.place_aimed_at(id)).and_then(project) {
+        if let Some(target) = scene.target.and_then(project) {
             for s in [-1., 1.] {
                 ui.rect([target.x + s * 23. - 1., target.y - 11., 3., 22.], GOLD);
                 ui.rect([target.x - 11., target.y + s * 23. - 1., 22., 3.], GOLD);
             }
         }
-        if let Some(clock) = battle.clock() {
-            ui.text(460., 12., 36., &clock.ticks.div_ceil(60).to_string(), WHITE);
+        if let Some(clock) = scene.clock {
+            ui.text(460., 12., 36., &clock.div_ceil(60).to_string(), WHITE);
         }
     }
 }
 
-fn name(unit: &capsule_simulation::battle::BattleUnit) -> &str {
-    unit.profile()
+fn name(unit: &Fighter) -> &str {
+    unit.profile
         .borg
         .name
         .in_languages(["en"])
-        .unwrap_or(unit.profile().id.as_str())
+        .unwrap_or(unit.profile.id.as_str())
 }
 
 pub struct Ui {

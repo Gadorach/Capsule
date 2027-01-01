@@ -8,6 +8,7 @@ unsafe extern "C" {
     fn capsule_remote_stop();
     fn capsule_trace_start();
     fn capsule_trace_step(section: i32, units: i32);
+    fn capsule_trace_sample(phases: *const u64, ticks: u64, stationary: i32, steering: i32, frozen: i32);
     fn capsule_trace_save() -> i32;
 }
 
@@ -68,6 +69,20 @@ impl Drop for Remote {
 
 pub struct Trace;
 impl Trace {
+    pub fn sample(&self, frame: &crate::pipeline::Frame, previous: crate::diagnostics::Simulation) {
+        let delta = frame.timing.since(previous);
+        let phases = delta.phases();
+        // The profiler immediately reads all four phase totals.
+        unsafe {
+            capsule_trace_sample(
+                phases.as_ptr(),
+                delta.ticks,
+                frame.idle_ai as i32,
+                frame.steering_ai as i32,
+                i32::from(frame.frozen),
+            )
+        }
+    }
     pub fn start() -> Self {
         unsafe { capsule_trace_start() }
         Self

@@ -1,0 +1,408 @@
+//! Only the simulation owns Battle. The display thread owns all GL resources.
+//! A single pending snapshot can be replaced while the display is busy.
+use crate::{
+    audio::Audio,
+    diagnostics::{Simulation, micros},
+    game::Match,
+};
+use anyhow::{Context, Result};
+use capsule_content::{asset::AssetReference, definition::common::DefinitionId};
+use capsule_simulation::{
+    battle::{BattleOutcome, UnitThreads},
+    input::UnitCommand,
+    unit::UnitProfile,
+};
+use glam::{Affine3A, Vec3};
+use std::{
+    sync::{Arc, Condvar, Mutex},
+    time::Duration,
+};
+
+pub struct Fighter {
+    pub profile: Arc<UnitProfile>,
+    pub joints: Vec<Affine3A>,
+    pub held: Vec<usize>,
+    pub player: bool,
+    pub friendly: bool,
+    pub health: f32,
+    pub maximum: f32,
+    pub marker: Vec3,
+}
+
+pub struct Piece {
+    pub scene: Option<AssetReference>,
+    pub index: usize,
+    pub transform: Affine3A,
+}
+
+pub struct Shot {
+    pub owner: DefinitionId,
+    pub position: Vec3,
+    pub friendly: bool,
+    pub model: Option<(AssetReference, Affine3A)>,
+    pub pieces: std::ops::Range<usize>,
+}
+
+#[derive(Default)]
+pub struct Frame {
+    pub focus: Vec3,
+    pub eye: Vec3,
+    pub target: Option<Vec3>,
+    pub burst: f32,
+    pub clock: Option<u32>,
+    pub units: Vec<Fighter>,
+    pub obstacles: Vec<(usize, Affine3A, Option<Affine3A>)>,
+    pub shots: Vec<Shot>,
+    pub pieces: Vec<Piece>,
+    pub outcome: Option<BattleOutcome>,
+    pub timing: Simulation,
+    pub work_us: u64,
+    pub idle_ai: usize,
+    pub steering_ai: usize,
+    pub frozen: bool,
+}
+
+impl Frame {
+    fn capture(&mut self, scene: &Match) {
+        let battle = &scene.battle;
+        self.focus = scene.focus;
+        self.eye = scene.focus + (Vec3::Y * 0.36 - scene.view.vector()) * scene.distance * 1.5;
+        let player = scene.player();
+        self.target = player.and_then(|id| battle.place_aimed_at(id));
+        self.burst = battle.teams().get(&0).map_or(0., |team| {
+            (team.burst.gathered / team.burst.full.max(1.)).clamp(0., 1.)
+        });
+        self.clock = battle.clock().map(|c| c.ticks);
+        self.outcome = battle.outcome();
+        self.timing = scene.timing;
+        self.frozen = battle.stands_still() || battle.time_is_stopped();
+        self.idle_ai = 0;
+        self.steering_ai = 0;
+        let mut count = 0;
+        for (id, unit) in battle.units() {
+            let state = unit.state();
+            if state.is_gone {
+                continue;
+            }
+            if count == self.units.len() {
+                self.units.push(Fighter {
+                    profile: unit.profile().clone(),
+                    joints: Vec::new(),
+                    held: Vec::new(),
+                    player: false,
+                    friendly: false,
+                    health: 0.,
+                    maximum: 0.,
+                    marker: Vec3::ZERO,
+                });
+            }
+            let out = &mut self.units[count];
+            count += 1;
+            if !Arc::ptr_eq(&out.profile, unit.profile()) {
+                out.profile = unit.profile().clone();
+            }
+            out.joints.clear();
+            out.joints.extend_from_slice(unit.pose().pose.joints());
+            out.held.clone_from(&unit.pose().held_parts);
+            out.player = Some(id) == player;
+            out.friendly = state.team == 0;
+            out.health = state.health;
+            out.maximum = state.maximum_health;
+            out.marker = unit.target_point() + Vec3::Y * out.profile.borg.body.height * state.size * 0.75;
+            if unit.spawn().mind.is_some() && unit.is_fighting() && state.arrival.is_none() {
+                self.idle_ai += usize::from(state.last_movement.length_squared() < 0.01);
+                self.steering_ai += usize::from(unit.input().moves);
+            }
+        }
+        self.units.truncate(count);
+        self.obstacles.clear();
+        for (i, o) in battle
+            .obstacles()
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| o.is_there())
+        {
+            self.obstacles.push((i, o.placement(1.), o.base_placement()));
+        }
+        self.shots.clear();
+        self.pieces.clear();
+        for shot in battle.projectiles() {
+            let first = self.pieces.len();
+            self.pieces
+                .extend(shot.pieces(1.).chain(shot.link_ends(1.)).map(|p| Piece {
+                    scene: p.piece.scene.clone(),
+                    index: p.index,
+                    transform: p.seen_from(self.eye),
+                }));
+            self.shots.push(Shot {
+                owner: shot.profile().id.clone(),
+                position: shot.position,
+                friendly: shot.team() == 0,
+                model: shot
+                    .definition()
+                    .and_then(|d| d.model.as_ref())
+                    .map(|a| (a.clone(), shot.placement_between(1.))),
+                pieces: first..self.pieces.len(),
+            });
+        }
+    }
+}
+
+#[derive(Default)]
+struct State {
+    frame: Frame,
+    ready: bool,
+    stop: bool,
+    paused: bool,
+    parallel: bool,
+    reset: bool,
+    input: Input,
+    failure: Option<anyhow::Error>,
+}
+
+// The display may poll a button down and up before the next simulation
+// sample. Deliver that press once; retain the newest stick and held state.
+#[derive(Default)]
+struct Input {
+    held: UnitCommand,
+    pending: Option<UnitCommand>,
+}
+
+impl Input {
+    fn submit(&mut self, command: UnitCommand) {
+        self.held = command;
+        let previous = self.pending.unwrap_or_default();
+        self.pending = Some(UnitCommand {
+            jump: command.jump || previous.jump,
+            attack: command.attack || previous.attack,
+            special: command.special || previous.special,
+            burst: command.burst || previous.burst,
+            next_target: command.next_target || previous.next_target,
+            previous_target: command.previous_target || previous.previous_target,
+            ally_target: command.ally_target || previous.ally_target,
+            exchange: command.exchange || previous.exchange,
+            next_reserve: command.next_reserve || previous.next_reserve,
+            previous_reserve: command.previous_reserve || previous.previous_reserve,
+            ..command
+        });
+    }
+    fn sample(&mut self) -> UnitCommand {
+        self.pending.take().unwrap_or(self.held)
+    }
+}
+
+#[derive(Default)]
+pub struct Exchange {
+    state: Mutex<State>,
+    changed: Condvar,
+}
+
+impl Exchange {
+    pub fn pause(&self, paused: bool, parallel: bool) {
+        let mut state = self.state.lock().unwrap();
+        state.paused = paused;
+        state.parallel = parallel;
+        state.reset = true;
+        state.input = Input::default();
+        self.changed.notify_all();
+    }
+
+    // Render consumes the newest frame. Work or asset I/O never holds this lock.
+    pub fn next(&self, input: UnitCommand, out: &mut Frame) -> Result<()> {
+        let mut s = self.state.lock().unwrap();
+        s.input.submit(input);
+        while !s.ready && s.failure.is_none() && !s.stop {
+            s = self.changed.wait(s).unwrap();
+        }
+        if let Some(error) = s.failure.take() {
+            return Err(error);
+        }
+        anyhow::ensure!(s.ready, "Simulation stopped unexpectedly");
+        std::mem::swap(&mut s.frame, out);
+        s.ready = false;
+        Ok(())
+    }
+
+    fn publish(&self, frame: &mut Frame) {
+        let mut s = self.state.lock().unwrap();
+        std::mem::swap(&mut s.frame, frame);
+        s.ready = true;
+        self.changed.notify_all();
+    }
+
+    fn stop(&self) {
+        self.state.lock().unwrap().stop = true;
+        self.changed.notify_all();
+    }
+
+    fn simulate(&self, scene: &mut Match, audio: &mut Audio<'_>) -> Result<()> {
+        let mut back = Frame::default();
+        let mut next = micros() * 60;
+        let mut work = 0;
+        loop {
+            let now = micros() * 60;
+            if next > now {
+                std::thread::sleep(Duration::from_micros((next - now).div_ceil(60)));
+            }
+            let (command, reset) = {
+                let mut s = self.state.lock().unwrap();
+                while s.paused && !s.stop {
+                    s = self.changed.wait(s).unwrap();
+                }
+                if s.stop {
+                    return Ok(());
+                }
+                let reset = std::mem::take(&mut s.reset).then_some(s.parallel);
+                (s.input.sample(), reset)
+            };
+            if let Some(parallel) = reset {
+                scene.battle.forget_presses();
+                scene.battle.set_threads(if parallel {
+                    UnitThreads::Several
+                } else {
+                    UnitThreads::One
+                });
+                next = micros() * 60;
+            }
+            let started = micros();
+            // Fixed 60 Hz, with no backlog after loading, suspension, or a slow tick.
+            next = next.max((started * 60).saturating_sub(1_000_000)) + 1_000_000;
+            scene.tick(command)?;
+            audio.tick(&scene.battle);
+            back.capture(scene);
+            work += micros() - started;
+            back.work_us = work;
+            let over = back.outcome.is_some();
+            self.publish(&mut back);
+            if over {
+                return Ok(());
+            }
+        }
+    }
+}
+
+// Scope completion joins the simulation before the next match or audio teardown.
+// Wake the other side even if the renderer fails while the game is paused.
+struct Stop<'a>(&'a Exchange);
+impl Drop for Stop<'_> {
+    fn drop(&mut self) {
+        self.0.stop();
+    }
+}
+
+pub fn run<T>(
+    scene: &mut Match,
+    audio: &mut Audio<'_>,
+    parallel: bool,
+    display: impl FnOnce(&Exchange, bool) -> Result<T>,
+) -> Result<T> {
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(2)
+        .stack_size(3 * 1024 * 1024)
+        .start_handler(|index| crate::diagnostics::simulation_cpu(index != 0))
+        .build()
+        .or_else(|_| {
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(1)
+                .stack_size(3 * 1024 * 1024)
+                .build()
+        })
+        .context("Could not start simulation")?;
+    let available = pool.current_num_threads() > 1;
+    let exchange = Exchange::default();
+    exchange.pause(false, parallel && available);
+    pool.in_place_scope(|scope| {
+        scope.spawn(|_| {
+            let _stop = Stop(&exchange);
+            if let Err(error) = exchange.simulate(scene, audio) {
+                exchange.state.lock().unwrap().failure = Some(error);
+            }
+        });
+        let _stop = Stop(&exchange);
+        display(&exchange, available)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn slow_display_pause_switch_and_exit() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("CAPSULE_DISC")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("CAPSULE_CACHE")?;
+        let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+        let game = crate::game::Game::load(crate::paths(disc.into(), content), std::path::Path::new(&cache))?;
+        let mut selection = game.defaults();
+        selection.mission = Some(0);
+        selection.player = game
+            .roster
+            .iter()
+            .position(|id| id.as_str() == "pl062a")
+            .context("G BLACK")?;
+        let mut scene = game.start(selection, 274_238_604)?;
+        let mut audio = Audio::new(&game.library, scene.music);
+        run(&mut scene, &mut audio, true, |exchange, available| {
+            assert!(available);
+            let mut frame = Frame::default();
+            exchange.next(UnitCommand::default(), &mut frame)?;
+            let first = frame.timing.ticks;
+            std::thread::sleep(Duration::from_millis(150));
+            exchange.next(UnitCommand::default(), &mut frame)?;
+            assert!(frame.timing.ticks > first + 1);
+            assert_eq!(frame.units.len(), 5);
+            exchange.pause(true, true);
+            // At most the tick already in progress can complete during pause.
+            let latest = || {
+                let state = exchange.state.lock().unwrap();
+                if state.ready {
+                    state.frame.timing.ticks
+                } else {
+                    frame.timing.ticks
+                }
+            };
+            let paused = latest();
+            std::thread::sleep(Duration::from_millis(100));
+            assert!(latest() <= paused + 1);
+            exchange.pause(false, false);
+            exchange.next(UnitCommand::default(), &mut frame)?;
+            let resumed = frame.timing.ticks;
+            exchange.next(UnitCommand::default(), &mut frame)?;
+            assert!(frame.timing.ticks > resumed);
+            exchange.pause(true, false);
+            Ok(())
+        })
+    }
+
+    #[test]
+    fn keeps_short_taps_and_continuous_holds() {
+        let mut input = Input::default();
+        input.submit(UnitCommand {
+            attack: true,
+            ..Default::default()
+        });
+        input.submit(UnitCommand {
+            jump: true,
+            ..Default::default()
+        });
+        let first = input.sample();
+        assert!(first.attack && first.jump);
+        let next = input.sample();
+        assert!(!next.attack && next.jump);
+    }
+    #[test]
+    fn replaces_stale_frames_and_recycles_the_display_buffer() {
+        let exchange = Exchange::default();
+        let mut back = Frame::default();
+        for tick in 1..=10 {
+            back.timing.ticks = tick;
+            exchange.publish(&mut back);
+        }
+        let mut front = Frame::default();
+        exchange.next(UnitCommand::default(), &mut front).unwrap();
+        assert_eq!(front.timing.ticks, 10);
+        exchange.stop();
+        assert!(exchange.next(UnitCommand::default(), &mut front).is_err());
+    }
+}

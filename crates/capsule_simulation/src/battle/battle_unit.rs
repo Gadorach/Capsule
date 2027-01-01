@@ -313,7 +313,8 @@ impl BattleUnit {
     }
 
     /// What the unit is asked to do.
-    pub(super) fn input(&self) -> &UnitInput {
+    #[must_use]
+    pub fn input(&self) -> &UnitInput {
         self.scope.input()
     }
 

@@ -1,12 +1,10 @@
 use crate::diagnostics::micros;
 use crate::game::{Game, Selection, stick};
+use crate::pipeline::{Exchange, Frame};
 use crate::render::{BLUE, DARK, GOLD, Ui, WHITE, World};
 use anyhow::{Context, Result, ensure};
 use capsule_content::library::ContentPaths;
-use capsule_simulation::{
-    battle::{BattleOutcome, UnitThreads},
-    input::UnitCommand,
-};
+use capsule_simulation::{battle::BattleOutcome, input::UnitCommand};
 use std::path::Path;
 
 unsafe extern "C" {
@@ -65,20 +63,12 @@ fn wrap(current: usize, step: i32, length: usize) -> usize {
     (current as i32 + step).rem_euclid(length as i32) as usize
 }
 
-// Preserve the fractional tick at 59.94 Hz. Never run a long burst of catch-up
-// ticks after a missed frame or a synchronous disc read.
-fn due_ticks(fraction: &mut u64, elapsed_us: u64) -> (u64, u64) {
-    let credit = *fraction + elapsed_us.min(1_000_000) * 60;
-    *fraction = credit % 1_000_000;
-    let due = credit / 1_000_000;
-    (due.min(2), due.saturating_sub(2))
-}
-
 #[derive(Default)]
 struct FrameTimes {
     frames: u64,
-    dropped: u64,
-    simulation: u64,
+    previous: crate::diagnostics::Simulation,
+    work_start: u64,
+    waiting: u64,
     assets: u64,
     drawing: u64,
     present: u64,
@@ -86,24 +76,38 @@ struct FrameTimes {
 }
 
 impl FrameTimes {
-    fn report(&self, scene: &crate::game::Match, elapsed: u64) {
+    fn reset(scene: &Frame) -> Self {
+        Self {
+            previous: scene.timing,
+            work_start: scene.work_us,
+            ..Default::default()
+        }
+    }
+    fn report(&self, scene: &Frame, elapsed: u64) {
         if self.frames == 0 || elapsed == 0 {
             return;
         }
         let n = self.frames;
-        let active = scene.battle.units().filter(|(_, u)| !u.state().is_gone).count();
+        let active = scene.units.len();
+        let sim = scene.timing.since(self.previous);
+        #[cfg(target_os = "vita")]
+        checkpoint!("Battle CPU={} MHz", crate::diagnostics::clock_mhz());
         checkpoint!(
-            "Perf active={active} shots={} fps={} tps={} dropped={} us/frame: sim+audio={} assets={} draw={} present={} worst={} | {}",
-            scene.battle.projectiles().len(),
+            "Perf active={active} shots={} fps={} tps={} skipped_frames={} us/frame: wait={} assets={} draw={} present={} worst={} | {} work_us/tick={} stationary_ai={} steering_ai={} frozen={}",
+            scene.shots.len(),
             n * 1_000_000 / elapsed,
-            scene.timing.ticks * 1_000_000 / elapsed,
-            self.dropped,
-            self.simulation / n,
+            sim.ticks * 1_000_000 / elapsed,
+            sim.ticks.saturating_sub(n),
+            self.waiting / n,
             self.assets / n,
             self.drawing / n,
             self.present / n,
             self.slowest,
-            scene.timing
+            sim,
+            (scene.work_us - self.work_start) / sim.ticks.max(1),
+            scene.idle_ai,
+            scene.steering_ai,
+            u8::from(scene.frozen)
         );
     }
 }
@@ -111,16 +115,6 @@ impl FrameTimes {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn catch_up_is_bounded_and_preserves_fractional_ticks() {
-        let mut fraction = 0;
-        assert_eq!(due_ticks(&mut fraction, 100_000), (2, 4));
-        assert_eq!(due_ticks(&mut fraction, 0), (0, 0));
-        let ticks: u64 = (0..1000).map(|_| due_ticks(&mut fraction, 16684).0).sum();
-        assert_eq!(ticks, 1001);
-        assert_eq!(fraction, 40_000);
-    }
 
     #[test]
     fn paging_wraps_both_ways_even_for_short_lists() {
@@ -259,18 +253,6 @@ impl Menu {
     }
 }
 
-fn set_parallel(scene: &mut crate::game::Match, requested: bool) -> bool {
-    crate::diagnostics::simulation_cpu(false);
-    let parallel = requested && crate::game::parallel_available();
-    scene.battle.set_threads(if parallel {
-        UnitThreads::Several
-    } else {
-        UnitThreads::One
-    });
-    checkpoint!("Simulation threads={}", if parallel { 2 } else { 1 });
-    parallel
-}
-
 fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool> {
     let choice = menu.choice;
     checkpoint!(
@@ -280,25 +262,40 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         choice.skill
     );
     ui.message("Preparing battle", "Loading the stage, models and animations...");
+    #[cfg(target_os = "vita")]
+    crate::diagnostics::request_clocks();
     let mut scene = game.start(choice, micros())?;
-    menu.parallel = set_parallel(&mut scene, menu.parallel);
     checkpoint!("Uploading stage");
     let mut world = World::new(&mut scene);
     checkpoint!("Starting audio");
     let mut audio = crate::audio::Audio::new(&game.library, scene.music);
-    checkpoint!("Entering frame loop");
-    let mut last = micros();
-    let mut log_start = last;
+    crate::pipeline::run(&mut scene, &mut audio, menu.parallel, |exchange, available| {
+        menu.parallel &= available;
+        checkpoint!("Simulation threads={}", if menu.parallel { 2 } else { 1 });
+        display(game, menu, pad, ui, &mut world, exchange, available)
+    })
+}
+
+fn display(
+    game: &Game,
+    menu: &mut Menu,
+    pad: &mut Pad,
+    ui: &mut Ui,
+    world: &mut World,
+    exchange: &Exchange,
+    available: bool,
+) -> Result<bool> {
+    checkpoint!("Entering independent display loop");
+    let mut scene = Frame::default();
+    let mut log_start = micros();
     let mut times = FrameTimes::default();
-    let mut sample_start = last;
+    let mut sample_start = log_start;
     let mut frames = 0u64;
     let mut ticks = 0u64;
     let mut first_frame = true;
     let mut overlay = false;
     let mut stats = String::new();
-    let mut accumulated = 0;
     let mut paused = false;
-    let mut pending = 0;
     #[cfg(vita_debugger)]
     let trace = crate::remote::Trace::start();
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
@@ -310,24 +307,25 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         }
         if pad.pressed & START != 0 {
             paused = !paused;
+            #[cfg(target_os = "vita")]
+            if !paused {
+                crate::diagnostics::request_clocks();
+            }
+            exchange.pause(paused, menu.parallel);
             #[cfg(vita_debugger)]
             if paused {
                 trace.save();
             }
             checkpoint!("Pause: {paused}");
-            scene.battle.forget_presses();
-            pending = 0;
             frames = 0;
-            ticks = 0;
+            ticks = scene.timing.ticks;
             sample_start = micros();
             times.report(&scene, sample_start.saturating_sub(log_start));
-            times = FrameTimes::default();
-            scene.timing = Default::default();
+            times = FrameTimes::reset(&scene);
             log_start = sample_start;
-            accumulated = 0;
         }
         let now = micros();
-        if let Some(outcome) = scene.battle.outcome() {
+        if let Some(outcome) = scene.outcome {
             let title = match outcome {
                 BattleOutcome::Won(0) => "Victory",
                 BattleOutcome::Won(_) => "Defeat",
@@ -340,7 +338,8 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             }
         } else if paused {
             if pad.pressed & TRIANGLE != 0 {
-                menu.parallel = set_parallel(&mut scene, !menu.parallel);
+                menu.parallel = available && !menu.parallel;
+                checkpoint!("Simulation threads={}", if menu.parallel { 2 } else { 1 });
             }
             ui.message(
                 if menu.parallel {
@@ -359,50 +358,42 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
                 overlay = !overlay;
                 checkpoint!("Performance overlay: {overlay}");
             }
-            let (due, dropped) = due_ticks(&mut accumulated, now.saturating_sub(last));
             #[cfg(vita_debugger)]
-            trace.step(
-                1,
-                scene.battle.units().filter(|(_, u)| !u.state().is_gone).count(),
-            );
-            times.dropped += dropped;
-            pending |= pad.pressed;
-            for _ in 0..due {
-                let held = pad.held;
-                pad.held |= pending;
-                scene.tick(pad.command())?;
-                ticks += 1;
-                audio.tick(&game.library, &scene.battle);
-                pad.held = held;
-                pending = 0;
-                if scene.battle.outcome().is_some() {
-                    break;
-                }
-            }
+            trace.step(1, scene.units.len());
+            #[cfg(vita_debugger)]
+            let previous = scene.timing;
+            exchange.next(pad.command(), &mut scene)?;
             let after_sim = micros();
             #[cfg(vita_debugger)]
-            trace.step(2, 0);
-            scene.load_visible(&game.library)?;
+            {
+                trace.step(2, scene.units.len());
+                trace.sample(&scene, previous);
+            }
+            world.load_visible(&scene, &game.library)?;
             let after_load = micros();
             #[cfg(vita_debugger)]
             trace.step(3, 0);
             ui.begin();
-            world.draw(&mut scene, ui);
+            world.draw(&scene, ui);
             let elapsed = now.saturating_sub(sample_start);
             if overlay && elapsed >= 1_000_000 {
                 stats = format!(
                     "{} FPS    {} ticks/s",
                     frames * 1_000_000 / elapsed,
-                    ticks * 1_000_000 / elapsed
+                    (scene.timing.ticks - ticks) * 1_000_000 / elapsed
                 );
                 #[cfg(target_os = "vita")]
-                stats.push_str(&format!("    {} MiB free", crate::diagnostics::heap_mb()));
+                stats.push_str(&format!(
+                    "    {} MHz    {} MiB free",
+                    crate::diagnostics::clock_mhz(),
+                    crate::diagnostics::heap_mb()
+                ));
                 frames = 0;
-                ticks = 0;
+                ticks = scene.timing.ticks;
                 sample_start = now;
             }
             if overlay {
-                ui.rect([12., 12., 360., 34.], DARK);
+                ui.rect([12., 12., 425., 34.], DARK);
                 ui.text(22., 15., 24., &stats, GOLD);
             }
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
@@ -422,19 +413,18 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             #[cfg(vita_debugger)]
             trace.step(0, 0);
             times.frames += 1;
-            times.simulation += after_sim - now;
+            times.waiting += after_sim - now;
             times.assets += after_load - after_sim;
             times.drawing += after_draw - after_load;
             times.present += done - after_draw;
             times.slowest = times.slowest.max(done - now);
-            if done - log_start >= 3_000_000 || scene.battle.outcome().is_some() {
+            if done - log_start >= 3_000_000 || scene.outcome.is_some() {
                 times.report(&scene, done - log_start);
                 log_start = done;
-                times = FrameTimes::default();
-                scene.timing = Default::default();
+                times = FrameTimes::reset(&scene);
             }
             #[cfg(vita_debugger)]
-            if scene.battle.outcome().is_some() {
+            if scene.outcome.is_some() {
                 trace.save();
             }
             if first_frame {
@@ -443,7 +433,6 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             }
             frames += 1;
         }
-        last = now;
     }
 }
 

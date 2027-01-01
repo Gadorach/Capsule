@@ -5,31 +5,31 @@ use capsule_audio::bank::SampleBank;
 use capsule_audio::mixer::{Effect, EffectLayer, EffectOrigin, PendingSound, SoundMixer};
 use capsule_audio::stream::Repeat;
 use capsule_content::asset::{AssetName, AssetReference};
-use capsule_content::definition::audio::SoundName;
+use capsule_content::definition::audio::{SoundDefinition, SoundName};
 use capsule_content::library::ContentLibrary;
 use capsule_simulation::battle::Battle;
 use capsule_simulation::unit::UnitSound;
 use std::collections::HashMap;
 use std::time::Duration;
 
-pub struct Audio {
+pub struct Audio<'a> {
     banks: HashMap<(AssetName, AssetName), SampleBank>,
-    sounds: HashMap<SoundName, usize>,
+    sounds: HashMap<SoundName, (usize, &'a SoundDefinition)>,
     #[cfg(target_os = "vita")]
     worker: Option<output::Worker>,
     #[cfg(not(target_os = "vita"))]
     mixer: SoundMixer,
 }
 
-impl Audio {
-    pub fn new(lib: &ContentLibrary, music: Option<u32>) -> Self {
+impl<'a> Audio<'a> {
+    pub fn new(lib: &'a ContentLibrary, music: Option<u32>) -> Self {
         let mut banks = HashMap::new();
         let mut sounds = HashMap::new();
         let read = |name: &AssetName| lib.assets.read(&AssetReference::whole(name.clone())).ok();
         for (i, (id, definition)) in lib.sounds.iter().enumerate() {
-            sounds.insert(SoundName::Named(id.to_string()), i);
+            sounds.insert(SoundName::Named(id.to_string()), (i, definition));
             if let Some(number) = definition.number {
-                sounds.insert(SoundName::Number(number), i);
+                sounds.insert(SoundName::Number(number), (i, definition));
             }
             for layer in &definition.layers {
                 let Some(bank) = &layer.bank else { continue };
@@ -68,16 +68,13 @@ impl Audio {
         }
     }
 
-    pub fn tick(&mut self, lib: &ContentLibrary, battle: &Battle) -> usize {
+    pub fn tick(&mut self, battle: &Battle) -> usize {
         let mut count = 0;
         for event in battle.sounds() {
             let UnitSound::Played { sound, .. } = &event.sound else {
                 continue;
             };
-            let Some(&index) = self.sounds.get(sound) else {
-                continue;
-            };
-            let Some(def) = lib.sounds.values().nth(index) else {
+            let Some(&(index, def)) = self.sounds.get(sound) else {
                 continue;
             };
             let layers: Vec<_> = def

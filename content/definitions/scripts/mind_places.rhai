@@ -10,12 +10,10 @@ fn choose_destination() {
     }
     if this.holds_its_place() || engagement == "wait" || engagement == "guard" && goal == () {
         this.destination = this.start_place;
-        this.time_walk();
     } else if engagement == "guard" {
         let place = this.beside(this.start_place, goal.position, this.values.places.guard);
         place.y = this.start_place.y;
         this.settle(place, goal);
-        this.time_walk();
     } else if engagement == "escort" {
         this.go_with_friend();
     } else if goal == () {
@@ -24,11 +22,13 @@ fn choose_destination() {
         this.go_around(goal);
     }
     this.destination = this.world.inside(this.destination);
+    // Measure the route we just chose, after floor and boundary adjustments.
+    // Timing the previous route gives a whole wave the same short timeout.
+    this.time_walk();
 }
 
 // A place at the distance its borg fights from, in a direction drawn from the one it is in.
 fn go_around(goal) {
-    this.time_walk();
     if this.is_riding || this.own("goes_straight", false) {
         this.settle(goal.position, goal);
         return;
@@ -54,14 +54,12 @@ fn go_with_friend() {
         return;
     }
     this.settle(this.beside(friend.position, this.me.position, this.values.places.escort), friend);
-    this.time_walk();
 }
 
 fn wander() {
     let places = this.values.places;
     let way = this.luck.draw(places.wander_directions) * 360.0 / places.wander_directions;
     this.settle(this.me.position.in_direction(way, places.wander), this.me);
-    this.time_walk();
 }
 
 // A place at a distance from another one, more or less on the side of a third one.

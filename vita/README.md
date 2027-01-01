@@ -32,7 +32,9 @@ diagnostic build. Multi-fighter performance needs further testing.
    For GCM, RVZ, CISO or GCZ use `game.gcm`, `game.rvz`, `game.ciso` or
    `game.gcz` instead. Keep only one image in that folder. The cache contains
    data derived from your disc; keep it local. Regenerate it when changing
-   editions or updating the port.
+   editions or updating the port. **Rebuild `battle.cvdata` for this update**:
+   the corrected AI walk timers are in the cached scripts. An older cache can
+   still load with the previous behaviour.
 5. Launch **Capsule**. Try the default duel first. Use Left or Right on
    **Mode** to switch to **Mission battle**. If loading fails, check the
    on-screen message and `error.txt` or `panic.txt` in the data folder.
@@ -67,9 +69,13 @@ diagnostic build. Multi-fighter performance needs further testing.
 - The Vita mixes banked one-shot effects and the starting ADX track of a
   mission when available. Voices, held sounds and music changes are incomplete.
   The host checker and preview mix into memory silently.
-- The simulation requests 60 ticks per second, with at most two updates
-  between frames. Under sustained load game time can slow down. The
-  executable requests a 192 MiB newlib heap and uses a 4 MiB game stack.
+- The battle runs on its own worker at up to 60 ticks per second. A second
+  worker can share independent AI and unit updates. The display thread polls
+  input, loads models and draws the latest complete snapshot. A slow draw can
+  skip intermediate snapshots; each simulation tick still runs in order.
+  Heavy simulation can still slow game time. Audio output has its own thread.
+  The executable requests a 192 MiB newlib heap, a 4 MiB game stack and a
+  3 MiB stack per simulation worker.
   Fighter meshes are released as units leave, and projectile graphics load
   on first use. This can cause brief pauses. If less than 32 MiB of heap
   remains at a loading checkpoint, the app returns a low-memory error. Large
@@ -112,6 +118,8 @@ On Linux with SDL2 and OpenGL development headers:
 
 ```sh
 cargo test --release --locked -p capsule_vita --features preview
+CAPSULE_DISC=/path/to/game.iso CAPSULE_CACHE="$PWD/battle.cvdata" \
+  cargo test --release --locked -p capsule_vita --features preview -- --ignored
 cargo run --release --locked -p capsule_vita --features preview -- preview /path/to/game.iso battle.cvdata
 ```
 
@@ -136,22 +144,32 @@ and `battle.ppm` snapshots and exits. Keep these snapshots private too.
 The app records startup, memory, graphics, audio, loading and battle milestones
 in `ux0:data/capsule/debug.log`. A launch moves the last run to `previous.log`.
 `error.txt` and `panic.txt` are written on failures and may be from older runs.
-Select during a fight toggles the FPS, simulation tick rate and approximate
+Select during a fight toggles the FPS, simulation tick rate, CPU clock and approximate
 remaining newlib heap display. Every three seconds during play a `Perf` line
 is logged automatically, even when the overlay is hidden. The first window
-includes asset uploads and shader setup. `sim+audio`, `assets`, `draw` and
-`present` are average microseconds per displayed frame. `draw` includes CPU
+includes asset uploads and shader setup. `wait`, `assets`, `draw` and
+`present` are average microseconds per displayed frame. `wait` measures time
+waiting for a fresh snapshot, including normal pacing. `draw` includes CPU
 skinning and GL submission, `present` includes any wait for the display.
 `prep`, `ai`, `move` and `resolve` are average microseconds per simulation tick.
-`move` includes action scripts and poses. `dropped` counts updates discarded
-by the catch-up limit. Aim for 60 ticks/s even if drawing fewer frames.
+`move` includes action scripts and poses. `work_us/tick` also includes sound
+events and snapshot capture. Simulation and drawing overlap, so their times
+cannot be added to estimate frame time. `skipped_frames` counts snapshots the
+display skipped. `stationary_ai` and `steering_ai` count active AI units
+with little movement and with directional input respectively in the latest
+snapshot. They can overlap. `frozen` indicates battle standstill or time stop.
+The opening practice mission intentionally restricts attacks and includes waits.
+
+At startup, battle loading and Start-button resume the app requests up to
+444 MHz CPU and 222 MHz bus through the Vita power API, with a 333 MHz CPU
+fallback if needed. The log records the resulting clocks and return codes.
+Firmware or external profiles can limit these requests. No persistent settings
+are changed.
 
 To compare scheduling on the same stage, play with two fighters for at least
 ten seconds, press Start, toggle Triangle, and resume with Start. Keep both
-fighters active for another ten seconds. The two-thread setting uses the game
-thread and one worker for independent unit updates. Single-opponent AI runs
-on the game thread in both modes. If the worker fails to start, the game
-falls back to a single simulation thread.
+fighters active for another ten seconds. The setting changes only the simulation
+worker count. If the two-worker pool fails to start, the game tries one worker.
 No debug plugin or network connection is required. For the Linux preview, set
 `CAPSULE_TRACE=1` to emit checkpoints to stderr.
 
@@ -190,6 +208,9 @@ without VitaDebugger's kernel companion. GDB requires a compatible KuBridge
 already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
 
 - **Offline:** The first 20 seconds of each battle are captured in memory.
+  The trace includes display waits, asset loading, drawing, presentation,
+  ticks per displayed frame, per-tick phase averages, AI movement, battle
+  standstill and CPU MHz.
   Pause or finish to save `ux0:data/capsule/battle.vptrace`. Copy the file
   before starting another match. Open it with the upstream profiler GUI or
   `python3 "$VITADEBUGGER_DIR/profiler/tools/vitaprofiler_trace.py" view battle.vptrace`.
