@@ -1,5 +1,5 @@
 /// A borg that has nothing and does nothing, to which a test adds the tables it needs.
-pub(super) const STILL_BORG: &str = r#"
+pub(crate) const STILL_BORG: &str = r#"
 family = "test"
 affinity = "test"
 default_colour = "normal"

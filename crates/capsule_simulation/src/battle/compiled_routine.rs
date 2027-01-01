@@ -10,6 +10,8 @@ use crate::script::{
 use crate::unit::PartChange;
 use rhai::{Dynamic, INT};
 mod parts;
+#[cfg(test)]
+mod tests;
 
 type Update = fn(&mut UnitScope, &BorgDefinition) -> Option<()>;
 
@@ -59,7 +61,19 @@ impl CompiledRoutine {
             )),
             "drawn_weapons" => Some((
                 include_str!("../../../../content/definitions/routines/drawn_weapons.toml"),
-                weapons,
+                parts::weapons,
+            )),
+            "kept_weapon" => Some((
+                include_str!("../../../../content/definitions/routines/kept_weapon.toml"),
+                kept_weapon,
+            )),
+            "ring_of_blades" => Some((
+                include_str!("../../../../content/definitions/routines/ring_of_blades.toml"),
+                parts::ring,
+            )),
+            "springing_returns" => Some((
+                include_str!("../../../../content/definitions/routines/springing_returns.toml"),
+                parts::returns,
             )),
             "springing_parts" => Some((
                 include_str!("../../../../content/definitions/routines/springing_parts.toml"),
@@ -98,40 +112,53 @@ impl CompiledRoutine {
     }
 }
 
-// Most weapons only switch attachment points. Rotating parts need the
-// original turn tables, so check the entire model before making any changes.
-fn weapons(scope: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
-    if borg.parts.values().any(|part| part.extra.contains_key("turns")) {
-        return None;
-    }
-    let unit = scope.unit_mut();
-    let weapon = unit.layer().sequence.weapon;
-    let mirrored = unit.layer().animation.is_mirrored;
-    for (name, part) in &borg.parts {
-        if part.places.is_empty() {
-            continue;
+// Sequences can leave the previous weapon in place. The script remembers
+// the resulting weapon separately for the body and for an upper action.
+fn kept_weapon(scope: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    let rule = borg.extra.get("kept_weapon")?.as_table()?;
+    let unit = scope.unit();
+    let above = unit.upper.as_ref().is_some_and(|l| !l.action.is_empty());
+    let layer = unit.layer();
+    let sequence = layer.sequence.name.as_deref().unwrap_or("");
+    let equipment = INT::from(layer.sequence.equipment);
+    let weapon = INT::from(layer.sequence.weapon);
+    let mut kept = scope.memory().get("kept_weapon")?.as_map_ref().ok()?.clone();
+    let key = if above { "seen_above" } else { "seen" };
+    let step = format!("{} {sequence} {equipment} {weapon}", layer.action);
+    let fresh = kept.get(key)?.as_immutable_string_ref().ok()?.as_str() != step;
+    let named = fresh
+        && !rule
+            .get("none")?
+            .as_array()?
+            .iter()
+            .any(|n| n.as_integer() == Some(weapon));
+    let mut held = kept.get("held")?.as_int().ok()?;
+    *kept.get_mut("is_named")? = named.into();
+    if named {
+        *kept.get_mut("after")? = held.into();
+        *kept.get_mut("equipment")? = equipment.into();
+        held = weapon;
+        if let Some(others) = rule.get("others") {
+            for other in others.as_array()? {
+                if other.get("weapon")?.as_integer()? == weapon
+                    && other.get("equipment")?.as_integer()? == equipment
+                {
+                    held = other.get("number")?.as_integer()?;
+                }
+            }
         }
-        // The last matching place wins, as in the ordered Rhai map.
-        let other = part.places.values().rev().find(|place| {
-            let weapons = if mirrored {
-                place.mirrored_weapons.as_ref().unwrap_or(&place.weapons)
-            } else {
-                &place.weapons
-            };
-            weapons.contains(&weapon)
-        });
-        let change = PartChange {
-            joint: Some(other.map_or(part.joint, |p| p.joint)),
-            translation: Some(other.map_or(part.translation, |p| p.translation).into()),
-            rotation: Some(other.map_or(part.rotation, |p| p.rotation).into()),
-            ..PartChange::default()
-        };
-        if let Some(slot) = unit.part_changes.get_mut(name) {
-            *slot = change;
-        } else {
-            unit.part_changes.insert(name.clone(), change);
-        }
+        *kept.get_mut("held")? = held.into();
     }
+    if held != weapon {
+        *kept.get_mut(key)? = format!("{} {sequence} {equipment} {held}", layer.action).into();
+    } else if fresh {
+        *kept.get_mut(key)? = step.into();
+    }
+    if !above {
+        *kept.get_mut("seen_above")? = "".into();
+    }
+    scope.unit_mut().layer_mut().sequence.weapon = u32::try_from(held).ok()?;
+    scope.remember("kept_weapon", kept.into());
     Some(())
 }
 

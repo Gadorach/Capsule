@@ -53,7 +53,7 @@ mod spent_ammunition;
 mod standing_point;
 mod step_fate;
 #[cfg(test)]
-mod still_borg;
+pub(crate) mod still_borg;
 mod strike_waits;
 mod struck;
 mod swing_clock;

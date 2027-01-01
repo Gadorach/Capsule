@@ -1,26 +1,32 @@
 //! Stock attachment routines. Compute each change against the same input
 //! pose and commit only after the whole assignment can be evaluated.
 use super::{BorgDefinition, PartChange, UnitScope};
+use crate::angle::Heading;
 use crate::script::difference;
 use capsule_content::definition::borg::part::PartDefinition;
 use glam::Vec3;
+use rhai::{Dynamic, INT, Map};
 use smallvec::SmallVec;
 
 fn apply(
     s: &mut UnitScope,
     borg: &BorgDefinition,
-    key: Option<&str>,
+    include: impl Fn(&PartDefinition) -> bool,
     update: impl Fn(&UnitScope, &PartDefinition, Option<PartChange>) -> Option<PartChange>,
 ) -> Option<()> {
     let mut changes = SmallVec::<[(&String, PartChange); 4]>::new();
     for (name, part) in &borg.parts {
-        // Parts with no extra table are absent from the script's loop body.
-        if part.extra.is_empty() || key.is_some_and(|k| !part.extra.contains_key(k)) {
+        if !include(part) {
             continue;
         }
         let previous = s.unit().part_changes.get(name).copied();
         changes.push((name, update(s, part, previous)?));
     }
+    commit(s, changes);
+    Some(())
+}
+
+fn commit<'a>(s: &mut UnitScope, changes: impl IntoIterator<Item = (&'a String, PartChange)>) {
     let current = &mut s.unit_mut().part_changes;
     for (name, change) in changes {
         if let Some(slot) = current.get_mut(name) {
@@ -29,7 +35,6 @@ fn apply(
             current.insert(name.clone(), change);
         }
     }
-    Some(())
 }
 
 fn scalar(value: &toml::Value) -> Option<f32> {
@@ -38,107 +43,343 @@ fn scalar(value: &toml::Value) -> Option<f32> {
 }
 
 pub(super) fn spring(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
-    apply(s, borg, Some("spring"), |s, part, previous| {
-        let rule = part.extra.get("spring")?.as_table()?;
-        let name = rule.get("charge")?.as_str()?;
-        let charges = s.memory().get("charges")?.as_map_ref().ok()?;
-        let ready = if let Some(charge) = charges.get(name) {
-            let gathered = charge.as_map_ref().ok()?.get("gathered")?.as_float().ok()?;
-            difference(gathered, borg.weapons.get(name)?.charge?) > -f32::EPSILON
-        } else {
-            false
-        };
-        let size = match previous {
-            Some(change) => {
-                let size = change.size?;
-                if size != Vec3::splat(size.x) {
+    apply(
+        s,
+        borg,
+        |p| p.extra.contains_key("spring"),
+        |s, part, previous| {
+            let rule = part.extra.get("spring")?.as_table()?;
+            let name = rule.get("charge")?.as_str()?;
+            let charges = s.memory().get("charges")?.as_map_ref().ok()?;
+            let ready = if let Some(charge) = charges.get(name) {
+                let gathered = charge.as_map_ref().ok()?.get("gathered")?.as_float().ok()?;
+                difference(gathered, borg.weapons.get(name)?.charge?) > -f32::EPSILON
+            } else {
+                false
+            };
+            let size = match previous {
+                Some(change) => {
+                    let size = change.size?;
+                    if size != Vec3::splat(size.x) {
+                        return None;
+                    }
+                    size.x
+                }
+                None => 1.,
+            };
+            let aim = if difference(size, 1.) > f32::EPSILON {
+                1.
+            } else {
+                scalar(rule.get("aim")?)?
+            };
+            let size = size + (aim - size) * scalar(rule.get("share")?)?;
+            let visible = s.unit().layer().sequence.equipment != 0 || ready;
+            // This assignment replaces the whole entry, unlike turning and gliding.
+            Some(PartChange {
+                size: Some(Vec3::splat(if visible { size } else { 0. })),
+                ..Default::default()
+            })
+        },
+    )
+}
+
+pub(super) fn turn(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    apply(
+        s,
+        borg,
+        |p| !p.extra.is_empty(),
+        |s, part, previous| {
+            let u = s.unit();
+            let layer = u.layer();
+            let weapon = layer.sequence.weapon as usize;
+            let mut change = previous.unwrap_or_default();
+            if let Some(turn) = part.extra.get("turning") {
+                let turn = turn.as_table()?;
+                let axis = usize::try_from(turn.get("axis")?.as_integer()?).ok()?;
+                if axis >= 3 {
                     return None;
                 }
-                size.x
+                let hurries = if let Some(names) = turn.get("hurried_in") {
+                    let name = layer
+                        .sequence
+                        .name
+                        .as_deref()
+                        .filter(|n| !n.is_empty())
+                        .or_else(|| layer.animation.current().map(|c| c.clip.as_str()))
+                        .unwrap_or("");
+                    names.as_array()?.iter().any(|v| v.as_str() == Some(name))
+                } else {
+                    matches!(
+                        u.body.stance.as_str(),
+                        "shooting" | "striking" | "stepping" | "boosting"
+                    )
+                };
+                let speed = if let Some(speeds) = turn.get("speeds") {
+                    speeds.as_array()?.get(weapon)?
+                } else if hurries && turn.contains_key("hurried") {
+                    turn.get("hurried")?
+                } else {
+                    turn.get("usual")?
+                };
+                let mut rotation = change.rotation.unwrap_or_else(|| part.rotation.into());
+                rotation[axis] = (rotation[axis] + scalar(speed)? * u.tempo) % 360.;
+                change.rotation = Some(rotation);
             }
-            None => 1.,
-        };
-        let aim = if difference(size, 1.) > f32::EPSILON {
-            1.
-        } else {
-            scalar(rule.get("aim")?)?
-        };
-        let size = size + (aim - size) * scalar(rule.get("share")?)?;
-        let visible = s.unit().layer().sequence.equipment != 0 || ready;
-        // This assignment replaces the whole entry, unlike turning and gliding.
+            if let Some(run) = part.extra.get("running") {
+                let pace = run.get("paces")?.as_array()?.get(weapon)?;
+                change.pace = Some(scalar(pace)? * u.tempo);
+            }
+            Some(change)
+        },
+    )
+}
+
+pub(super) fn glide(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    apply(
+        s,
+        borg,
+        |p| p.extra.contains_key("glides"),
+        |s, part, previous| {
+            let rule = part.extra.get("glides")?.as_table()?;
+            if rule.contains_key("sizes") {
+                return None;
+            }
+            let mut change = previous.unwrap_or_default();
+            let seq = &s.unit().layer().sequence;
+            let away = i64::from(seq.weapon) == rule.get("weapon")?.as_integer()?
+                && i64::from(seq.equipment) == rule.get("equipment")?.as_integer()?;
+            let goal = if away {
+                let [x, y, z] = rule.get("to")?.as_array()?.as_slice() else {
+                    return None;
+                };
+                Vec3::new(scalar(x)?, scalar(y)?, scalar(z)?)
+            } else {
+                part.translation.into()
+            };
+            let place = change.translation.unwrap_or_else(|| part.translation.into());
+            change.translation = Some(place + (goal - place) * scalar(rule.get("share")?)?);
+            Some(change)
+        },
+    )
+}
+
+pub(super) fn weapons(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    let drawn = |p: &PartDefinition| !p.places.is_empty() || p.extra.contains_key("turns");
+    apply(s, borg, drawn, |s, part, previous| {
+        let layer = s.unit().layer();
+        let weapon = layer.sequence.weapon;
+        // The last matching place wins, as in the ordered Rhai map.
+        let other = part.places.values().rev().find(|place| {
+            let weapons = if layer.animation.is_mirrored {
+                place.mirrored_weapons.as_ref().unwrap_or(&place.weapons)
+            } else {
+                &place.weapons
+            };
+            weapons.contains(&weapon)
+        });
+        let mut rotation = other.map_or(part.rotation, |p| p.rotation);
+        if (part.places.is_empty() || other.is_some())
+            && let Some(turns) = part.extra.get("turns")
+        {
+            let turns = turns.as_table()?;
+            let index = |key: &str| usize::try_from(turns.get(key)?.as_integer()?).ok();
+            let number = if turns.get("led_by").and_then(toml::Value::as_str) == Some("weapon") {
+                weapon
+            } else {
+                layer.sequence.equipment
+            } as usize;
+            if number >= index("first")? {
+                let row = number.checked_mul(index("width")?)?;
+                let rows = turns.get("rows")?.as_array()?;
+                let read = |key: &str| scalar(rows.get(row.checked_add(index(key)?)?)?);
+                let mut goal = read("angle")?;
+                if let Some(reversed) = turns.get("is_reversed")
+                    && reversed.as_bool()?
+                {
+                    goal = -goal;
+                }
+                let axis = index("axis")?;
+                let mut angle = *part.rotation.get(axis)?;
+                if let Some(change) = previous {
+                    angle = change.rotation?[axis];
+                }
+                rotation[axis] = Heading::from_degrees(angle)
+                    .approached(Heading::from_degrees(goal), read("step")?)
+                    .degrees();
+            }
+        }
         Some(PartChange {
-            size: Some(Vec3::splat(if visible { size } else { 0. })),
+            joint: Some(other.map_or(part.joint, |p| p.joint)),
+            translation: Some(other.map_or(part.translation, |p| p.translation).into()),
+            rotation: Some(rotation.into()),
             ..Default::default()
         })
     })
 }
 
-pub(super) fn turn(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
-    apply(s, borg, None, |s, part, previous| {
-        let u = s.unit();
-        let layer = u.layer();
-        let weapon = layer.sequence.weapon as usize;
-        let mut change = previous.unwrap_or_default();
-        if let Some(turn) = part.extra.get("turning") {
-            let turn = turn.as_table()?;
-            let axis = usize::try_from(turn.get("axis")?.as_integer()?).ok()?;
-            if axis >= 3 {
-                return None;
+// While there are blades left, the ring is stationary or turns by one
+// place. The reload and spring animation still use the script.
+pub(super) fn ring(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    let rule = borg.extra.get("ring")?.as_table()?;
+    let unit = s.unit();
+    let supply = unit.ammunition.get(rule.get("ammunition")?.as_str()?)?;
+    let count = INT::from(supply.count);
+    let used = INT::from(supply.definition.maximum) - count;
+    if count == 0 {
+        return None;
+    }
+    let mut ring = s.memory().get("ring")?.as_map_ref().ok()?.clone();
+    if ring.get("shown")?.as_int().ok()? == 0 || ring.get("comes_back")?.as_bool().ok()? {
+        return None;
+    }
+    let mut angle = ring.get("angle")?.as_float().ok()?;
+    match ring.get("moves")?.clone().into_immutable_string().ok()?.as_str() {
+        "" => (),
+        "turns" => {
+            let mut step = rule.get("turning")?.as_integer()? as f32 * unit.tempo;
+            let turned = ring.get("turned")?.as_float().ok()? + step;
+            let place = rule.get("place")?.as_integer()? as f32;
+            if difference(turned, place) > f32::EPSILON {
+                *ring.get_mut("moves")? = "".into();
+                step -= turned - place;
             }
-            let hurries = if let Some(names) = turn.get("hurried_in") {
-                let name = layer
-                    .sequence
-                    .name
-                    .as_deref()
-                    .filter(|n| !n.is_empty())
-                    .or_else(|| layer.animation.current().map(|c| c.clip.as_str()))
-                    .unwrap_or("");
-                names.as_array()?.iter().any(|v| v.as_str() == Some(name))
-            } else {
-                matches!(
-                    u.body.stance.as_str(),
-                    "shooting" | "striking" | "stepping" | "boosting"
-                )
-            };
-            let speed = if let Some(speeds) = turn.get("speeds") {
-                speeds.as_array()?.get(weapon)?
-            } else if hurries && turn.contains_key("hurried") {
-                turn.get("hurried")?
-            } else {
-                turn.get("usual")?
-            };
-            let mut rotation = change.rotation.unwrap_or_else(|| part.rotation.into());
-            rotation[axis] = (rotation[axis] + scalar(speed)? * u.tempo) % 360.;
-            change.rotation = Some(rotation);
+            angle -= step;
+            *ring.get_mut("turned")? = turned.into();
+            *ring.get_mut("angle")? = angle.into();
         }
-        if let Some(run) = part.extra.get("running") {
-            let pace = run.get("paces")?.as_array()?.get(weapon)?;
-            change.pace = Some(scalar(pace)? * u.tempo);
+        _ => return None,
+    }
+    if ring.get("shown")?.as_int().ok()? != count {
+        *ring.get_mut("shown")? = count.into();
+        *ring.get_mut("moves")? = "turns".into();
+        *ring.get_mut("turned")? = 0_f32.into();
+    }
+    let seq = &unit.layer().sequence;
+    let hands = rule.get("hands")?.as_array()?;
+    let mut step = if used != ring.get("used")?.as_int().ok()? || seq.weapon == 0 && seq.equipment == 0 {
+        0
+    } else {
+        usize::try_from(ring.get("step")?.as_int().ok()?).ok()?
+    };
+    while let Some(hand) = hands.get(step) {
+        if hand.get("weapon")?.as_integer()? != INT::from(seq.weapon)
+            || hand.get("equipment")?.as_integer()? != INT::from(seq.equipment)
+        {
+            break;
         }
-        Some(change)
-    })
+        step += 1;
+    }
+    let hand = if step == 0 {
+        None
+    } else {
+        Some(hands.get(step - 1)?.get("joint")?.as_integer()?)
+    };
+    *ring.get_mut("hand")? = hand.map_or(Dynamic::UNIT, Dynamic::from_int);
+    *ring.get_mut("step")? = INT::try_from(step).ok()?.into();
+    *ring.get_mut("used")? = used.into();
+    let size = Vec3::new(1., 1., ring.get("length")?.as_float().ok()?);
+    let rotation = Vec3::new(0., 0., angle * 360. / 65536.);
+    let mut changes = SmallVec::<[(&String, PartChange); 8]>::new();
+    for (i, blade) in rule.get("blades")?.as_array()?.iter().enumerate() {
+        let (name, _) = borg.parts.get_key_value(blade.as_str()?)?;
+        let index = INT::try_from(i).ok()?;
+        let mut change = PartChange::default();
+        if index < used {
+            change.size = Some(Vec3::ZERO);
+        } else if index == used
+            && let Some(joint) = hand.filter(|&j| j >= 0)
+        {
+            change.joint = Some(usize::try_from(joint).ok()?);
+            change.translation = Some(Vec3::ZERO);
+            change.rotation = Some(Vec3::ZERO);
+            change.size = Some(size);
+        } else {
+            change.joint_rotation = Some(rotation);
+            change.size = Some(size);
+        }
+        changes.push((name, change));
+    }
+    s.remember("ring", Dynamic::from_map(ring));
+    commit(s, changes);
+    Some(())
 }
 
-pub(super) fn glide(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
-    apply(s, borg, Some("glides"), |s, part, previous| {
-        let rule = part.extra.get("glides")?.as_table()?;
-        if rule.contains_key("sizes") {
-            return None;
-        }
-        let mut change = previous.unwrap_or_default();
-        let seq = &s.unit().layer().sequence;
-        let away = i64::from(seq.weapon) == rule.get("weapon")?.as_integer()?
-            && i64::from(seq.equipment) == rule.get("equipment")?.as_integer()?;
-        let goal = if away {
-            let [x, y, z] = rule.get("to")?.as_array()?.as_slice() else {
-                return None;
-            };
-            Vec3::new(scalar(x)?, scalar(y)?, scalar(z)?)
-        } else {
-            part.translation.into()
+pub(super) fn returns(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    let mut springs = s.memory().get("springs")?.as_map_ref().ok()?.clone();
+    let mut changes = SmallVec::<[(&String, PartChange); 4]>::new();
+    for (name, part) in &borg.parts {
+        let Some(rule) = part.extra.get("springs_back") else {
+            continue;
         };
-        let place = change.translation.unwrap_or_else(|| part.translation.into());
-        change.translation = Some(place + (goal - place) * scalar(rule.get("share")?)?);
-        Some(change)
-    })
+        let rule = rule.as_table()?;
+        let entry = springs.entry(name.as_str().into()).or_insert_with(|| {
+            Dynamic::from_map(Map::from([
+                ("aim".into(), 1_f32.into()),
+                ("size".into(), 1_f32.into()),
+                ("turn".into(), 0_f32.into()),
+            ]))
+        });
+        let mut spring = entry.as_map_mut().ok()?;
+        let away = if let Some(away) = rule.get("away") {
+            s.unit()
+                .layer()
+                .role
+                .as_str()
+                .contains(away.get("role")?.as_str()?)
+                && s.memory()
+                    .get("stage")?
+                    .as_map_ref()
+                    .ok()?
+                    .get("name")?
+                    .as_immutable_string_ref()
+                    .ok()?
+                    .as_str()
+                    == away.get("stage")?.as_str()?
+        } else {
+            false
+        };
+        let mut aim = spring.get("aim")?.as_float().ok()?;
+        let mut size = spring.get("size")?.as_float().ok()?;
+        let mut turn = spring.get("turn")?.as_float().ok()?;
+        if away || s.unit().missing_parts().any(|missing| missing == name) {
+            size = 0.;
+        } else {
+            size += (aim - size) * scalar(rule.get("share")?)?;
+        }
+        if difference(size, 1.) < -f32::EPSILON {
+            aim = scalar(rule.get("aim")?)?;
+        }
+        if let Some(whole) = rule.get("whole")
+            && difference(aim, 1.).abs() <= f32::EPSILON
+            && difference(size, scalar(whole)?) < -f32::EPSILON
+        {
+            size = 1.;
+        }
+        if difference(size, scalar(rule.get("large")?)?) > -f32::EPSILON {
+            aim = 1.;
+        }
+        if let Some(spin) = rule.get("spin") {
+            turn = if difference(size, 1.).abs() <= f32::EPSILON || size.abs() <= f32::EPSILON {
+                0.
+            } else {
+                turn + scalar(spin)?
+            };
+        }
+        *spring.get_mut("aim")? = aim.into();
+        *spring.get_mut("size")? = size.into();
+        *spring.get_mut("turn")? = turn.into();
+        let mut change = s.unit().part_changes.get(name).copied().unwrap_or_default();
+        change.size = Some(Vec3::splat(size));
+        if turn.abs() > f32::EPSILON {
+            let [x, y, z] = part.rotation;
+            change.rotation = Some(Vec3::new(x, y, z + turn));
+        }
+        changes.push((name, change));
+    }
+    if springs.len() != changes.len() {
+        return None;
+    }
+    s.remember("springs", Dynamic::from_map(springs));
+    commit(s, changes);
+    Some(())
 }

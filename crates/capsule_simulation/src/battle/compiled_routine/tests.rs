@@ -1,0 +1,185 @@
+use super::*;
+use crate::unit::{AmmunitionState, UnitState, still_borg::STILL_BORG};
+use capsule_content::definition::borg::combat::{AmmunitionDefinition, Reload};
+
+fn setup(name: &str, text: &str, parts: &str) -> (ScriptEngine, CompiledRoutine, BorgDefinition, UnitScope) {
+    let engine = ScriptEngine::new();
+    let routine =
+        CompiledRoutine::compile(&engine, &name.parse().unwrap(), &toml::from_str(text).unwrap()).unwrap();
+    let borg: BorgDefinition = toml::from_str(&format!("{STILL_BORG}\n{parts}")).unwrap();
+    let unit = UnitState {
+        tempo: 1.,
+        ..Default::default()
+    };
+    let value = rhai::serde::to_dynamic(&borg)
+        .unwrap()
+        .into_read_only()
+        .into_shared();
+    let scope = UnitScope::new(&engine, unit, value, Dynamic::UNIT);
+    (engine, routine, borg, scope)
+}
+
+// Compare each accepted update with the script from the same starting
+// pose. A declined update must leave the entire input untouched.
+fn compare(
+    engine: &ScriptEngine,
+    routine: &CompiledRoutine,
+    borg: &BorgDefinition,
+    scope: &mut UnitScope,
+) -> bool {
+    let mut native = scope.clone();
+    let used = routine.update.unwrap()(&mut native, borg).is_some();
+    if used {
+        routine.tick.apply(engine, scope).unwrap();
+    }
+    assert_eq!(scope.unit().part_changes, native.unit().part_changes);
+    assert_eq!(
+        scope.unit().layer().sequence.weapon,
+        native.unit().layer().sequence.weapon
+    );
+    assert_eq!(format!("{:?}", scope.memory()), format!("{:?}", native.memory()));
+    if !used {
+        routine.tick.apply(engine, scope).unwrap();
+    }
+    used
+}
+
+#[test]
+fn kept_weapons_distinguish_body_and_upper_actions_and_equipment_overrides() {
+    let (engine, routine, borg, mut s) = setup(
+        "kept_weapon",
+        include_str!("../../../../../content/definitions/routines/kept_weapon.toml"),
+        r#"
+        [extra.kept_weapon]
+        first = 2
+        none = [0,255]
+        others = [{weapon=1, equipment=4, number=4}, {weapon=5, equipment=1, number=6}]
+        "#,
+    );
+    routine.start.apply(&engine, &mut s).unwrap();
+    s.unit_mut().body.action = "idle".into();
+    for above in [false, true, false] {
+        let unit = s.unit_mut();
+        unit.acts_with_upper = above;
+        unit.upper = above.then(|| crate::unit::LayerState {
+            action: "planned_upper_shot".into(),
+            ..Default::default()
+        });
+        for (weapon, equipment, expected) in [(1, 4, 4), (4, 4, 4), (0, 0, 4), (5, 1, 6), (255, 1, 6)] {
+            let seq = &mut s.unit_mut().layer_mut().sequence;
+            seq.weapon = weapon;
+            seq.equipment = equipment;
+            assert!(compare(&engine, &routine, &borg, &mut s));
+            assert_eq!(s.unit().layer().sequence.weapon, expected);
+        }
+    }
+}
+
+#[test]
+fn blades_turn_change_hands_and_rejoin_after_a_scripted_reload() {
+    let (engine, routine, borg, mut s) = setup(
+        "ring_of_blades",
+        include_str!("../../../../../content/definitions/routines/ring_of_blades.toml"),
+        r#"
+        [parts]
+        left = {part = 1, joint = 1}
+        right = {part = 2, joint = 1}
+        [extra.ring]
+        blades = ["left", "right"]
+        ammunition = "special"
+        hands = [{weapon=1, equipment=1, joint=7}, {weapon=2, equipment=1, joint=11}]
+        turning = 2730
+        place = 73728
+        spinning = 5461
+        returning_ticks = 4.0
+        springing_ticks = 3.0
+        growing_ticks = 2.0
+        growing = 0.5
+        longest = 1.3
+        shrinking = 0.3
+        "#,
+    );
+    s.unit_mut().ammunition.insert(
+        "special".into(),
+        AmmunitionState::new(AmmunitionDefinition {
+            initial: 2,
+            maximum: 2,
+            reload: Reload::WhenEmpty,
+            reload_ticks: 4,
+        }),
+    );
+    routine.start.apply(&engine, &mut s).unwrap();
+    for tick in 0..48 {
+        let u = s.unit_mut();
+        let ammo = u.ammunition.get_mut("special").unwrap();
+        ammo.count = match tick {
+            0..=2 | 40.. => 2,
+            3..=35 => 1,
+            _ => 0,
+        };
+        ammo.reload_ticks = if ammo.count == 0 { (tick - 36) as f32 } else { 0. };
+        u.body.sequence.weapon = if tick == 1 {
+            1
+        } else if tick == 2 {
+            2
+        } else {
+            0
+        };
+        u.body.sequence.equipment = 1;
+        let used = compare(&engine, &routine, &borg, &mut s);
+        if tick < 36 || tick > 40 {
+            assert!(used, "{tick}");
+        }
+        if tick == 36 {
+            assert!(!used);
+        }
+    }
+}
+
+#[test]
+fn returning_parts_keep_the_previous_rotation_when_the_spin_ends() {
+    let (engine, routine, borg, mut s) = setup(
+        "springing_returns",
+        include_str!("../../../../../content/definitions/routines/springing_returns.toml"),
+        r#"
+        [parts.axe]
+        part = 1
+        joint = 2
+        rotation = [0.0, 0.0, 12.0]
+        extra = {springs_back = {aim=1.8, share=0.3, large=1.7, whole=1.1, spin=-36.0, away={role="shot", stage="throw"}}}
+        "#,
+    );
+    routine.start.apply(&engine, &mut s).unwrap();
+    s.remember("stage", rhai::Map::from([("name".into(), "throw".into())]).into());
+    for tick in 0..52 {
+        if tick == 1 {
+            s.unit_mut().lose_part("axe".into());
+        }
+        if tick == 4 {
+            s.unit_mut().regain_part("axe");
+        }
+        s.unit_mut().body.role = if tick == 28 { "shot_charged" } else { "idle" }.into();
+        assert!(compare(&engine, &routine, &borg, &mut s));
+    }
+}
+
+#[test]
+fn a_missing_turn_row_does_not_commit_an_earlier_part() {
+    let (engine, routine, borg, mut s) = setup(
+        "drawn_weapons",
+        include_str!("../../../../../content/definitions/routines/drawn_weapons.toml"),
+        r#"
+        [parts]
+        left = {part=1, joint=2, extra={turns={axis=2,first=0,width=2,angle=0,step=1,rows=[80.0, 3.0, 10.0, 1.0]}}}
+        right = {part=2, joint=3, extra={turns={axis=2,first=0,width=2,angle=0,step=1,is_reversed=true,rows=[80.0, 3.0]}}}
+        "#,
+    );
+    routine.start.apply(&engine, &mut s).unwrap();
+    for _ in 0..4 {
+        assert!(compare(&engine, &routine, &borg, &mut s));
+    }
+    let before = s.unit().part_changes.clone();
+    s.unit_mut().body.sequence.equipment = 1;
+    assert!(routine.update.unwrap()(&mut s, &borg).is_none());
+    assert_eq!(s.unit().part_changes, before);
+}
