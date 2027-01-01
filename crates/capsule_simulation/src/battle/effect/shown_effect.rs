@@ -13,6 +13,7 @@ use super::turn::turned;
 use super::whirl::Whirl;
 use super::{EffectAnchor, EffectOrder, EffectPace, EffectPoint, EffectSight, Viewer};
 use crate::battle::orientation::{pointing_along, pointing_with_height};
+use crate::luck::Draw;
 use crate::unit::UnitId;
 
 const FULL_TURN: f32 = 360.0;
@@ -125,8 +126,8 @@ impl ShownEffect {
             axes *= Mat3::from_rotation_y((chance.f32() * FULL_TURN).to_radians());
         }
         let pose = EffectPose::new(order.place, axes);
-        let positions = 0..definition.pieces.len();
-        let chosen = definition.shows_one.then(|| chance.choice(positions)).flatten();
+        let count = definition.pieces.len();
+        let chosen = (definition.shows_one && count > 0).then(|| chance.index(count));
         let turns = definition.pieces.iter().enumerate().map(|(position, piece)| {
             let copies = if chosen.is_some_and(|chosen| chosen != position) {
                 0

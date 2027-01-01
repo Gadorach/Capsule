@@ -32,7 +32,7 @@ pub use burst_state::BurstState;
 pub use forces::Forces;
 pub(super) use further_levels::FurtherLevels;
 pub use last_blow::LastBlow;
-pub use plan_draw::draw_groups;
+pub use plan_draw::{draw_forces, draw_groups};
 pub use start_place::{Formation, StartPlace};
 pub use team_state::TeamState;
 pub(super) use time_stop::TimeStop;

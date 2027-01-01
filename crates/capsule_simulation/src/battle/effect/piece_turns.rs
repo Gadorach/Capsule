@@ -3,6 +3,7 @@ use fastrand::Rng;
 use glam::Vec3;
 
 use super::turn::{any_angles, shared_turn};
+use crate::luck::Draw;
 
 /// What chance has chosen for a copy of a piece of an effect: which piece it is, and how it is turned in degrees around
 /// each axis.
@@ -21,7 +22,7 @@ impl PieceTurns {
     pub(super) fn new(piece: &EffectPiece, chance: &mut Rng) -> Self {
         let shared = piece.shared_spin.map(|spin| shared_turn(spin, chance));
         Self {
-            chosen: chance.choice(&piece.choices).copied(),
+            chosen: chance.pick(&piece.choices).copied(),
             any: any_angles(piece.any_turn, chance),
             spin: Vec3::from(piece.spin) + shared.unwrap_or(Vec3::ZERO),
         }

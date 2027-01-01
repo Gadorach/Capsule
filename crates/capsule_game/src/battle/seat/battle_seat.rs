@@ -8,8 +8,8 @@ use glam::{Quat, Vec3};
 
 use super::SeatControl;
 use crate::battle::camera::{
-    AimedPoint, AskedView, CameraLook, CameraOrder, CameraRig, FollowCamera, PathCamera, PathSight,
-    ShotCamera, ShownAct, ShownBody, ShownTarget,
+    AskedView, CameraLook, CameraRig, FollowCamera, PathCamera, PathSight, ShotCamera, ShownAct, ShownBody,
+    ShownTarget,
 };
 
 /// A view of a battle.
@@ -36,35 +36,13 @@ pub struct BattleSeat {
 impl BattleSeat {
     /// Follows the battle for one tick, `shown` being the unit to look at.
     pub fn advance(&mut self, battle: &Battle, rig: &CameraRig, shown: UnitId) {
-        let Some(unit) = battle.unit(shown) else {
+        if battle.unit(shown).is_none() {
             return;
-        };
-        let events = battle.events();
-        // The camera stays with a borg that comes where the previous one was.
-        let comes_from_elsewhere = events.contains(&BattleEvent::Arrived { unit: shown })
-            && !events.contains(&BattleEvent::Relieved { unit: shown });
-        if comes_from_elsewhere || shown != self.shown {
-            self.camera = rig.behind(unit);
+        }
+        if rig.track(&mut self.camera, battle, self.shown, shown) {
             self.shot = None;
         }
         self.shown = shown;
-        let state = unit.state();
-        let body = &unit.profile().borg.body;
-        let order = CameraOrder {
-            borg: rig.around(unit),
-            position: state.feet(),
-            height: body.height * state.size,
-            target: state.target.map(|target| AimedPoint {
-                unit: target.unit.index(),
-                point: target.point,
-            }),
-            is_swift: state.stands_on_unit() || rig.definition.swift.is_for(&state.body.role),
-            held_after: rig.definition.held.ticks_after(
-                state.conditions.keys().map(|name| name.as_str()),
-                state.body.is_hidden.then_some(state.body.role.as_str()),
-            ),
-        };
-        self.camera.advance(&order);
     }
 
     /// Shows for a moment what the unit does, when it asks for it.

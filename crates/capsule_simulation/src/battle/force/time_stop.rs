@@ -1,6 +1,7 @@
 use capsule_content::definition::common::DefinitionId;
 
 use crate::battle::{Battle, BattleSound, BattleUnit};
+use crate::luck::Draw;
 use crate::unit::{UnitId, UnitSound};
 
 /// A unit for which everyone else stands still.
@@ -53,7 +54,7 @@ impl Battle {
             return;
         }
         if self.time_stop.is_none() && !self.next_time_stops.is_empty() {
-            let next = self.chance.usize(..self.next_time_stops.len());
+            let next = self.chance.index(self.next_time_stops.len());
             let stop = self.next_time_stops.swap_remove(next);
             let rules = &self.rules.definition.time_stop;
             let effect = rules.effect.as_ref().map(|effect| effect.as_str().into());

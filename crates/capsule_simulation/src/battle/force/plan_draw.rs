@@ -8,6 +8,22 @@ use capsule_content::definition::common::DefinitionId;
 ///
 /// A group that does not exist stays as it is.
 pub fn draw_groups(plan: &mut BattlePlan, groups: &BTreeMap<DefinitionId, GroupDefinition>, number: usize) {
+    choose_groups(plan, groups, number as u64);
+}
+
+/// The first draw chooses groups even when there are no waves. The second
+/// seeds the forces. Use the same width as 64-bit desktop on every target.
+#[must_use]
+pub fn draw_forces(
+    plan: &mut BattlePlan,
+    groups: &BTreeMap<DefinitionId, GroupDefinition>,
+    chance: &mut fastrand::Rng,
+) -> u64 {
+    choose_groups(plan, groups, chance.u64(..));
+    chance.u64(..)
+}
+
+fn choose_groups(plan: &mut BattlePlan, groups: &BTreeMap<DefinitionId, GroupDefinition>, number: u64) {
     let tracks = plan.teams.iter_mut().flat_map(|team| &mut team.waves);
     for step in tracks.flatten() {
         let WaveAct::Send(unit) = &mut step.act else {
@@ -19,7 +35,7 @@ pub fn draw_groups(plan: &mut BattlePlan, groups: &BTreeMap<DefinitionId, GroupD
         let borgs = groups.get(group).map(|group| &group.borgs);
         let drawn = borgs
             .filter(|borgs| !borgs.is_empty())
-            .map(|borgs| &borgs[number % borgs.len()]);
+            .map(|borgs| &borgs[(number % borgs.len() as u64) as usize]);
         if let Some(borg) = drawn {
             unit.source = WaveSource::Borg(borg.clone());
         }
@@ -78,6 +94,12 @@ mod tests {
             (id("two"), group(&["a", "b"])),
             (id("three"), group(&["c", "d", "e"])),
         ]);
+        let mut wide = plan.clone();
+        choose_groups(&mut wide, &groups, 1 << 32);
+        let WaveAct::Send(unit) = &wide.teams[0].waves[0][1].act else {
+            unreachable!()
+        };
+        assert_eq!(unit.source, WaveSource::Borg(id("d")));
         draw_groups(&mut plan, &groups, 5);
         let sources: Vec<_> = plan.teams[0].waves[0]
             .iter()

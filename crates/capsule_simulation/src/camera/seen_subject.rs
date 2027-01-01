@@ -1,5 +1,5 @@
+use crate::angle::Heading;
 use capsule_content::definition::borg::{BorgCamera, EndView};
-use capsule_simulation::angle::Heading;
 use glam::Vec3;
 
 /// A unit shown by a camera that does not follow it.

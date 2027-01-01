@@ -1,6 +1,23 @@
 use fastrand::Rng;
 use rhai::INT;
 
+/// `Rng::usize` and `Rng::choice` use different bits on 32-bit targets.
+/// The simulation follows the existing 64-bit desktop draws on every CPU.
+pub(crate) trait Draw {
+    fn index(&mut self, count: usize) -> usize;
+    fn pick<'a, T>(&mut self, items: &'a [T]) -> Option<&'a T>;
+}
+
+impl Draw for Rng {
+    fn index(&mut self, count: usize) -> usize {
+        self.u64(0..count as u64) as usize
+    }
+
+    fn pick<'a, T>(&mut self, items: &'a [T]) -> Option<&'a T> {
+        (!items.is_empty()).then(|| &items[self.index(items.len())])
+    }
+}
+
 /// Where the numbers something draws by chance come from: the same seed gives the same ones in the same order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Luck(Rng);
@@ -36,6 +53,24 @@ impl Default for Luck {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn choices_match_desktop_and_empty_lists_do_not_draw() {
+        let mut actual = Rng::with_seed(284_857_219);
+        let mut desktop = actual.clone();
+        let mut narrow = actual.clone();
+        let mut different = false;
+        for _ in 0..128 {
+            assert_eq!(actual.pick::<u8>(&[]), None);
+            for count in [1, 2, 3, 5, 20, 206] {
+                let expected = desktop.u64(..count);
+                assert_eq!(actual.index(count as usize) as u64, expected);
+                different |= u64::from(narrow.u32(..count as u32)) != expected;
+            }
+        }
+        assert_eq!(actual, desktop);
+        assert!(different);
+    }
 
     #[test]
     fn the_same_seed_gives_the_same_numbers_below_the_count() {

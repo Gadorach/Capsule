@@ -6,6 +6,7 @@ mod action;
 pub mod angle;
 pub mod arena;
 pub mod battle;
+pub mod camera;
 pub mod contact;
 pub mod input;
 mod luck;

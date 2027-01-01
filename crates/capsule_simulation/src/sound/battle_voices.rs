@@ -7,6 +7,7 @@ use tracing::warn;
 
 use super::table_rows::table_rows;
 use super::{SpeechRequest, UnitSpeaker};
+use crate::luck::Draw;
 
 /// Table that tells how often the units speak.
 const OCCASIONS: &str = "voice_occasions";
@@ -77,7 +78,7 @@ impl BattleVoices {
         let lines = self.lines.get(&speaker)?.get(manner)?.get(&request.occasion)?;
         let line = match request.variant {
             Some(variant) => lines.get(variant),
-            None => self.chance.choice(lines),
+            None => self.chance.pick(lines),
         };
         Some(ChosenLine {
             speaker,
@@ -89,7 +90,7 @@ impl BattleVoices {
 
     /// One of some clips.
     pub fn pick(&mut self, clips: &[i64]) -> Option<i64> {
-        self.chance.choice(clips).copied()
+        self.chance.pick(clips).copied()
     }
 }
 

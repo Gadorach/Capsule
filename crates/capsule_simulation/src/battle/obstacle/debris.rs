@@ -4,6 +4,7 @@ use glam::{Affine3A, EulerRot, Quat, Vec3};
 
 use super::Obstacle;
 use crate::arena::{Arena, Surface};
+use crate::luck::Draw;
 
 /// Distance from the middle of an obstacle under which one of its pieces goes straight up.
 const LEAST_DISTANCE: f32 = 0.814;
@@ -50,7 +51,7 @@ impl Debris {
     ) -> impl Iterator<Item = Self> + 'a {
         let pieces = obstacle.definition().debris.iter().zip(WAYS.iter().cycle());
         pieces.map(move |(piece, &way)| {
-            let speed = chance.choice(&rules.speeds).copied().unwrap_or_default();
+            let speed = chance.pick(&rules.speeds).copied().unwrap_or_default();
             Self::new((index, obstacle), piece, (rules, way, speed))
         })
     }

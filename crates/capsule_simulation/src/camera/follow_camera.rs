@@ -1,7 +1,6 @@
+use crate::angle::Heading;
 use capsule_content::definition::CameraDefinition;
 use capsule_content::definition::borg::BorgCamera;
-use capsule_render::scene::{Lens, LensShape};
-use capsule_simulation::angle::Heading;
 use glam::{Vec2, Vec3};
 
 use super::sight::Sight;
@@ -162,17 +161,6 @@ impl FollowCamera {
     /// Direction the player looks at.
     pub const fn heading(&self) -> Heading {
         self.heading
-    }
-
-    /// The optics.
-    pub const fn lens(&self) -> Lens {
-        Lens {
-            shape: LensShape::Perspective {
-                field_of_view: self.definition.field_of_view,
-            },
-            near: self.definition.near,
-            far: self.definition.far,
-        }
     }
 
     /// Turns to a new target, or to one that goes behind the unit.

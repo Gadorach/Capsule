@@ -1,3 +1,4 @@
+use crate::luck::Draw;
 use capsule_content::definition::borg::combat::RunnerDefinition;
 use glam::Vec3;
 
@@ -56,7 +57,7 @@ impl Runners {
         chance: &mut fastrand::Rng,
     ) -> bool {
         for runner in &mut self.running {
-            let step = chance.choice(&definition.steps).copied().unwrap_or(0.0);
+            let step = chance.pick(&definition.steps).copied().unwrap_or(0.0);
             runner.age += 1;
             runner.previous_distance = runner.distance;
             runner.distance += step * definition.size * scale;

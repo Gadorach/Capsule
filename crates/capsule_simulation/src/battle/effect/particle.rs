@@ -4,6 +4,7 @@ use glam::{Quat, Vec3};
 
 use super::chance::between;
 use super::turn::{any_angles, shared_turn, turned};
+use crate::luck::Draw;
 
 /// A piece an effect has thrown.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -51,7 +52,7 @@ pub(super) struct Particle {
 impl Particle {
     /// A piece that has just been thrown.
     pub(super) fn new(spray: &EffectSpray, chance: &mut Rng) -> Self {
-        let speed = chance.choice(&spray.speed_choices).copied();
+        let speed = chance.pick(&spray.speed_choices).copied();
         let speed = speed.unwrap_or_else(|| between(spray.speeds, chance));
         let tumble = spray.tumble.map(|tumble| {
             let turned = [0, 1, 2].map(|axis| tumble.axes.contains(&axis));
@@ -59,7 +60,7 @@ impl Particle {
         });
         let (angles, spin) = tumble.unwrap_or_default();
         Self {
-            piece: chance.choice(&spray.choices).copied().unwrap_or(spray.piece),
+            piece: chance.pick(&spray.choices).copied().unwrap_or(spray.piece),
             origin: Vec3::ZERO,
             is_aligned: false,
             way: turned(any_angles(spray.any_turn, chance)) * Vec3::Z,

@@ -11,6 +11,7 @@ use super::{
     Arrival, BurstState, Forces, SlotOwner, Squad, StartPlace, UnitSlot, WaveColour, WaveMoment, WaveTrack,
 };
 use crate::battle::{Battle, BattleClock, BattleError, BattleEvent, BattleUnit, TeamState, UnitSpawn};
+use crate::luck::Draw;
 use crate::unit::UnitId;
 
 /// Team that wins or loses when the time is over.
@@ -37,7 +38,7 @@ impl Battle {
         for (team, plan) in forces.plan.teams.iter().enumerate() {
             let mut state = self.team_state(&forces, team, plan)?;
             let places = self.arena.returns().places.get(team).map_or(0, Vec::len);
-            state.next_rank = self.chance.usize(0..places.max(1));
+            state.next_rank = self.chance.index(places.max(1));
             self.teams.insert(team, state);
             let first_units = plan
                 .commanders
@@ -204,7 +205,7 @@ impl Battle {
             && let Some(draw) = draws
                 .iter()
                 .find(|draw| self.chance.u32(0..draw.one_in.max(1)) == 0)
-            && let Some(colour) = self.chance.choice(&draw.colours)
+            && let Some(colour) = self.chance.pick(&draw.colours)
             && spawn.profile.borg.appearances.contains_key(colour)
         {
             spawn.colour.clone_from(colour);

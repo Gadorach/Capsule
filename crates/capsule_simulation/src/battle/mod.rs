@@ -42,7 +42,7 @@ pub use effect::{EffectSight, ShownEffect, Viewer};
 pub use flame_place::flame_place;
 pub use force::{
     BattleEvent, BattleOutcome, BurstState, Forces, Formation, LastBlow, StartPlace, TeamState, UnitOrders,
-    UnitSpawn, UnitTally, draw_groups,
+    UnitSpawn, UnitTally, draw_forces, draw_groups,
 };
 use ground::Ground;
 pub(crate) use mind::Luck;

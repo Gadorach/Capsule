@@ -6,7 +6,7 @@ use glam::{Vec2, Vec3};
 /// A point behind the eye is taken as if it were on that plane, which puts it far to its side.
 const PLANE_DISTANCE: f32 = 0.2;
 
-/// What an eye sees from where it is.
+/// What the follow camera sees from where it is.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Sight {
     eye: Vec3,

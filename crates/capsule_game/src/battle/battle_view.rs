@@ -5,12 +5,12 @@ use capsule_content::definition::{CameraDefinition, DefinitionKind, StageDefinit
 use capsule_content::layer::DefinitionKey;
 use capsule_content::library::ContentLibrary;
 use capsule_model::scene::{Framing, ScreenPart};
-use capsule_render::scene::{CameraView, Scene, SceneInstance, TranslucentOrder};
+use capsule_render::scene::{CameraView, Lens, LensShape, Scene, SceneInstance, TranslucentOrder};
 use capsule_screen::battle::BattleShot;
 use capsule_screen::input::RumbleOrder;
 use capsule_simulation::arena::Arena;
 use capsule_simulation::battle::{
-    Battle, BattleEvent, BattleRules, BattleUnit, Forces, Obstacle, Projectile, UnitThreads, draw_groups,
+    Battle, BattleEvent, BattleRules, BattleUnit, Forces, Obstacle, Projectile, UnitThreads, draw_forces,
 };
 use capsule_simulation::unit::UnitId;
 use fastrand::Rng;
@@ -111,7 +111,7 @@ impl BattleView {
         let mut battle = start_battle(library, &rules, stage_definition)?;
 
         let mut chance = Rng::with_seed(seed);
-        draw_groups(&mut plan, &library.groups, chance.usize(..));
+        let deployment = draw_forces(&mut plan, &library.groups, &mut chance);
         if is_watched {
             leave_to_machine(&mut plan, battle.rules().definition().force.machine_skill);
         }
@@ -132,7 +132,7 @@ impl BattleView {
         battle.deploy(Forces {
             plan,
             mind,
-            seed: chance.u64(..),
+            seed: deployment,
         })?;
         let seats = SeatsOrder {
             definition: camera_definition.clone(),
@@ -474,10 +474,17 @@ impl BattleView {
 
     /// The camera of a view between the last two ticks, `share` going from 0 to 1.
     pub fn camera(&self, view: usize, share: f32) -> Option<CameraView> {
-        let seat = self.seats.all().get(view)?;
+        self.seats.all().get(view)?;
         let to = self.current.looks.get(view)?;
         let from = self.previous.looks.get(view).unwrap_or(to);
-        Some(from.towards(to, share, seat.camera.lens()))
+        let lens = Lens {
+            shape: LensShape::Perspective {
+                field_of_view: self.camera_definition.field_of_view,
+            },
+            near: self.camera_definition.near,
+            far: self.camera_definition.far,
+        };
+        Some(from.towards(to, share, lens))
     }
 
     /// A flame of a jet at its place.

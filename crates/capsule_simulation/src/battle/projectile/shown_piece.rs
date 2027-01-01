@@ -6,6 +6,7 @@ use glam::{Affine3A, EulerRot, Mat3, Quat, Vec3};
 
 use super::piece_state::PieceState;
 use crate::battle::orientation::pointing_along;
+use crate::luck::Draw;
 
 /// A piece of a projectile as it is seen at a moment.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -152,7 +153,7 @@ impl PieceSetting {
     /// Position of a piece in its scene, which stays the same from a moment to the next one.
     fn choose(&self, piece: &ProjectilePiece) -> usize {
         let mut chance = fastrand::Rng::with_seed(self.seed);
-        piece.piece + chance.usize(0..piece.choices.max(1))
+        piece.piece + chance.index(piece.choices.max(1))
     }
 
     /// How chance turns a piece for its current pulse.

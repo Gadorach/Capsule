@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
+use crate::battle::{Battle, BattleEvent, BattleUnit};
+use crate::unit::UnitId;
 use capsule_content::definition::borg::BorgCamera;
 use capsule_content::definition::common::DefinitionId;
 use capsule_content::definition::{CameraDefinition, CameraShots, ViewLayout};
-use capsule_simulation::battle::BattleUnit;
 
-use super::{FollowCamera, FollowedUnit, SeenSubject};
+use super::{AimedPoint, CameraOrder, FollowCamera, FollowedUnit, SeenSubject};
 
 /// How the cameras of the views of a battle follow the units.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,6 +43,37 @@ impl CameraRig {
             distance: camera.maximum_distance * self.layout.distance * self.definition.start_distance,
         };
         FollowCamera::new(self.definition.clone(), self.around(unit), followed)
+    }
+
+    /// Follows a seat's current unit. Reports a cut so that a frontend
+    /// can also drop any shot it was showing of the previous fighter.
+    pub fn track(&self, camera: &mut FollowCamera, battle: &Battle, previous: UnitId, shown: UnitId) -> bool {
+        let Some(unit) = battle.unit(shown) else {
+            return false;
+        };
+        let events = battle.events();
+        let arrived = events.contains(&BattleEvent::Arrived { unit: shown })
+            && !events.contains(&BattleEvent::Relieved { unit: shown });
+        let cut = arrived || shown != previous;
+        if cut {
+            *camera = self.behind(unit);
+        }
+        let state = unit.state();
+        camera.advance(&CameraOrder {
+            borg: self.around(unit),
+            position: state.feet(),
+            height: unit.profile().borg.body.height * state.size,
+            target: state.target.map(|target| AimedPoint {
+                unit: target.unit.index(),
+                point: target.point,
+            }),
+            is_swift: state.stands_on_unit() || self.definition.swift.is_for(&state.body.role),
+            held_after: self.definition.held.ticks_after(
+                state.conditions.keys().map(|name| name.as_str()),
+                state.body.is_hidden.then_some(state.body.role.as_str()),
+            ),
+        });
+        cut
     }
 
     /// Where a camera stays around a unit, which is farther when it is large or when its view is small.

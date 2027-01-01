@@ -4,6 +4,7 @@ use glam::{Quat, Vec3};
 
 use super::{RovingScene, RovingSubject, RovingWay};
 use crate::angle::Heading;
+use crate::luck::Draw;
 
 /// Camera endpoints for one simulation tick, before renderer interpolation.
 #[derive(Debug, Clone, PartialEq)]
@@ -79,7 +80,7 @@ impl RovingCamera {
             }
             Some(way) => self.follow(way, subject, scene),
             None => {
-                let shot = chance.choice(&self.definition.draws).copied();
+                let shot = chance.pick(&self.definition.draws).copied();
                 self.start(shot.unwrap_or(RovingShot::Still), subject, scene, chance)
             }
         };
