@@ -79,8 +79,10 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   The host checker and preview mix into memory silently.
 - The battle runs at up to 60 ticks per second. The default pool has two
   workers. A third is optional; it shares the Vita's three user cores with
-  the display and audio threads. Workers share independent AI decisions,
-  fighter updates and collision searches for volleys of at least 12 attacks.
+  the display and audio threads. In three-worker mode only two workers at a
+  time run AI decisions, leaving capacity for drawing the previous tick.
+  Only ready AI fighters enter the work queue. Movement can use the entire
+  pool. Volleys of at least 12 attacks split the collision search in two.
   Guards are resolved first, then hits are applied in attack order. The display thread polls
   input, loads models and draws the latest complete snapshot. A slow draw can
   skip intermediate snapshots; each simulation tick still runs in order.
@@ -136,6 +138,7 @@ matches, rotating through all roster entries and mission plans. It does not
 check that every mission can be finished. `bench` runs the first mission with
 scripted input, using the original and optimized rules on one and two workers.
 Set `CAPSULE_WORKERS=3` for a three-worker pool in `bench` or `barrage`.
+Add `CAPSULE_FULL_AI=1` to compare unrestricted AI scheduling in the same pool.
 It reports microseconds per tick by phase and compares all four final battle
 digests. `CAPSULE_PLAYER` selects the fighter (default `pl062a`), `CAPSULE_SEED`
 sets the battle seed, and `CAPSULE_IDLE_TICKS` keeps the player stationary for
@@ -296,6 +299,14 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   used to prepare and submit effects; GPU execution may finish later.
   `Hit reports` counts the latest tick's hits and `Simulation workers`
   records the selected worker count after any pool startup fallback.
+  On a live GDB connection `job_stats[frame]` adds six unsigned 32-bit
+  values for each zero-based frame: decisions, distinct AI workers,
+  total decision time on the busiest worker, time before the first decision,
+  time after the last decision, and display thread preemptions during Draw.
+  The three durations are elapsed microseconds, including any interruptions.
+  They refer to the latest tick; compare to AI phase time on single-tick
+  frames. Preemptions are sampled every eighth draw (`UINT32_MAX` otherwise).
+  This table is separate from the saved trace.
   Pause or finish to save `ux0:data/capsule/battle.vptrace`. Copy the file
   before starting another match. Open it with the upstream profiler GUI or
   `python3 "$VITADEBUGGER_DIR/profiler/tools/vitaprofiler_trace.py" view battle.vptrace`.

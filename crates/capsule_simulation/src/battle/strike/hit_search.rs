@@ -126,7 +126,7 @@ impl<'a> HitSearch<'a> {
                 self.strike(attempt, false, &guarded, out);
             }
         };
-        if threads == UnitThreads::Several && attempts.len() >= 12 {
+        if threads != UnitThreads::One && attempts.len() >= 12 {
             let middle = attempts.len() / 2;
             let (first, second) = attempts.split_at_mut(middle);
             let mut later = Vec::new();

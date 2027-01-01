@@ -244,7 +244,21 @@ impl Battle {
     pub fn advance_observed(
         &mut self,
         command: impl Fn(UnitId) -> UnitCommand,
+        completed: impl FnMut(BattlePhase),
+    ) -> Result<(), BattleError> {
+        self.advance_profiled(command, completed, |_| {})
+    }
+
+    /// Like [`Self::advance_observed`], with a worker-local notification
+    /// before (`true`) and after (`false`) each active AI decision.
+    ///
+    /// # Errors
+    /// Fails when a script fails.
+    pub fn advance_profiled(
+        &mut self,
+        command: impl Fn(UnitId) -> UnitCommand,
         mut completed: impl FnMut(BattlePhase),
+        decision: impl Fn(bool) + Sync,
     ) -> Result<(), BattleError> {
         let is_over = self.outcome.is_some();
         let is_running = self.begin_tick()?;
@@ -261,7 +275,7 @@ impl Battle {
         self.aim();
         self.introduce_partners();
         completed(BattlePhase::Prepare);
-        let decisions = self.think()?;
+        let decisions = self.think(decision)?;
         completed(BattlePhase::Think);
         let commands = self.commands(&decisions, command);
         let orders = self.move_units(commands);

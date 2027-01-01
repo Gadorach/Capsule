@@ -13,6 +13,9 @@ pub enum UnitThreads {
     One,
     /// On all the threads of the processor, the fastest for a battle that is alone.
     Several,
+    /// Run at most two AI tasks while drawing the previous tick, then use
+    /// the whole pool for movement. The Vita has three application cores.
+    PairedAi,
 }
 
 impl Debug for UnitThreads {
@@ -31,18 +34,33 @@ impl UnitThreads {
     ) -> Vec<Outcome> {
         match self {
             Self::One => units.into_iter().map(act).collect(),
-            Self::Several if units.len() < 2 => units.into_iter().map(act).collect(),
-            Self::Several if units.len() == 2 => {
+            _ if units.len() < 2 => units.into_iter().map(act).collect(),
+            _ if units.len() == 2 => {
                 let mut pair = units.into_iter();
                 let a = pair.next().unwrap();
                 let b = pair.next().unwrap();
                 let (a, b) = rayon::join(|| act(a), || act(b));
                 vec![a, b]
             }
-            Self::Several => {
+            Self::Several | Self::PairedAi => {
                 let units = units.into_par_iter().with_max_len(UNITS_BY_TASK);
                 units.map(&act).collect()
             }
+        }
+    }
+
+    /// Only ready minds are passed here. Avoid one Rayon job per fighter
+    /// when two batches can cover the same work with a single join.
+    pub(super) fn decide<T: Send>(self, jobs: &mut [T], decide: impl Fn(&mut T) + Sync) {
+        let run = |batch: &mut [T]| batch.iter_mut().for_each(&decide);
+        match self {
+            Self::One => run(jobs),
+            _ if jobs.len() < 2 => run(jobs),
+            Self::PairedAi => {
+                let (a, b) = jobs.split_at_mut(jobs.len().div_ceil(2));
+                rayon::join(|| run(a), || run(b));
+            }
+            Self::Several => jobs.par_iter_mut().with_max_len(UNITS_BY_TASK).for_each(&decide),
         }
     }
 }
@@ -58,5 +76,17 @@ mod tests {
             .map(|threads| threads.map(units.clone(), |unit| unit * 2));
         assert_eq!(one, several);
         assert!(one.iter().copied().eq((0..200).step_by(2)));
+    }
+
+    #[test]
+    fn paired_ai_visits_every_ready_slot_exactly_once() {
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(3).build().unwrap();
+        pool.install(|| {
+            for n in 0..=9 {
+                let mut jobs: Vec<_> = (0..n).map(|id| (id, 0)).collect();
+                UnitThreads::PairedAi.decide(&mut jobs, |(id, value)| *value += *id + 1);
+                assert!(jobs.into_iter().enumerate().all(|(i, job)| job == (i, i + 1)));
+            }
+        });
     }
 }

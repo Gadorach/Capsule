@@ -121,9 +121,9 @@ fn main() -> anyhow::Result<()> {
         anyhow::ensure!(idle != Some(0), "CAPSULE_IDLE_TICKS must be positive");
         for (native, mode) in [
             (false, UnitThreads::One),
-            (false, UnitThreads::Several),
+            (false, parallel_mode()),
             (true, UnitThreads::One),
-            (true, UnitThreads::Several),
+            (true, parallel_mode()),
         ] {
             let mut scene = game.start_with_updates(choice, seed, native)?;
             scene.battle.set_threads(mode);
@@ -146,7 +146,7 @@ fn main() -> anyhow::Result<()> {
             let digest = scene.battle.digest();
             println!(
                 "native={native} parallel={} {} digest={digest:x}",
-                mode == UnitThreads::Several,
+                mode != UnitThreads::One,
                 scene.timing
             );
             anyhow::ensure!(
@@ -219,6 +219,16 @@ fn main() -> anyhow::Result<()> {
 }
 
 #[cfg(not(target_os = "vita"))]
+fn parallel_mode() -> capsule_simulation::battle::UnitThreads {
+    use capsule_simulation::battle::UnitThreads;
+    if rayon::current_num_threads() == 3 && std::env::var_os("CAPSULE_FULL_AI").is_none() {
+        UnitThreads::PairedAi
+    } else {
+        UnitThreads::Several
+    }
+}
+
+#[cfg(not(target_os = "vita"))]
 fn barrage_command(i: u32) -> capsule_simulation::input::UnitCommand {
     capsule_simulation::input::UnitCommand {
         attack: i % 120 < 105,
@@ -249,7 +259,7 @@ fn barrage(game: &game::Game) -> anyhow::Result<()> {
     for (native, mode) in [
         (false, UnitThreads::One),
         (true, UnitThreads::One),
-        (true, UnitThreads::Several),
+        (true, parallel_mode()),
     ] {
         let mut scene = game.start_with_updates(choice, 284_857_219, native)?;
         scene.battle.set_threads(mode);
@@ -261,7 +271,7 @@ fn barrage(game: &game::Game) -> anyhow::Result<()> {
         let mut contact = crate::diagnostics::Simulation::default();
         let mut checks = Vec::new();
         #[cfg(feature = "preview")]
-        let mut preview = if render && mode == UnitThreads::Several {
+        let mut preview = if render && mode != UnitThreads::One {
             Some(app::BarragePreview::new(game, &mut scene)?)
         } else {
             None
@@ -332,7 +342,7 @@ fn barrage(game: &game::Game) -> anyhow::Result<()> {
         anyhow::ensure!(peak > 0, "No projectiles were fired");
         println!(
             "{player} native={native} parallel={} peak={peak} hits={hits} {} digest={:x}",
-            mode == UnitThreads::Several,
+            mode != UnitThreads::One,
             scene.timing,
             digest
         );

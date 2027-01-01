@@ -67,6 +67,8 @@ pub struct Selection {
 
 pub struct Match {
     pub timing: crate::diagnostics::Simulation,
+    #[cfg(vita_debugger)]
+    pub decisions: [u32; 5],
     pub music: Option<u32>,
     pub battle: Battle,
     pub models: BTreeMap<AssetReference, SceneFile>,
@@ -239,6 +241,8 @@ impl Game {
             .retain(|mesh| stage.pieces.is_empty() || stage.pieces.contains(&mesh.part));
         let mut game = Match {
             timing: Default::default(),
+            #[cfg(vita_debugger)]
+            decisions: [0; 5],
             music,
             battle,
             models: BTreeMap::new(),
@@ -344,7 +348,9 @@ impl Match {
         command.view = self.view;
         let player = self.player();
         let mut last = crate::diagnostics::micros();
-        self.battle.advance_observed(
+        #[cfg(vita_debugger)]
+        let jobs = crate::diagnostics::Decisions::default();
+        self.battle.advance_profiled(
             |id| {
                 if Some(id) == player {
                     command
@@ -354,8 +360,16 @@ impl Match {
             },
             |phase| {
                 let now = crate::diagnostics::micros();
+                #[cfg(vita_debugger)]
+                if matches!(phase, capsule_simulation::battle::BattlePhase::Think) {
+                    self.decisions = jobs.summary(last, now);
+                }
                 self.timing.record(phase, now.saturating_sub(last));
                 last = now;
+            },
+            |_entering| {
+                #[cfg(vita_debugger)]
+                jobs.mark(_entering);
             },
         )?;
         self.timing.ticks += 1;

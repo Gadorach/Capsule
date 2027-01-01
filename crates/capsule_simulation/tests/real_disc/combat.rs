@@ -301,11 +301,13 @@ fn the_threads_of_the_units_change_nothing() {
     const TICKS: u32 = 900;
     for library in libraries() {
         let borgs: Vec<_> = library.borgs.keys().take(GROUP).collect();
-        let [one, several] = [UnitThreads::One, UnitThreads::Several].map(|threads| {
-            let mut battle = melee(library, GAPS[0], &borgs);
-            battle.set_threads(threads);
-            play(battle, TICKS).0
-        });
+        let [one, several, paired] =
+            [UnitThreads::One, UnitThreads::Several, UnitThreads::PairedAi].map(|threads| {
+                let mut battle = melee(library, GAPS[0], &borgs);
+                battle.set_threads(threads);
+                play(battle, TICKS).0
+            });
         assert_eq!(one, several);
+        assert_eq!(one, paired);
     }
 }

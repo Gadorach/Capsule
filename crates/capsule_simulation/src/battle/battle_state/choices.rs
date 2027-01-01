@@ -45,7 +45,10 @@ impl Battle {
     }
 
     /// What the minds ask their units to do, or nothing for the units without a mind.
-    pub(super) fn think(&mut self) -> Result<Vec<Option<UnitCommand>>, BattleError> {
+    pub(super) fn think(
+        &mut self,
+        decision: impl Fn(bool) + Sync,
+    ) -> Result<Vec<Option<UnitCommand>>, BattleError> {
         let mut minds: Vec<_> = self.units.iter_mut().map(BattleUnit::take_mind).collect();
         let scene = Arc::new(Scene {
             arena: Arc::clone(&self.arena),
@@ -55,24 +58,28 @@ impl Battle {
             hits: std::mem::take(&mut self.hits),
         });
         let (engine, everyone_plays) = (&self.rules.mind_engine, self.lets_play());
-        // A duel generally has only one AI. Scheduling the player as a
-        // second task would add a barrier without sharing any work.
-        let threads = if minds.iter().flatten().nth(1).is_some() {
-            self.threads
-        } else {
-            super::UnitThreads::One
-        };
-        let thinkers = minds.iter_mut().enumerate().collect();
-        let decisions = threads.map(thinkers, |(index, mind)| {
-            let mind = mind.as_mut()?;
-            let is_played = everyone_plays && scene.units[index].is_ready();
-            Some(if is_played {
-                let me = PlayedUnit::new(UnitId(index), &scene.units[index]);
-                mind.think(engine, &scene, me)
-            } else {
-                Ok(UnitCommand::default())
+        // Keep results in unit order but don't schedule the player, arrivals
+        // or defeated units. An idle AI still supplies its neutral command.
+        let mut decisions: Vec<_> = minds
+            .iter()
+            .map(|mind| mind.as_ref().map(|_| Ok(UnitCommand::default())))
+            .collect();
+        let mut thinkers: smallvec::SmallVec<[_; 8]> = minds
+            .iter_mut()
+            .zip(&mut decisions)
+            .enumerate()
+            .filter_map(|(index, (mind, slot))| {
+                let mind = mind.as_mut()?;
+                (everyone_plays && scene.units[index].is_ready()).then_some((index, mind, slot))
             })
+            .collect();
+        self.threads.decide(&mut thinkers, |(index, mind, slot)| {
+            decision(true);
+            let me = PlayedUnit::new(UnitId(*index), &scene.units[*index]);
+            **slot = Some(mind.think(engine, &scene, me));
+            decision(false);
         });
+        drop(thinkers);
         // A script that keeps the scene keeps a copy of it.
         let scene = Arc::unwrap_or_clone(scene);
         self.units = scene.units;

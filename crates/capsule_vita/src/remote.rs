@@ -9,6 +9,7 @@ unsafe extern "C" {
     fn capsule_trace_start();
     fn capsule_trace_step(section: i32, units: i32);
     fn capsule_trace_graphics(values: *const u32);
+    fn capsule_trace_jobs(values: *const u32);
     fn capsule_trace_slow(values: *const u64);
     fn capsule_trace_sample(phases: *const u64, ticks: u64, stationary: i32, steering: i32, frozen: i32);
     fn capsule_trace_save() -> i32;
@@ -85,6 +86,7 @@ impl Trace {
         let phases = delta.phases();
         // The profiler immediately reads all four phase totals.
         unsafe {
+            capsule_trace_jobs(frame.decisions.as_ptr());
             capsule_trace_sample(
                 phases.as_ptr(),
                 delta.ticks,

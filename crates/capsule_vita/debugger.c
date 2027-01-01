@@ -142,6 +142,26 @@ static uint64_t start;
 static struct vp_zone_scope zone;
 static int capturing, in_zone;
 
+// Keep worker diagnostics beside the profiler: the frame ring already
+// holds 32,400 events at 60 Hz. Only the display thread touches this table.
+// Columns: decisions, workers, busiest worker us, time before/after jobs
+// in the AI phase, and display thread preemptions during Draw (or UINT32_MAX).
+enum { JOB_FRAMES = 1216 };
+static volatile uint32_t job_stats[JOB_FRAMES][6];
+static uint32_t job_frame, draw_preemptions;
+
+static uint32_t preemptions(void) {
+    SceKernelThreadInfo info = { .size = sizeof(info) };
+    if (sceKernelGetThreadInfo(sceKernelGetThreadId(), &info) < 0) return UINT32_MAX;
+    return info.threadPreemptCount;
+}
+
+void capsule_trace_jobs(const uint32_t *values) {
+    if (capturing != 1 || job_frame >= JOB_FRAMES) return;
+    for (unsigned i = 0; i < 5; ++i) job_stats[job_frame][i] = values[i];
+    job_stats[job_frame][5] = UINT32_MAX;
+}
+
 // This short history survives both the 20-second profiler window and
 // subsequent fights. Only the display thread writes it. Read when paused.
 static volatile uint64_t slow_frames[32][9];
@@ -167,6 +187,7 @@ void capsule_trace_start(void) {
     }
     if (vp_name_dictionary_seal(&names) != VP_RESULT_OK) goto fail;
     start = sceKernelGetProcessTimeWide();
+    job_frame = 0;
     capturing = 1;
     return;
 fail:
@@ -176,6 +197,17 @@ fail:
 
 void capsule_trace_step(int section, int active) {
     if (capturing != 1) return;
+    // Sample every eighth frame so the status calls don't dominate a
+    // short draw. runClocks has no verified time unit on this target.
+    if (job_frame < JOB_FRAMES && job_frame % 8 == 0) {
+        if (section == DRAW) draw_preemptions = preemptions();
+        if (section == PRESENT && draw_preemptions != UINT32_MAX) {
+            uint32_t after = preemptions();
+            if (after != UINT32_MAX)
+                job_stats[job_frame][5] = after - draw_preemptions;
+        }
+    }
+    if (section == FRAME && in_zone) ++job_frame;
     if (in_zone) vp_zone_end(&profiler,&zone);
     in_zone = 0;
     if (section == WAIT) {

@@ -156,6 +156,102 @@ pub fn micros() -> u64 {
     }
 }
 
+// The observer is empty in ordinary builds. Debug workers have separate
+// cache lines and only write their own slot. The simulation reads after
+// the Rayon join; elapsed time includes any preemption inside each job.
+#[cfg(any(vita_debugger, test))]
+mod jobs {
+    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+
+    #[derive(Default)]
+    #[repr(align(64))]
+    struct Worker {
+        count: AtomicU32,
+        first: AtomicU32,
+        start: AtomicU32,
+        last: AtomicU32,
+        work: AtomicU32,
+    }
+
+    #[derive(Default)]
+    pub struct Decisions {
+        workers: [Worker; 3],
+    }
+
+    impl Decisions {
+        pub fn mark(&self, entering: bool) {
+            let Some(worker) = rayon::current_thread_index().and_then(|i| self.workers.get(i)) else {
+                return;
+            };
+            worker.mark(entering, super::micros() as u32);
+        }
+
+        pub fn summary(&self, start: u64, end: u64) -> [u32; 5] {
+            let mut result = [0; 5];
+            for worker in &self.workers {
+                let count = worker.count.load(Relaxed);
+                if count == 0 {
+                    continue;
+                }
+                let head = worker.first.load(Relaxed).wrapping_sub(start as u32);
+                let tail = (end as u32).wrapping_sub(worker.last.load(Relaxed));
+                if result[0] == 0 || head < result[3] {
+                    result[3] = head;
+                }
+                if result[0] == 0 || tail < result[4] {
+                    result[4] = tail;
+                }
+                result[0] += count;
+                result[1] += 1;
+                result[2] = result[2].max(worker.work.load(Relaxed));
+            }
+            result
+        }
+    }
+
+    impl Worker {
+        fn mark(&self, entering: bool, now: u32) {
+            if entering {
+                if self.count.load(Relaxed) == 0 {
+                    self.first.store(now, Relaxed);
+                }
+                self.start.store(now, Relaxed);
+            } else {
+                let elapsed = now.wrapping_sub(self.start.load(Relaxed));
+                self.last.store(now, Relaxed);
+                self.work.store(self.work.load(Relaxed) + elapsed, Relaxed);
+                self.count.store(self.count.load(Relaxed) + 1, Relaxed);
+            }
+        }
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn overlapping_jobs_use_elapsed_time_per_worker_across_wrap() {
+        let jobs = Decisions::default();
+        let base = u64::from(u32::MAX) - 10;
+        assert_eq!(jobs.summary(base, base + 50), [0; 5]);
+        for (id, begin, end) in [(0, 2, 15), (1, 4, 35), (0, 18, 42)] {
+            jobs.workers[id].mark(true, (base + begin) as u32);
+            jobs.workers[id].mark(false, (base + end) as u32);
+        }
+        assert_eq!(jobs.summary(base, base + 50), [3, 2, 37, 2, 8]);
+        let actual = Decisions::default();
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(1)
+            .build()
+            .unwrap()
+            .install(|| {
+                actual.mark(true);
+                actual.mark(false);
+            });
+        assert_eq!(&actual.summary(0, super::micros())[..2], &[1, 1]);
+    }
+}
+
+#[cfg(vita_debugger)]
+pub use jobs::Decisions;
+
 #[derive(Default, Clone, Copy)]
 pub struct Simulation {
     pub ticks: u64,

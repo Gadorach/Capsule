@@ -43,6 +43,8 @@ pub struct Frame {
     pub shots: usize,
     #[cfg(vita_debugger)]
     pub hits: usize,
+    #[cfg(vita_debugger)]
+    pub decisions: [u32; 5],
     pub visuals: Visuals,
     pub outcome: Option<BattleOutcome>,
     pub timing: Simulation,
@@ -123,6 +125,7 @@ impl Frame {
         #[cfg(vita_debugger)]
         {
             self.hits = battle.hits().len();
+            self.decisions = scene.decisions;
         }
         self.visuals
             .capture(battle, self.eye, self.focus, self.timing.ticks, history);
@@ -239,11 +242,15 @@ impl Exchange {
             };
             if let Some(parallel) = reset {
                 scene.battle.forget_presses();
-                scene.battle.set_threads(if parallel {
-                    UnitThreads::Several
-                } else {
-                    UnitThreads::One
-                });
+                scene
+                    .battle
+                    .set_threads(if parallel && rayon::current_num_threads() == 3 {
+                        UnitThreads::PairedAi
+                    } else if parallel {
+                        UnitThreads::Several
+                    } else {
+                        UnitThreads::One
+                    });
                 next = micros() * 60;
             }
             let started = micros();
