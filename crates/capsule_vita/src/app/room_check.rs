@@ -12,12 +12,12 @@ pub(super) fn run(game: &mut Game, ui: &mut Ui, pad: &mut Pad) -> Result<bool> {
         "Local room: opening {}",
         game.library.assets.disc().image.game_id()
     );
-    let shelf = room::shelf(game)?;
     let (plan, deployment) = room::plan(game)?;
-    let scene = game.deploy(plan, deployment, true)?;
+    let mut scene = game.deploy(plan, deployment, true)?;
+    let mut world = World::spectator(&mut scene, &game.library)?;
+    let shelf = room::shelf(game, |panel| world.bake_panel(panel))?;
     let mut duel = Duel::open(&shelf, scene, 0, SEED, room::arguments()?)?;
     let mut pair = room::local::Pair::new()?;
-    let mut world = World::new(&mut duel.scene, &game.library)?;
     let mut frame = Frame::default();
     let mut history = Default::default();
     let mut checks = Vec::new();

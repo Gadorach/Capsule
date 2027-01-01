@@ -60,7 +60,10 @@ pub fn plan(game: &Game) -> Result<(capsule_content::definition::battle::BattleP
 
 /// A v3 cache has the shared scripts and free tables. Reconstruct just the
 /// layer the battle overlay reads, using the same inheritance as desktop.
-pub fn shelf(game: &mut Game) -> Result<SceneShelf> {
+pub fn shelf(
+    game: &mut Game,
+    bake: impl FnOnce(&mut capsule_model::scene::SceneFile) -> Result<()>,
+) -> Result<SceneShelf> {
     let key = DefinitionKey {
         kind: DefinitionKind::Screen,
         id: SCREEN.parse()?,
@@ -115,10 +118,19 @@ pub fn shelf(game: &mut Game) -> Result<SceneShelf> {
         lib.tables = tables;
         lib.screens.insert(key.id, definition);
     }
-    Ok(SceneShelf::keeping(
-        game.library.clone(),
-        NonZeroUsize::new(8 << 20).unwrap(),
-    ))
+    // The 18 MB single-view panel exceeds the shelf budget. An uncached
+    // scene would leave a separate decoded copy in every script actor.
+    crate::game::check_memory()?;
+    let definition = &game.library.screens[&SCREEN.parse()?];
+    let asset = definition
+        .scenes
+        .get("panel_one")
+        .context("Missing single-view panel")?;
+    let mut panel = game.library.model(asset)?;
+    bake(&mut panel)?;
+    let shelf = SceneShelf::keeping(game.library.clone(), NonZeroUsize::new(8 << 20).unwrap());
+    shelf.keep_animation(asset.clone(), panel);
+    Ok(shelf)
 }
 
 /// The cache normally keeps neither the editor layers nor screen scenes.
@@ -361,7 +373,7 @@ pub fn arguments() -> Result<Map> {
 
 #[cfg(not(target_os = "vita"))]
 pub fn check(mut game: Game) -> Result<()> {
-    let shelf = shelf(&mut game)?;
+    let shelf = shelf(&mut game, |_| Ok(()))?;
     let (plan, deployment) = plan(&game)?;
     let scene = game.deploy(plan, deployment, true)?;
     let mut duel = Duel::open(&shelf, scene, 0, SEED, arguments()?)?;

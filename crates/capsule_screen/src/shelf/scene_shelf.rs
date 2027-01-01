@@ -123,6 +123,16 @@ impl SceneShelf {
         Ok(Some(scene))
     }
 
+    /// Keeps the timing, joints and lights of a panel already drawn by a
+    /// separate renderer. Use only on a fresh shelf for scripts that never
+    /// draw, repaint or extract pictures from this scene.
+    pub fn keep_animation(&self, asset: AssetReference, mut scene: SceneFile) {
+        scene.model.meshes = Vec::new();
+        scene.model.textures = Vec::new();
+        scene.model.materials = Vec::new();
+        self.keep(SceneKey::File(asset), scene);
+    }
+
     /// Reads a scene, once.
     ///
     /// # Errors

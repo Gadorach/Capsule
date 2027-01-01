@@ -297,6 +297,10 @@ impl Hud {
         crate::game::check_memory()?;
         let key = AssetReference::whole("ckpt00_mdl.arc".to_owned().try_into()?);
         let mut scene = lib.model::<SceneFile>(&key)?;
+        Self::bake(&mut scene)
+    }
+
+    pub fn bake(scene: &mut SceneFile) -> anyhow::Result<Self> {
         anyhow::ensure!(scene.pieces.len() > 110, "Incomplete single-view battle panel");
         let ambient = scene
             .model
@@ -369,7 +373,7 @@ impl Hud {
             if !parts.is_empty() {
                 for frame in 0..=last {
                     variants.push(effects::bake(
-                        &scene,
+                        scene,
                         &meshes,
                         &mut upload,
                         Some(id),
@@ -399,7 +403,7 @@ impl Hud {
             ambient,
             light,
             shapes,
-            pause_places: pause_places(&scene),
+            pause_places: pause_places(scene),
             arrow_sizes,
             batches: Vec::new(),
             used: 0,

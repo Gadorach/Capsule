@@ -170,7 +170,20 @@ fn two_players_wait_and_compare_scripted_and_native_battles() -> Result<()> {
     lengths.give(Arc::get_mut(&mut game.library).unwrap());
     lengths.give(&mut desktop);
     let full = SceneShelf::new(Arc::new(desktop));
-    let cached = room::shelf(&mut game)?;
+    let cached = room::shelf(&mut game, |_| Ok(()))?;
+    let panel = &cached
+        .library()
+        .screens
+        .values()
+        .next()
+        .context("Battle screen")?
+        .scenes["panel_one"];
+    let animation = cached.scene(panel)?;
+    assert!(animation.model.meshes.is_empty() && animation.model.textures.is_empty());
+    let original = cached.library().model::<capsule_model::scene::SceneFile>(panel)?;
+    assert_eq!(animation.pieces, original.pieces);
+    assert_eq!(animation.model.lights, original.model.lights);
+    drop(original);
     let seed = room::SEED;
     let (plan, deployment) = room::plan(&game)?;
     let opening = room::arguments()?;
@@ -260,6 +273,7 @@ fn two_players_wait_and_compare_scripted_and_native_battles() -> Result<()> {
         assert_eq!(duel.advances, room::TICKS - 45);
         assert!(duel.speaking > 0, "The room did not exercise voice timing");
     }
+    assert!(Arc::ptr_eq(&animation, &cached.scene(panel)?));
     if let Some(path) = output {
         // One synthetic match, no save data or media. Never overwrite a
         // file named by the environment.

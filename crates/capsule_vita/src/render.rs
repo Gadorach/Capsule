@@ -516,6 +516,12 @@ impl World {
         Ok(world)
     }
 
+    #[cfg(any(vita_debugger, feature = "preview"))]
+    pub fn bake_panel(&mut self, panel: &mut capsule_model::scene::SceneFile) -> anyhow::Result<()> {
+        self.hud = Some(hud::Hud::bake(panel)?);
+        Ok(())
+    }
+
     /// A watched title battle uses the same stage and effects, without the
     /// player's instruments and their texture allocations.
     pub fn spectator(scene: &mut Match, lib: &ContentLibrary) -> anyhow::Result<Self> {
