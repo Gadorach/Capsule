@@ -122,6 +122,13 @@ impl Projectile {
         self.conduct.sees_units()
     }
 
+    // Both exits from the stock laid phase require a call. Its tick only
+    // reads its owner's joint, the wire and the floor. An earlier projectile
+    // of this owner can change the call list, so keep the full snapshot then.
+    pub(in crate::battle) fn waits_for_call(&self) -> bool {
+        self.conduct.waits_for_call()
+    }
+
     /// Lets it see the units as long as it acts.
     pub(in crate::battle) fn look_around(&mut self, around: Arc<Surroundings>) {
         self.dealings.look_around(around);

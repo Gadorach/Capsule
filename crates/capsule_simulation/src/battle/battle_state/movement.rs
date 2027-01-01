@@ -188,31 +188,46 @@ impl Battle {
     /// Moves what has been shot, and gives the pairs of units that some of it pulls to one another.
     pub(super) fn move_projectiles(&mut self) -> Result<Vec<[UnitId; 2]>, BattleError> {
         self.fade_afterglows();
-        let mut moved = Vec::with_capacity(self.projectiles.len());
         let mut shoves = Vec::new();
         let mut pulled = Vec::new();
-        let scene = self.shot_scene(self.projectiles.iter().any(Projectile::sees_units));
+        let sees_units = self.projectiles.iter().enumerate().any(|(i, shot)| {
+            if !shot.sees_units() {
+                return false;
+            }
+            !self.rules.engine.native_updates
+                || !shot.waits_for_call()
+                || !self.units[shot.owner.0].state().calls.is_empty()
+                || self.projectiles[..i]
+                    .iter()
+                    .any(|earlier| earlier.owner == shot.owner)
+        });
+        let scene = self.shot_scene(sees_units);
         let targets = self
             .projectiles
             .iter()
             .map(|projectile| self.followed(projectile));
-        let targets: Vec<_> = targets.collect();
-        for (mut projectile, target) in std::mem::take(&mut self.projectiles).into_iter().zip(targets) {
-            if let Some(host) = projectile.host() {
-                projectile.follow_host(self.units[host.0].as_host(host, projectile.team()));
-            }
-            if self.units[projectile.owner.0].is_still {
-                projectile.settle();
-                moved.push(projectile);
-                continue;
-            }
-            let mut projectile = self.move_shot(projectile, target, &scene)?;
-            let given = projectile.look_away();
-            pulled.extend(projectile.pulled_pair(&given));
-            shoves.extend(given);
-            moved.push(projectile);
-        }
-        self.projectiles = moved;
+        let targets: smallvec::SmallVec<[_; 8]> = targets.collect();
+        // Resolve all targets before moving the first projectile. Map the
+        // owned vector in order so the collector can reuse its allocation.
+        let mut targets = targets.into_iter();
+        let moved = std::mem::take(&mut self.projectiles)
+            .into_iter()
+            .map(|mut projectile| {
+                let target = targets.next().expect("one target per projectile");
+                if let Some(host) = projectile.host() {
+                    projectile.follow_host(self.units[host.0].as_host(host, projectile.team()));
+                }
+                if self.units[projectile.owner.0].is_still {
+                    projectile.settle();
+                    return Ok(projectile);
+                }
+                let mut projectile = self.move_shot(projectile, target, &scene)?;
+                let given = projectile.look_away();
+                pulled.extend(projectile.pulled_pair(&given));
+                shoves.extend(given);
+                Ok(projectile)
+            });
+        self.projectiles = moved.collect::<Result<_, BattleError>>()?;
         for shove in shoves {
             self.units[shove.unit.0].take_shove(&shove);
         }
@@ -226,6 +241,15 @@ impl Battle {
     ///
     /// What can stand on something is set down on it first, then once more if something pushes it.
     pub(super) fn separate_shots(&mut self) {
+        // Ordinary bullets have swept hits but nothing to stand on or
+        // push apart. Still release passengers when their platform vanished.
+        if !self.projectiles.iter().any(Projectile::needs_separation) {
+            for shot in &mut self.projectiles {
+                shot.wall_push = Vec3::ZERO;
+            }
+            follow_shots(&mut self.units, &self.projectiles);
+            return;
+        }
         self.set_shots_down(None);
         let placed: Vec<_> = self.projectiles.iter().map(|shot| shot.position).collect();
         let crowd = Crowd {

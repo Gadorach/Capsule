@@ -99,6 +99,9 @@ impl Crowd<'_> {
     ///
     /// What the body stands on does not push it.
     fn clear_parts(&self, parts: &mut [ConvexVolume], ride: Option<Ride>, mut move_body: impl FnMut(Vec3)) {
+        if parts.is_empty() {
+            return;
+        }
         let solids = self.arena.standing().iter();
         for solid in solids.flat_map(|solid| {
             let ride = ride.filter(|ride| ride.carrier == CarrierId::Solid(solid.number));

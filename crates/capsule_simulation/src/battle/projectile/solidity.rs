@@ -61,9 +61,11 @@ impl Projectile {
 
     /// The parts the units can stand on, if it has any.
     pub(in crate::battle) fn carrier(&self) -> Option<Carrier> {
+        let mut solids = self.solids().filter(|solid| solid.carries).peekable();
+        solids.peek()?;
         let (before, now) = self.passage();
         let (scale_before, scale) = self.hit_scales();
-        let platforms = self.solids().filter(|solid| solid.carries).map(|solid| {
+        let platforms = solids.map(|solid| {
             [(before, scale_before), (now, scale)]
                 .map(|(place, scale)| StandingPlatform::new(&solid.volume, &place, scale))
         });
@@ -96,12 +98,21 @@ impl Projectile {
     }
 
     fn volumes(&self, is_wanted: impl Fn(&SwingSolid) -> bool) -> Vec<ConvexVolume> {
+        let mut solids = self.solids().filter(|solid| is_wanted(solid)).peekable();
+        if solids.peek().is_none() {
+            return Vec::new();
+        }
         let place = self.placement();
         let (_, scale) = self.hit_scales();
-        let solids = self.solids().filter(|solid| is_wanted(solid));
         solids
             .map(|solid| ConvexVolume::new(&solid.volume, &place, scale))
             .collect()
+    }
+
+    /// Only these solids participate in the separate-shot pass. Hit
+    /// volumes, shields, trails and riders have independent passes.
+    pub(in crate::battle) fn needs_separation(&self) -> bool {
+        self.solids().any(|s| s.stands || s.pushes || s.is_kept_out)
     }
 
     /// What is solid for now.

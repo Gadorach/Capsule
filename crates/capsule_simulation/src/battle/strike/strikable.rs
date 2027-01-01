@@ -142,16 +142,20 @@ impl Strikable {
         projectile: &'a Projectile,
         owner: &'a BattleUnit,
     ) -> impl Iterator<Item = Self> + 'a {
-        let place = projectile.placement();
-        let (_, scale) = projectile.hit_scales();
-        let covers_owner = projectile
-            .definition()
-            .is_some_and(|definition| definition.covers_owner);
+        let mut geometry = None;
         let shells = projectile
             .swing
             .shells(projectile.profile.swing(&projectile.swing.name));
         let shells = shells.filter(|shell| !shell.is_untouchable && projectile.can_be_struck());
         shells.map(move |shell| {
+            // A projectile without a hittable shell needs no pose here.
+            let (place, scale, covers_owner) = *geometry.get_or_insert_with(|| {
+                (
+                    projectile.placement(),
+                    projectile.hit_scales().1,
+                    projectile.definition().is_some_and(|d| d.covers_owner),
+                )
+            });
             let strike = projectile.profile.borg.strikes.get(&shell.hit.strike);
             Self {
                 struck: Struck::Thing(projectile.number),

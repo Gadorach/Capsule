@@ -38,6 +38,7 @@ pub(crate) use script_unit::ScriptUnit;
 pub use session_digest::SessionDigest;
 pub(crate) use stage::{Stage, register_crossing};
 pub(crate) use state_value::write_map;
+pub(crate) use tracks::track;
 pub(crate) use unit_scope::UnitScope;
 pub(crate) use unit_updates::UnitUpdates;
 pub(crate) use vectors::given_vector;

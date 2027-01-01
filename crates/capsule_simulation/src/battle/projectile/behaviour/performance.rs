@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use rhai::ImmutableString;
 
+use super::compiled_phase::Stock;
 use super::{CompiledBehaviour, CompiledPhase};
 use crate::arena::Arena;
 use crate::battle::Projectile;
@@ -49,7 +50,11 @@ impl Performance<'_> {
             stage.follow_transitions(behaviour)?;
             fly(stage.scope.projectile_mut());
             stage.follow_transitions(behaviour)?;
-            if let Some(phase) = stage.phase(behaviour) {
+            if let Some(phase) = stage.phase(behaviour)
+                && !(stage.engine.native_updates
+                    && phase.stock == Some(Stock::Shown)
+                    && shown(stage.scope.projectile_mut()).is_some())
+            {
                 phase.tick.apply(stage.engine, stage.scope)?;
             }
             let projectile = stage.scope.projectile_mut();
@@ -111,12 +116,33 @@ impl Performance<'_> {
     }
 
     fn way_out(&mut self, phase: &CompiledPhase) -> Result<Option<ImmutableString>, ScriptError> {
+        if self.engine.native_updates && self.stays(phase) == Some(true) {
+            return Ok(None);
+        }
         for transition in &phase.transitions {
             if transition.when.is_true(self.engine, self.scope)? {
                 return Ok(Some(transition.to.clone()));
             }
         }
         Ok(None)
+    }
+
+    // Reject only a closed transition. In particular, never skip either
+    // of the two transition checks when a wire has actually been called.
+    fn stays(&self, phase: &CompiledPhase) -> Option<bool> {
+        let shot = self.scope.projectile();
+        Some(match phase.stock? {
+            Stock::Wire => !shot.is_called,
+            Stock::Shown => {
+                let extra = shot.extra.as_map_ref().ok()?;
+                rhai::INT::from(shot.conduct.ticks) <= extra.get("ticks")?.as_int().ok()?
+            }
+            Stock::Keeper => {
+                let extra = shot.extra.as_map_ref().ok()?;
+                let name = extra.get("keeper")?.as_immutable_string_ref().ok()?;
+                self.scope.unit().launched.contains(&name)
+            }
+        })
     }
 
     fn enter(&mut self, behaviour: &CompiledBehaviour, name: ImmutableString) -> Result<(), ScriptError> {
@@ -130,4 +156,19 @@ impl Performance<'_> {
         projectile.conduct.ticks = 0;
         phase.enter.apply(self.engine, self.scope)
     }
+}
+
+// Read the two presentation tracks by reference. Leave malformed tracks
+// to the original assignments, including their errors and write order.
+fn shown(shot: &mut Projectile) -> Option<()> {
+    let extra = shot.extra.as_map_ref().ok()?;
+    let sample = |key: &str| {
+        let keys = extra.get(key)?.as_array_ref().ok()?;
+        crate::script::track(&keys, shot.conduct.ticks as f32).ok()
+    };
+    let stretch = crate::script::given_vector(sample("sizes")?).ok()?;
+    let opacity = capsule_script::convert::number(&sample("opacities")?).ok()?;
+    shot.look.stretch = stretch;
+    shot.look.opacity = opacity.clamp(0., 1.);
+    Some(())
 }

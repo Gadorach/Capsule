@@ -13,14 +13,18 @@ pub(super) fn register(engine: &mut Engine) {
 }
 
 /// Value at a moment between those of a list, the first and the last ones going on before and after it.
-fn track(keys: &[Dynamic], moment: FLOAT) -> Result<Dynamic, Box<EvalAltResult>> {
-    let keys: Vec<_> = keys
-        .iter()
-        .map(key)
-        .collect::<Option<_>>()
-        .ok_or_else(unreadable)?;
-    let is_vector = keys.first().is_some_and(|key| key.is_vector);
-    let moments: Vec<_> = keys.iter().map(|key| key.numbers).collect();
+pub(crate) fn track(keys: &[Dynamic], moment: FLOAT) -> Result<Dynamic, Box<EvalAltResult>> {
+    // Shot sizes and opacity tracks are sampled every frame. Decode short
+    // tracks on the stack, retaining the first key's result type.
+    let mut moments = smallvec::SmallVec::<[[FLOAT; 4]; 8]>::new();
+    let mut is_vector = false;
+    for value in keys {
+        let k = key(value).ok_or_else(unreadable)?;
+        if moments.is_empty() {
+            is_vector = k.is_vector;
+        }
+        moments.push(k.numbers);
+    }
     let [_, x, y, z] = numbers_at(&moments, moment).ok_or_else(unreadable)?;
     Ok(if is_vector {
         Dynamic::from(Vec3::new(x, y, z))
@@ -37,14 +41,18 @@ struct Key {
 
 fn key(key: &Dynamic) -> Option<Key> {
     let numbers = key.read_lock::<Array>()?;
-    let numbers: Vec<_> = numbers.iter().map(number).collect::<Result<_, _>>().ok()?;
-    match numbers[..] {
+    match numbers.as_slice() {
         [moment, value] => Some(Key {
-            numbers: [moment, value, 0.0, 0.0],
+            numbers: [number(moment).ok()?, number(value).ok()?, 0.0, 0.0],
             is_vector: false,
         }),
         [moment, x, y, z] => Some(Key {
-            numbers: [moment, x, y, z],
+            numbers: [
+                number(moment).ok()?,
+                number(x).ok()?,
+                number(y).ok()?,
+                number(z).ok()?,
+            ],
             is_vector: true,
         }),
         _ => None,

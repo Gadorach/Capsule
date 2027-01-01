@@ -34,6 +34,11 @@ impl fmt::Debug for Conduct {
 }
 
 impl Conduct {
+    pub(in crate::battle::projectile) fn waits_for_call(&self) -> bool {
+        self.current()
+            .is_some_and(|p| p.stock == Some(super::compiled_phase::Stock::Wire))
+    }
+
     /// The start of a behaviour.
     pub(in crate::battle::projectile) fn new(behaviour: Option<Arc<CompiledBehaviour>>) -> Self {
         Self {

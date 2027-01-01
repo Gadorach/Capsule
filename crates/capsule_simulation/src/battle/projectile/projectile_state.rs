@@ -699,8 +699,11 @@ fn extra(profile: &UnitProfile, name: &str, own: Map) -> Dynamic {
         projectile.get(EXTRA).cloned()
     };
     let written = written().unwrap_or_else(|| Map::new().into());
+    if own.is_empty() {
+        return written;
+    }
     match written.clone().try_cast::<Map>() {
-        Some(mut values) if !own.is_empty() => {
+        Some(mut values) => {
             values.extend(own);
             values.into()
         }

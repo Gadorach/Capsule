@@ -5,9 +5,61 @@ use capsule_content::layer::DefinitionKey;
 use crate::action::CompiledTransition;
 use crate::script::{AssignmentList, AssignmentSource, AssignmentSubject, ScriptEngine, ScriptError};
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Stock {
+    Shown,
+    Keeper,
+    Wire,
+}
+
+impl Stock {
+    fn of(key: &DefinitionKey, name: &str, phase: &BehaviourPhase) -> Option<Self> {
+        use capsule_content::definition::behaviour::BehaviourDefinition;
+        let (kind, text) = match (key.id.as_str(), name) {
+            ("shown", "shows") => (
+                Self::Shown,
+                include_str!("../../../../../../content/definitions/behaviours/shown.toml"),
+            ),
+            ("kept_by_another", "stays") => (
+                Self::Keeper,
+                include_str!("../../../../../../content/definitions/behaviours/kept_by_another.toml"),
+            ),
+            ("laid_wire", "laid") => (
+                Self::Wire,
+                include_str!("../../../../../../content/definitions/behaviours/laid_wire.toml"),
+            ),
+            _ => return None,
+        };
+        let original: BehaviourDefinition = toml::from_str(text).ok()?;
+        (original.phases.get(name)? == phase).then_some(kind)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn an_edited_wire_must_keep_the_surrounding_units() {
+    use capsule_content::definition::{DefinitionKind, behaviour::BehaviourDefinition};
+    let key = DefinitionKey {
+        kind: DefinitionKind::Behaviour,
+        id: "laid_wire".parse().unwrap(),
+    };
+    let mut wire: BehaviourDefinition = toml::from_str(include_str!(
+        "../../../../../../content/definitions/behaviours/laid_wire.toml"
+    ))
+    .unwrap();
+    let phase = wire.phases.get_mut("laid").unwrap();
+    assert_eq!(Stock::of(&key, "laid", phase), Some(Stock::Wire));
+    phase
+        .tick
+        .0
+        .push(("own.others".into(), "projectile.units".into()));
+    assert_eq!(Stock::of(&key, "laid", phase), None);
+}
+
 /// Something a projectile does until a transition makes it do something else, ready to run.
 #[derive(Debug, Clone)]
 pub(super) struct CompiledPhase {
+    pub(super) stock: Option<Stock>,
     /// What does not end the projectile.
     pub(super) endures: Vec<EndCause>,
     /// Whether it does not hear what its unit calls.
@@ -51,6 +103,7 @@ impl CompiledPhase {
             .collect::<Result<_, _>>()?;
         CompiledTransition::sort(&mut transitions);
         Ok(Self {
+            stock: Stock::of(key, name, phase),
             endures: phase.endures.clone(),
             ignores_calls: phase.ignores_calls,
             is_pulled: phase.is_pulled,
