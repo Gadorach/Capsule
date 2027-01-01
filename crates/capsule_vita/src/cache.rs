@@ -48,16 +48,16 @@ pub struct Entry {
 
 pub struct Index {
     pub entries: BTreeMap<DefinitionId, Entry>,
-    file: File,
+    file: std::sync::Mutex<File>,
 }
 
 impl Index {
     pub fn borg(&self, id: &DefinitionId) -> Result<BorgDefinition> {
-        let mut file = &self.file;
+        let mut file = self.file.lock().unwrap_or_else(|e| e.into_inner());
         file.seek(SeekFrom::Start(
             self.entries.get(id).context("Missing form")?.offset,
         ))?;
-        Ok(rmp_serde::from_read(BufReader::new(file))?)
+        Ok(rmp_serde::from_read(BufReader::new(&mut *file))?)
     }
 }
 
@@ -135,7 +135,7 @@ macro_rules! battle_data {
                     restore_knockdown_protection(action, source)?;
                 }
             }
-            Ok((library, Index {entries, file}))
+            Ok((library, Index {entries, file:file.into()}))
         }
     };
 }

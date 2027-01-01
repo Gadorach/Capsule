@@ -404,6 +404,12 @@ void silhouette(float opacity, int cull) {
     }
 }
 
+// Reuse the constant-colour path for every surface of a warping actor.
+void warp_white(int enabled) {
+    silhouette(enabled ? 1.f : 0.f, 0);
+    if (enabled) glColor4f(1.f, 1.f, 1.f, 1.f);
+}
+
 static void select_texture(GLuint texture) {
     if (texture) {
         glEnable(GL_TEXTURE_2D);

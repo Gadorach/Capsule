@@ -94,11 +94,21 @@ impl Game {
         Self::from_data(library, index)
     }
 
+    #[cfg(not(target_os = "vita"))]
     pub fn from_data(library: ContentLibrary, index: crate::cache::Index) -> Result<Self> {
+        let rules = Self::compile(&library)?;
+        Self::assemble(library, index, rules)
+    }
+
+    pub fn compile(library: &ContentLibrary) -> Result<BattleRules> {
         checkpoint!("Compiling rules and AI scripts");
-        let mut rules = BattleRules::compile(&library, library.rules.keys().next().context("No rules")?)?;
+        let mut rules = BattleRules::compile(library, library.rules.keys().next().context("No rules")?)?;
         let optimized = rules.optimize_unit_updates();
         checkpoint!("Native unit updates={optimized}");
+        Ok(rules)
+    }
+
+    pub fn assemble(library: ContentLibrary, index: crate::cache::Index, rules: BattleRules) -> Result<Self> {
         let roster: Vec<_> = index
             .entries
             .iter()

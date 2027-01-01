@@ -268,6 +268,10 @@ impl Object {
     }
 
     fn with_textures(model: &Model, textures: &[Texture]) -> Self {
+        Self::assemble(model, |i| textures.get(i).map_or(0, |t| t.0))
+    }
+
+    fn assemble(model: &Model, texture_id: impl Fn(usize) -> u32) -> Self {
         let mut batches = Vec::new();
         for (index, mesh) in model.meshes.iter().enumerate() {
             let Some(mat) = model.materials.get(mesh.material) else {
@@ -277,7 +281,7 @@ impl Object {
                 .layers
                 .iter()
                 .find(|l| l.coordinates == TextureCoordinates::Surface);
-            let texture = layer.and_then(|l| textures.get(l.texture)).map_or(0, |t| t.0);
+            let texture = layer.map_or(0, |l| texture_id(l.texture));
             if mesh
                 .indices
                 .iter()

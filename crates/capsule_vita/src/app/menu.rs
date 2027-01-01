@@ -1,12 +1,13 @@
 use super::*;
 use crate::{
     audio::{Audio, Prepared},
-    render::screen::{ASPECT, Figure},
+    render::screen::{ASPECT, Figure, FigureData, FigureUpload},
 };
 use glam::{
     Affine3A, Mat4, Vec3,
     camera::rh::{proj::opengl, view},
 };
+use std::sync::mpsc;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Page {
@@ -46,6 +47,11 @@ pub(super) struct Menu {
     remote: crate::remote::Remote,
 }
 
+pub(super) type PreparedMenu = (desk::Desk, Prepared);
+pub(super) fn prepare(lib: &capsule_content::library::ContentLibrary) -> Result<PreparedMenu> {
+    Ok((desk::Desk::prepare(lib)?, Prepared::menu(lib)))
+}
+
 impl Menu {
     pub fn new(game: &Game) -> Self {
         Self {
@@ -66,9 +72,51 @@ impl Menu {
         }
     }
 
-    pub fn choose(&mut self, game: &Game, pad: &mut Pad, ui: &mut Ui, opening: bool) -> Result<bool> {
-        let mut desk = desk::Desk::load(game)?;
-        let mut audio = Prepared::load(&game.library, None).start();
+    pub fn choose(
+        &mut self,
+        game: &Game,
+        pad: &mut Pad,
+        ui: &mut Ui,
+        opening: bool,
+        prepared: Option<PreparedMenu>,
+    ) -> Result<bool> {
+        let prepared = match prepared {
+            Some(data) => data,
+            None => prepare(&game.library)?,
+        };
+        std::thread::scope(|scope| {
+            let (send, requests) = mpsc::channel();
+            let (results, receive) = mpsc::sync_channel(1);
+            let worker = std::thread::Builder::new()
+                .stack_size(4 * 1024 * 1024)
+                .spawn_scoped(scope, move || load_previews(game, requests, results));
+            if let Err(e) = worker {
+                checkpoint!("Model previews disabled: {e}");
+            }
+            let preview = Preview {
+                send,
+                receive,
+                index: None,
+                age: 0,
+                cache: Vec::new(),
+                upload: None,
+                failed: false,
+            };
+            self.navigate(game, pad, ui, opening, preview, prepared)
+        })
+    }
+
+    fn navigate(
+        &mut self,
+        game: &Game,
+        pad: &mut Pad,
+        ui: &mut Ui,
+        opening: bool,
+        mut preview: Preview,
+        (mut desk, prepared): PreparedMenu,
+    ) -> Result<bool> {
+        desk.upload();
+        let mut audio = prepared.start(&game.library);
         audio.levels(self.music, self.effects);
         if opening {
             if !desk.opening(game, ui, pad, &mut audio)? {
@@ -79,10 +127,40 @@ impl Menu {
         }
         let mut camera = if opening { 400. } else { 449. };
         let mut speed = 0f32;
-        let mut preview = Preview::default();
         let mut repeat = Repeat::default();
         let mut age = 0u32;
         let mut idle = 0u32;
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("replay") {
+            if !desk.opening(game, ui, pad, &mut audio)? {
+                return Ok(false);
+            }
+            // Simulate a fast scroll, then settle on one borg and return
+            // to it after previewing another. GL stays on this thread.
+            for tick in 0..120 {
+                self.choice.player = (tick / 8) % game.roster.len();
+                ui.begin();
+                desk.show(449., None)?;
+                self.draw(game, Page::Versus, &mut preview, ui)?;
+                ui.finish();
+            }
+            for i in [0, 1, 0] {
+                self.choice.player = i;
+                for tick in 0..600 {
+                    ui.begin();
+                    desk.show(449., None)?;
+                    self.draw(game, Page::Versus, &mut preview, ui)?;
+                    ui.finish();
+                    if preview.ready() {
+                        ensure!(!preview.failed, "Preview failed");
+                        checkpoint!("Preview {i} ready after {tick} frames");
+                        break;
+                    }
+                }
+                ensure!(preview.ready(), "Preview did not settle");
+            }
+            return Ok(false);
+        }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("pages") {
             for (i, page) in GEARS.into_iter().enumerate() {
@@ -90,12 +168,14 @@ impl Menu {
                 desk.show(449., Some(i))?;
                 screenshot(ui, &format!("gear-{i}.ppm"))?;
                 ui.finish();
-                for tick in 0..12 {
+                for tick in 0..600 {
                     ui.begin();
                     desk.show(if page == Page::Options { 589. } else { 449. }, None)?;
                     self.draw(game, page, &mut preview, ui)?;
-                    if tick == 11 {
+                    if tick >= 11 && (preview.ready() || matches!(page, Page::Trade | Page::Options)) {
                         screenshot(ui, &format!("page-{i}.ppm"))?;
+                        ui.finish();
+                        break;
                     }
                     ui.finish();
                 }
@@ -137,7 +217,7 @@ impl Menu {
                     } else {
                         CROSS
                     }
-                } else if age > 18 {
+                } else if age > 18 && (preview.ready() || age > 600) {
                     CROSS
                 } else {
                     0
@@ -164,7 +244,7 @@ impl Menu {
                 if buttons & CIRCLE != 0 {
                     audio.sound(123);
                     self.page = None;
-                    preview = Preview::default();
+                    preview.hide();
                     self.cleared = false;
                     idle = 0;
                 } else {
@@ -208,7 +288,7 @@ impl Menu {
                                 self.page = None;
                             }
                         }
-                        preview = Preview::default();
+                        preview.hide();
                     }
                 }
             } else {
@@ -423,7 +503,7 @@ impl Menu {
             _ => unreachable!(),
         }
         if let Some(index) = model {
-            preview.show(game, index, ui)?;
+            preview.show(index, ui)?;
             ui.centred(
                 205.,
                 408.,
@@ -556,27 +636,84 @@ impl Repeat {
     }
 }
 
-#[derive(Default)]
+// Decode only the newest settled selection. The worker never touches GL
+// or holds the menu lock. Both endpoints close before the scope joins.
+fn load_previews(
+    game: &Game,
+    requests: mpsc::Receiver<Option<usize>>,
+    results: mpsc::SyncSender<(usize, Result<FigureData>)>,
+) {
+    while let Ok(mut request) = requests.recv() {
+        loop {
+            match requests.try_recv() {
+                Ok(new) => request = new,
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => return,
+            }
+        }
+        let Some(i) = request else { continue };
+        let data =
+            crate::game::check_memory().and_then(|_| FigureData::load(game, game.roster[i].as_str(), false));
+        if results.send((i, data)).is_err() {
+            return;
+        }
+    }
+}
+
 struct Preview {
     index: Option<usize>,
-    figure: Option<Figure>,
+    send: mpsc::Sender<Option<usize>>,
+    receive: mpsc::Receiver<(usize, Result<FigureData>)>,
+    cache: Vec<(usize, Figure)>,
+    upload: Option<FigureUpload>,
     age: u32,
+    failed: bool,
 }
 impl Preview {
-    fn show(&mut self, game: &Game, index: usize, ui: &mut Ui) -> Result<()> {
+    fn hide(&mut self) {
+        self.index = None;
+        self.upload = None;
+        let _ = self.send.send(None);
+    }
+    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+    fn ready(&self) -> bool {
+        self.failed || self.cache.last().is_some_and(|(id, _)| Some(*id) == self.index)
+    }
+    fn show(&mut self, index: usize, ui: &mut Ui) -> Result<()> {
         if self.index != Some(index) {
+            self.hide();
             self.index = Some(index);
-            self.figure = None;
             self.age = 0;
+            self.failed = false;
+            if let Some(i) = self.cache.iter().position(|(id, _)| *id == index) {
+                let cached = self.cache.remove(i);
+                self.cache.push(cached);
+            }
         }
         self.age = self.age.wrapping_add(1);
-        // Let paging settle before reading another model from the card.
-        if self.age == 7 {
-            self.figure = Figure::load(game, game.roster[index].as_str())
-                .map_err(|e| checkpoint!("Model preview skipped: {e:#}"))
-                .ok();
+        let cached = self.cache.last().is_some_and(|(id, _)| *id == index);
+        if self.age == 7 && !cached && self.upload.is_none() {
+            self.failed = self.send.send(Some(index)).is_err();
         }
-        if let Some(f) = &mut self.figure {
+        while let Ok((id, result)) = self.receive.try_recv() {
+            if id == index && !cached && self.upload.is_none() {
+                match result {
+                    Ok(data) => self.upload = Some(data.upload()),
+                    Err(e) => {
+                        self.failed = true;
+                        checkpoint!("Preview {id} skipped: {e:#}");
+                    }
+                }
+            }
+        }
+        if self.upload.as_mut().is_some_and(FigureUpload::step) {
+            let figure = self.upload.take().unwrap().finish();
+            if self.cache.len() >= 3 {
+                self.cache.remove(0);
+            }
+            self.cache.push((index, figure));
+        }
+        if let Some((_, f)) = self.cache.last_mut().filter(|(id, _)| *id == index) {
             let borg = &f.borg.unit().profile().borg;
             let centre = Vec3::Y * borg.body.height * 0.5;
             let angle = self.age as f32 * 0.013;
@@ -593,6 +730,9 @@ impl Preview {
             ui.centred(205., 369., 28., &format!("HP  {hp}     GF  {cost}"), WHITE);
             f.preview(projection * view::look_at_mat4(eye, centre, Vec3::Y));
             f.borg.advance(Affine3A::IDENTITY)?;
+        } else if !self.failed {
+            let dots = [".", "..", "..."][(self.age as usize / 12) % 3];
+            ui.centred(205., 231., 42., dots, WHITE);
         }
         Ok(())
     }

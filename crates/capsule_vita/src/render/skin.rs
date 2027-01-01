@@ -29,6 +29,17 @@ fn rigid_joint(mesh: &Mesh, joint_count: usize) -> Option<u16> {
 }
 
 impl Skin {
+    // The menu loader runs without a GL context. Rigid batches remain
+    // drawable from client memory until the display thread uploads them.
+    pub(super) fn for_display(batch: &mut Batch, mesh: &Mesh, count: usize) -> Self {
+        if batch.part == 0
+            && let Some(id) = rigid_joint(mesh, count)
+        {
+            return Self::Rigid(id);
+        }
+        Self::compact(batch, mesh)
+    }
+
     pub(super) fn prepare(batch: &mut Batch, mesh: &Mesh, joint_count: usize) -> Self {
         if batch.part == 0
             && let Some(id) = rigid_joint(mesh, joint_count)

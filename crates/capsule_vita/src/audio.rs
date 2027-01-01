@@ -10,6 +10,7 @@ use capsule_content::library::ContentLibrary;
 use capsule_simulation::battle::Battle;
 use capsule_simulation::unit::UnitSound;
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 enum Cue {
@@ -41,11 +42,18 @@ impl Cue {
     }
 }
 
-fn track(lib: &ContentLibrary, number: u32, share: f32) -> Option<Cue> {
+fn music_bytes(lib: &ContentLibrary, number: u32) -> Option<Arc<[u8]>> {
     let music = lib.musics.values().find(|m| m.number == Some(number.into()))?;
-    let bytes = lib.assets.read(&AssetReference::whole(music.file.clone())).ok()?;
+    lib.assets
+        .read(&AssetReference::whole(music.file.clone()))
+        .ok()
+        .map(Into::into)
+}
+
+fn track(lib: &ContentLibrary, number: u32, share: f32, bytes: Arc<[u8]>) -> Option<Cue> {
+    let music = lib.musics.values().find(|m| m.number == Some(number.into()))?;
     let stream = AdxStream::open(
-        bytes.into(),
+        bytes,
         music.repeats.map(|part| Repeat {
             start: part.start,
             end: part.end,
@@ -59,6 +67,8 @@ fn track(lib: &ContentLibrary, number: u32, share: f32) -> Option<Cue> {
 }
 
 pub struct Audio<'a> {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    tracks: HashMap<u32, Arc<[u8]>>,
     banks: HashMap<(AssetName, AssetName), SampleBank>,
     sounds: HashMap<SoundName, (usize, &'a SoundDefinition)>,
     #[cfg(target_os = "vita")]
@@ -67,22 +77,18 @@ pub struct Audio<'a> {
     mixer: SoundMixer,
 }
 
-pub struct Prepared<'a> {
+pub struct Prepared {
     banks: HashMap<(AssetName, AssetName), SampleBank>,
-    sounds: HashMap<SoundName, (usize, &'a SoundDefinition)>,
     mixer: SoundMixer,
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    tracks: HashMap<u32, Arc<[u8]>>,
 }
 
-impl<'a> Prepared<'a> {
-    pub fn load(lib: &'a ContentLibrary, music: Option<u32>) -> Self {
+impl Prepared {
+    pub fn load(lib: &ContentLibrary, music: Option<u32>) -> Self {
         let mut banks = HashMap::new();
-        let mut sounds = HashMap::new();
         let read = |name: &AssetName| lib.assets.read(&AssetReference::whole(name.clone())).ok();
-        for (i, (id, definition)) in lib.sounds.iter().enumerate() {
-            sounds.insert(SoundName::Named(id.to_string()), (i, definition));
-            if let Some(number) = definition.number {
-                sounds.insert(SoundName::Number(number), (i, definition));
-            }
+        for definition in lib.sounds.values() {
             for layer in &definition.layers {
                 let Some(bank) = &layer.bank else { continue };
                 let key = (layer.file.clone(), bank.file.clone());
@@ -96,17 +102,42 @@ impl<'a> Prepared<'a> {
             }
         }
         let mut mixer = SoundMixer::new(48000, false);
-        if let Some(cue) = music.and_then(|n| track(lib, n, 1.)) {
+        if let Some(cue) = music.and_then(|n| track(lib, n, 1., music_bytes(lib, n)?)) {
             cue.play(&mut mixer);
         }
-        Self { banks, sounds, mixer }
+        Self {
+            banks,
+            mixer,
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            tracks: Default::default(),
+        }
     }
 
-    pub fn start(self) -> Audio<'a> {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub fn menu(lib: &ContentLibrary) -> Self {
+        let mut prepared = Self::load(lib, None);
+        for n in [27, 29] {
+            if let Some(bytes) = music_bytes(lib, n) {
+                prepared.tracks.insert(n, bytes);
+            }
+        }
+        prepared
+    }
+
+    pub fn start(self, lib: &ContentLibrary) -> Audio<'_> {
+        let mut sounds = HashMap::new();
+        for (i, (id, definition)) in lib.sounds.iter().enumerate() {
+            sounds.insert(SoundName::Named(id.to_string()), (i, definition));
+            if let Some(number) = definition.number {
+                sounds.insert(SoundName::Number(number), (i, definition));
+            }
+        }
         checkpoint!("Loaded {} audio banks", self.banks.len());
         Audio {
             banks: self.banks,
-            sounds: self.sounds,
+            sounds,
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            tracks: self.tracks,
             #[cfg(target_os = "vita")]
             worker: output::Worker::start(self.mixer),
             #[cfg(not(target_os = "vita"))]
@@ -118,7 +149,7 @@ impl<'a> Prepared<'a> {
 impl<'a> Audio<'a> {
     #[cfg(not(target_os = "vita"))]
     pub fn new(lib: &'a ContentLibrary, music: Option<u32>) -> Self {
-        Prepared::load(lib, music).start()
+        Prepared::load(lib, music).start(lib)
     }
 
     fn send(&mut self, cue: Cue) {
@@ -132,7 +163,12 @@ impl<'a> Audio<'a> {
 
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub fn music(&mut self, lib: &ContentLibrary, number: u32, share: f32) {
-        if let Some(cue) = track(lib, number, share) {
+        let bytes = self
+            .tracks
+            .get(&number)
+            .cloned()
+            .or_else(|| music_bytes(lib, number));
+        if let Some(cue) = bytes.and_then(|bytes| track(lib, number, share, bytes)) {
             self.send(cue);
         }
     }

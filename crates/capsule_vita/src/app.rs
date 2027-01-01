@@ -267,7 +267,7 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             ui.finish();
         }
     }
-    let mut audio = audio.start();
+    let mut audio = audio.start(lib);
     audio.levels(menu.music, menu.effects);
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     if matches!(std::env::var("CAPSULE_CAPTURE").as_deref(), Ok("finish" | "loss")) {
@@ -675,16 +675,21 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
         let (library, index) = crate::cache::load(paths, cache)?;
         let logos = crate::render::screen::logos(&library)?;
         let mut skip = false;
-        // Keep the disc logos on screen while compiling the battle scripts.
-        let game = std::thread::scope(|scope| -> Result<Game> {
-            let worker = std::thread::Builder::new()
+        // The two independent jobs overlap the splash. No GL handles are
+        // created until both have handed their data to the display thread.
+        let (rules, prepared) = std::thread::scope(|scope| -> Result<_> {
+            let rules = std::thread::Builder::new()
                 .stack_size(4 * 1024 * 1024)
-                .spawn_scoped(scope, move || Game::from_data(library, index))?;
+                .spawn_scoped(scope, || Game::compile(&library))?;
+            let assets = std::thread::Builder::new()
+                .stack_size(4 * 1024 * 1024)
+                .spawn_scoped(scope, || menu::prepare(&library))?;
             let mut tick = 0u32;
-            while tick < 240 || !worker.is_finished() {
+            while tick < 240 {
                 pad.read();
                 skip |= pad.pressed & (START | CROSS | CIRCLE | QUIT) != 0;
-                if skip && worker.is_finished() {
+                let ready = rules.is_finished() && assets.is_finished();
+                if skip && ready {
                     break;
                 }
                 ui.begin();
@@ -694,17 +699,22 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
                 ui.overlay([0, 0, 0, 255 - (255 * share / 60) as u8]);
                 capture(&ui, "logos", tick == 120)?;
                 ui.finish();
-                if tick != 180 || worker.is_finished() {
+                if tick != 180 || ready {
                     tick += 1;
                 }
             }
-            worker
-                .join()
-                .map_err(|_| anyhow::anyhow!("Battle loader failed"))?
+            Ok((
+                rules
+                    .join()
+                    .map_err(|_| anyhow::anyhow!("Battle loader failed"))??,
+                assets
+                    .join()
+                    .map_err(|_| anyhow::anyhow!("Desk loader failed"))??,
+            ))
         })?;
-        Ok((game, !skip))
+        Ok((Game::assemble(library, index, rules)?, !skip, Some(prepared)))
     })();
-    let (game, mut opening) = match result {
+    let (game, mut opening, mut prepared) = match result {
         Ok(pair) => pair,
         Err(error) => {
             report(&error, &mut pad, &mut ui);
@@ -715,7 +725,7 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
     loop {
         // Leaving choose releases the room, figures and menu mixer before
         // the battle allocates its stage and takes the audio port.
-        match menu.choose(&game, &mut pad, &mut ui, opening) {
+        match menu.choose(&game, &mut pad, &mut ui, opening, prepared.take()) {
             Ok(true) => {}
             Ok(false) => break,
             Err(error) => {

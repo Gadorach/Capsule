@@ -53,7 +53,7 @@ pub struct Stats {
     pub us: u64,
 }
 
-fn pass(blend: BlendMode) -> u8 {
+pub(super) fn pass(blend: BlendMode) -> u8 {
     match blend {
         BlendMode::Opaque => 0,
         BlendMode::Additive => 2,
@@ -398,12 +398,36 @@ pub(crate) struct Effects {
 }
 
 impl Effects {
+    pub(crate) fn prepare_opening(
+        lib: &ContentLibrary,
+        rules: &capsule_simulation::battle::BattleRules,
+    ) -> anyhow::Result<BTreeMap<AssetReference, SceneFile>> {
+        let mut files = BTreeMap::new();
+        let shared = lib.effects.values().filter_map(|fx| fx.scene.as_ref());
+        let trails = rules
+            .definition()
+            .trails
+            .pictures
+            .iter()
+            .map(|r| &r.picture.scene);
+        for key in shared.chain(trails) {
+            if !files.contains_key(key) {
+                files.insert(key.clone(), lib.model::<SceneFile>(key)?);
+            }
+        }
+        Ok(files)
+    }
+
     pub(crate) fn shared(
         lib: &ContentLibrary,
         rules: &capsule_simulation::battle::BattleRules,
+        prepared: BTreeMap<AssetReference, SceneFile>,
     ) -> anyhow::Result<Self> {
         let mut effects = Self {
-            scenes: BTreeMap::new(),
+            scenes: prepared
+                .into_iter()
+                .map(|(key, file)| (key, Art::new(file)))
+                .collect(),
             ribbons: Vec::new(),
             groups: Groups::default(),
             loads: 0,
@@ -436,7 +460,7 @@ impl Effects {
     }
 
     pub fn new(lib: &ContentLibrary, scene: &mut crate::game::Match) -> anyhow::Result<Self> {
-        let mut effects = Self::shared(lib, scene.battle.rules())?;
+        let mut effects = Self::shared(lib, scene.battle.rules(), BTreeMap::new())?;
         // Keep the decoded scene and its uploaded textures in one place.
         // Loading a private shot during combat used to decode this file again.
         for (key, file) in std::mem::take(&mut scene.models) {

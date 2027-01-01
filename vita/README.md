@@ -71,6 +71,13 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   links. Touch follows the projected models and text. Drag off a choice before
   releasing to cancel. After 30 seconds idle the opening plays again. The
   demonstration battle, some lighting, shadows and transition effects differ.
+  The desk and sound banks prepare alongside the battle scripts. The Capcom
+  splash covers the first read of the camera tracks, effects and actors.
+  Replays reuse these assets until the player starts a battle. The title
+  reveal uses the disc's animated light shafts, highlights and gear rings.
+- Menu model preparation runs on a worker. Fast paging supersedes queued
+  requests, and texture and rigid-buffer uploads are spread over display
+  frames. The three most recent previews stay available across menu pages.
 - The destination screens are Vita adaptations. Story selects individual
   missions with their original teams and waves. Versus lets you choose a
   fighter, opponent, stage and CPU level. Challenge draws squads for the
@@ -278,6 +285,9 @@ CAPSULE_CAPTURE=1` saves local opening, menu, setup and battle snapshots and
 exits. Set `CAPSULE_CAPTURE=pages` to see all seven choices or `finish` for
 an automated duel through the results screen (`loss` leaves the player idle).
 Add `CAPSULE_MISSION=3` to run Mission 3 through the same sequence.
+`CAPSULE_CAPTURE=replay` repeats the opening and exercises rapid fighter
+selection and cache reuse. Add `CAPSULE_COMPARE=1` to capture intermediate
+warp and title effects in the preview.
 Keep these snapshots private.
 
 ### Hardware test checklist

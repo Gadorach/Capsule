@@ -38,6 +38,119 @@ pub fn scene(lib: &ContentLibrary, name: &str) -> Result<SceneFile> {
         .with_context(|| format!("Loading {name}"))
 }
 
+// The first five room pieces are untextured effects with moving joints
+// and opacity keys. Keep one set of vertices per surface for all frames.
+struct Glow {
+    joint: usize,
+    material: Material,
+    key: usize,
+    alpha: Vec<f32>,
+    batch: Batch,
+}
+pub struct Reveal {
+    pieces: Vec<(capsule_model::scene::ScenePiece, Vec<Glow>)>,
+}
+impl Reveal {
+    pub fn new(scene: &SceneFile) -> Self {
+        let pieces = scene
+            .pieces
+            .iter()
+            .take(5)
+            .enumerate()
+            .map(|(id, p)| {
+                let layers = scene
+                    .model
+                    .meshes
+                    .iter()
+                    .filter(|m| m.part == id)
+                    .filter_map(|m| {
+                        let joint = m.joint.checked_sub(p.first_joint)?;
+                        let material = scene.model.materials.get(m.material)?.clone();
+                        if m.vertices.len() > 65535
+                            || m.indices.iter().any(|&n| n as usize >= m.vertices.len())
+                        {
+                            return None;
+                        }
+                        let vertices = m
+                            .vertices
+                            .iter()
+                            .map(|v| super::Vertex {
+                                xyz: v.position.into(),
+                                uv: [0.; 2],
+                                colour: [255; 4],
+                            })
+                            .collect();
+                        let indices = m.indices.iter().map(|&n| n as u16).collect();
+                        let alpha = m.vertices.iter().map(|v| v.colour.w).collect();
+                        Some(Glow {
+                            joint,
+                            material,
+                            key: m.material,
+                            alpha,
+                            batch: Batch {
+                                vertices,
+                                indices,
+                                ..Default::default()
+                            },
+                        })
+                    })
+                    .collect();
+                (p.clone(), layers)
+            })
+            .collect();
+        Self { pieces }
+    }
+    pub fn draw(&mut self, id: usize, tick: u32, anchor: Option<Affine3A>, moment: CameraMoment) {
+        let Some((part, layers)) = self.pieces.get_mut(id) else {
+            return;
+        };
+        let Some(animation) = part.animations.first() else {
+            return;
+        };
+        let t = tick as f32;
+        let mut pose = part.pose(&capsule_model::scene::PieceMoment {
+            animation: Some((animation, t)),
+            ..Default::default()
+        });
+        if let Some(anchor) = anchor {
+            let root = anchor * pose.joints[0].inverse();
+            for joint in &mut pose.joints {
+                *joint = root * *joint;
+            }
+            let view = Affine3A::from_mat4(view::look_at_mat4(moment.eye, moment.focus, Vec3::Y));
+            part.face_camera(&mut pose, &view);
+        }
+        let camera = camera(moment);
+        let joints: Vec<_> = part
+            .skeleton
+            .skin(&pose.joints)
+            .map(|j| camera * Mat4::from(j.skin))
+            .collect();
+        for layer in layers {
+            if !pose.visible.get(layer.joint).copied().unwrap_or(false) {
+                continue;
+            }
+            let sampled = animation
+                .material(layer.key)
+                .map(|m| m.sample(t, &layer.material));
+            let mat = sampled.as_ref().unwrap_or(&layer.material);
+            if mat.alpha <= 0. {
+                continue;
+            }
+            let rgb = mat.diffuse.to_array().map(|f| (f * 255.) as u8);
+            for (v, alpha) in layer.batch.vertices.iter_mut().zip(&layer.alpha) {
+                v.colour = [rgb[0], rgb[1], rgb[2], (alpha * mat.alpha * 255.) as u8];
+            }
+            unsafe {
+                transform(joints[layer.joint].to_cols_array().as_ptr(), 0);
+                effect_pass(effects::pass(mat.blend).into());
+            }
+            layer.batch.draw();
+        }
+        unsafe { effect_pass(-1) }
+    }
+}
+
 struct Part {
     place: Affine3A,
     looks: Vec<Vec<Layer>>,
@@ -111,12 +224,20 @@ fn lit(lights: &[SceneLight], mat: &Material, n: Vec3, eye: Vec3, base: Vec3) ->
 
 pub struct Pieces {
     _textures: Vec<Texture>,
+    pending: Vec<(u32, u32, Vec<u8>, [i32; 2])>,
     parts: Vec<Part>,
     pub camera: Option<SceneCamera>,
     lights: Vec<SceneLight>,
 }
 impl Pieces {
-    pub fn new(mut scene: SceneFile, frames: impl Fn(usize) -> usize) -> Self {
+    pub fn new(scene: SceneFile, frames: impl Fn(usize) -> usize) -> Self {
+        let mut pieces = Self::prepare(scene, frames);
+        pieces.upload();
+        pieces
+    }
+    // Model and texture conversion can run in a loader. Only upload needs
+    // the display thread's GL context.
+    pub fn prepare(mut scene: SceneFile, frames: impl Fn(usize) -> usize) -> Self {
         let mut meshes = vec![Vec::new(); scene.pieces.len()];
         let mut mirrors = meshes.clone();
         let eye = scene
@@ -190,16 +311,14 @@ impl Pieces {
                     px[3] = 255;
                 }
             }
-            let texture = Texture::new(t.width, t.height, &pixels);
-            let id = texture.0;
+            let id = textures.len() as u32 + 1;
             let [u, v] = l.wrap.map(|mode| match mode {
                 super::TextureWrap::Repeat => 0,
                 super::TextureWrap::Clamp => 1,
                 super::TextureWrap::Mirror => 2,
             });
-            unsafe { super::terrain_wrap(id, u, v) }
             keys.push((l.texture, l.recolouring, opaque, l.wrap, id));
-            textures.push(texture);
+            textures.push((t.width, t.height, pixels, [u, v]));
             id
         };
         let parts = scene
@@ -214,15 +333,12 @@ impl Pieces {
                             .surfaces
                             .into_iter()
                             .map(|s| {
-                                let mut batch = Batch {
+                                let batch = Batch {
                                     texture: s.texture,
                                     vertices: s.vertices,
                                     indices: s.indices,
                                     ..Default::default()
                                 };
-                                if batch.vertices.len() > 64 {
-                                    batch.make_static();
-                                }
                                 Layer {
                                     pass: s.pass,
                                     cull: s.culling,
@@ -281,9 +397,33 @@ impl Pieces {
             .collect();
         Self {
             parts,
-            _textures: textures,
+            _textures: Vec::new(),
+            pending: textures,
             camera: scene.camera,
             lights,
+        }
+    }
+    pub fn upload(&mut self) {
+        for (w, h, pixels, [u, v]) in self.pending.drain(..) {
+            let texture = Texture::new(w, h, &pixels);
+            unsafe { super::terrain_wrap(texture.0, u, v) }
+            self._textures.push(texture);
+        }
+        let bind = |batch: &mut Batch| {
+            if batch.texture > 0 {
+                batch.texture = self._textures[batch.texture as usize - 1].0;
+            }
+        };
+        for part in &mut self.parts {
+            for layer in part.looks.iter_mut().flatten() {
+                bind(&mut layer.batch);
+                if layer.batch.vertices.len() > 64 {
+                    layer.batch.make_static();
+                }
+            }
+            for mirror in &mut part.reflections {
+                bind(mirror.batch.get_mut());
+            }
         }
     }
     pub fn view(&self, frame: f32) -> Result<CameraMoment> {
@@ -349,6 +489,7 @@ unsafe extern "C" {
     fn clear_panel_depth();
     fn effect_pass(mode: i32);
     fn scene_pass(cull: i32, write: i32);
+    fn warp_white(enabled: i32);
 }
 
 pub struct Figure {
@@ -359,42 +500,118 @@ pub struct Figure {
     label: Option<Texture>,
 }
 
-impl Figure {
-    pub fn load(game: &Game, name: &str) -> Result<Self> {
+// Kept separate from Figure so workers only deal with native memory.
+pub struct FigureData {
+    borg: ShownBorg,
+    object: Object,
+    model: Model,
+    label: Option<capsule_model::texture::TextureImage>,
+}
+
+impl FigureData {
+    pub fn load(game: &Game, name: &str, opening: bool) -> Result<Self> {
         let id = name.parse()?;
-        let definition = game.index.borg(&id)?;
+        let mut definition = game.index.borg(&id)?;
         let label = definition
             .name_pictures
             .get("sheet")
-            .filter(|_| !game.index.entries[&id].name.is_ascii())
+            .filter(|_| !opening && !game.index.entries[&id].name.is_ascii())
             .and_then(|picture| game.library.model::<SceneFile>(picture).ok())
-            .and_then(|scene| scene.model.textures.into_iter().next())
-            .map(|t| Texture::new(t.width, t.height, &t.pixels));
+            .and_then(|scene| scene.model.textures.into_iter().next());
         let colour = definition.default_colour.clone();
         let asset = definition.appearances.get(&colour).context("Missing model")?;
-        let mut model = game.library.model::<Model>(asset)?;
+        let model = game.library.model::<Model>(asset)?;
+        // A displayed borg never runs the combat action graph. Preserve
+        // ancillary clips referenced by routines, but skip attack sequences.
+        definition
+            .sequences
+            .retain(|name, _| name == "idle" || opening && name.starts_with("opening_"));
         let mut files = AnimationFiles::new(&game.library.assets);
         let profile = UnitProfile::load(&mut files, id, definition, model.skeleton.clone())?;
         let borg = ShownBorg::new(game.rules.clone(), Arc::new(profile), &colour, "idle")?;
-        let textures: Vec<_> = model
-            .textures
-            .drain(..)
-            .map(|t| Texture::new(t.width, t.height, &t.pixels))
+        // One-based indices are replaced with actual handles on upload.
+        let mut object = Object::assemble(&model, |i| i as u32 + 1);
+        object.skin = object
+            .batches
+            .iter_mut()
+            .map(|b| super::Skin::for_display(b, &model.meshes[b.mesh], model.skeleton.joints.len()))
             .collect();
-        let mut object = Object::fighter(&model, &textures);
-        object._textures = textures;
         Ok(Self {
             borg,
             model,
             object,
             label,
+        })
+    }
+    pub fn upload(mut self) -> FigureUpload {
+        let images = std::mem::take(&mut self.model.textures).into_iter();
+        FigureUpload {
+            data: self,
+            images,
+            next: 0,
+        }
+    }
+}
+
+pub struct FigureUpload {
+    data: FigureData,
+    images: std::vec::IntoIter<capsule_model::texture::TextureImage>,
+    next: usize,
+}
+impl FigureUpload {
+    pub fn step(&mut self) -> bool {
+        let object = &mut self.data.object;
+        let mut bytes = 0;
+        for image in self.images.by_ref().take(3) {
+            bytes += image.pixels.len();
+            object
+                ._textures
+                .push(Texture::new(image.width, image.height, &image.pixels));
+            if bytes >= 128 * 1024 {
+                return false;
+            }
+        }
+        if !self.images.as_slice().is_empty() {
+            return false;
+        }
+        let stop = (self.next + 8).min(object.batches.len());
+        for i in self.next..stop {
+            let batch = &mut object.batches[i];
+            if batch.texture != 0 {
+                batch.texture = object
+                    ._textures
+                    .get(batch.texture as usize - 1)
+                    .map_or(0, |t| t.0);
+            }
+            if object.skin[i].joint().is_some() {
+                batch.make_static();
+            }
+        }
+        self.next = stop;
+        stop == object.batches.len()
+    }
+    pub fn finish(mut self) -> Figure {
+        while !self.step() {}
+        let FigureData {
+            borg,
+            model,
+            object,
+            label,
+        } = self.data;
+        Figure {
+            borg,
+            model,
+            object,
+            label: label.map(|t| Texture::new(t.width, t.height, &t.pixels)),
             pose: Fighter {
                 appearance: None,
                 joints: Vec::new(),
                 held: Vec::new(),
             },
-        })
+        }
     }
+}
+impl Figure {
     pub fn draw(&mut self, camera: Mat4, place: Affine3A) {
         self.pose.joints.clear();
         self.pose
@@ -404,6 +621,11 @@ impl Figure {
         unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
         self.object
             .draw_unit(&self.model, &self.pose, camera, &mut Default::default());
+    }
+    pub fn warp(&mut self, camera: Mat4, place: Affine3A) {
+        unsafe { warp_white(1) }
+        self.draw(camera, place);
+        unsafe { warp_white(0) }
     }
     pub fn draw_label(&self) {
         if let Some(label) = &self.label {

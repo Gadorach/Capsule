@@ -73,6 +73,69 @@ struct Actor {
     ribbon: Vec<[Vec3; 2]>,
     spark: Option<(usize, Vec3)>,
     last_mark: i64,
+    orb: Option<Affine3A>,
+}
+
+struct Intro {
+    values: Sequence,
+    room: Pieces,
+    reveal: screen::Reveal,
+    cameras: BTreeMap<String, SceneCamera>,
+    effects: crate::render::Effects,
+    figures: BTreeMap<String, Actor>,
+}
+
+struct IntroData {
+    values: Sequence,
+    room: Pieces,
+    reveal: screen::Reveal,
+    cameras: BTreeMap<String, SceneCamera>,
+    effects: BTreeMap<capsule_content::asset::AssetReference, capsule_model::scene::SceneFile>,
+    figures: BTreeMap<String, screen::FigureData>,
+}
+
+// The original title has static letters and two nested moving parts per O.
+// Only the outer rings rotate, one sixteenth of a turn in opposite directions
+// every update. The centre and its gold inlay fall with the ring.
+fn prop(id: usize, age: u32) -> Option<(f32, f32)> {
+    let delay = match id {
+        51 => 0,
+        52 => 24,
+        53 => 16,
+        54 => 8,
+        48 | 49 => 20,
+        47 | 50 => 30,
+        _ => return Some((0., 0.)),
+    };
+    let elapsed = age.checked_sub(delay)?;
+    let n = elapsed.min(60) as f32;
+    if id >= 51 {
+        let step = age.saturating_sub(60).min(30) as f32;
+        let height = (1000. - 8. * n - 0.75 * n * (n - 1.)).max(60.) - step * 2.;
+        let angle = if step == 30. {
+            0.
+        } else {
+            -12. * step * (step + 1.)
+        };
+        return Some((height, angle));
+    }
+    let height = match elapsed {
+        0..=11 => (1000. - 40. * n - 4. * n * (n - 1.)).max(0.),
+        12..=17 => [-40., 40., -20., 20., -10., 10.][elapsed as usize - 12],
+        _ => 0.,
+    };
+    let turn = match id {
+        48 => -22.5,
+        50 => 22.5,
+        _ => 0.,
+    };
+    Some((height, turn * (age % 16) as f32))
+}
+
+fn warp_place(origin: Vec3, left: u32) -> Affine3A {
+    let width = 0.1 + 0.9 * (std::f32::consts::FRAC_PI_2 * left as f32 / 10.).sin();
+    let scale = Affine3A::from_scale(Vec3::new(width, 5. - 4. * width, width));
+    Affine3A::from_translation(origin) * scale * Affine3A::from_translation(-origin)
 }
 
 fn layout() -> Result<Title> {
@@ -96,12 +159,14 @@ pub(super) struct Desk {
     targets: Vec<Vec<[Vec3; 3]>>,
     pointer: Pointer,
     sky_path: Vec<Affine3A>,
+    gear_age: u32,
+    intro: Option<Intro>,
 }
 
 impl Desk {
-    pub fn load(game: &Game) -> Result<Self> {
+    pub fn prepare(lib: &capsule_content::library::ContentLibrary) -> Result<Self> {
         let layout = layout()?;
-        let mut title = screen::scene(&game.library, "stff.pzz")?;
+        let mut title = screen::scene(lib, "stff.pzz")?;
         ensure!(title.pieces.len() >= 83, "Incomplete title scene");
         // The gold inlays occupy the very same plane as each rotor's
         // painted face. Lift only the inlay, along the desk normal.
@@ -136,7 +201,7 @@ impl Desk {
                 pose.joints.first().copied().unwrap_or_default()
             })
             .collect();
-        let title = Pieces::new(title, |id| {
+        let title = Pieces::prepare(title, |id| {
             if id == layout.cursor {
                 layout.cursor_frame + 1
             } else {
@@ -150,9 +215,14 @@ impl Desk {
             targets,
             pointer: Pointer::default(),
             sky_path,
+            gear_age: 0,
+            intro: None,
         })
     }
 
+    pub fn upload(&mut self) {
+        self.title.upload();
+    }
     pub fn direction(&self, current: usize, buttons: u32) -> usize {
         [UP, DOWN, LEFT, RIGHT]
             .iter()
@@ -231,40 +301,12 @@ impl Desk {
     fn room(&self, camera: Mat4, age: Option<u32>) {
         ranges(&self.title, &self.layout.room, camera);
         self.title.show(34, camera);
+        for id in [28, 29, 30, 31, 32, 33, 12, 13, 14] {
+            self.title.show(id, camera);
+        }
         let Some(age) = age else { return };
-        for id in [28, 48, 49, 29, 30, 31, 32, 33, 47, 50, 12, 13, 14, 51, 52, 53, 54] {
-            let screw = id >= 51;
-            let delay = match id {
-                51 => 0,
-                52 => 24,
-                53 => 16,
-                54 => 8,
-                12..=14 | 33 | 47 | 50 => 30,
-                _ => 20,
-            };
-            if age < delay {
-                continue;
-            }
-            let n = (age - delay).min(60) as f32;
-            let mut y = if screw {
-                (1000. - 8. * n - 0.75 * n * (n - 1.)).max(60.)
-            } else {
-                (1000. - 40. * n - 4. * n * (n - 1.)).max(0.)
-            };
-            let mut turn = match id {
-                49 => self.tick as f32 * 0.75,
-                47 => -(self.tick as f32) * 0.75,
-                _ => 0.,
-            };
-            if screw {
-                let step = age.saturating_sub(60).min(30) as f32;
-                y -= step * 2.;
-                if step < 30. {
-                    turn -= 12. * step * (step + 1.);
-                }
-            } else if (12..18).contains(&(n as i32)) {
-                y = [-40., 40., -20., 20., -10., 10.][n as usize - 12];
-            }
+        for id in [48, 49, 50, 47, 51, 52, 53, 54] {
+            let Some((y, turn)) = prop(id, age) else { continue };
             let place = Affine3A::from_translation(Vec3::Y * y)
                 * self.title.place(id)
                 * Affine3A::from_rotation_y(turn.to_radians());
@@ -277,7 +319,8 @@ impl Desk {
         let mut moment = self.title.view(frame)?;
         moment.field_of_view = self.layout.field_of_view;
         let camera = screen::camera(moment);
-        self.room(camera, Some(200));
+        self.gear_age = self.gear_age.wrapping_add(1);
+        self.room(camera, Some(192 + self.gear_age % 16));
         let angle = (self.layout.gear_turn * self.tick as f32).to_radians();
         for (n, g) in self.layout.choices.iter().enumerate() {
             if frame > 500. && n != 5 {
@@ -333,9 +376,61 @@ impl Desk {
         pad: &mut Pad,
         audio: &mut Audio<'_>,
     ) -> Result<bool> {
-        checkpoint!("Opening: room");
+        checkpoint!("Opening: room cached={}", self.intro.is_some());
         let lib = &game.library;
-        match self.fight(game, ui, pad, audio) {
+        let result = (|| -> Result<Option<bool>> {
+            audio.fade();
+            let camera = self.title.camera.clone().context("Missing title camera")?;
+            let mut skip = false;
+            let mut quit = false;
+            let data = std::thread::scope(|scope| -> Result<Option<IntroData>> {
+                let loader = if self.intro.is_none() {
+                    Some(
+                        std::thread::Builder::new()
+                            .stack_size(4 * 1024 * 1024)
+                            .spawn_scoped(scope, move || Self::prepare_intro(game, camera))?,
+                    )
+                } else {
+                    None
+                };
+                let mut tick = 0;
+                while tick < 180 || loader.as_ref().is_some_and(|w| !w.is_finished()) {
+                    pad.read();
+                    quit |= pad.pressed & QUIT != 0;
+                    skip |= pad.pressed & (START | CROSS | CIRCLE) != 0;
+                    if quit || skip {
+                        break;
+                    }
+                    ui.begin();
+                    self.maker(0, 0)?;
+                    if tick < 60 {
+                        ui.overlay([0, 0, 0, 255 - (tick * 255 / 60) as u8]);
+                    }
+                    capture(ui, "intro-0", tick == 90)?;
+                    ui.finish();
+                    tick += 1;
+                }
+                loader
+                    .map(|w| w.join().map_err(|_| anyhow::anyhow!("Opening loader failed"))?)
+                    .transpose()
+            })?;
+            if quit {
+                return Ok(Some(false));
+            }
+            if let Some(data) = data {
+                checkpoint!("Opening: uploading actors and effects");
+                self.intro = Some(Self::upload_intro(game, data)?);
+            }
+            if skip {
+                return Ok(None);
+            }
+            let mut intro = self.intro.take().context("Missing opening")?;
+            checkpoint!("Opening: camera sequence");
+            let result = self.fight(game, ui, pad, audio, &mut intro);
+            self.intro = Some(intro);
+            result
+        })();
+        match result {
             Ok(Some(false)) => return Ok(false),
             Ok(Some(true)) => return Ok(true),
             Ok(None) => {}
@@ -345,6 +440,86 @@ impl Desk {
         Ok(true)
     }
 
+    fn maker(&self, frame: usize, t: u32) -> Result<()> {
+        let camera = screen::camera(self.title.view(frame as f32)?);
+        let sky = self.sky_path[frame] * Affine3A::from_scale(Vec3::new(1.03, 1., 1.));
+        if t < 10 {
+            self.title.draw(65, 0, self.title.place(65), camera, false);
+        }
+        self.title.draw(55, 0, sky, camera, true);
+        Ok(())
+    }
+
+    fn prepare_intro(game: &Game, title_camera: SceneCamera) -> Result<IntroData> {
+        let lib = &game.library;
+        let opening: Opening = toml::from_str(include_str!(
+            "../../../../content/definitions/screens/opening.toml"
+        ))?;
+        let values = opening.values;
+        let file = screen::scene(lib, "tl00_mdl.arc")?;
+        let reveal = screen::Reveal::new(&file);
+        let room = Pieces::prepare(file, |i| usize::from(i >= 5));
+        let mut cameras = BTreeMap::<String, SceneCamera>::new();
+        for shot in values.steps.iter().filter_map(|s| s.shot.as_ref()) {
+            if !cameras.contains_key(&shot.scene) {
+                let c = if shot.scene == "title" {
+                    Some(title_camera.clone())
+                } else {
+                    screen::scene(lib, &opening.scenes[&shot.scene].file)?.camera
+                };
+                cameras.insert(shot.scene.clone(), c.context("Missing opening camera")?);
+            }
+        }
+        let effects = crate::render::Effects::prepare_opening(lib, &game.rules)?;
+        let mut figures = BTreeMap::new();
+        for (kind, name) in &values.borgs {
+            figures.insert(kind.clone(), screen::FigureData::load(game, name, true)?);
+        }
+        Ok(IntroData {
+            values,
+            room,
+            reveal,
+            cameras,
+            effects,
+            figures,
+        })
+    }
+
+    fn upload_intro(game: &Game, data: IntroData) -> Result<Intro> {
+        let IntroData {
+            values,
+            mut room,
+            reveal,
+            cameras,
+            effects,
+            figures: actors,
+        } = data;
+        room.upload();
+        let effects = crate::render::Effects::shared(&game.library, &game.rules, effects)?;
+        let mut figures = BTreeMap::new();
+        for (kind, figure) in actors {
+            figures.insert(
+                kind,
+                Actor {
+                    figure: figure.upload().finish(),
+                    visible: false,
+                    left: 0,
+                    ribbon: Vec::new(),
+                    spark: None,
+                    last_mark: 0,
+                    orb: None,
+                },
+            );
+        }
+        Ok(Intro {
+            values,
+            room,
+            reveal,
+            cameras,
+            effects,
+            figures,
+        })
+    }
     // A skipped opening starts the title music; a complete one hands it on.
     fn fight(
         &mut self,
@@ -352,40 +527,30 @@ impl Desk {
         ui: &mut Ui,
         pad: &mut Pad,
         audio: &mut Audio<'_>,
+        intro: &mut Intro,
     ) -> Result<Option<bool>> {
         let lib = &game.library;
-        let opening: Opening = toml::from_str(include_str!(
-            "../../../../content/definitions/screens/opening.toml"
-        ))?;
-        let values = opening.values;
-        let room = Pieces::new(screen::scene(lib, "tl00_mdl.arc")?, |_| 1);
-        let mut cameras = BTreeMap::<String, SceneCamera>::new();
-        for shot in values.steps.iter().filter_map(|s| s.shot.as_ref()) {
-            if !cameras.contains_key(&shot.scene) {
-                let c = if shot.scene == "title" {
-                    self.title.camera.clone()
-                } else {
-                    screen::scene(lib, &opening.scenes[&shot.scene].file)?.camera
-                };
-                cameras.insert(shot.scene.clone(), c.context("Missing opening camera")?);
-            }
-        }
-        let mut effects = crate::render::Effects::shared(lib, &game.rules)?;
+        let Intro {
+            values,
+            room,
+            reveal,
+            cameras,
+            effects,
+            figures,
+        } = intro;
         let mut frame_fx = Frame::default();
-        let mut figures = BTreeMap::new();
-        for (kind, name) in values.borgs {
-            figures.insert(
-                kind,
-                Actor {
-                    figure: Figure::load(game, &name)?,
-                    visible: false,
-                    left: 0,
-                    ribbon: Vec::new(),
-                    spark: None,
-                    last_mark: 0,
-                },
-            );
+        for actor in figures.values_mut() {
+            actor.figure.borg.play("idle")?;
+            actor.visible = false;
+            actor.left = 0;
+            actor.last_mark = 0;
+            actor.ribbon.clear();
+            actor.spark = None;
+            actor.orb = None;
         }
+        self.tick = 0;
+        self.gear_age = 0;
+        let mut arrivals = 0;
         let language = if lib.assets.disc().image.game_id() == "GG4J08" {
             "ja"
         } else {
@@ -396,7 +561,7 @@ impl Desk {
         let mut last = 0.;
         let mut stage = 0;
         let mut age = 0;
-        for (index, step) in values.steps.iter().enumerate() {
+        for (index, step) in values.steps.iter().enumerate().skip(1) {
             if let Some(number) = step.music {
                 audio.music(lib, number, if number == 27 { 0.5 } else { 1. });
             }
@@ -431,7 +596,6 @@ impl Desk {
                 f.visible = true;
             }
             let duration = step.wait.unwrap_or_else(|| (last - frame).ceil().max(1.) as u32);
-            checkpoint!("Opening shot {index} ticks={duration}");
             for t in 0..duration {
                 pad.read();
                 if pad.pressed & QUIT != 0 {
@@ -443,65 +607,75 @@ impl Desk {
                 ui.begin();
                 let moment = track.moment(0, frame);
                 let camera = screen::camera(moment);
-                ranges(&room, &values.shadows, camera);
+                ranges(room, &values.shadows, camera);
                 self.room(camera, (stage >= 9).then_some(age));
-                ranges(&room, &values.room, camera);
-                if index < 2 {
-                    let sky = self.sky_path[frame as usize] * Affine3A::from_scale(Vec3::new(1.03, 1., 1.));
-                    if stage == 1 || t < 10 {
-                        self.title.draw(65, 0, self.title.place(65), camera, false);
-                    }
-                    self.title.draw(55, 0, sky, camera, true);
-                    if stage == 1 && t < 60 {
-                        ui.overlay([0, 0, 0, 255 - (t * 255 / 60) as u8]);
-                    }
+                ranges(room, &values.room, camera);
+                if index == 1 {
+                    self.maker(frame as usize, t)?;
                 }
                 let fx = &mut frame_fx.visuals;
                 fx.pieces.clear();
                 fx.places.clear();
                 fx.trails.clear();
-                for Actor {
-                    figure,
-                    visible,
-                    left,
-                    ribbon,
-                    spark,
-                    last_mark,
-                } in figures.values_mut()
+                for (
+                    kind,
+                    Actor {
+                        figure,
+                        visible,
+                        left,
+                        ribbon,
+                        spark,
+                        last_mark,
+                        orb,
+                    },
+                ) in figures.iter_mut()
                 {
+                    if stage == 3 && arrivals < 40 {
+                        if !*visible {
+                            let pose = figure.borg.pose();
+                            *orb = Some(pose.placement.inverse() * pose.joint(Some(1)));
+                        }
+                        if orb.is_some() {
+                            reveal.draw(if kind == "robot" { 3 } else { 4 }, arrivals, *orb, moment);
+                        }
+                    }
                     if *visible {
-                        let step = *left as f32 / 10.;
-                        let scale = if *left > 0 {
-                            Vec3::new(step, 5. - 4. * step, step)
-                        } else {
-                            Vec3::ONE
-                        };
-                        let place = Affine3A::from_scale(scale);
                         let unit = figure.borg.unit();
                         let mark = unit.state().body.sequence.mark;
+                        if mark == 1 && *last_mark != 1 {
+                            *left = 10;
+                            audio.sound(242);
+                        }
                         if mark == 3 && *last_mark != 3 {
                             let origin = unit.pose().placement.inverse() * unit.pose().joint(Some(0));
                             *spark = Some((0, origin.translation.into()));
                         }
                         *last_mark = mark;
-                        fx.opening_figure(unit, place, self.tick as usize, ribbon, *spark);
+                        if *left == 0 {
+                            fx.opening_figure(unit, Affine3A::IDENTITY, self.tick as usize, ribbon, *spark);
+                        }
                         if let Some((age, _)) = spark {
                             *age += 1;
                         }
-                        figure.draw(camera, place);
                         if *left > 0 {
                             *left -= 1;
                             if *left == 0 {
                                 *visible = false;
+                            } else {
+                                let pose = unit.pose();
+                                let origin = pose.placement.inverse() * pose.joint(Some(0));
+                                figure.warp(camera, warp_place(origin.translation.into(), *left));
                             }
-                        } else if figure.borg.unit().state().body.sequence.mark == 1 {
-                            *left = 10;
-                            audio.sound(242);
+                        } else {
+                            figure.draw(camera, Affine3A::IDENTITY);
                         }
                     }
                     if stage <= 3 {
                         figure.borg.advance(Affine3A::IDENTITY)?;
                     }
+                }
+                if stage == 3 {
+                    arrivals += 1;
                 }
                 if !fx.pieces.is_empty() || !fx.trails.is_empty() {
                     fx.decorative_from = fx.pieces.len();
@@ -515,8 +689,13 @@ impl Desk {
                         120 => audio.sound(377),
                         _ => {}
                     }
-                    if (120..150).contains(&age) {
-                        ui.overlay([255, 255, 255, ((150 - age) * 8) as u8]);
+                    if (120..240).contains(&age) {
+                        let elapsed = age - 120;
+                        let shade = (elapsed + 1).min(120 - elapsed).min(15);
+                        ui.overlay([0, 0, 0, (shade * 8) as u8]);
+                        for id in 0..3 {
+                            reveal.draw(id, elapsed, None, moment);
+                        }
                     }
                     if stage == 12 {
                         room.show(16, camera);
@@ -536,10 +715,20 @@ impl Desk {
                         );
                     }
                     age += 1;
+                    self.gear_age = age;
                 }
                 #[cfg(all(feature = "preview", not(target_os = "vita")))]
                 if t == duration / 2 {
                     capture(ui, &format!("intro-{index}"), true)?;
+                }
+                #[cfg(all(feature = "preview", not(target_os = "vita")))]
+                if std::env::var_os("CAPSULE_COMPARE").is_some()
+                    && (index == 16
+                        || index == 19 && t % 6 == 0
+                        || index == 17 && t % 5 == 0
+                        || index == 3 && t % 4 == 0)
+                {
+                    screenshot(ui, &format!("step-{index}-{t}.ppm"))?;
                 }
                 ui.finish();
                 frame = (frame + 1.).min(last);
@@ -614,6 +803,26 @@ impl Pointer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_teeth_turn_while_the_inlays_stay_still() {
+        for tick in 120..=180 {
+            assert_eq!(prop(47, tick), Some((0., 0.)));
+            assert_eq!(prop(49, tick), Some((0., 0.)));
+            assert_eq!(prop(48, tick).unwrap().1, -prop(50, tick).unwrap().1);
+        }
+        assert_ne!(prop(48, 120), prop(48, 121));
+        assert_eq!(prop(51, 90), Some((0., 0.)));
+        assert_eq!(prop(28, 0), Some((0., 0.)));
+    }
+    #[test]
+    fn the_warp_stretches_around_the_actor_not_the_room_origin() {
+        let pivot = Vec3::new(130., 0., 1240.);
+        for left in 1..10 {
+            let transform = warp_place(pivot, left);
+            assert!(transform.transform_point3(pivot).abs_diff_eq(pivot, 0.001));
+            assert!(transform.matrix3.x_axis.x < 1. && transform.matrix3.y_axis.y > 1.);
+        }
+    }
     #[test]
     fn snap_follows_the_projected_surface_and_reverses_smoothly() {
         let triangle = [Vec2::ZERO, Vec2::X * 20., Vec2::Y * 20.];
