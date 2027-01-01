@@ -1,0 +1,22 @@
+[package]
+name = "capsule_session"
+description = "Shared screen, battle and voice state for joining a running Capsule session"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+capsule_audio = { path = "../capsule_audio", default-features = false }
+capsule_content.workspace = true
+capsule_network = { path = "../capsule_network", default-features = false }
+capsule_screen = { path = "../capsule_screen", default-features = false }
+capsule_simulation.workspace = true
+rhai.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

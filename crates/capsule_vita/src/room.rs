@@ -30,6 +30,7 @@ use rhai::{Dynamic, Map};
 use std::{num::NonZeroUsize, sync::Arc};
 
 pub mod local;
+pub mod resume;
 mod voices;
 #[cfg(any(vita_debugger, feature = "preview"))]
 pub(crate) use voices::Playback;
@@ -240,21 +241,38 @@ impl Views {
 }
 
 impl Duel {
-    pub fn open(
+    pub fn open(shelf: &SceneShelf, scene: Match, local: usize, seed: u64, arguments: Map) -> Result<Self> {
+        let mut opening = ScreenOpening::new(SCREEN.parse()?, seed);
+        opening.arguments = arguments;
+        Self::from_opening(
+            shelf,
+            scene,
+            local,
+            opening,
+            Default::default(),
+            capsule_session::SoundsPast {
+                chance: seed,
+                ..Default::default()
+            },
+        )
+    }
+
+    fn from_opening(
         shelf: &SceneShelf,
         mut scene: Match,
         local: usize,
-        seed: u64,
-        arguments: Map,
+        mut opening: ScreenOpening,
+        lengths: capsule_content::library::VoiceLengths,
+        sounds: capsule_session::SoundsPast,
     ) -> Result<Self> {
         let views = Views::new(&scene, local)?;
         views.show_local(&mut scene);
-        let mut opening = ScreenOpening::new(SCREEN.parse()?, seed);
-        opening.arguments = arguments.clone();
+        let seed = opening.seed;
+        let arguments = opening.arguments.clone();
         opening.battle = views.report(&scene, false)?;
         let clock = opening.clock.clone();
         let screen = ScreenPlayer::open(shelf, opening)?;
-        let voices = voices::Timeline::new(shelf.library(), &scene.battle, seed);
+        let voices = voices::Timeline::new(shelf.library(), &scene.battle, lengths, sounds);
         Ok(Self {
             scene,
             screen,
@@ -404,15 +422,26 @@ pub fn arguments() -> Result<Map> {
 }
 
 #[cfg(not(target_os = "vita"))]
-pub fn check(mut game: Game) -> Result<()> {
+pub fn check(mut game: Game, join: bool) -> Result<()> {
     let shelf = shelf(&mut game, |_| Ok(()))?;
     let (plan, deployment) = plan(&game)?;
-    let scene = game.deploy(plan, deployment, true)?;
-    let mut duel = Duel::open(&shelf, scene, 0, SEED, arguments()?)?;
+    let scene = game.deploy(plan.clone(), deployment, true)?;
     let mut pair = local::Pair::new()?;
+    let mut duel = if join {
+        pair.join(&shelf, scene, &plan)?
+    } else {
+        Duel::open(&shelf, scene, 0, SEED, arguments()?)?
+    };
     for tick in 1..=TICKS {
-        let [input, _] = pair.next(tick)?;
-        ensure!(duel.advance(input)?.is_none(), "Unexpected transition at {tick}");
+        if join && tick <= local::JOIN_TICK {
+            ensure!(pair.catch_up(&mut duel)?, "Missing history at {tick}");
+            if tick == local::JOIN_TICK {
+                ensure!(!pair.catch_up(&mut duel)?, "Excess history");
+            }
+        } else {
+            let [input, _] = pair.next(tick)?;
+            ensure!(duel.advance(input)?.is_none(), "Unexpected transition at {tick}");
+        }
         if duel.times.iter().sum::<u64>() > 16_666 {
             checkpoint!("tick={tick} us [battle, screen, voices]={:?}", duel.times);
         }

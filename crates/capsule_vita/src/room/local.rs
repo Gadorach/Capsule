@@ -2,12 +2,16 @@
 //! deliberately loses and reorders packets, without opening any sockets.
 use super::*;
 use capsule_network::{
-    exchange::{GameExchange, InputBook, InputFrame, RunRequest},
+    exchange::{GameExchange, InputBook, InputFrame, InputRun, RunRequest},
     lockstep::{InputDelay, Lockstep, PlacePlay},
     message::{self, HostUpdate, PeerUpdate},
     room::{GameNumber, RoomPlace},
 };
 use std::time::{Duration, Instant};
+
+/// The second player has paused and moved the cursor to Quit. Catch up
+/// here so the first new inputs must resume an existing pause.
+pub const JOIN_TICK: u32 = 280;
 
 #[derive(Default)]
 struct RelayBook {
@@ -43,6 +47,13 @@ pub struct Pair {
     number: GameNumber,
     late: Vec<u8>,
     start: Instant,
+    viewer: Option<Box<Viewer>>,
+}
+
+struct Viewer {
+    history: resume::History,
+    last: [InputFrame; 2],
+    sent: u32,
 }
 
 impl Pair {
@@ -57,7 +68,78 @@ impl Pair {
             number: GameNumber::default().next(),
             late: Vec::new(),
             start: Instant::now(),
+            viewer: None,
         })
+    }
+
+    /// In the offline diagnostic, act as the desktop host until a late
+    /// viewer has the opening and both input histories. No second battle
+    /// or copy of the content library is needed on the handheld.
+    pub fn join(
+        &mut self,
+        shelf: &SceneShelf,
+        scene: Match,
+        plan: &capsule_content::definition::battle::BattlePlan,
+    ) -> Result<Duel> {
+        use capsule_network::message::{GamePast, InputLog};
+        use capsule_session::{RoomContent, RoomPast, SessionPast, SoundsPast};
+        let mut opening = ScreenOpening::new(SCREEN.parse()?, SEED);
+        opening.arguments = arguments()?;
+        let snapshot = RoomPast::<String> {
+            session: SessionPast::before(&opening, Some(plan), None),
+            sounds: SoundsPast {
+                chance: SEED,
+                ..Default::default()
+            },
+            content: RoomContent {
+                edition: shelf.library().assets.disc().image.game_id().to_owned(),
+                voices: Default::default(),
+                gifts: vec![],
+                prizes: vec![],
+            },
+        };
+        let past = GamePast {
+            tick: self.clocks[0].tick(),
+            places: self.clocks[0].past(),
+            seats: 4,
+            data: snapshot.pack()?,
+        };
+        let (duel, mut history) = resume::History::take_up(shelf, scene, 1, plan, &past)?;
+        let mut logs: [Vec<InputFrame>; 2] = Default::default();
+        for tick in 1..=JOIN_TICK {
+            let [input, _] = self.next(tick)?;
+            for (i, command) in input.iter().enumerate() {
+                // The clock already knows about the lead-in quiet ticks.
+                if tick > past.places[&self.places[i]].quiet {
+                    logs[i].push(postcard::to_allocvec(command)?.try_into()?);
+                }
+            }
+        }
+        for (place, frames) in self.places.into_iter().zip(&logs) {
+            let first = past.places[&place].given;
+            let middle = frames.len() / 2;
+            let log = InputLog::pack(first, &frames[..middle])?;
+            history.receive(place, &log)?;
+            history.receive(place, &log)?;
+            let offset = middle.saturating_sub(4);
+            history.receive(place, &InputLog::pack(first + offset as u32, &frames[offset..])?)?;
+        }
+        let sent = logs[0].len();
+        ensure!(sent > 0 && logs[1].len() == sent, "Incomplete log");
+        self.viewer = Some(Box::new(Viewer {
+            history,
+            last: logs.map(|mut log| log.pop().unwrap()),
+            sent: sent as u32,
+        }));
+        Ok(duel)
+    }
+
+    pub fn catch_up(&mut self, duel: &mut Duel) -> Result<bool> {
+        self.viewer
+            .as_mut()
+            .context("Missing viewer")?
+            .history
+            .advance(duel)
     }
 
     fn relay(&mut self, from: usize, bytes: &[u8]) -> Result<usize> {
@@ -158,6 +240,29 @@ impl Pair {
                     .all(|book| book.inputs.count() == TICKS && book.inputs.kept() == 1),
                 "Unexpected input history"
             );
+        }
+        if let Some(viewer) = &mut self.viewer {
+            let mut host = HostUpdate {
+                game: self.number,
+                ..Default::default()
+            };
+            for (i, place) in self.places.into_iter().enumerate() {
+                let frame = postcard::to_allocvec(&commands[0][i])?.try_into()?;
+                let last = std::mem::replace(&mut viewer.last[i], frame);
+                let run = InputRun::taken(
+                    viewer.sent - 1,
+                    [last, viewer.last[i].clone()],
+                    PeerUpdate::share(PeerUpdate::ROOM, 2),
+                );
+                host.others.insert(place, run);
+            }
+            viewer.sent += 1;
+            let bytes = message::written(&PeerUpdate::Host(host))?;
+            let PeerUpdate::Host(update) = message::read(&bytes)? else {
+                anyhow::bail!("Missing viewer update")
+            };
+            viewer.history.update(self.number, update);
+            commands[0] = viewer.history.next()?.context("Viewer fell behind")?;
         }
         Ok(commands)
     }

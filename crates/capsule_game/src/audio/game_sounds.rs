@@ -16,6 +16,7 @@ use capsule_simulation::unit::{UnitSound, UnitWords};
 use fastrand::Rng;
 use tracing::{debug, trace, warn};
 
+use super::SoundsPast;
 use super::battle::{BattleVoices, HeldChange, HeldSounds, SpeechRequest, Talks, UnitRequest};
 use super::recording::Recording;
 use super::recording_lengths::{RecordingLengths, length_in_ticks};
@@ -25,7 +26,6 @@ use super::sound_clock::SoundClock;
 use super::sound_destination::SoundDestination;
 use super::sound_loader::SoundLoader;
 use super::sound_request::SoundRequest;
-use super::sounds_past::SoundsPast;
 use super::speaker_output::SpeakerOutput;
 
 /// Frames in a second of a file, which are also those of the recordings of the disc.

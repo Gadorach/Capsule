@@ -77,7 +77,7 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<_> = std::env::args_os().collect();
     anyhow::ensure!(
         args.len() == 4,
-        "Usage: capsule_vita prepare|check|sweep|bench|barrage|room DISC CACHE"
+        "Usage: capsule_vita prepare|check|sweep|bench|barrage|room|room_join DISC CACHE"
     );
     let paths = paths(PathBuf::from(&args[2]), "content");
     let cache = Path::new(&args[3]);
@@ -89,8 +89,8 @@ fn main() -> anyhow::Result<()> {
         cache::prepare(&paths, cache)?;
         return Ok(());
     }
-    if args[1] == "room" {
-        return room::check(game::Game::load(paths, cache)?);
+    if args[1] == "room" || args[1] == "room_join" {
+        return room::check(game::Game::load(paths, cache)?, args[1] == "room_join");
     }
     anyhow::ensure!(
         args[1] == "check" || args[1] == "sweep" || args[1] == "bench" || args[1] == "barrage",

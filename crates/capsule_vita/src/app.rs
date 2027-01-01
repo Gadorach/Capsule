@@ -890,8 +890,8 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
         }
         opening = false;
         #[cfg(any(vita_debugger, feature = "preview"))]
-        if let Some(local) = menu.room_check.take() {
-            let result = room_check::run(&mut game, &mut ui, &mut pad, menu.options.levels(), local);
+        if let Some(mode) = menu.room_check.take() {
+            let result = room_check::run(&mut game, &mut ui, &mut pad, menu.options.levels(), mode);
             crate::room::release(&mut game);
             match result {
                 Ok(true) => (),

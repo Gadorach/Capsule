@@ -15,30 +15,27 @@ pub struct SessionPast {
     /// The screen.
     pub screen: DefinitionId,
     /// What it is given.
-    pub(super) arguments: Dynamic,
+    arguments: Dynamic,
     /// The battle under it, if there is one.
-    pub(super) battle: Option<Box<BattlePlan>>,
+    pub battle: Option<Box<BattlePlan>>,
     /// What the players hold down.
-    pub(super) held: ScreenPorts,
+    held: ScreenPorts,
     /// What everybody has brought, as it is by then.
-    pub(super) saved: SavedSlots,
+    pub saved: SavedSlots,
     /// Those who play.
-    pub(super) names: PortNames,
+    pub names: PortNames,
     /// What the luck of the screen comes from.
-    pub(super) seed: u64,
+    pub seed: u64,
     /// How long the screens have run.
-    pub(super) ticks: u32,
+    ticks: u32,
     /// The music that is heard, unless none is.
-    pub(super) music: Option<SoundName>,
+    pub music: Option<SoundName>,
 }
 
 impl SessionPast {
     /// Looks at a screen that has not opened yet, over a battle or not.
-    pub(super) fn before(
-        opening: &ScreenOpening,
-        battle: Option<&BattlePlan>,
-        music: Option<SoundName>,
-    ) -> Self {
+    #[must_use]
+    pub fn before(opening: &ScreenOpening, battle: Option<&BattlePlan>, music: Option<SoundName>) -> Self {
         Self {
             screen: opening.screen.clone(),
             arguments: opening.arguments.clone().into(),
@@ -46,7 +43,7 @@ impl SessionPast {
             held: opening.held,
             // The screen changes what it is given as soon as it opens.
             saved: opening.saved.apart(),
-            names: opening.names.clone(),
+            names: opening.names.apart(),
             seed: opening.seed,
             ticks: opening.clock.ticks(),
             music,
@@ -54,7 +51,8 @@ impl SessionPast {
     }
 
     /// How the screen opens on this computer, apart from what the computer has of its own.
-    pub(super) fn opening(&self) -> ScreenOpening {
+    #[must_use]
+    pub fn opening(&self) -> ScreenOpening {
         ScreenOpening {
             arguments: self
                 .arguments
@@ -70,6 +68,7 @@ impl SessionPast {
     }
 
     /// Sums up what the scripts know, which has to be the same once it is on another computer.
+    #[must_use]
     pub fn digest(&self) -> u64 {
         SessionDigest::opening(
             &self.arguments,

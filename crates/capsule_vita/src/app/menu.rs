@@ -38,7 +38,7 @@ const GEARS: [Page; 7] = [
 
 pub(super) struct Menu {
     #[cfg(any(vita_debugger, feature = "preview"))]
-    pub room_check: Option<usize>,
+    pub room_check: Option<room_check::Mode>,
     pub demo: Option<demo::Mode>,
     pub story: Option<story::Session>,
     use_force: bool,
@@ -148,7 +148,7 @@ impl Menu {
         let mut age = 0u32;
         let mut idle = 0u32;
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
-        if let Ok(mode @ ("room" | "room_guest" | "room_cancel")) =
+        if let Ok(mode @ ("room" | "room_guest" | "room_join" | "room_join_cancel" | "room_cancel")) =
             std::env::var("CAPSULE_CAPTURE").as_deref()
         {
             if pad.script.is_some() {
@@ -173,8 +173,12 @@ impl Menu {
             }
             camera = 449.;
             self.selected = GEARS.iter().position(|&p| p == Page::Versus).unwrap();
-            let button = if mode == "room_guest" { CIRCLE } else { CROSS };
-            let (ticks, exit) = if mode == "room_cancel" {
+            let button = match mode {
+                "room_guest" => CIRCLE,
+                "room_join" | "room_join_cancel" => TRIANGLE,
+                _ => CROSS,
+            };
+            let (ticks, exit) = if mode.ends_with("_cancel") {
                 (30, CIRCLE)
             } else {
                 (crate::room::TICKS, CROSS)
@@ -442,9 +446,15 @@ impl Menu {
                 && camera == 449.
                 && GEARS[self.selected] == Page::Versus
                 && pad.held & (L | R) == (L | R)
-                && pad.pressed & (CROSS | CIRCLE) != 0
+                && pad.pressed & (CROSS | CIRCLE | TRIANGLE) != 0
             {
-                self.room_check = Some(usize::from(pad.pressed & CROSS == 0));
+                self.room_check = Some(if pad.pressed & CROSS != 0 {
+                    room_check::Mode::First
+                } else if pad.pressed & CIRCLE != 0 {
+                    room_check::Mode::Second
+                } else {
+                    room_check::Mode::Join
+                });
                 audio.fade();
                 return Ok(true);
             }

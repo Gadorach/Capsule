@@ -1,15 +1,24 @@
 //! A short offline run for measuring the multiplayer screen on hardware.
 //! The handset renders one seat; both input streams use Capsule packets.
 use super::*;
+use crate::room::local::JOIN_TICK;
 use crate::room::{self, Duel, SEED, TICKS};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Mode {
+    First,
+    Second,
+    Join,
+}
 
 pub(super) fn run(
     game: &mut Game,
     ui: &mut Ui,
     pad: &mut Pad,
     levels: crate::audio::Cue,
-    local: usize,
+    mode: Mode,
 ) -> Result<bool> {
+    let local = usize::from(mode != Mode::First);
     let player = local + 1;
     ui.message(
         "Local room check",
@@ -20,14 +29,60 @@ pub(super) fn run(
         game.library.assets.disc().image.game_id()
     );
     let (plan, deployment) = room::plan(game)?;
-    let mut scene = game.deploy(plan, deployment, true)?;
+    let mut scene = game.deploy(plan.clone(), deployment, true)?;
     let mut world = World::spectator(&mut scene, &game.library)?;
     let shelf = room::shelf(game, |panel| world.bake_panel(panel))?;
-    let mut duel = Duel::open(&shelf, scene, local, SEED, room::arguments()?)?;
     let mut pair = room::local::Pair::new()?;
     let mut frame = Frame::default();
     let mut history = Default::default();
     let mut checks = Vec::new();
+    let (mut duel, music) = if mode == Mode::Join {
+        ui.message(
+            "Local room check",
+            "Restoring the battle and replaying missed inputs...",
+        );
+        let start = micros();
+        let mut duel = pair.join(&shelf, scene, &plan)?;
+        let music = duel.music();
+        for tick in 1..=JOIN_TICK {
+            pad.read();
+            if pad.pressed & (CIRCLE | QUIT) != 0 {
+                checkpoint!("Local room: cancelled at {tick} during catch-up");
+                return Ok(pad.pressed & QUIT == 0);
+            }
+            let before = duel.advances;
+            ensure!(pair.catch_up(&mut duel)?, "Missing history at tick {tick}");
+            if duel.advances != before {
+                frame.capture(&duel.scene, &mut history);
+            }
+            if tick % 120 == 0 {
+                checks.push((tick, duel.digest(), duel.scene.battle.digest()));
+            }
+            if tick % 30 == 0 {
+                ui.message(
+                    "Local room check",
+                    &format!("Replaying missed inputs   {tick} / {JOIN_TICK}"),
+                );
+            }
+        }
+        ensure!(
+            !pair.catch_up(&mut duel)? && duel.pause() == Some((38, 1, 1)),
+            "Invalid room history"
+        );
+        world.load_visible(&frame, &game.library)?;
+        checkpoint!(
+            "Local room: caught up to {JOIN_TICK} in {} us, session={:016x}",
+            micros() - start,
+            duel.digest()
+        );
+        (duel, music)
+    } else {
+        let duel = Duel::open(&shelf, scene, local, SEED, room::arguments()?)?;
+        let music = duel.music();
+        (duel, music)
+    };
+    let skipped = duel.ticks();
+    let frames = TICKS - skipped;
     let mut total = 0;
     let mut peak = 0;
     let mut peak_tick = 0;
@@ -37,18 +92,20 @@ pub(super) fn run(
     #[cfg(vita_debugger)]
     let mut display_us = 0;
     crate::game::check_memory()?;
-    let music = duel.music();
     let prepared = crate::audio::Prepared::load(&game.library, music).with_cue(levels);
     let completed = std::thread::scope(|scope| -> Result<bool> {
         let mut audio = prepared.start(&game.library);
         audio.enable_voices(scope, &game.library);
+        if duel.pause().is_some() {
+            audio.hush(true);
+        }
         #[cfg(vita_debugger)]
         let trace = crate::remote::Trace::room();
         #[cfg(vita_debugger)]
         let display_start = micros();
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         let mut audible = 0;
-        for tick in 1..=TICKS {
+        for tick in skipped + 1..=TICKS {
             pad.read();
             if pad.pressed & (CIRCLE | QUIT) != 0 {
                 checkpoint!("Local room: cancelled at {tick}");
@@ -104,10 +161,10 @@ pub(super) fn run(
             if let Some((age, port, row)) = duel.pause() {
                 world.pause(age, port, row, None);
             }
-            if tick == 1 || tick % 15 == 0 {
+            if tick == skipped + 1 || tick % 15 == 0 {
                 status = format!(
                     "Local room  {player}P   {tick}/{TICKS}    {:.2} ms/tick    Circle: Exit",
-                    total as f32 / tick as f32 / 1000.
+                    total as f32 / (tick - skipped) as f32 / 1000.
                 );
             }
             ui.rect([247., 495., 466., 36.], DARK);
@@ -115,8 +172,8 @@ pub(super) fn run(
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             if matches!(
                 std::env::var("CAPSULE_CAPTURE").as_deref(),
-                Ok("room" | "room_guest")
-            ) && matches!(tick, 120 | 280 | 450)
+                Ok("room" | "room_guest" | "room_join")
+            ) && matches!(tick, 120 | 280 | 281 | 450)
             {
                 screenshot(ui, &format!("room-{tick}.ppm"))?;
             }
@@ -141,11 +198,11 @@ pub(super) fn run(
     for (tick, session, battle) in checks {
         checkpoint!("Local room: tick={tick} session={session:016x} battle={battle:016x}");
     }
-    let avg = total / u64::from(TICKS);
+    let avg = total / u64::from(frames);
     #[cfg(vita_debugger)]
     checkpoint!(
-        "Local room: player={player} frames={TICKS} elapsed_us={display_us} fps={:.2}",
-        f64::from(TICKS) * 1_000_000. / display_us.max(1) as f64
+        "Local room: player={player} frames={frames} elapsed_us={display_us} fps={:.2}",
+        f64::from(frames) * 1_000_000. / display_us.max(1) as f64
     );
     checkpoint!("Local room: slowest tick us [input, battle, screen, voices]={peak_times:?}");
     checkpoint!(
@@ -160,7 +217,7 @@ pub(super) fn run(
         "Unexpected room clock"
     );
     let summary = format!(
-        "600 screen ticks    555 battle ticks    45 paused\nInputs, simulation and scripts: {avg} us/tick   Peak: {peak} us\n{over_budget} ticks over 16.67 ms    Slowest: tick {peak_tick}\nSession: {:016x}",
+        "600 screen ticks    555 battle ticks    45 paused\n{frames} displayed    {skipped} replayed silently\nInputs, simulation and scripts: {avg} us/tick   Peak: {peak} us\n{over_budget} ticks over 16.67 ms    Slowest: tick {peak_tick}\nSession: {:016x}",
         duel.digest()
     );
     loop {
@@ -179,7 +236,7 @@ pub(super) fn run(
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if matches!(
             std::env::var("CAPSULE_CAPTURE").as_deref(),
-            Ok("room" | "room_guest")
+            Ok("room" | "room_guest" | "room_join")
         ) {
             screenshot(ui, "room-summary.ppm")?;
         }

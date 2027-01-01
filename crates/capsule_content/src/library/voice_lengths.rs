@@ -22,6 +22,13 @@ pub struct VoiceLengths(BTreeMap<DefinitionId, BTreeMap<String, u16>>);
 pub struct OtherVoices;
 
 impl VoiceLengths {
+    /// Agreed milliseconds for one line, without changing the installed
+    /// library shared with other modes. Zero means to time the local clip.
+    #[must_use]
+    pub fn milliseconds(&self, voice: &DefinitionId, clip: &str) -> Option<u16> {
+        self.0.get(voice)?.get(clip).copied().filter(|&ms| ms != 0)
+    }
+
     /// Measures every clip with the frontend's recording reader. An unreadable
     /// or repeating recording contributes zero to the shared duration.
     pub fn measure(

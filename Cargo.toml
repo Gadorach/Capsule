@@ -24,6 +24,7 @@ capsule_render = { path = "crates/capsule_render" }
 capsule_script = { path = "crates/capsule_script" }
 capsule_server = { path = "crates/capsule_server" }
 capsule_screen = { path = "crates/capsule_screen" }
+capsule_session = { path = "crates/capsule_session" }
 capsule_simulation = { path = "crates/capsule_simulation" }
 capsule_update = { path = "crates/capsule_update" }
 

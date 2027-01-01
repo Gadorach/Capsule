@@ -25,6 +25,7 @@ capsule_network.workspace = true
 capsule_render.workspace = true
 capsule_screen.workspace = true
 capsule_script.workspace = true
+capsule_session.workspace = true
 capsule_simulation.workspace = true
 capsule_update.workspace = true
 clap.workspace = true

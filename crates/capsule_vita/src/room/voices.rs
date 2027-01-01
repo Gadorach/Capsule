@@ -5,8 +5,13 @@ use capsule_audio::{
     stream::recording_length,
     voices::{VOICE_COUNT, VoiceOrder, VoiceRegister},
 };
-use capsule_content::{asset::AssetName, definition::audio::SoundName, library::ContentLibrary};
+use capsule_content::{
+    asset::AssetName,
+    definition::audio::SoundName,
+    library::{ContentLibrary, VoiceLengths},
+};
 use capsule_screen::board::SoundOrder;
+use capsule_session::SoundsPast;
 use capsule_simulation::{
     battle::Battle,
     sound::{BattleSpeakers, BattleVoices, HeardVoice, SpeechNote, SpeechRequest, Talks, WORDS_PRIORITY},
@@ -28,6 +33,7 @@ pub(crate) enum Playback {
 pub(super) struct Timeline {
     lib: Arc<ContentLibrary>,
     lengths: HashMap<AssetName, u32>,
+    agreed: VoiceLengths,
     speakers: BattleSpeakers,
     choices: BattleVoices,
     talks: Talks,
@@ -38,15 +44,30 @@ pub(super) struct Timeline {
 }
 
 impl Timeline {
-    pub fn new(lib: &Arc<ContentLibrary>, battle: &Battle, seed: u64) -> Self {
+    pub fn new(lib: &Arc<ContentLibrary>, battle: &Battle, agreed: VoiceLengths, past: SoundsPast) -> Self {
+        let SoundsPast {
+            chance,
+            talks,
+            register,
+            mut speeches,
+        } = past;
+        // Desktop stores the active notes in request order. A newer clip
+        // can have replaced an older one in either channel.
+        let mut notes = [const { None }; VOICE_COUNT];
+        for voice in register.spoken() {
+            if let Some(index) = speeches.iter().position(|note| note.number == voice.number) {
+                notes[voice.channel] = Some(speeches.swap_remove(index));
+            }
+        }
         Self {
             lib: lib.clone(),
             lengths: HashMap::new(),
+            agreed,
             speakers: BattleSpeakers::new(lib, battle.rules().definition().sounds.voices, false),
-            choices: BattleVoices::new(lib, fastrand::Rng::with_seed(seed)),
-            talks: Talks::default(),
-            register: VoiceRegister::default(),
-            notes: Default::default(),
+            choices: BattleVoices::new(lib, fastrand::Rng::with_seed(chance)),
+            talks,
+            register,
+            notes,
             #[cfg(any(vita_debugger, feature = "preview"))]
             playback: Vec::new(),
         }
@@ -62,12 +83,12 @@ impl Timeline {
         unit: Option<usize>,
         shows_face: bool,
     ) -> Result<bool> {
-        let Some((position, voice)) = self
+        let Some((position, (id, voice))) = self
             .lib
             .voices
-            .values()
+            .iter()
             .enumerate()
-            .find(|(_, v)| v.number == Some(speaker))
+            .find(|(_, (_, v))| v.number == Some(speaker))
         else {
             return Ok(true);
         };
@@ -77,7 +98,7 @@ impl Timeline {
         if (unit.is_some() || priority < 255) && !self.register.can_speak(Some(position), priority) {
             return Ok(false);
         }
-        let ms = if let Some(ms) = clip.length {
+        let ms = if let Some(ms) = self.agreed.milliseconds(id, key).or(clip.length) {
             u32::from(ms)
         } else if let Some(&ms) = self.lengths.get(&clip.file) {
             ms

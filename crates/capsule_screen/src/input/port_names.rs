@@ -8,6 +8,12 @@ use crate::board::Shared;
 pub struct PortNames(Shared<[String; PORT_COUNT]>);
 
 impl PortNames {
+    /// The names at a screen boundary, unaffected by later arrivals.
+    #[must_use]
+    pub fn apart(&self) -> Self {
+        Self(Shared::new(self.0.lock().clone()))
+    }
+
     /// The name of a player, which is empty when nobody has told it.
     #[must_use]
     pub fn name(&self, port: usize) -> String {

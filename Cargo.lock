@@ -639,6 +639,7 @@ dependencies = [
  "capsule_screen",
  "capsule_script",
  "capsule_server",
+ "capsule_session",
  "capsule_simulation",
  "capsule_update",
  "clap",
@@ -829,6 +830,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "capsule_session"
+version = "0.1.0"
+dependencies = [
+ "capsule_audio",
+ "capsule_content",
+ "capsule_network",
+ "capsule_screen",
+ "capsule_simulation",
+ "rhai",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "capsule_simulation"
 version = "0.1.0"
 dependencies = [
@@ -877,6 +893,7 @@ dependencies = [
  "capsule_model",
  "capsule_network",
  "capsule_screen",
+ "capsule_session",
  "capsule_simulation",
  "cc",
  "fastrand",

@@ -82,7 +82,7 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Previous / next target | L / R |
 | Target ally | D-pad Up |
 | Pause / resume | Start; while paused use Up / Down and Cross to resume or give up |
-| Offline room check (Capsule Debug) | Highlight Versus and hold L and R. Press Cross for 1P or Circle for 2P. Tap Circle again to exit. |
+| Offline room check (Capsule Debug) | Highlight Versus and hold L and R. Press Cross for 1P, Circle for 2P or Triangle to join late. Tap Circle to exit. |
 | Cycle one, two or three simulation threads | Triangle at selection |
 | Option | D-pad to change rows and values, L / R for 1% volume steps, tap Select for defaults, Circle to save and return |
 | Staff roll | Choose Credits in Option; Circle or Start to return early |
@@ -357,7 +357,7 @@ to app registration.
 
 Capsule Debug can run a scripted NEO G RED versus G BLACK match.
 Hold L and R **on the Versus gear**, then press Cross for the first
-player or Circle for the second. The check opens no
+player, Circle for the second or Triangle to join a running match. The check opens no
 socket, changes no save and does not need a PC. The second controller
 pauses, moves the highlight to Quit, then resumes with Start. The final
 screen shows the session digest and time spent processing inputs, the
@@ -374,19 +374,27 @@ the scripts see. The offline check times voices from the local disc.
 A session using other editions can have different timings
 because the peers agree on the longer recordings.
 
+The late viewer follows the second player's camera. Capsule restores the
+screen opening, reads both controllers' compressed input histories and
+replays 280 ticks without drawing the battle or playing old sounds. The
+first displayed frame is during the pause, with Quit selected. The next
+320 ticks use the same input counters as the replay, including a resend
+of the last historical input. Circle also cancels during catch-up.
+The timing summary excludes catch-up, which has a separate log entry.
+
 The handheld logs the full display rate separately and writes the first
 20 seconds of profiling to `ux0:data/capsule/room.vptrace`. The frame
 wait section includes the input exchange, simulation, scripts, sound
 requests, digest checks and snapshot. Ordinary battles keep their own
-`battle.vptrace`. The log records session and battle digests at 120-tick intervals. A full
-run has 600 screen ticks, 555 battle advances and 45 paused ticks. To
-compare a handheld run, use `CAPSULE_CAPTURE=room` or
-`CAPSULE_CAPTURE=room_guest` in the host preview
-or `capsule_vita room DISC CACHE` without a display. Use the same disc
+`battle.vptrace`. The log records session and battle digests at 120-tick
+intervals. A full run has 600 screen ticks, 555 battle advances and 45
+paused ticks. To compare a handheld run, use `CAPSULE_CAPTURE=room`,
+`room_guest` or `room_join` in the host preview. Without a display, run
+`capsule_vita room DISC CACHE` or `capsule_vita room_join DISC CACHE`. Use the same disc
 and cache. The check uses the existing v3 cache. It decodes the HUD once
 and keeps just its joints, lights and animation data for the scripts after
-the renderer has prepared the graphics. `CAPSULE_CAPTURE=room_cancel`
-exercises the Circle shortcut and verifies the return to the desk.
+the renderer has prepared the graphics. `CAPSULE_CAPTURE=room_cancel` and
+`room_join_cancel` exercise cancellation and verify the return to the desk.
 
 ## Host verification
 
@@ -433,6 +441,24 @@ CAPSULE_TEST_DISCS=/path/to/game.iso:/path/to/other-edition.iso \
 unset CAPSULE_ROOM_TRACE
 ```
 
+To check the reverse direction, have desktop Capsule write a new private
+checkpoint using that trace. The desktop starts with a line already in
+progress, different screen and lockstep clocks and an independent voice
+seed. The Vita host test checks all 600 battle and session digests,
+including the handoff from overlapping logs to regular input updates.
+
+```sh
+export CAPSULE_ROOM_PAST=/private/path/late.dat
+CAPSULE_ROOM_TRACE=/private/path/duel.json \
+  CAPSULE_TEST_DISCS=/path/to/game.iso:/path/to/other-edition.iso \
+  cargo test --locked -p capsule_game --bin capsule desktop_exports_a_running_duel \
+  -- --ignored --nocapture --test-threads=1
+CAPSULE_DISC=/path/to/game.iso CAPSULE_CACHE=/path/to/battle.cvdata \
+  cargo test --locked --release -p capsule_vita --features preview \
+  take_up_desktop -- --ignored --nocapture
+unset CAPSULE_ROOM_PAST
+```
+
 Another test compares the cached Vita import with the full desktop library.
 Both use `RoomOffer` to pack the seed, edition, voice timings, shared save
 parts, gifts, prizes and player note as JSON inside `SharedData`. Both
@@ -448,9 +474,10 @@ The conversion is test-only. It covers
 the current campaign's played stages and earlier wins; older saves lack
 per-stage loss history from previous playthroughs.
 `CAPSULE_PEER_DISC` is optional; omit it to compare the same edition.
-The Vita executable still needs a multiplayer menu, transport, a mapping
-from native saves to shared screen data, room transitions, late-join
-restoration and multiplayer results. Live desktop crossplay is unavailable.
+The late viewer currently accepts only the diagnostic duel without gifts
+or prizes. The Vita executable still needs a multiplayer menu, transport,
+native saves mapped to shared screen data, room transitions and multiplayer
+results. Live desktop crossplay is unavailable.
 
 ### Battle checks
 
@@ -506,7 +533,7 @@ On Linux with SDL2 and OpenGL development headers:
 ```sh
 cargo test --release --locked -p capsule_vita --features preview
 CAPSULE_DISC=/path/to/game.iso CAPSULE_CACHE="$PWD/battle.cvdata" \
-  cargo test --release --locked -p capsule_vita --features preview -- --ignored
+  cargo test --release --locked -p capsule_vita --features preview -- --ignored --skip take_up_desktop
 cargo run --release --locked -p capsule_vita --features preview -- preview /path/to/game.iso battle.cvdata
 ```
 

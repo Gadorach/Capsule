@@ -19,6 +19,7 @@ capsule_content.workspace = true
 capsule_model.workspace = true
 capsule_network = { path = "../capsule_network", default-features = false }
 capsule_screen = { path = "../capsule_screen", default-features = false }
+capsule_session.workspace = true
 capsule_simulation.workspace = true
 fastrand.workspace = true
 glam.workspace = true
