@@ -58,9 +58,13 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Borg details | Left / Right for pages, right stick to rotate, Cross to pose, Square to reset, Circle to return |
 | Open Force Edit from Story once unlocked | Triangle on the map or briefing |
 | Force Edit | L / R for force, Cross to add or remove an instance, Triangle for slot order |
+| Force menu | Flick the right stick down with an empty hand to browse, rename, copy, disband, store or discard |
 | Inspect the selected borg or Data Crystal in Force Edit | Flick the right stick up with an empty hand |
 | Change order | Cross to pick up, D-pad to move, Cross to place, Square to remove |
-| Warehouse and Data Crystals | Tap Select to cycle pages, Square to store / retrieve |
+| Borg list | Choose Borg List in the force menu, Cross to pick up, Left / Right to position, Cross to place or Circle to cancel |
+| Warehouse and Data Crystals | Tap Select to cycle pages, Square to store from the box or retrieve from the warehouse, Cross for item actions |
+| Inventory lists | Up / Down for rows, Left / Right for pages, Start to change columns, Triangle for details |
+| Sort and filter | Flick the right stick down on a list. Pick a sort again to reverse it, or choose Tribe to filter |
 | Rename a force | Start, then Cross to type, Square to erase and Start to accept |
 | Save forces and leave | Circle with an empty hand |
 | Select row / change value | D-pad or left stick Up, Down / Left, Right |
@@ -108,6 +112,13 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
 - Force Edit shares Story's box, warehouse, crystals and 20 named forces.
   Each force has up to 30 slots. Two copies of a borg have independent
   experience. The affordable prefix of the selected force fights, in order.
+  The desk previews the cost and ready slots while placing or moving a borg.
+  Copy fills the first empty force and keeps the destination's name.
+  Disbanding removes the lineup and keeps all its borgs. Storing a borg
+  removes that copy from every lineup after confirmation. Discarding a
+  borg or crystal permanently removes the selected copy. Confirmation
+  starts on No. G RED and NEO G RED cannot be discarded.
+  Keep at least one nonempty force to leave the garage.
   The pre-battle chooser skips empty forces and shows reserves beyond the
   mission's GF limit as shadows. Triangle opens the garage with the same
   limit. Circle cancels browsing; changes made in the garage are saved.
@@ -385,6 +396,9 @@ selection and cache reuse. Add `CAPSULE_COMPARE=1` to capture intermediate
 warp and title effects in the preview.
 `CAPSULE_CAPTURE=collection` checks all four list orders and samples the
 pages, idle and victory poses for owned and encountered borgs.
+`CAPSULE_CAPTURE=garage` renders the force menus and inventory lists and
+exercises copying, renaming, disbanding, sorted pickup, warehouse moves
+and crystal discard with an in-memory inventory.
 `CAPSULE_CAPTURE=story` renders the opening conversation, early map,
 illustrations, briefing, a reordered force and its lesson. It also plays
 Mission 1 through the simulation, returns to the map, uses the pause menu

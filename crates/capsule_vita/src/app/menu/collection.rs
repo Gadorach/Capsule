@@ -33,7 +33,7 @@ fn parts(game: &Game, name: &str) -> Result<Vec<Part>> {
         .map(|r| Ok(toml::Value::Table(r.clone()).try_into()?))
         .collect()
 }
-fn translation(game: &Game, table: &str, row: usize) -> Result<String> {
+pub(super) fn translation(game: &Game, table: &str, row: usize) -> Result<String> {
     let values = game
         .field(table, row, "text")?
         .as_table()
@@ -46,13 +46,13 @@ fn translation(game: &Game, table: &str, row: usize) -> Result<String> {
         .unwrap_or_default()
         .into())
 }
-fn text_file(game: &Game, file: &str) -> Result<TextFile> {
+pub(super) fn text_file(game: &Game, file: &str) -> Result<TextFile> {
     Ok(game
         .library
         .assets
         .decode(&AssetReference::whole(file.to_owned().try_into()?))?)
 }
-fn letters(game: &Game, font: &TextFile, words: &str, ink: usize) -> Letters {
+pub(super) fn letters(game: &Game, font: &TextFile, words: &str, ink: usize) -> Letters {
     Letters::new(
         font,
         game.library.palettes.values().next().expect("Story palette"),
@@ -115,7 +115,8 @@ impl List {
             let owned = owned.contains(&id);
             let known = owned || seen.contains(&id);
             let (tribe, rarity) = if known {
-                *game.index.collection.get(&id).context("Collection rank")?
+                let &(tribe, rarities) = game.index.collection.get(&id).context("Collection rank")?;
+                (tribe, rarities[0])
             } else {
                 (20, 5)
             };

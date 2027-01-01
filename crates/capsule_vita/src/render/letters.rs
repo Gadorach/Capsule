@@ -2,7 +2,7 @@
 //! outline with the ink of each letter. Recolour only the glyphs in this
 //! message, never a full Japanese character set for each palette entry.
 use super::{Batch, Texture, opengl, transform};
-use capsule_content::definition::PaletteDefinition;
+use capsule_content::definition::{LetterColour, PaletteDefinition};
 use capsule_model::text::{LETTER_SIZE, TextFile, TextToken};
 use std::cell::RefCell;
 
@@ -10,6 +10,12 @@ const SIDE: usize = LETTER_SIZE as usize;
 const TILE: usize = 32;
 const COLUMNS: usize = 8;
 const WIDTH: usize = TILE * COLUMNS;
+// Match the desktop text reader when a script refers to an ink past the
+// end of the disc palette (notably the garage list colours 37 through 42).
+const PLAIN: LetterColour = LetterColour {
+    inside: [1.; 3],
+    outline: [0.; 3],
+};
 
 pub fn width(words: &[TextToken], spacing: f32) -> f32 {
     words
@@ -74,9 +80,7 @@ impl Letters {
         let height = TILE * indices.len().div_ceil(COLUMNS).max(1).next_power_of_two();
         let mut pixels = vec![0u8; WIDTH * height * 4];
         for ((id, ink), tile) in indices {
-            let Some(colour) = palette.colours.get(ink).or_else(|| palette.colours.get(initial)) else {
-                continue;
-            };
+            let colour = palette.colours.get(ink).unwrap_or(&PLAIN);
             let source = model.meshes[id].vertices[0].coordinates * image.counted_size();
             let (sx, sy) = (source.x.round() as usize, source.y.round() as usize);
             let (dx, dy) = (tile % COLUMNS * TILE + 1, tile / COLUMNS * TILE + 1);

@@ -54,7 +54,7 @@ pub struct Entry {
 
 pub struct Index {
     #[cfg(any(target_os = "vita", feature = "preview"))]
-    pub collection: BTreeMap<DefinitionId, (u16, u16)>,
+    pub collection: BTreeMap<DefinitionId, (u16, [u16; 6])>,
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub icons: BTreeMap<DefinitionId, usize>,
     pub entries: BTreeMap<DefinitionId, Entry>,
@@ -203,7 +203,9 @@ mod tests {
             }
             let borg = index.borg(id)?;
             assert_eq!(borg.affinity.as_str(), format!("affinity_{tribe:02}"), "{id}");
-            assert_eq!(borg.rarity.get("normal"), Some(&u32::from(rarity)), "{id}");
+            for (colour, rank) in crate::campaign::COLOURS.into_iter().zip(rarity) {
+                assert_eq!(borg.rarity.get(colour), Some(&u32::from(rank)), "{id} {colour}");
+            }
         }
         #[cfg(feature = "preview")]
         for id in lib

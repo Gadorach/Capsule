@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod save;
 mod stock;
 pub use save::Store;
-pub use stock::Stock;
+pub use stock::{COLOURS, Stock};
 
 /// A receipt for an inventory change, never part of the saved stock.
 /// A final crystal and the borg it completes have separate presentations.

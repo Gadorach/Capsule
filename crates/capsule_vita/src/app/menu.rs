@@ -141,6 +141,11 @@ impl Menu {
         let mut age = 0u32;
         let mut idle = 0u32;
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("garage") {
+            garage::capture(game, ui, &mut audio)?;
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("collection") {
             collection::capture(game, ui, &mut preview, &mut audio)?;
             return Ok(false);

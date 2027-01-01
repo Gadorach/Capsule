@@ -189,6 +189,13 @@ mod tests {
         let (mut store, restored) = load()?;
         assert_eq!(restored, Some(first));
         store.write(&game, &next)?;
+        assert!(next.stock.copy_force());
+        assert!(next.stock.insert(2, 0));
+        assert!(next.stock.discard(&game, 1));
+        assert_eq!(next.stock.slots(), [1, 0]);
+        assert_eq!(next.stock.forces[0].slots, [0]);
+        store.write(&game, &next)?;
+        assert_eq!(load()?.1, Some(next.clone()));
         next.stock.forces[0].slots.push(0);
         assert!(store.write(&game, &next).is_err());
         for i in 0..2 {

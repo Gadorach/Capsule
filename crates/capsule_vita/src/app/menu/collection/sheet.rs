@@ -364,7 +364,7 @@ impl Sheet {
     }
 }
 
-fn for_unit(game: &Game, stock: &Stock, index: usize, figure: &Figure) -> Result<Sheet> {
+fn for_unit(game: &Game, stock: &Stock, index: usize, figure: &Figure, font: &TextFile) -> Result<Sheet> {
     let unit = &stock.units[index];
     let list = List::load(game, Some(stock))?;
     let e = list
@@ -373,7 +373,7 @@ fn for_unit(game: &Game, stock: &Stock, index: usize, figure: &Figure) -> Result
         .find(|e| game.roster[e.roster] == unit.borg)
         .context("No collection number")?;
     let borg = &figure.borg.unit().profile().borg;
-    let mut sheet = Sheet::new(game, e, borg, &text_file(game, "msg00.mdt")?)?;
+    let mut sheet = Sheet::new(game, e, borg, font)?;
     sheet.energy = unit.cost as usize;
     sheet.level = unit.level + 1;
     sheet.experience = unit.experience as usize;
@@ -400,10 +400,11 @@ pub(super) fn capture_stock(
     audio: &mut Audio<'_>,
 ) -> Result<()> {
     stock.units[0].level = 3;
+    let font = text_file(game, "msg00.mdt")?;
     stock.units[0].experience = 75;
     stock.units[0].colour = "gold".to_owned();
     let mut figure = FigureData::reward(game, "pl0615", "gold")?.upload().finish();
-    let mut sheet = for_unit(game, stock, 0, &figure)?;
+    let mut sheet = for_unit(game, stock, 0, &figure, &font)?;
     ensure!(
         sheet.level == 4 && sheet.experience == 75 && sheet.health == 290,
         "Garage instance"
@@ -418,7 +419,7 @@ pub(super) fn capture_stock(
     for colour in ["silver", "crystal", "alternate", "black"] {
         stock.units[0].colour = colour.to_owned();
         let mut figure = FigureData::reward(game, "pl0615", colour)?.upload().finish();
-        let mut sheet = for_unit(game, stock, 0, &figure)?;
+        let mut sheet = for_unit(game, stock, 0, &figure, &font)?;
         sheet.tick = 40;
         sheet.turn = 28.;
         ui.begin();
@@ -430,7 +431,10 @@ pub(super) fn capture_stock(
         script: Some([0, RIGHT, 0, CIRCLE].into()),
         ..Default::default()
     };
-    ensure!(inspect(game, stock, 0, &mut pad, ui, audio)?, "Garage sheet");
+    ensure!(
+        inspect(game, stock, 0, &mut pad, ui, audio, &font)?,
+        "Garage sheet"
+    );
     crystal::capture(game, stock, ui, audio)
 }
 
@@ -441,6 +445,7 @@ pub(in super::super) fn inspect(
     pad: &mut Pad,
     ui: &mut Ui,
     audio: &mut Audio<'_>,
+    font: &TextFile,
 ) -> Result<bool> {
     let unit = &stock.units[index];
     // Keep the actual instance separate from the collection's normal-colour
@@ -463,7 +468,7 @@ pub(in super::super) fn inspect(
             ui.message("Borg data", "Preparing fighter...");
         }
         let mut figure = upload.finish();
-        let mut sheet = for_unit(game, stock, index, &figure)?;
+        let mut sheet = for_unit(game, stock, index, &figure, font)?;
         let mut released = false;
         loop {
             pad.read();

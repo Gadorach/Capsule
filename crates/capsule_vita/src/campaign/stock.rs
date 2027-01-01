@@ -1,6 +1,6 @@
 use super::*;
 
-const COLOURS: [&str; 6] = ["normal", "alternate", "gold", "silver", "crystal", "black"];
+pub const COLOURS: [&str; 6] = ["normal", "alternate", "gold", "silver", "crystal", "black"];
 pub const BOX: usize = 200;
 const CAPACITY: usize = BOX + 2000;
 const CRYSTALS: usize = 1000;
@@ -10,6 +10,51 @@ const SLOTS: usize = 30;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn force_management_tracks_each_copy_and_preserves_history() -> Result<()> {
+        let game = super::super::tests::game()?;
+        let mut s = Stock::new(&game)?;
+        s.receive(&game, "pl0000".parse()?, "normal")?;
+        s.units[3].teach(&game, 10)?;
+        s.forces[1].name = "Reserve".into();
+        assert!(s.insert(3, 0) && s.insert(1, 1) && s.copy_force());
+        assert_eq!((s.active, s.slots()), (1, &[3, 1, 0][..]));
+        assert_eq!(s.forces[1].name, "Reserve");
+        s.disband();
+        assert!(!s.copy_force());
+        assert_eq!(s.forces[0].slots, [3, 1, 0]);
+        s.active = 0;
+        assert!(s.copy_force());
+        assert_eq!(s.memberships(1), 2);
+        assert!(!s.transfer(false, 1));
+        assert!(s.store_assigned(1));
+        assert_eq!(s.stored, [1]);
+        assert_eq!(s.slots(), [3, 0]);
+        assert!(s.valid(&game));
+        assert!(!s.discard(&game, 0));
+        assert!(s.transfer(false, 1));
+        s.owned.clear();
+        assert!(s.discard(&game, 1));
+        assert!(s.owned.contains(&("pl0000".parse()?, "normal".into())));
+        assert_eq!(s.stored, [1]);
+        assert_eq!(s.box_ids, [0, 2]);
+        assert_eq!(s.slots(), [2, 0]);
+        assert_eq!(s.forces[0].slots, [2, 0]);
+        assert_eq!(s.units[2].experience, 10);
+        assert!(s.valid(&game));
+        assert!(s.transfer(true, 0));
+        s.power_up(&game)?;
+        assert!(!s.discard(&game, 0));
+        assert!(s.discard(&game, 2) && s.valid(&game));
+        assert_eq!(s.slots(), [0]);
+        for _ in 2..FORCES {
+            assert!(s.copy_force());
+        }
+        assert!(!s.copy_force());
+        assert!(s.valid(&game));
+        Ok(())
+    }
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn duplicates_crystals_and_slot_limits() -> Result<()> {
@@ -134,8 +179,8 @@ pub struct Stock {
     pub seen: BTreeSet<(Id, String)>,
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub owned: BTreeSet<(Id, String)>,
-    // Stable instance numbers: the box and warehouse list these same
-    // indices, so moving a duplicate never changes another one's level.
+    // Shared indices identify individual copies. Only a permanent discard
+    // compacts this vector, updating every reference in the same operation.
     pub units: Vec<Owned>,
     pub box_ids: Vec<usize>,
     pub stored: Vec<usize>,
@@ -215,9 +260,12 @@ impl Stock {
         self.paid_at(self.active, limit)
     }
     pub fn paid_at(&self, force: usize, limit: u32) -> &[usize] {
-        let mut left = limit;
         let slots = &self.forces[force].slots;
-        let count = slots
+        &slots[..self.paid_count(slots, limit)]
+    }
+    pub fn paid_count(&self, slots: &[usize], limit: u32) -> usize {
+        let mut left = limit;
+        slots
             .iter()
             .take_while(|&&i| {
                 let cost = self.units[i].cost;
@@ -227,8 +275,7 @@ impl Stock {
                 left -= cost;
                 true
             })
-            .count();
-        &slots[..count]
+            .count()
     }
     pub fn insert(&mut self, id: usize, at: usize) -> bool {
         if !self.box_ids.contains(&id) || self.slots().contains(&id) || self.slots().len() >= SLOTS {
@@ -268,6 +315,75 @@ impl Stock {
                 return false;
             }
             self.stored.push(self.box_ids.remove(pos));
+        }
+        true
+    }
+    pub fn copy_force(&mut self) -> bool {
+        if self.slots().is_empty() {
+            return false;
+        }
+        let Some(dest) = self.forces.iter().position(|f| f.slots.is_empty()) else {
+            return false;
+        };
+        self.forces[dest].slots = self.slots().to_vec();
+        self.active = dest;
+        true
+    }
+    pub fn disband(&mut self) {
+        self.forces[self.active].slots.clear();
+    }
+    pub fn memberships(&self, id: usize) -> usize {
+        self.forces.iter().filter(|f| f.slots.contains(&id)).count()
+    }
+    fn leave_forces(&mut self, id: usize) {
+        for f in &mut self.forces {
+            f.slots.retain(|&i| i != id);
+        }
+    }
+    // Use this only after the player agrees to remove the unit from all
+    // lineups. Check capacity before changing any of them.
+    pub fn store_assigned(&mut self, id: usize) -> bool {
+        let Some(pos) = self.box_ids.iter().position(|&i| i == id) else {
+            return false;
+        };
+        if self.stored.len() >= 2000 {
+            return false;
+        }
+        self.leave_forces(id);
+        self.transfer(false, pos)
+    }
+    pub fn can_discard(&self, game: &Game, id: usize) -> bool {
+        let Some(unit) = self.units.get(id) else {
+            return false;
+        };
+        self.units.len() > 1
+            && game
+                .table("stock")
+                .ok()
+                .and_then(|t| t.values.get("never_thrown"))
+                .and_then(|v| v.as_array())
+                .is_some_and(|protected| !protected.iter().any(|v| v.as_str() == Some(unit.borg.as_str())))
+    }
+    pub fn discard(&mut self, game: &Game, id: usize) -> bool {
+        if !self.can_discard(game, id) {
+            return false;
+        }
+        self.leave_forces(id);
+        self.box_ids.retain(|&i| i != id);
+        self.stored.retain(|&i| i != id);
+        let unit = self.units.remove(id);
+        // Older saves recover this from inventory; keep the discovery after
+        // the last physical copy leaves the box.
+        self.owned.insert((unit.borg, unit.colour));
+        for i in self
+            .box_ids
+            .iter_mut()
+            .chain(&mut self.stored)
+            .chain(self.forces.iter_mut().flat_map(|f| &mut f.slots))
+        {
+            if *i > id {
+                *i -= 1;
+            }
         }
         true
     }

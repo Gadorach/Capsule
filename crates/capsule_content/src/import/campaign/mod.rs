@@ -46,8 +46,8 @@ pub struct CampaignData {
     pub jingles: BTreeMap<DefinitionId, RecordingDefinition>,
     /// Indices into the shared miniature scene, for the partner chooser.
     pub icons: BTreeMap<DefinitionId, usize>,
-    /// Tribe and normal-colour rarity used to sort the collection.
-    pub collection: BTreeMap<DefinitionId, (u16, u16)>,
+    /// Tribe and rarity of each colour, in disc order, for inventory sorting.
+    pub collection: BTreeMap<DefinitionId, (u16, [u16; 6])>,
 }
 
 impl CampaignData {
@@ -91,15 +91,16 @@ impl CampaignData {
                     let index = executable.u32(table.offset(slot * 4))?;
                     icons.insert(id.clone(), index as usize);
                 }
-                // The first of the six halfwords per variant is normal.
                 let tribe = tribes
                     .map(|p| executable.u16(p.offset(slot * 2)))
                     .transpose()?
                     .unwrap_or(0);
-                let rarity = rarities
-                    .map(|p| executable.u16(p.offset(slot * 6 * 2)))
-                    .transpose()?
-                    .unwrap_or(0);
+                let mut rarity = [0; 6];
+                if let Some(table) = rarities {
+                    for (i, value) in rarity.iter_mut().enumerate() {
+                        *value = executable.u16(table.offset((slot * 6 + i as u32) * 2))?;
+                    }
+                }
                 collection.insert(id, (tribe, rarity));
             }
         }
