@@ -22,6 +22,7 @@ fn start(screen) {
     // The choices of the contents, none of them being chosen while a gear is, and where the chosen one leads.
     this.added = new_contents_menu(values.added);
     this.added.chosen = if is_added { selected } else { () };
+    this.back_to_choice = ();
     this.goal = ();
     // The player who chooses, or the first one when nobody does.
     this.port = 0;
@@ -186,10 +187,20 @@ fn move_on(screen, values, added, direction) {
     let from = if chosen == () { this.gear_place(this.selected) } else { screen.seen_place(chosen.piece) };
     let nearest = contents_nearest(screen, added, from, way);
     if chosen == () {
+        // Reversing the step from an added choice returns to it, even
+        // when the gear's original neighbour is closer on screen.
+        let back = this.back_to_choice;
+        if back != () && back.direction == direction && contents_choice(added, back.name) != () {
+            this.added.chosen = back.name;
+            this.added.time = 0;
+            this.back_to_choice = ();
+            return true;
+        }
         let next = values.choices[this.selected].next[direction];
         let distance = if next == this.selected { () } else { contents_distance(from, this.gear_place(next), way) };
         if nearest == () || (distance != () && distance <= nearest.distance) {
             let is_other = next != this.selected;
+            if is_other { this.back_to_choice = (); }
             this.selected = next;
             return is_other;
         }
@@ -202,6 +213,7 @@ fn move_on(screen, values, added, direction) {
             }
         }
         if gear != () && (nearest == () || gear.distance <= nearest.distance) {
+            this.back_to_choice = #{ name: this.added.chosen, direction: [1, 0, 3, 2][direction] };
             this.selected = gear.place;
             this.added.chosen = ();
             return true;
@@ -210,6 +222,7 @@ fn move_on(screen, values, added, direction) {
     if nearest == () {
         return false;
     }
+    this.back_to_choice = ();
     this.added.chosen = nearest.choice.name;
     this.added.time = 0;
     true
