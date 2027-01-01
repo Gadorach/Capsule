@@ -2,7 +2,7 @@
 //! definitions directly, without constructing the desktop editor's TOML layers.
 use anyhow::{Context, Result, ensure};
 use capsule_content::asset::{AssetSource, DiscAssets};
-use capsule_content::definition::{borg::BorgDefinition, common::DefinitionId};
+use capsule_content::definition::{action::ActionDefinition, borg::BorgDefinition, common::DefinitionId};
 use capsule_content::import::RegionProfile;
 use capsule_content::library::{ContentLibrary, ContentPaths};
 use capsule_disc::archive::{AfsArchive, UnnamedArchive};
@@ -14,6 +14,29 @@ use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
 const VERSION: &str = "CAPSULE-VITA-3";
+const RECOVERY_ACTIONS: [(&str, &str); 2] = [
+    (
+        "knockdown",
+        include_str!("../../../content/definitions/actions/knockdown.toml"),
+    ),
+    (
+        "downed",
+        include_str!("../../../content/definitions/actions/downed.toml"),
+    ),
+];
+
+// Older v3 caches contain the actions themselves. Upgrade only an exact
+// match for the previous stock action, without rewriting the player's cache.
+fn restore_knockdown_protection(cached: &mut ActionDefinition, source: &str) -> Result<()> {
+    let mut stock: ActionDefinition = toml::from_str(source)?;
+    if let Some(assignment) = stock.enter.0.pop()
+        && assignment.0 == "safe_ticks"
+        && *cached == stock
+    {
+        cached.enter.0.push(assignment);
+    }
+    Ok(())
+}
 
 #[derive(serde::Serialize, Deserialize)]
 pub struct Entry {
@@ -95,7 +118,7 @@ macro_rules! battle_data {
             let unnamed_archives = vec![UnnamedArchive::open(&image, &profile.audio.archive)?];
             let assets = AssetSource::new(DiscAssets { image, archives, unnamed_archives });
             checkpoint!("Reading battle definitions");
-            let library = ContentLibrary {
+            let mut library = ContentLibrary {
                 assets, paths, borgs: Default::default(),
                 $($field: Deserialize::deserialize(&mut input).context(stringify!($field))?,)+
                 modifications: Default::default(), tables: Default::default(), carried: Default::default(),
@@ -107,6 +130,11 @@ macro_rules! battle_data {
                 voices: Default::default(), films: Default::default(), presences: Default::default(),
                 services: Default::default(), forms: Default::default(),
             };
+            for (name, source) in RECOVERY_ACTIONS {
+                if let Some(action) = library.actions.get_mut(&name.parse::<DefinitionId>()?) {
+                    restore_knockdown_protection(action, source)?;
+                }
+            }
             Ok((library, Index {entries, file}))
         }
     };
@@ -136,3 +164,27 @@ battle_data!(
     obstacles,
     musics
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_previous_stock_actions_gain_knockdown_protection() -> Result<()> {
+        for (_, source) in RECOVERY_ACTIONS {
+            let current: ActionDefinition = toml::from_str(source)?;
+            let mut previous = current.clone();
+            assert_eq!(previous.enter.0.pop().unwrap().0, "safe_ticks");
+            let mut edited = previous.clone();
+            edited.stance = "custom".into();
+            let original = edited.clone();
+            restore_knockdown_protection(&mut edited, source)?;
+            assert_eq!(edited, original);
+            restore_knockdown_protection(&mut previous, source)?;
+            assert_eq!(previous, current);
+            restore_knockdown_protection(&mut previous, source)?;
+            assert_eq!(previous, current);
+        }
+        Ok(())
+    }
+}

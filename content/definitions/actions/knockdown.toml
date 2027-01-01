@@ -61,6 +61,15 @@ if !memory.shows_all || memory.is_sideways && !memory.is_low || memory.quarter %
 "memory.bounces" = "memory.is_low || !memory.is_sideways"
 "memory.lies_on_front" = "false"
 "memory.arc" = "0.0"
+# A full sideways fall cannot bounce or recover in the air. Protect it
+# like a forced fall, leaving recoverable launches open to follow-up hits.
+safe_ticks = """
+if unit.health > 0.0 && (memory.is_forced || memory.is_sideways && !memory.is_low) {
+    60
+} else {
+    unit.safe_ticks
+}
+"""
 
 # A body thrown across falls without any bounce.
 [tick]

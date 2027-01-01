@@ -382,6 +382,62 @@ mod tests {
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn beam_target_turns_yellow_on_landing_and_red_when_standing() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+        let game = crate::game::Game::load(crate::paths(disc.into(), content), std::path::Path::new(&cache))?;
+        let mut choice = game.defaults();
+        choice.player = game
+            .roster
+            .iter()
+            .position(|id| id.as_str() == "pl062a")
+            .context("G BLACK")?;
+        choice.mission = Some(0);
+        for native in [false, true] {
+            let mut scene = game.start_with_updates(choice, 284_857_219, native)?;
+            let mut panel = Panel::default();
+            // The second wave survives a beam, rolls, then gets back up.
+            for tick in 1..=979 {
+                scene.tick(UnitCommand {
+                    special: (tick - 1) % 300 < 165,
+                    ..Default::default()
+                })?;
+                panel.advance(&scene.battle, scene.player(), scene.view);
+                let role = match tick {
+                    911 => "knockdown",
+                    912 => "downed",
+                    913..=951 => "roll",
+                    952..=978 => "get_up",
+                    979 => "idle",
+                    _ => continue,
+                };
+                let player = scene
+                    .battle
+                    .unit(scene.player().context("player")?)
+                    .context("fighter")?;
+                let id = player
+                    .state()
+                    .target
+                    .and_then(|target| target.as_unit())
+                    .context("target")?;
+                let victim = scene.battle.unit(id).context("victim")?.state();
+                let mark = panel
+                    .marks
+                    .iter()
+                    .find(|m| m.health.is_some())
+                    .context("reticle")?;
+                assert_eq!(victim.body.role.as_str(), role, "tick {tick}");
+                assert_eq!(victim.health, 30.);
+                assert_eq!(victim.is_safe(), (912..979).contains(&tick), "tick {tick}");
+                assert_eq!(mark.safe, victim.is_safe(), "tick {tick}");
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn charged_special_and_late_reinforcements_follow_the_battle() -> Result<()> {
         let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
         let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;

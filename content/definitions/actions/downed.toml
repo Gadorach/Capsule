@@ -19,6 +19,9 @@ acceleration = "0"
 vertical_speed = "0"
 gravity = "0"
 sound = "borg.sounds.fall"
+# The last bounce ends the combo window. The down stance keeps protection
+# through the roll and the get-up action clears it on leaving.
+safe_ticks = "if unit.health > 0.0 { 60 } else { unit.safe_ticks }"
 
 [tick]
 speed = "unit.speed * 0.95"

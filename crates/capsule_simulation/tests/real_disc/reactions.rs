@@ -1,7 +1,7 @@
 //! What some strikes make a unit do, besides stepping back and falling.
 
 use capsule_content::definition::borg::BorgDefinition;
-use capsule_content::definition::borg::combat::RollStyle;
+use capsule_content::definition::borg::combat::{RollStyle, Shape};
 use capsule_content::library::ContentLibrary;
 use capsule_simulation::angle::Heading;
 use capsule_simulation::battle::Battle;
@@ -99,6 +99,70 @@ fn a_hit_that_is_too_much_for_a_guard_makes_the_unit_step_back_behind_it() {
     }
 }
 
+#[test]
+fn knockdown_blocks_follow_up_shots_until_the_victim_stands() {
+    for library in libraries() {
+        for (forced, sideways) in [(false, false), (true, false), (false, true)] {
+            let launch = |borg: &mut BorgDefinition| {
+                borg.ranges.near = 0.;
+                for strike in borg.strikes.values_mut() {
+                    strike.damage = 1.;
+                    strike.imbalance = 1.;
+                    strike.stagger = 200.;
+                    strike.reaction.knocks_down = true;
+                    strike.reaction.is_forced = forced;
+                    strike.reaction.is_sideways = sideways;
+                    strike.reaction.is_high = true;
+                    strike.push_rise = 90.;
+                }
+            };
+            // Place every shot inside the victim's hurt volume, even while prone.
+            let widen = |borg: &mut BorgDefinition| {
+                borg.hurt_volumes[0].shape = Shape::Sphere {
+                    radius: DISTANCE * 3.,
+                };
+            };
+            let mut duel = duel(library, [("pl0000", &launch), ("pl0000", &widen)]);
+            let victim = duel.victim;
+            let initial = duel.state(victim).health;
+            let mut after_hit = initial;
+            let mut down = false;
+            let mut fired = false;
+            let mut stood = false;
+            for tick in 0..600 {
+                let before = duel.state(duel.fighter).ammunition["shot"].count;
+                duel.run(1, |_| UnitCommand {
+                    attack: tick == 0 || down && tick % 10 == 0,
+                    ..Default::default()
+                });
+                let state = duel.state(victim);
+                if stood && state.health < after_hit {
+                    break;
+                }
+                if state.body.role == "knockdown" {
+                    assert_eq!(state.is_safe(), forced || sideways);
+                    assert!(state.health < initial);
+                    after_hit = state.health;
+                }
+                if state.body.stance == "down" {
+                    down = true;
+                    assert!(state.is_safe());
+                    assert_eq!(state.health, after_hit);
+                    fired |= duel.state(duel.fighter).ammunition["shot"].count < before;
+                } else if down {
+                    stood = true;
+                }
+            }
+            assert!(
+                fired && stood,
+                "fired={fired} stood={stood} actions={:?}",
+                duel.victim_actions
+            );
+            assert!(after_hit < initial && duel.state(victim).health < after_hit);
+        }
+    }
+}
+
 /// What a unit does between the hit that throws it and the moment it stands again, asked to go across all along.
 struct Recovery {
     role: String,
@@ -129,6 +193,9 @@ fn recovery(library: &ContentLibrary, name: &str) -> Recovery {
         };
         duel.battle.advance(command).expect("no script fails");
         let state = duel.state(victim);
+        if state.body.stance == "down" {
+            assert!(state.is_safe(), "{name}: {}", state.body.role);
+        }
         let place = Vec2::new(state.position.x, state.position.z);
         match &mut fallen {
             None if state.body.role == "downed" => fallen = Some((String::new(), state.facing, place)),

@@ -32,9 +32,9 @@ diagnostic build. Multi-fighter performance needs further testing.
    For GCM, RVZ, CISO or GCZ use `game.gcm`, `game.rvz`, `game.ciso` or
    `game.gcz` instead. Keep only one image in that folder. The cache contains
    data derived from your disc; keep it local. Regenerate it when changing
-   editions or updating the port. **Rebuild `battle.cvdata` for this update**:
-   the corrected AI walk timers are in the cached scripts. An older cache can
-   still load with the previous behaviour.
+   editions or if it predates the AI walk timer fix. The knockdown fix works
+   with existing v3 caches: the loader updates the two previous stock actions
+   in memory and leaves edited actions and the file on disk alone.
 5. Launch **Capsule**. Try the default duel first. Use Left or Right on
    **Mode** to switch to **Mission battle**. If loading fails, check the
    on-screen message and `error.txt` or `panic.txt` in the data folder.
@@ -94,6 +94,10 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   It shows team energy, HP, ammunition, reload and charge, boost or air
   jumps, burst, target range and health, allied marks, threat arrows, combos,
   empty-weapon warnings, the timer in timed battles and battle banners.
+  The enemy reticle turns yellow during knockdown protection. Forced falls
+  and full sideways throws are protected in the air. A recoverable launch
+  allows follow-up hits until the fighter enters the downed action. Protection
+  continues through rolls and ends when the fighter gets up.
   The weapon chambers show Square (attack) and Circle (special) using
   generated Vita glyphs that stay upright as the chamber rims turn.
   The health wheel, flight gauge and air-jump markers use a separate
