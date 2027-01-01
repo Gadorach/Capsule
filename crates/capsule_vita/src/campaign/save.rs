@@ -128,6 +128,7 @@ impl Campaign {
         );
         ensure!(
             self.places.contains(&self.place)
+                && self.places.contains(&self.home)
                 && self.places.contains(&self.previous)
                 && self
                     .places

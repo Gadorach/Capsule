@@ -144,6 +144,8 @@ uint32_t poll_pad(uint8_t *axes) {
     if (sceCtrlPeekBufferPositive(0, &pad, 1) < 1) return 0;
     axes[0] = pad.lx;
     axes[1] = pad.ly;
+    axes[2] = pad.rx;
+    axes[3] = pad.ry;
     return pad.buttons;
 }
 
@@ -198,6 +200,8 @@ uint32_t poll_pad(uint8_t *axes) {
     const Uint8 *keys = SDL_GetKeyboardState(NULL);
     axes[0] = 128 + 127 * (keys[SDL_SCANCODE_D] - keys[SDL_SCANCODE_A]);
     axes[1] = 128 + 127 * (keys[SDL_SCANCODE_S] - keys[SDL_SCANCODE_W]);
+    axes[2] = 128 + 127 * (keys[SDL_SCANCODE_L] - keys[SDL_SCANCODE_H]);
+    axes[3] = 128 + 127 * (keys[SDL_SCANCODE_M] - keys[SDL_SCANCODE_I]);
     return keys[SDL_SCANCODE_BACKSPACE] | keys[SDL_SCANCODE_ESCAPE] << 3 |
            keys[SDL_SCANCODE_UP] << 4 | keys[SDL_SCANCODE_RIGHT] << 5 |
            keys[SDL_SCANCODE_DOWN] << 6 | keys[SDL_SCANCODE_LEFT] << 7 |
@@ -336,6 +340,31 @@ void scene_pass(int cull, int writes) {
         glEnable(GL_CULL_FACE);
         glCullFace(cull == 1 ? GL_BACK : GL_FRONT);
     } else glDisable(GL_CULL_FACE);
+}
+
+// Map rings and commander shadows use the disc texture with a flat tint.
+void scene_colour(const float *rgba) {
+    if (rgba) {
+        glDisableClientState(GL_COLOR_ARRAY);
+        glColor4f(rgba[0], rgba[1], rgba[2], rgba[3]);
+    } else {
+        glColor4f(1.f, 1.f, 1.f, 1.f);
+        glEnableClientState(GL_COLOR_ARRAY);
+    }
+}
+
+// The map shadow sits behind the land. Test against only the fragments
+// that the covered buildings and ground have already written.
+void map_shadow(int enabled) {
+    glDepthMask(enabled ? GL_FALSE : GL_TRUE);
+    glDepthFunc(enabled ? GL_GEQUAL : GL_LESS);
+    if (enabled) {
+        glDisable(GL_ALPHA_TEST);
+        glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_COLOR);
+    } else {
+        glEnable(GL_ALPHA_TEST);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    }
 }
 
 void clear_panel_depth(void) {

@@ -159,6 +159,7 @@ struct Part {
     reflections: Vec<Mirror>,
 }
 struct Layer {
+    joint: usize,
     pass: u8,
     cull: FaceCulling,
     write: bool,
@@ -349,6 +350,7 @@ impl Pieces {
                                     ..Default::default()
                                 };
                                 Layer {
+                                    joint: s.joint,
                                     pass: s.pass,
                                     cull: s.culling,
                                     write: s.writes_depth,
@@ -446,6 +448,30 @@ impl Pieces {
         self.parts.get(id).map_or(Affine3A::IDENTITY, |p| p.place)
     }
     pub fn draw(&self, id: usize, look: usize, placement: Affine3A, camera: Mat4, depth: bool) {
+        self.draw_except(id, look, placement, camera, depth, &[])
+    }
+    pub fn paint(
+        &self,
+        id: usize,
+        look: usize,
+        placement: Affine3A,
+        camera: Mat4,
+        depth: bool,
+        rgba: [f32; 4],
+    ) {
+        unsafe { scene_colour(rgba.as_ptr()) }
+        self.draw(id, look, placement, camera, depth);
+        unsafe { scene_colour(std::ptr::null()) }
+    }
+    pub fn draw_except(
+        &self,
+        id: usize,
+        look: usize,
+        placement: Affine3A,
+        camera: Mat4,
+        depth: bool,
+        omit: &[usize],
+    ) {
         let Some(part) = self.parts.get(id) else { return };
         let Some(batches) = part.looks.get(look) else {
             return;
@@ -474,6 +500,9 @@ impl Pieces {
             }
         }
         for layer in batches {
+            if omit.contains(&layer.joint) {
+                continue;
+            }
             if layer.pass >= 2 {
                 unsafe { effect_pass(i32::from(layer.pass)) }
             }
@@ -491,6 +520,22 @@ impl Pieces {
     }
     pub fn show(&self, id: usize, camera: Mat4) {
         self.draw(id, 0, self.place(id), camera, true);
+    }
+    pub fn shadow(&self, id: usize, look: usize, place: Affine3A, camera: Mat4) {
+        let Some(layers) = self.parts.get(id).and_then(|p| p.looks.get(look)) else {
+            return;
+        };
+        let matrix = camera * Mat4::from(place);
+        unsafe {
+            transform(matrix.to_cols_array().as_ptr(), 1);
+            map_shadow(1);
+        }
+        for layer in layers {
+            layer.batch.draw();
+        }
+        unsafe {
+            map_shadow(0);
+        }
     }
 
     // The pre-battle rays share a small mesh. Submit all visible copies
@@ -534,6 +579,8 @@ impl Pieces {
 }
 
 unsafe extern "C" {
+    fn map_shadow(enabled: i32);
+    fn scene_colour(rgba: *const f32);
     fn clear_panel_depth();
     fn effect_pass(mode: i32);
     fn scene_pass(cull: i32, write: i32);
@@ -732,6 +779,49 @@ pub fn picture(lib: &ContentLibrary, name: &str) -> Result<impl Fn() + use<>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn campaign_map_art() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let (lib, _) = crate::cache::load(
+            crate::paths(disc.into(), "../../content"),
+            std::path::Path::new(&cache),
+        )?;
+        let choice = scene(&lib, "vsel01_mdl.arc")?;
+        for i in [6, 7, 8, 9, 24, 38, 39, 98, 107, 108, 109, 110, 145] {
+            assert!(choice.surface_of(i).is_some());
+        }
+        assert!(choice.pieces[98].animations[0].length >= 120.);
+        for i in 0..=22 {
+            let file = scene(&lib, &format!("sts{i:02x}_mdl.arz"))?;
+            assert!(file.surface_of(0).is_some(), "Arena or objective {i}");
+        }
+        let scene = scene(&lib, "story00_mdl.arc")?;
+        for id in [
+            2, 3, 7, 8, 12, 13, 14, 15, 16, 31, 46, 47, 48, 54, 55, 58, 59, 64, 65, 67, 68, 69, 70, 71, 107,
+            101, 102, 103, 104, 105, 106, 111, 124, 157, 162, 163, 165,
+        ] {
+            assert!(scene.pieces[id].place().is_finite());
+            assert!(scene.surface_of(id).is_some());
+        }
+        let shadow = &scene.model.materials[scene.surface_of(107).unwrap().material];
+        assert_eq!(shadow.blend, capsule_model::material::BlendMode::Darken);
+        assert_eq!(shadow.depth_test, capsule_model::material::DepthTest::Behind);
+        for i in [46, 47, 58, 101] {
+            assert!(scene.pieces[i].animations[0].joints.contains_key(&0));
+        }
+        for i in [58, 101] {
+            let piece = &scene.pieces[i];
+            let open = piece.pose(&capsule_model::scene::PieceMoment {
+                animation: Some((&piece.animations[0], 20.)),
+                ..Default::default()
+            });
+            assert!(piece.place().matrix3.y_axis.length() < 0.001);
+            assert!(open.joints[0].matrix3.y_axis.length() > 0.9);
+        }
+        Ok(())
+    }
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn battle_and_reward_assets() -> Result<()> {

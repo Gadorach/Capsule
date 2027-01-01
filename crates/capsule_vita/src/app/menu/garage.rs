@@ -115,12 +115,13 @@ struct Desk {
     deck: Pieces,
     icons: Pieces,
     offsets: Vec<Vec3>,
+    limit: u32,
 }
 fn place(p: Vec3) -> Affine3A {
     Affine3A::from_translation(p)
 }
 impl Desk {
-    fn load(game: &Game) -> Result<Self> {
+    fn load(game: &Game, limit: u32) -> Result<Self> {
         let deck = Pieces::new(screen::scene(&game.library, "deck00_mdl.arc")?, |i| match i {
             0..=3 | 6 | 8 | 124 | 125 | 149 | 162 => 1,
             7 => 11,
@@ -146,7 +147,12 @@ impl Desk {
                 106. * angle.sin(),
             ));
         }
-        Ok(Self { deck, icons, offsets })
+        Ok(Self {
+            deck,
+            icons,
+            offsets,
+            limit,
+        })
     }
     fn draw(&self, game: &Game, c: &Campaign, h: &Hand, ui: &mut Ui) {
         let s = &c.stock;
@@ -206,7 +212,7 @@ impl Desk {
         let hub = Vec3::new(647., 0., -255.);
         self.deck.draw(6, 0, place(hub), camera, true);
         let first = h.slot.saturating_sub(2);
-        let paid = s.paid(c.energy).len();
+        let paid = s.paid(self.limit).len();
         for n in 0..30 {
             let p = hub + self.offsets[(30 + n - first) % 30];
             let [x, y] = screen(p);
@@ -299,7 +305,7 @@ impl Desk {
             834.,
             19.,
             31.,
-            &format!("{} / {} GF", s.cost(), c.energy),
+            &format!("{} / {} GF", s.cost(), self.limit),
             if paid < s.slots().len() {
                 [255, 116, 73, 255]
             } else {
@@ -350,9 +356,20 @@ pub(super) fn edit(
     audio: &mut Audio<'_>,
     c: &mut Campaign,
 ) -> Result<bool> {
+    edit_with_limit(game, pad, ui, audio, c, c.energy)
+}
+
+pub(super) fn edit_with_limit(
+    game: &Game,
+    pad: &mut Pad,
+    ui: &mut Ui,
+    audio: &mut Audio<'_>,
+    c: &mut Campaign,
+    limit: u32,
+) -> Result<bool> {
     ui.message("Force Edit", "Loading the box and the force ring...");
     audio.music(&game.library, 6, 1.);
-    let desk = Desk::load(game)?;
+    let desk = Desk::load(game, limit)?;
     let mut hand = Hand::default();
     if c.begun && c.builds_force && !c.learned_force && c.level == 0 {
         let mut lesson = lesson::Lesson::force(game)?;
@@ -412,7 +429,7 @@ pub(super) fn edit(
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
 pub(super) fn capture_page(game: &Game, ui: &mut Ui, name: &str) -> Result<()> {
     let mut c = Campaign::new(game, 1)?;
-    let desk = Desk::load(game)?;
+    let desk = Desk::load(game, c.energy)?;
     let mut h = Hand::default();
     for b in [RIGHT, CROSS, RIGHT, CROSS, TRIANGLE, CROSS, DOWN, CROSS] {
         ensure!(h.input(&mut c.stock, b), "Garage input");

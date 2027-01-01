@@ -44,6 +44,8 @@ pub struct CampaignData {
     pub palettes: BTreeMap<DefinitionId, PaletteDefinition>,
     /// Short recordings played during reward reveals.
     pub jingles: BTreeMap<DefinitionId, RecordingDefinition>,
+    /// Indices into the shared miniature scene, for the partner chooser.
+    pub icons: BTreeMap<DefinitionId, usize>,
 }
 
 impl CampaignData {
@@ -72,7 +74,20 @@ impl CampaignData {
             variant_counts: profile.tables.variant_counts,
             family_count: profile.family_count,
         };
+        let mut icons = BTreeMap::new();
+        for family in 0..profile.family_count {
+            let Some(table) = executable.table_pointer(profile.tables.icons, family)? else {
+                continue;
+            };
+            let count = executable.u8(profile.tables.variant_counts.offset(family))?;
+            for variant in 0..count {
+                let number = ((family as u16) << 8) | u16::from(variant);
+                let index = executable.u32(table.offset(u32::from(variant) * 4))?;
+                icons.insert(identifiers::borg_id(number)?, index as usize);
+            }
+        }
         Ok(Self {
+            icons,
             events: reader.events()?.into_iter().collect(),
             commanders: reader.commanders()?.into_iter().collect(),
             voices: sounds.voices()?.into_iter().collect(),

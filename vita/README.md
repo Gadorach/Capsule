@@ -47,9 +47,13 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Choose a gear | D-pad, left stick or front touchscreen |
 | Open a choice | Cross, Start or release a touch on a gear |
 | Story map | D-pad or left stick to travel, Cross to enter, Circle to save and leave |
+| Map menu | Start, then choose to resume, save, or save and exit |
+| Inside a location | Right stick to turn the camera, Up / Down to select, Left / Right to page |
 | Story dialogue | Cross to reveal / advance, Start to skip to the next decision |
 | G RED lessons | Cross to reveal / advance, Start to skip the lesson |
-| Briefing | Left / Right for eligible partners, L / R for forces, Cross to fight |
+| Briefing | L / R to change force, Cross to accept, Circle to go back |
+| Choose a partner when offered | Left / Right to preview their squad, Cross to accept, Circle to return to the briefing |
+| Choose a force after unlocking Force Edit | Left / Right or L / R to browse, Triangle to edit, Cross to fight, Circle to go back |
 | Open Force Edit from Story once unlocked | Triangle on the map or briefing |
 | Force Edit | L / R for force, Cross to add or remove an instance, Triangle for slot order |
 | Change order | Cross to pick up, D-pad to move, Cross to place, Square to remove |
@@ -101,6 +105,9 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
 - Force Edit shares Story's box, warehouse, crystals and 20 named forces.
   Each force has up to 30 slots. Two copies of a borg have independent
   experience. The affordable prefix of the selected force fights, in order.
+  The pre-battle chooser skips empty forces and shows reserves beyond the
+  mission's GF limit as shadows. Triangle opens the garage with the same
+  limit. Circle cancels browsing; changes made in the garage are saved.
   Save data alternates between `ux0:data/capsule/story-0.cvsav` and
   `story-1.cvsav`. Both copies belong to the disc edition. Back up both.
   The host preview keeps progress in memory unless `CAPSULE_PREVIEW_SAVE`
@@ -118,9 +125,14 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   completed sets of two to five parts and the leader's upgrade. A final
   crystal and its completed borg get separate scenes. Gifts appear at
   their own point in the dialogue. Skipping a reveal leaves stock intact.
-- The destination screens are Vita adaptations. Map animation, briefings,
-  transitions and some lighting and effects are simplified. The credits
-  sequence is incomplete.
+- Entering a location separates the town over 32 frames. Special arenas use
+  their own map viewpoints. The last location entered is marked in white
+  when the cursor moves away. Briefings use the disc's board, stage,
+  objective and commander artwork. The partner panel shows the same squad
+  that the mission will deploy.
+- The destination screens are Vita adaptations. Some transitions, lighting,
+  map colour animations and effects are simplified. The credits sequence
+  is incomplete.
   Versus lets you choose a fighter, opponent, stage and CPU level.
   Challenge draws squads for the three single-player courses.
   Collection previews a fighter. Option
@@ -321,7 +333,8 @@ cargo run --release --locked -p capsule_vita --features preview -- preview /path
 ```
 
 Use arrows, Enter, WASD, Space, J, K, U, Q/E, Escape and Backspace in the
-preview. The left mouse button emulates a front touch. `SDL_VIDEODRIVER=offscreen
+preview. H/L and I/M turn the Story camera horizontally and vertically.
+The left mouse button emulates a front touch. `SDL_VIDEODRIVER=offscreen
 CAPSULE_CAPTURE=1` saves local opening, menu, setup and battle snapshots and
 exits. Set `CAPSULE_CAPTURE=pages` to see all seven choices or `finish` for
 an automated duel through the results screen (`loss` leaves the player idle).
@@ -331,7 +344,10 @@ selection and cache reuse. Add `CAPSULE_COMPARE=1` to capture intermediate
 warp and title effects in the preview.
 `CAPSULE_CAPTURE=story` renders the opening conversation, early map,
 illustrations, briefing, a reordered force and its lesson. It also plays
-Mission 1 through the simulation in a temporary in-memory campaign.
+Mission 1 through the simulation, returns to the map, uses the pause menu
+and travels to Mission 2 in a temporary in-memory campaign. A separate
+exercise checks cancelling, refusing an unaffordable force and editing
+Force 20 before deployment.
 `CAPSULE_MISSION=1 CAPSULE_CAPTURE=lesson` captures the four battle
 panels and resumes play after the last one.
 Use `CAPSULE_CAPTURE=versus` to sample the VS introduction, optionally

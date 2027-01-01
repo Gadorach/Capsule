@@ -3,13 +3,15 @@ use crate::{
     campaign::{Awards, Campaign, Gifts, Store, number},
     render::screen::{self, Pieces},
 };
-use capsule_content::{
-    asset::AssetReference,
-    definition::{campaign::StoryStep, common::DefinitionId as Id},
-};
+use capsule_content::{asset::AssetReference, definition::campaign::StoryStep};
 use capsule_model::text::{TextFile, TextToken};
 use serde::Deserialize;
+mod briefing;
+mod choice;
 mod conversation;
+mod map;
+use briefing::Briefing;
+use map::{Flight, Layout, eased};
 pub(super) mod rewards;
 use conversation::{Line, Settings, WIDTHS};
 
@@ -171,11 +173,12 @@ impl Session {
             }
         }
         ui.message("Story", "Loading the town and characters...");
-        let map = Map::load(game)?;
+        let mut map = Map::load(game)?;
         let s = &mut self.campaign;
         let mut input = Repeat::default();
-        let mut selected = first.then_some(0usize);
-        let mut tick = 0u32;
+        let mut selected = first.then_some(map::List::default());
+        let initial = self.after.as_ref().map(|a| a.0).or_else(|| first.then_some(0));
+        map.start(game, s, initial);
         if let Some((index, won, awards)) = self.after.take() {
             let mission = &game.library.missions[&game.missions[index]];
             if !rewards::show(game, &awards.drops, pad, ui, audio)? {
@@ -238,6 +241,9 @@ impl Session {
                 }
                 return Ok(Action::Back);
             }
+            if !map.travel(game, s, false, None, pad, ui) {
+                return Ok(Action::Quit);
+            }
         }
         let mut heard = None;
         loop {
@@ -265,32 +271,36 @@ impl Session {
                     self.store.write(game, s)?;
                     return Ok(Action::Back);
                 }
+                first = false;
                 audio.sound(123);
+                if !map.travel(game, s, false, None, pad, ui) {
+                    return Ok(Action::Quit);
+                }
             } else if b & TRIANGLE != 0 && s.builds_force {
                 if !garage::edit(game, pad, ui, audio, s)? {
                     return Ok(Action::Quit);
                 }
                 self.store.write(game, s)?;
                 heard = None;
-            } else if let Some(row) = selected {
+            } else if let Some(mut list) = selected {
                 if b & (UP | DOWN | LEFT | RIGHT) != 0 && !missions.is_empty() {
-                    let step = if b & LEFT != 0 {
-                        -5
-                    } else if b & RIGHT != 0 {
-                        5
-                    } else if b & DOWN != 0 {
-                        1
-                    } else {
-                        -1
-                    };
-                    selected = Some(wrap(row, step, missions.len()));
-                    audio.sound(119);
+                    if list.change(b, missions.len()) {
+                        selected = Some(list);
+                        map.flight.arena = Some(arena(game, missions[list.row]));
+                        audio.sound(119);
+                    }
                 } else if first || b & (CROSS | START) != 0 {
-                    first = false;
-                    let Some(&index) = missions.get(row) else {
+                    let Some(&index) = missions.get(list.row) else {
                         selected = None;
                         continue;
                     };
+                    if !first {
+                        audio.sound(122);
+                        if !map.raise(game, s, &missions, list, true, pad, ui)? {
+                            return Ok(Action::Quit);
+                        }
+                    }
+                    first = false;
                     let id = &game.missions[index];
                     let m = &game.library.missions[id];
                     let gifts = s.steps(game, &m.before)?;
@@ -299,27 +309,39 @@ impl Session {
                     }
                     let partners = s.partners(m);
                     let mut partner = partners.iter().position(|&n| n == s.ally).unwrap_or(0);
+                    let mut panel = Briefing::load(game, s, index, &partners)?;
+                    let mut repeat = Repeat::default();
                     loop {
                         pad.read();
-                        let b = pad.pressed;
+                        let b = pad.pressed | repeat.read(pad);
                         if b & QUIT != 0 {
                             return Ok(Action::Quit);
                         }
                         if b & CIRCLE != 0 {
+                            audio.sound(123);
+                            if panel.cancel() {
+                                continue;
+                            }
+                            if !map.raise(game, s, &missions, list, false, pad, ui)? {
+                                return Ok(Action::Quit);
+                            }
                             heard = None;
                             break;
                         }
-                        if b & (LEFT | RIGHT) != 0 {
+                        if panel.choosing && b & (LEFT | RIGHT) != 0 {
                             partner = wrap(partner, if b & RIGHT != 0 { 1 } else { -1 }, partners.len());
                             audio.sound(119);
                         }
-                        s.ally = partners[partner];
+                        if partners[partner] != 0 || panel.free {
+                            s.ally = partners[partner];
+                        }
                         if s.builds_force {
                             if b & TRIANGLE != 0 {
-                                if !garage::edit(game, pad, ui, audio, s)? {
+                                if !garage::edit_with_limit(game, pad, ui, audio, s, s.budget(m))? {
                                     return Ok(Action::Quit);
                                 }
                                 self.store.write(game, s)?;
+                                audio.music(&game.library, s.music, 1.);
                             }
                             if b & (L | R) != 0 {
                                 s.stock.active = wrap(
@@ -331,40 +353,104 @@ impl Session {
                             }
                         }
                         if b & (CROSS | START) != 0 {
-                            if s.squad(m).is_empty() {
+                            if !panel.open() {
+                                audio.sound(122);
+                            } else if !s.builds_force && s.squad(m).is_empty() {
                                 audio.sound(125);
                                 continue;
+                            } else {
+                                if panel.choosing && s.ally != 0 {
+                                    let clips = &map.voices[s.ally];
+                                    let clip = clips[(map.flight.count as usize) % clips.len()];
+                                    audio.voice(&game.library, s.ally as i64, clip);
+                                    for _ in 0..60 {
+                                        pad.read();
+                                        if pad.pressed & QUIT != 0 {
+                                            return Ok(Action::Quit);
+                                        }
+                                        if pad.pressed & START != 0 {
+                                            break;
+                                        }
+                                        map.step(s, pad);
+                                        ui.begin();
+                                        panel.draw(&map, game, s, ui)?;
+                                        ui.finish();
+                                    }
+                                }
+                                if s.builds_force {
+                                    match choice::choose(
+                                        game,
+                                        pad,
+                                        ui,
+                                        audio,
+                                        s,
+                                        &mut self.store,
+                                        s.budget(m),
+                                    )? {
+                                        choice::Next::Quit => return Ok(Action::Quit),
+                                        choice::Next::Back => {
+                                            audio.music(&game.library, s.music, 1.);
+                                            continue;
+                                        }
+                                        choice::Next::Fight => (),
+                                    }
+                                }
+                                self.store.write(game, s)?;
+                                self.battle = Some(index);
+                                self.resume = true;
+                                audio.sound(124);
+                                return Ok(Action::Fight(index));
                             }
-                            self.store.write(game, s)?;
-                            self.battle = Some(index);
-                            self.resume = true;
-                            audio.sound(124);
-                            return Ok(Action::Fight(index));
                         }
                         ui.begin();
-                        map.draw(game, s, tick, ui);
-                        map.briefing(game, s, index, ui)?;
+                        map.step(s, pad);
+                        panel.draw(&map, game, s, ui)?;
                         ui.finish();
-                        tick = tick.wrapping_add(1);
                     }
                 }
-            } else if b & (CROSS | START) != 0 {
+            } else if b & START != 0 {
+                match map.pause(game, s, pad, ui, audio) {
+                    map::Answer::Quit => return Ok(Action::Quit),
+                    map::Answer::Back => (),
+                    answer => {
+                        self.store.write(game, s)?;
+                        if answer == map::Answer::Leave {
+                            return Ok(Action::Back);
+                        }
+                    }
+                }
+            } else if b & CROSS != 0 {
                 if let Some((id, place)) = s.waiting(game)
                     && place == s.place
                 {
+                    s.home = s.place;
+                    audio.sound(122);
+                    if !map.travel(game, s, true, missions.first().copied(), pad, ui) {
+                        return Ok(Action::Quit);
+                    }
                     let gifts = s.event(game, &id)?;
                     if !map.dialogue(game, s, &game.library.events[&id].steps, &gifts, pad, ui, audio)? {
                         return Ok(Action::Quit);
                     }
                     self.store.write(game, s)?;
+                    if !map.travel(game, s, false, None, pad, ui) {
+                        return Ok(Action::Quit);
+                    }
                     heard = None;
                     continue;
                 }
                 if missions.is_empty() {
                     audio.sound(125)
                 } else {
-                    selected = Some(0);
-                    audio.sound(122)
+                    s.home = s.place;
+                    selected = Some(map::List::default());
+                    audio.sound(122);
+                    if !map.travel(game, s, true, missions.first().copied(), pad, ui) {
+                        return Ok(Action::Quit);
+                    }
+                    if !map.slide_list(game, s, &missions, pad, ui)? {
+                        return Ok(Action::Quit);
+                    }
                 }
             } else if let Some(direction) = [DOWN, UP, RIGHT, LEFT].iter().position(|mask| b & mask != 0)
                 && s.travel(game, direction)?
@@ -372,34 +458,18 @@ impl Session {
                 audio.sound(119);
             }
             ui.begin();
-            map.draw(game, s, tick, ui);
-            if let Some(row) = selected {
-                map.list(game, &missions, row, ui)?;
+            map.step(s, pad);
+            map.draw(game, s, map.flight.count, ui);
+            if let Some(list) = selected {
+                map.list_at(game, &missions, list, ui, 1., 0.)?;
             }
             ui.finish();
-            tick = tick.wrapping_add(1);
         }
     }
 }
 
-#[derive(Deserialize)]
-struct Layout {
-    places: Vec<Place>,
-    camera: Camera,
-}
-#[derive(Deserialize)]
-struct Place {
-    piece: usize,
-    position: [f32; 3],
-    ring: i32,
-    cursor: i32,
-    zone: usize,
-    turn: f32,
-    is_seen: Option<bool>,
-}
-#[derive(Deserialize)]
-struct Camera {
-    zones: Vec<Zone>,
+fn arena(game: &Game, index: usize) -> i64 {
+    number(&game.library.missions[&game.missions[index]].values, "arena")
 }
 #[derive(Deserialize)]
 struct Pictures {
@@ -417,14 +487,15 @@ impl Pictures {
         }
     }
 }
-#[derive(Deserialize)]
-struct Zone {
-    focus: [f32; 3],
-    pitch: f32,
-    yaw: f32,
-    distance: f32,
-}
 struct Map {
+    panel: briefing::Settings,
+    icons: briefing::Icons,
+    voices: Vec<Vec<i64>>,
+    flight: Flight,
+    star_motion: Vec<Affine3A>,
+    mark_motion: Vec<Affine3A>,
+    board_motion: Vec<Affine3A>,
+    pause_motion: Vec<Affine3A>,
     pictures: Pictures,
     scene: Settings,
     by_place: Vec<Vec<usize>>,
@@ -451,18 +522,63 @@ impl Map {
         let settings: toml::Table = toml::from_str(include_str!(
             "../../../../../content/definitions/screens/campaign.toml"
         ))?;
-        let layout: Layout = settings["values"]["map"].clone().try_into()?;
+        let layout = Layout::load(game, &settings)?;
         let mut by_place = vec![Vec::new(); layout.places.len()];
         for (i, id) in game.missions.iter().enumerate() {
             let place = number(&game.library.missions[id].values, "place") as usize;
             by_place.get_mut(place).context("Mission outside map")?.push(i);
         }
         let scene = screen::scene(&game.library, "story00_mdl.arc")?;
+        // Baking local vertices removes the root. The panel and the map
+        // signs explicitly keep its animated rotation and scale.
+        let motion = |id: usize, frames: usize| -> Vec<Affine3A> {
+            let piece = &scene.pieces[id];
+            (0..frames)
+                .map(|n| {
+                    piece
+                        .pose(&capsule_model::scene::PieceMoment {
+                            animation: piece.animations.first().map(|a| (a, n as f32)),
+                            translation: Some(Vec3::ZERO),
+                            ..Default::default()
+                        })
+                        .joints[0]
+                })
+                .collect()
+        };
+        let star_motion = motion(47, 51);
+        let mark_motion = motion(46, 61);
+        let board_motion = motion(58, 21);
+        let pause_motion = motion(101, 21);
         let mut art = Pieces::sampled(
             scene,
             |i| match i {
-                0..=45 | 48 | 49 | 54 | 72 | 74..=83 | 86..=88 | 139 | 140 | 159 | 160 => 1,
-                73 | 84 | 85 => 3,
+                2..=7 | 9..=13 | 15 => 12,
+                31..=45 => 7,
+                16..=30 => 15,
+                107 => 16,
+                0
+                | 1
+                | 8
+                | 14
+                | 48
+                | 49
+                | 54
+                | 58..=60
+                | 64
+                | 65
+                | 67..=69
+                | 71
+                | 72
+                | 74..=83
+                | 86..=88
+                | 101..=103
+                | 111..=140
+                | 157..=160
+                | 162
+                | 163
+                | 165 => 1,
+                70 => 14,
+                73 | 84 | 85 | 104..=106 => 3,
                 95 | 96 => WIDTHS * 2,
                 97 => 2,
                 46 => 16,
@@ -472,6 +588,11 @@ impl Map {
                 _ => 0,
             },
             |i, n| match i {
+                // The board is folded to zero at frame zero. Bake its
+                // open surface and apply the animated root when drawing.
+                58 | 101 => [20., 0., 0.],
+                16..=30 => [0., (n * 4) as f32, 0.],
+                107 => [0., n as f32 / 16., 0.],
                 95 | 96 => [0., (n / WIDTHS) as f32, (n % WIDTHS) as f32 * 0.5],
                 _ => [n as f32; 3],
             },
@@ -489,6 +610,14 @@ impl Map {
             .context("Missing story palette")?
             .clone();
         Ok(Self {
+            panel: settings["values"]["panel"].clone().try_into()?,
+            icons: settings["values"]["partners"]["icons"].clone().try_into()?,
+            voices: settings["values"]["voices"].clone().try_into()?,
+            flight: Flight::new(&layout, 10, None, false),
+            star_motion,
+            mark_motion,
+            board_motion,
+            pause_motion,
             pictures: settings["values"]["pictures"].clone().try_into()?,
             scene: settings["values"]["scene"].clone().try_into()?,
             by_place,
@@ -507,6 +636,60 @@ impl Map {
             .filter(|&i| s.available(&game.missions[i]))
             .collect()
     }
+    fn start(&mut self, game: &Game, s: &Campaign, mission: Option<usize>) {
+        self.flight = Flight::new(
+            &self.layout,
+            s.place,
+            mission.map(|i| arena(game, i)),
+            mission.is_some(),
+        );
+    }
+    fn step(&mut self, s: &Campaign, pad: &Pad) {
+        self.flight.step(&self.layout, s.place, pad.look);
+    }
+    fn travel(
+        &mut self,
+        game: &Game,
+        s: &Campaign,
+        entering: bool,
+        mission: Option<usize>,
+        pad: &mut Pad,
+        ui: &mut Ui,
+    ) -> bool {
+        self.flight.begin(entering, mission.map(|i| arena(game, i)));
+        for _ in 0..self.layout.ticks {
+            pad.read();
+            if pad.pressed & QUIT != 0 {
+                return false;
+            }
+            self.step(s, pad);
+            ui.begin();
+            self.draw(game, s, self.flight.count, ui);
+            ui.finish();
+        }
+        true
+    }
+    fn slide_list(
+        &mut self,
+        game: &Game,
+        s: &Campaign,
+        missions: &[usize],
+        pad: &mut Pad,
+        ui: &mut Ui,
+    ) -> Result<bool> {
+        for t in 1..=16 {
+            pad.read();
+            if pad.pressed & QUIT != 0 {
+                return Ok(false);
+            }
+            self.step(s, pad);
+            ui.begin();
+            self.draw(game, s, self.flight.count, ui);
+            self.list_at(game, missions, map::List::default(), ui, eased(t, 16), 0.)?;
+            ui.finish();
+        }
+        Ok(true)
+    }
     fn draw(&self, game: &Game, s: &Campaign, tick: u32, ui: &mut Ui) {
         self.land(game, s, tick, ui, false);
     }
@@ -517,28 +700,79 @@ impl Map {
             let x = (start + 9000. - (tick % 1800) as f32 * 10.).rem_euclid(18000.) - 9000.;
             self.art.draw(1, 0, at(x, 0., -9990.), sky, false);
         }
-        let z = &self.layout.camera.zones[self.layout.places[s.place].zone];
-        let focus = Vec3::from(z.focus);
-        let yaw = z.yaw.to_radians();
-        let eye = focus + Vec3::new(yaw.sin(), z.pitch.to_radians().sin(), yaw.cos()) * z.distance;
-        let camera = opengl::perspective(35f32.to_radians(), ASPECT, 100., 60000.)
-            * view::look_at_mat4(eye, focus, Vec3::Y);
+        let camera = self.flight.matrix(&self.layout);
+        let depth = self.flight.depth;
+        let outside = 1. - depth;
+        let pulse = usize::from((tick as f32 * self.layout.pulse).sin() > 0.);
+        let covered = |i| s.looks.get(&i) == Some(&6);
+        if s.places.iter().any(|&i| covered(i)) {
+            for &i in &s.places {
+                let p = &self.layout.places[i];
+                if !covered(i) || p.is_seen == Some(false) {
+                    continue;
+                }
+                let Some(position) = self.layout.position(s.place, i, depth) else {
+                    continue;
+                };
+                let place = Affine3A::from_translation(position);
+                for skip in [&[1, 2][..], &[0, 1, 3][..]] {
+                    self.art.draw_except(p.piece, pulse, place, camera, true, skip);
+                }
+            }
+            let (place, key) = self.flight.shadow();
+            self.art.shadow(107, key, place, camera);
+        }
         for &i in &s.places {
             let p = &self.layout.places[i];
-            let origin = Affine3A::from_translation(p.position.into());
+            let Some(pos) = self.layout.position(s.place, i, depth) else {
+                continue;
+            };
+            let origin = Affine3A::from_translation(pos);
             if p.is_seen != Some(false) {
-                self.art.draw(
+                let dress = s.looks.get(&i).copied().unwrap_or_default();
+                let look = if p.piece == 14 {
+                    0
+                } else {
+                    self.layout.looks.get(dress).copied().unwrap_or(0.) as usize + pulse
+                };
+                let place = origin * Affine3A::from_rotation_y((p.turn * tick as f32).to_radians());
+                self.art.draw_except(
                     p.piece,
-                    0,
-                    origin * Affine3A::from_rotation_y((p.turn * tick as f32).to_radians()),
+                    look,
+                    place,
                     camera,
                     true,
+                    if covered(i) { &[0, 2, 3] } else { &[] },
                 );
             }
-            if p.ring >= 0 && !talking {
-                let piece = if i == s.place { p.cursor } else { p.ring };
-                self.art
-                    .draw(piece as usize, 0, origin * at(0., 10., 0.), camera, true);
+            if p.ring >= 0 && !talking && (outside > 0. || i == s.place) {
+                let place = origin * at(0., self.layout.ring_height, 0.);
+                if i == s.place || i == s.home {
+                    let colour = if i == s.place {
+                        [0.8, 0., 0., 1.]
+                    } else {
+                        [0.847, 0.847, 0.847, outside]
+                    };
+                    self.art.paint(
+                        p.cursor as usize,
+                        ((tick % 60) / 4) as usize,
+                        place,
+                        camera,
+                        true,
+                        colour,
+                    );
+                } else {
+                    let dress = s.looks.get(&i).copied().unwrap_or(0);
+                    let key = self.layout.ring_looks.get(dress).copied().unwrap_or(0.) as usize;
+                    self.art.paint(
+                        p.ring as usize,
+                        key,
+                        place,
+                        camera,
+                        true,
+                        [1., 1., 1., 0.6 * outside],
+                    );
+                }
             }
         }
         if talking {
@@ -547,7 +781,13 @@ impl Map {
         let waiting = s.waiting(game);
         for &i in &s.places {
             let p = &self.layout.places[i];
-            let v = camera.project_point3(p.position.into());
+            let Some(pos) = self.layout.position(s.place, i, depth) else {
+                continue;
+            };
+            let v = camera.project_point3(pos);
+            if v.z > 1. || v.x.abs() > 1.2 || v.y.abs() > 1.25 {
+                continue;
+            }
             let x = 480. * (1. + v.x);
             let y = -272. * (1. - v.y);
             let mut marks = 0;
@@ -556,14 +796,30 @@ impl Map {
             {
                 marks = number(&game.library.events[id].values, "marks");
             }
-            for (j, index) in self.missions(game, s, i).into_iter().take(2).enumerate() {
+            let missions = self.missions(game, s, i);
+            if outside > 0.
+                && missions
+                    .iter()
+                    .any(|&id| self.layout.chaos.arenas.contains(&arena(game, id)))
+            {
+                let place = self.flight.billboard(pos + Vec3::from(p.chaos))
+                    * Affine3A::from_rotation_x(-std::f32::consts::FRAC_PI_2)
+                    * Affine3A::from_rotation_y((tick as f32 * self.layout.chaos.turn).to_radians());
+                self.art.draw(self.layout.chaos.piece, 0, place, camera, true);
+            }
+            if !p.has_signs && i != s.place {
+                continue;
+            }
+            for (j, index) in missions.into_iter().take(2).enumerate() {
                 let m = &game.library.missions[&game.missions[index]];
                 let stars = usize::from(number(&m.values, "stars") > 0);
                 marks |= number(&m.values, "marks");
                 self.art.draw(
                     47,
                     stars,
-                    at(x - 16. + 32. * j as f32, y + 18., 0.) * scale(0.5),
+                    at(x - 16. + 32. * j as f32, y + 18., 0.)
+                        * scale(0.45)
+                        * self.star_motion[(tick % 51) as usize],
                     flat(),
                     false,
                 );
@@ -572,7 +828,12 @@ impl Map {
                 self.art.draw(
                     46,
                     n,
-                    at(x - 16. + 32. * j as f32, y - 20., 0.) * scale(0.5),
+                    at(
+                        x - 16. + 32. * j as f32,
+                        y - 20. + 2. * (tick as f32 * std::f32::consts::TAU / 61.).sin(),
+                        0.,
+                    ) * scale(0.45)
+                        * self.mark_motion[(tick % 61) as usize],
                     flat(),
                     false,
                 );
@@ -585,9 +846,18 @@ impl Map {
         }
         let projection = opengl::perspective(30f32.to_radians(), ASPECT, 1., 3000.);
         self.art.draw(49, 0, at(-430., 415., -1900.), projection, false);
+        let name = if self.flight.inside {
+            self.flight.arena.and_then(|n| {
+                [0, 1, 2, 3, 4, 5, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+                    .get(n as usize)
+                    .copied()
+            })
+        } else {
+            None
+        };
         self.art.draw(
             50,
-            [0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 14][s.place],
+            name.unwrap_or([0, 1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 12, 13, 14, 14][s.place]),
             at(-555., 415., -1899.),
             projection,
             false,
@@ -611,11 +881,11 @@ impl Map {
         }
         ui.rect([0., 497., 960., 47.], DARK);
         let hint = if s.builds_force {
-            "D-pad   Move      Cross   Enter      Triangle   Force Edit      Circle   Save and exit"
+            "D-pad   Move    Cross   Enter    Triangle   Force Edit    Start   Menu    Circle   Save and exit"
         } else {
-            "D-pad   Move          Cross   Enter          Circle   Save and exit"
+            "D-pad   Move       Cross   Enter       Start   Menu       Circle   Save and exit"
         };
-        ui.centred(480., 504., 26., hint, WHITE);
+        ui.centred(480., 505., 24., hint, WHITE);
     }
     fn title(&self, game: &Game, i: usize, y: f32) -> Result<()> {
         let m = &game.library.missions[&game.missions[i]];
@@ -643,18 +913,75 @@ impl Map {
         );
         Ok(())
     }
-    fn list(&self, game: &Game, missions: &[usize], row: usize, ui: &mut Ui) -> Result<()> {
-        let start = row.saturating_sub(2).min(missions.len().saturating_sub(5));
-        ui.overlay([0, 10, 24, 120]);
+    fn raise(
+        &mut self,
+        game: &Game,
+        s: &Campaign,
+        missions: &[usize],
+        list: map::List,
+        up: bool,
+        pad: &mut Pad,
+        ui: &mut Ui,
+    ) -> Result<bool> {
+        for t in 1..=16 {
+            pad.read();
+            if pad.pressed & QUIT != 0 {
+                return Ok(false);
+            }
+            self.step(s, pad);
+            let share = eased(t, 16);
+            ui.begin();
+            self.land(game, s, self.flight.count, ui, true);
+            self.list_at(game, missions, list, ui, 1., if up { share } else { 1. - share })?;
+            ui.finish();
+        }
+        Ok(true)
+    }
+    fn list_at(
+        &self,
+        game: &Game,
+        missions: &[usize],
+        list: map::List,
+        ui: &mut Ui,
+        share: f32,
+        rise: f32,
+    ) -> Result<()> {
+        let start = list.first;
+        ui.overlay([0, 10, 24, (70. * share) as u8]);
         for (n, &i) in missions.iter().skip(start).take(5).enumerate() {
-            let y = 210. - 100. * n as f32;
+            let active = n + start == list.row;
+            let base = 210. - 100. * n as f32;
+            let y = base - 800. * (1. - share)
+                + if active {
+                    (380. - base) * rise
+                } else {
+                    -800. * rise
+                };
             self.title(game, i, y)?;
             let top = 272. - y * 0.58;
-            if n + start == row {
+            if active && rise == 0. {
                 ui.text(128., top - 25., 44., ">", GOLD);
                 ui.text(802., top - 25., 44., "<", GOLD);
-            } else {
+            } else if !active {
                 ui.rect([185., top - 26., 590., 52.], [0, 0, 0, 95]);
+            }
+        }
+        if rise > 0. {
+            return Ok(());
+        }
+        if self.flight.count % 70 < 50 {
+            let projection = opengl::perspective(30f32.to_radians(), ASPECT, 1., 3000.);
+            if start > 0 {
+                self.art.draw(71, 0, at(0., 285., -1741.), projection, false);
+            }
+            if start + 5 < missions.len() {
+                self.art.draw(
+                    71,
+                    0,
+                    at(0., -265., -1741.) * Affine3A::from_rotation_z(std::f32::consts::PI),
+                    projection,
+                    false,
+                );
             }
         }
         ui.rect([0., 497., 960., 47.], [8, 18, 40, 255]);
@@ -662,74 +989,8 @@ impl Map {
             480.,
             505.,
             25.,
-            "Up / Down   Choose      Left / Right   Page      Cross   Briefing      Circle   Back",
+            "Up/Down   Choose   Left/Right   Page   Right stick   View   Cross   Briefing   Circle   Back",
             WHITE,
-        );
-        Ok(())
-    }
-    fn briefing(&self, game: &Game, s: &Campaign, index: usize, ui: &mut Ui) -> Result<()> {
-        let m = &game.library.missions[&game.missions[index]];
-        ui.rect([128., 103., 704., 336.], DARK);
-        ui.overlay([0; 4]);
-        self.title(game, index, 212.)?;
-        ui.rect([0., 497., 960., 47.], [8, 18, 40, 255]);
-        ui.centred(
-            480.,
-            505.,
-            25.,
-            if s.builds_force {
-                "Triangle   Force Edit      L / R   Force      Cross   Fight      Circle   Back"
-            } else {
-                "Cross   Fight        Circle   Back"
-            },
-            WHITE,
-        );
-        let ally: Id = format!("commander_{:02}", s.ally).parse()?;
-        let name = if s.ally == 0 {
-            "Solo"
-        } else {
-            game.library.commanders[&ally]
-                .name
-                .in_languages(["en"])
-                .filter(|v| v.is_ascii())
-                .unwrap_or(ally.as_str())
-        };
-        let partner = if s.partners(m).len() > 1 {
-            format!("Partner    <   {name}   >")
-        } else {
-            name.to_owned()
-        };
-        ui.centred(480., 185., 32., &partner, WHITE);
-        let squad = s.squad(m);
-        let cost: u32 = squad.iter().map(|&i| s.stock.units[i].cost).sum();
-        let force = if s.builds_force {
-            format!(
-                "L / R     Force {:02}    {}    /    {} ready",
-                s.stock.active + 1,
-                s.stock.forces[s.stock.active].name,
-                squad.len()
-            )
-        } else {
-            "G RED".into()
-        };
-        ui.centred(480., 245., 30., &force, WHITE);
-        ui.centred(
-            480.,
-            295.,
-            28.,
-            &format!("GF energy   {cost} / {}", s.budget(m)),
-            BLUE,
-        );
-        ui.centred(
-            480.,
-            369.,
-            29.,
-            if squad.is_empty() {
-                "Select an affordable force"
-            } else {
-                "Ready!"
-            },
-            GOLD,
         );
         Ok(())
     }
@@ -800,7 +1061,7 @@ impl Map {
         }
     }
     fn dialogue(
-        &self,
+        &mut self,
         game: &Game,
         s: &mut Campaign,
         steps: &[StoryStep],
@@ -921,7 +1182,8 @@ impl Map {
                             break;
                         }
                         ui.begin();
-                        self.land(game, s, tick, ui, true);
+                        self.step(s, pad);
+                        self.land(game, s, self.flight.count, ui, true);
                         ui.overlay([0, 0, 15, 62]);
                         self.backdrop(s, tick, view, cast[0].is_some());
                         for i in [3, 1, 2, 0] {
@@ -995,7 +1257,7 @@ pub(super) fn enter_name(name: &mut String, pad: &mut Pad, ui: &mut Ui, title: &
 
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
 pub(super) fn capture_pages(game: &Game, ui: &mut Ui) -> Result<()> {
-    let map = Map::load(game)?;
+    let mut map = Map::load(game)?;
     for n in 0..5 {
         let picture = screen::picture(&game.library, &format!("eyecatch{n}.tpl"))?;
         ui.begin();
@@ -1010,6 +1272,7 @@ pub(super) fn capture_pages(game: &Game, ui: &mut Ui) -> Result<()> {
     for i in 0..3 {
         let id = &game.missions[i];
         s.place = number(&game.library.missions[id].values, "place") as usize;
+        map.start(game, &s, (i == 0).then_some(i));
         s.steps(game, &game.library.missions[id].before)?;
         ui.begin();
         map.land(game, &s, 45, ui, i == 0);
@@ -1023,17 +1286,50 @@ pub(super) fn capture_pages(game: &Game, ui: &mut Ui) -> Result<()> {
         screenshot(ui, &format!("story-{i}.ppm"))?;
         ui.finish();
         if i == 2 {
+            map.flight.begin(true, Some(arena(game, i)));
+            for t in 1..=32 {
+                map.flight.step(&map.layout, s.place, [128; 2]);
+                if [4, 10, 16, 22, 32].contains(&t) {
+                    ui.begin();
+                    map.draw(game, &s, t, ui);
+                    screenshot(ui, &format!("enter-{t}.ppm"))?;
+                    ui.finish();
+                }
+            }
             map.samples(game, &s, ui)?;
             ui.begin();
             map.draw(game, &s, 46, ui);
-            map.list(game, &map.missions(game, &s, s.place), 0, ui)?;
+            map.list_at(
+                game,
+                &map.missions(game, &s, s.place),
+                map::List::default(),
+                ui,
+                1.,
+                0.,
+            )?;
             screenshot(ui, "story-list.ppm")?;
             ui.finish();
-            ui.begin();
-            map.draw(game, &s, 46, ui);
-            map.briefing(game, &s, i, ui)?;
-            screenshot(ui, "story-brief.ppm")?;
-            ui.finish();
+            briefing::capture(&mut map, game, &s, ui)?;
+            map.start(game, &s, None);
+            for (tick, row) in [(5, 0), (20, 1), (40, 2)] {
+                ui.begin();
+                map.draw_pause(game, &s, ui, tick, row, None);
+                screenshot(ui, &format!("pause-{row}.ppm"))?;
+                ui.finish();
+            }
+            let mut late = s.clone();
+            late.places.extend(0..=13);
+            late.looks.insert(2, 6);
+            late.looks.insert(0, 1);
+            late.looks.insert(9, 5);
+            for (location, stage, inside) in [(7, 13, false), (7, 13, true), (9, 15, true), (2, 2, true)] {
+                late.place = location;
+                map.flight = Flight::new(&map.layout, location, Some(stage), inside);
+                ui.begin();
+                map.draw(game, &late, 90, ui);
+                screenshot(ui, &format!("zone-{stage}-{inside}.ppm"))?;
+                ui.finish();
+            }
         }
         s.finish(game, id, true, &[0], &[])?;
         while let Some(id) = s.immediate(game) {
@@ -1041,6 +1337,7 @@ pub(super) fn capture_pages(game: &Game, ui: &mut Ui) -> Result<()> {
         }
     }
     drop(map);
+    choice::capture(game, ui)?;
     garage::capture_page(game, ui, "garage")
 }
 
@@ -1063,10 +1360,10 @@ pub(super) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Resul
         ),
         "Garage return"
     );
-    ensure!(
-        matches!(press(&[CROSS, START, CROSS], false)?, Action::Fight(0)),
-        "New game"
-    );
+    let mut new_game = vec![CROSS, START];
+    new_game.extend([0; 26]);
+    new_game.push(CROSS);
+    ensure!(matches!(press(&new_game, false)?, Action::Fight(0)), "New game");
     ensure!(session.campaign.stock.slots() == [1, 0], "Force before Story");
     ensure!(session.take_battle() == Some(0), "Missing handoff");
     let mut scene = game.deploy(session.campaign.plan(game, &game.missions[0])?, 284857219, true)?;
@@ -1079,7 +1376,13 @@ pub(super) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Resul
         "Battle not credited"
     );
     let mut pad = Pad {
-        script: Some([0, START, 0, START, 0, CIRCLE, 0, CIRCLE, 0, CIRCLE].into()),
+        script: Some(
+            [0, START, 0, START]
+                .into_iter()
+                .chain([0; 34])
+                .chain([CIRCLE, 0, CIRCLE])
+                .collect(),
+        ),
         ..Default::default()
     };
     ensure!(
@@ -1091,5 +1394,39 @@ pub(super) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Resul
         session.campaign.energy,
         session.campaign.stock.slots()
     );
+    if won {
+        // Continue at Little Hill, travel to Kakeru, cancel the list once,
+        // then enter again, skip the scene and accept the next mission.
+        let buttons = [0, CROSS, 0, START]
+            .into_iter()
+            .chain([0; 20])
+            .chain([DOWN, 0, CROSS])
+            .chain([0; 34])
+            .chain([RIGHT, 0, RIGHT, 0, DOWN, 0, CROSS])
+            .chain([0; 52])
+            .chain([CIRCLE])
+            .chain([0; 36])
+            .chain([CROSS])
+            .chain([0; 52])
+            .chain([CROSS])
+            .chain([0; 17])
+            .chain([START])
+            .chain([0; 52])
+            .chain([CROSS]);
+        let mut pad = Pad {
+            script: Some(buttons.collect()),
+            ..Default::default()
+        };
+        ensure!(
+            matches!(session.run(game, &mut pad, ui, audio, false)?, Action::Fight(1)),
+            "Mission 2 handoff"
+        );
+        ensure!(
+            session.campaign.home == 5 && session.campaign.place == 5 && session.campaign.battles == 1,
+            "Map changed Story progress"
+        );
+        checkpoint!("Map: entered, backed out and accepted Mission 2 at place 5");
+    }
+    choice::exercise(game, ui, audio)?;
     Ok(())
 }

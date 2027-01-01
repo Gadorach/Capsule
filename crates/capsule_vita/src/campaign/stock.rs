@@ -201,9 +201,12 @@ impl Stock {
         self.slots().iter().map(|&i| self.units[i].cost).sum()
     }
     pub fn paid(&self, limit: u32) -> &[usize] {
+        self.paid_at(self.active, limit)
+    }
+    pub fn paid_at(&self, force: usize, limit: u32) -> &[usize] {
         let mut left = limit;
-        let count = self
-            .slots()
+        let slots = &self.forces[force].slots;
+        let count = slots
             .iter()
             .take_while(|&&i| {
                 let cost = self.units[i].cost;
@@ -214,7 +217,7 @@ impl Stock {
                 true
             })
             .count();
-        &self.slots()[..count]
+        &slots[..count]
     }
     pub fn insert(&mut self, id: usize, at: usize) -> bool {
         if !self.box_ids.contains(&id) || self.slots().contains(&id) || self.slots().len() >= SLOTS {

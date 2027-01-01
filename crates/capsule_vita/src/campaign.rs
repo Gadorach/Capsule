@@ -70,6 +70,8 @@ pub struct Campaign {
     #[serde(default)]
     pub learned_force: bool,
     pub place: usize,
+    #[serde(default = "first_place")]
+    pub home: usize,
     previous: usize,
     pub places: BTreeSet<usize>,
     pub looks: BTreeMap<usize, usize>,
@@ -82,6 +84,10 @@ pub struct Campaign {
     events: BTreeMap<String, Progress>,
     pub cleared: BTreeMap<u32, BTreeSet<Id>>,
     rng: u32,
+}
+
+fn first_place() -> usize {
+    10
 }
 
 impl Campaign {
@@ -100,6 +106,7 @@ impl Campaign {
             builds_force: false,
             learned_force: false,
             place: 10,
+            home: first_place(),
             previous: 10,
             places: BTreeSet::from([10]),
             looks: Default::default(),
@@ -421,6 +428,22 @@ impl Campaign {
     pub fn budget(&self, m: &MissionDefinition) -> u32 {
         u32::try_from(number(&m.values, "budget")).unwrap_or(self.energy)
     }
+    pub fn partner_squad(&self, game: &Game, m: &MissionDefinition, ally: usize) -> Result<Vec<Id>> {
+        if ally == 0 {
+            return Ok(Vec::new());
+        }
+        if let Some(value) = m.values.get("ally_squad") {
+            return Ok(value.clone().try_into()?);
+        }
+        let name: Id = format!("commander_{ally:02}").parse()?;
+        let squads = &game.library.commanders.get(&name).context("Partner")?.squads;
+        let moment = self.squads.get(name.as_str()).copied().unwrap_or(0);
+        Ok(squads
+            .get(moment)
+            .or_else(|| squads.last())
+            .context("Partner squad")?
+            .clone())
+    }
     pub fn squad(&self, m: &MissionDefinition) -> Vec<usize> {
         if !self.builds_force {
             for leader in ["pl0629", "pl0615"] {
@@ -460,17 +483,7 @@ impl Campaign {
             players.truncate(1);
         } else {
             let name: Id = format!("commander_{ally:02}").parse()?;
-            let squads = &game.library.commanders.get(&name).context("Partner")?.squads;
-            let moment = self.squads.get(name.as_str()).copied().unwrap_or(0);
-            let squad: Vec<Id> = if let Some(value) = m.values.get("ally_squad") {
-                value.clone().try_into()?
-            } else {
-                squads
-                    .get(moment)
-                    .or_else(|| squads.last())
-                    .context("Partner squad")?
-                    .clone()
-            };
+            let squad = self.partner_squad(game, m, ally)?;
             let partner = players.get_mut(1).context("Partner spawn")?;
             partner.commander = Some(name);
             partner.skill = (number(&m.values, "ally_skill") as u32 + self.level).min(15);
@@ -649,6 +662,22 @@ mod tests {
             let m = &game.library.missions[id];
             story.place = number(&m.values, "place") as usize;
             story.steps(&game, &m.before)?;
+            if number(&m.values, "sides") == 3 {
+                let previous = story.ally;
+                for ally in story.partners(m) {
+                    story.ally = ally;
+                    let preview = story.partner_squad(&game, m, ally)?;
+                    let plan = story.plan(&game, id)?;
+                    let deployed = plan.teams[0]
+                        .commanders
+                        .get(1)
+                        .into_iter()
+                        .flat_map(|c| &c.squad)
+                        .map(|member| &member.borg);
+                    assert!(deployed.eq(&preview), "Partner {ally} in {id}");
+                }
+                story.ally = previous;
+            }
             let plan = story.plan(&game, id).with_context(|| id.to_string())?;
             ensure!(
                 plan.borgs().all(|b| game.index.entries.contains_key(b)),

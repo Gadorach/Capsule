@@ -63,6 +63,7 @@ pub(super) fn pass(blend: BlendMode) -> u8 {
 }
 
 pub(super) struct Surface {
+    pub(super) joint: usize,
     pub(super) pass: u8,
     pub(super) culling: capsule_model::mesh::FaceCulling,
     pub(super) writes_depth: bool,
@@ -310,6 +311,7 @@ pub(super) fn bake_pose(
         }
         shape.vertices += vertices.len();
         shape.surfaces.push(Surface {
+            joint: mesh.joint.wrapping_sub(first),
             pass: pass(mat.blend),
             culling: mat.culling.unwrap_or(mesh.culling),
             writes_depth: mat.writes_depth,

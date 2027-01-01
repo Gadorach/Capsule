@@ -53,6 +53,8 @@ pub struct Entry {
 }
 
 pub struct Index {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub icons: BTreeMap<DefinitionId, usize>,
     pub entries: BTreeMap<DefinitionId, Entry>,
     file: std::sync::Mutex<File>,
 }
@@ -143,7 +145,12 @@ macro_rules! battle_data {
                     restore_knockdown_protection(action, source)?;
                 }
             }
-            Ok((library, Index {entries, file:file.into()}))
+            Ok((library, Index {
+                entries,
+                file: file.into(),
+                #[cfg(any(target_os = "vita", feature = "preview"))]
+                icons: campaign.icons,
+            }))
         }
     };
 }
@@ -185,6 +192,19 @@ mod tests {
         let (lib, index) = load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
         assert_eq!(lib.commanders.len(), 18);
         assert_eq!(lib.voices.len(), 27);
+        #[cfg(feature = "preview")]
+        for id in lib
+            .commanders
+            .values()
+            .flat_map(|c| c.squads.iter().flatten())
+            .collect::<std::collections::BTreeSet<_>>()
+        {
+            assert_eq!(
+                index.borg(id)?.icon.map(|i| i.piece),
+                index.icons.get(id).copied(),
+                "{id}"
+            );
+        }
         assert!(!lib.events.is_empty());
         for commander in lib.commanders.values() {
             for borg in commander.squads.iter().flatten() {

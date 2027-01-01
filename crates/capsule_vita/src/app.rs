@@ -47,6 +47,7 @@ struct Pad {
     held: u32,
     pressed: u32,
     axes: [u8; 2],
+    look: [u8; 2],
     raw: u32,
     reserved: u32,
     select_tap: bool,
@@ -55,13 +56,17 @@ struct Pad {
 impl Pad {
     fn read(&mut self) {
         self.axes = [128, 128];
+        self.look = [128, 128];
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if let Some(script) = &mut self.script {
             let held = script.pop_front().unwrap_or(QUIT);
             self.update(held);
             return;
         }
-        let held = unsafe { poll_pad(self.axes.as_mut_ptr()) };
+        let mut sticks = [128; 4];
+        let held = unsafe { poll_pad(sticks.as_mut_ptr()) };
+        self.axes = [sticks[0], sticks[1]];
+        self.look = [sticks[2], sticks[3]];
         self.update(held);
     }
 
