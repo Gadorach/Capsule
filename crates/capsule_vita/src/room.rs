@@ -31,6 +31,8 @@ use std::{num::NonZeroUsize, sync::Arc};
 
 pub mod local;
 mod voices;
+#[cfg(any(vita_debugger, feature = "preview"))]
+pub(crate) use voices::Playback;
 
 const SCREEN: &str = "online_battle";
 pub const SEED: u64 = 284_857_219;
@@ -153,6 +155,7 @@ pub struct Duel {
     pub advances: u32,
     pub pauses: u32,
     pub speaking: u32,
+    pub hears: bool,
     /// Microseconds used for simulation, screen updates and voice decisions.
     pub times: [u64; 3],
 }
@@ -252,12 +255,32 @@ impl Duel {
             advances: 0,
             pauses: 0,
             speaking: 0,
+            hears: false,
             times: [0; 3],
         })
     }
 
     pub fn ticks(&self) -> u32 {
         self.clock.ticks()
+    }
+
+    /// The script has already chosen a track when it opens. Read it once
+    /// during loading, without consuming an extra draw or advancing time.
+    #[cfg(any(vita_debugger, feature = "preview"))]
+    pub fn music(&self) -> Option<u32> {
+        use capsule_content::definition::audio::SoundName;
+        use capsule_screen::board::SoundOrder;
+        self.screen.read_board(|board| {
+            board.sounds.iter().rev().find_map(|order| match order {
+                SoundOrder::Music(SoundName::Number(n)) => u32::try_from(*n).ok(),
+                _ => None,
+            })
+        })
+    }
+
+    #[cfg(any(vita_debugger, feature = "preview"))]
+    pub fn playback(&mut self) -> impl Iterator<Item = Playback> + '_ {
+        self.voices.playback.drain(..)
     }
 
     // Read the actual pause script. A stopped simulation can also mean the
@@ -324,11 +347,10 @@ impl Duel {
         let request = self.screen.advance(ports)?;
         let _ = self.screen.take_rumbles();
         let updated = micros();
-        let voices = self.voices.advance(
-            &self.scene.battle,
-            direction.runs && direction.is_heard,
-            self.screen.take_sounds(),
-        )?;
+        self.hears = direction.runs && direction.is_heard;
+        let voices = self
+            .voices
+            .advance(&self.scene.battle, self.hears, self.screen.take_sounds())?;
         self.scene.battle.set_spoken(voices.iter().any(|v| v.shows_face));
         self.speaking += u32::from(!voices.is_empty());
         self.screen

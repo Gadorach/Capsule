@@ -905,7 +905,7 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
         opening = false;
         #[cfg(any(vita_debugger, feature = "preview"))]
         if std::mem::take(&mut menu.room_check) {
-            let result = room_check::run(&mut game, &mut ui, &mut pad);
+            let result = room_check::run(&mut game, &mut ui, &mut pad, menu.options.levels());
             crate::room::release(&mut game);
             match result {
                 Ok(true) => (),

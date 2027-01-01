@@ -355,27 +355,32 @@ to app registration.
 
 ## Offline room check
 
-Capsule Debug can run a silent, scripted NEO G RED versus G BLACK match.
+Capsule Debug can run a scripted NEO G RED versus G BLACK match.
 Hold L and R and press Cross **on the Versus gear**. The check opens no
 socket, changes no save and does not need a PC. The second controller
 pauses, moves the highlight to Quit, then resumes with Start. The final
 screen shows the session digest and time spent processing inputs, the
-battle and the screen scripts. These timings exclude drawing and display
-waits. Cross or Circle returns to the desk.
+battle and the screen scripts. These timings exclude mixing, drawing and
+display waits. Cross or Circle returns to the desk.
 
 Both controllers go through the regular packet codec and lockstep clocks
 on the handheld. The check runs one battle and draws the first player's
 view with the Vita renderer. The original `online_battle` script drives
-the battle clock and pause state. Screen-visible voice timing uses the
-local disc. A session using other editions can have different timings
+the battle clock and pause state. The opening music, effects and combat
+voices use the saved audio settings. The room clock chooses the recording
+and channel before the loader starts, so a late read cannot change what
+the scripts see. The offline check times voices from the local disc.
+A session using other editions can have different timings
 because the peers agree on the longer recordings.
 
 The log records session and battle digests at 120-tick intervals. A full
 run has 600 screen ticks, 555 battle advances and 45 paused ticks. To
 compare a handheld run, use `CAPSULE_CAPTURE=room` in the host preview
 or `capsule_vita room DISC CACHE` without a display. Use the same disc
-and cache. The check uses the existing v3 cache and
-loads its screen definitions only for the duration of the test.
+and cache. The check uses the existing v3 cache. It decodes the HUD once
+and keeps just its joints, lights and animation data for the scripts after
+the renderer has prepared the graphics. `CAPSULE_CAPTURE=room_cancel`
+exercises the Circle shortcut and verifies the return to the desk.
 
 ## Host verification
 
@@ -439,8 +444,7 @@ per-stage loss history from previous playthroughs.
 `CAPSULE_PEER_DISC` is optional; omit it to compare the same edition.
 The Vita executable still needs a multiplayer menu, transport, a mapping
 from native saves to shared screen data, room transitions, late-join
-restoration and audible playback in multiplayer. Live desktop crossplay
-is unavailable.
+restoration and multiplayer results. Live desktop crossplay is unavailable.
 
 ### Battle checks
 

@@ -3,7 +3,7 @@
 use super::*;
 use crate::room::{self, Duel, SEED, TICKS};
 
-pub(super) fn run(game: &mut Game, ui: &mut Ui, pad: &mut Pad) -> Result<bool> {
+pub(super) fn run(game: &mut Game, ui: &mut Ui, pad: &mut Pad, levels: crate::audio::Cue) -> Result<bool> {
     ui.message(
         "Local room check",
         "Loading the multiplayer screen and two simulated controllers...",
@@ -27,53 +27,75 @@ pub(super) fn run(game: &mut Game, ui: &mut Ui, pad: &mut Pad) -> Result<bool> {
     let mut peak_times = [0; 4];
     let mut over_budget = 0;
     let mut status = String::new();
-    for tick in 1..=TICKS {
-        pad.read();
-        if pad.pressed & (CIRCLE | QUIT) != 0 {
-            checkpoint!("Local room: cancelled at {tick}");
-            return Ok(pad.pressed & QUIT == 0);
-        }
-        let start = micros();
-        let [input, _] = pair.next(tick)?;
-        let previous = duel.advances;
-        ensure!(
-            duel.advance(input)?.is_none(),
-            "Unexpected screen change at tick {tick}"
-        );
-        let us = micros() - start;
-        total += us;
-        if us > peak {
-            peak = us;
-            peak_tick = tick;
-            let [simulation, screen, voices] = duel.times;
-            peak_times = [us - simulation - screen - voices, simulation, screen, voices];
-        }
-        over_budget += u32::from(us > 16_666);
-        if tick % 120 == 0 {
-            checks.push((tick, duel.digest(), duel.scene.battle.digest()));
-        }
-        if duel.advances != previous {
-            frame.capture(&duel.scene, &mut history);
-            world.load_visible(&frame, &game.library)?;
-        }
-        ui.begin();
-        world.draw(&frame);
-        if let Some((age, port, row)) = duel.pause() {
-            world.pause(age, port, row, None);
-        }
-        if tick == 1 || tick % 15 == 0 {
-            status = format!(
-                "Local room   {tick}/{TICKS}    {:.2} ms/tick    Circle: Exit",
-                total as f32 / tick as f32 / 1000.
-            );
-        }
-        ui.rect([247., 495., 466., 36.], DARK);
-        ui.centred(480., 501., 21., &status, WHITE);
+    crate::game::check_memory()?;
+    let music = duel.music();
+    let prepared = crate::audio::Prepared::load(&game.library, music).with_cue(levels);
+    let completed = std::thread::scope(|scope| -> Result<bool> {
+        let mut audio = prepared.start(&game.library);
+        audio.enable_voices(scope, &game.library);
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
-        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("room") && matches!(tick, 120 | 280 | 450) {
-            screenshot(ui, &format!("room-{tick}.ppm"))?;
+        let mut audible = 0;
+        for tick in 1..=TICKS {
+            pad.read();
+            if pad.pressed & (CIRCLE | QUIT) != 0 {
+                checkpoint!("Local room: cancelled at {tick}");
+                return Ok(false);
+            }
+            let start = micros();
+            let [input, _] = pair.next(tick)?;
+            let previous = duel.advances;
+            ensure!(
+                duel.advance(input)?.is_none(),
+                "Unexpected screen change at tick {tick}"
+            );
+            let us = micros() - start;
+            total += us;
+            if us > peak {
+                peak = us;
+                peak_tick = tick;
+                let [simulation, screen, voices] = duel.times;
+                peak_times = [us - simulation - screen - voices, simulation, screen, voices];
+            }
+            over_budget += u32::from(us > 16_666);
+            audio.play_room(&mut duel);
+            #[cfg(all(feature = "preview", not(target_os = "vita")))]
+            {
+                let mut frames = [[0.; 2]; 800];
+                audio.render_samples(&mut frames);
+                audible += usize::from(frames.iter().flatten().any(|sample| sample.abs() > 0.0001));
+            }
+            if tick % 120 == 0 {
+                checks.push((tick, duel.digest(), duel.scene.battle.digest()));
+            }
+            if duel.advances != previous {
+                frame.capture(&duel.scene, &mut history);
+                world.load_visible(&frame, &game.library)?;
+            }
+            ui.begin();
+            world.draw(&frame);
+            if let Some((age, port, row)) = duel.pause() {
+                world.pause(age, port, row, None);
+            }
+            if tick == 1 || tick % 15 == 0 {
+                status = format!(
+                    "Local room   {tick}/{TICKS}    {:.2} ms/tick    Circle: Exit",
+                    total as f32 / tick as f32 / 1000.
+                );
+            }
+            ui.rect([247., 495., 466., 36.], DARK);
+            ui.centred(480., 501., 21., &status, WHITE);
+            #[cfg(all(feature = "preview", not(target_os = "vita")))]
+            if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("room") && matches!(tick, 120 | 280 | 450) {
+                screenshot(ui, &format!("room-{tick}.ppm"))?;
+            }
+            ui.finish();
         }
-        ui.finish();
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        checkpoint!("Local room: music={music:?} audible_ticks={audible}");
+        Ok(true)
+    })?;
+    if !completed {
+        return Ok(pad.pressed & QUIT == 0);
     }
     for (tick, session, battle) in checks {
         checkpoint!("Local room: tick={tick} session={session:016x} battle={battle:016x}");

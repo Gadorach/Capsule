@@ -9,18 +9,32 @@ use capsule_content::{asset::AssetName, definition::audio::SoundName, library::C
 use capsule_screen::board::SoundOrder;
 use capsule_simulation::{
     battle::Battle,
-    sound::{BattleSpeakers, BattleVoices, HeardVoice, SpeechNote, SpeechRequest, WORDS_PRIORITY},
+    sound::{BattleSpeakers, BattleVoices, HeardVoice, SpeechNote, SpeechRequest, Talks, WORDS_PRIORITY},
     unit::{UnitId, UnitSound},
 };
 use std::{collections::HashMap, sync::Arc, time::Duration};
+
+#[cfg(any(vita_debugger, feature = "preview"))]
+#[derive(Debug, PartialEq)]
+pub(crate) enum Playback {
+    Clip {
+        file: AssetName,
+        volume: f32,
+        channel: usize,
+    },
+    Order(SoundOrder),
+}
 
 pub(super) struct Timeline {
     lib: Arc<ContentLibrary>,
     lengths: HashMap<AssetName, u32>,
     speakers: BattleSpeakers,
     choices: BattleVoices,
+    talks: Talks,
     register: VoiceRegister,
     notes: [Option<SpeechNote>; VOICE_COUNT],
+    #[cfg(any(vita_debugger, feature = "preview"))]
+    pub playback: Vec<Playback>,
 }
 
 impl Timeline {
@@ -30,11 +44,16 @@ impl Timeline {
             lengths: HashMap::new(),
             speakers: BattleSpeakers::new(lib, battle.rules().definition().sounds.voices, false),
             choices: BattleVoices::new(lib, fastrand::Rng::with_seed(seed)),
+            talks: Talks::default(),
             register: VoiceRegister::default(),
             notes: Default::default(),
+            #[cfg(any(vita_debugger, feature = "preview"))]
+            playback: Vec::new(),
         }
     }
 
+    // The desktop retries a queued conversation if a channel is busy.
+    // Missing clips are skipped so the rest of the conversation can run.
     fn line(
         &mut self,
         speaker: i64,
@@ -42,7 +61,7 @@ impl Timeline {
         priority: u32,
         unit: Option<usize>,
         shows_face: bool,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let Some((position, voice)) = self
             .lib
             .voices
@@ -50,14 +69,14 @@ impl Timeline {
             .enumerate()
             .find(|(_, v)| v.number == Some(speaker))
         else {
-            return Ok(());
+            return Ok(true);
+        };
+        let Some(clip) = voice.clips.get(key) else {
+            return Ok(true);
         };
         if (unit.is_some() || priority < 255) && !self.register.can_speak(Some(position), priority) {
-            return Ok(());
+            return Ok(false);
         }
-        let Some(clip) = voice.clips.get(key) else {
-            return Ok(());
-        };
         let ms = if let Some(ms) = clip.length {
             u32::from(ms)
         } else if let Some(&ms) = self.lengths.get(&clip.file) {
@@ -82,7 +101,13 @@ impl Timeline {
             shows_face,
             mouth: clip.mouth.clone(),
         });
-        Ok(())
+        #[cfg(any(vita_debugger, feature = "preview"))]
+        self.playback.push(Playback::Clip {
+            file: clip.file.clone(),
+            volume: clip.volume,
+            channel: voice.channel,
+        });
+        Ok(true)
     }
 
     fn say(&mut self, battle: &Battle, id: UnitId, occasion: String, variant: Option<usize>) -> Result<()> {
@@ -113,6 +138,8 @@ impl Timeline {
         hears: bool,
         orders: Vec<SoundOrder>,
     ) -> Result<Vec<HeardVoice>> {
+        #[cfg(any(vita_debugger, feature = "preview"))]
+        self.playback.clear();
         if hears {
             for event in battle.sounds() {
                 if !self.speakers.hear(&event.sound) {
@@ -125,7 +152,11 @@ impl Timeline {
                         }
                     }
                     UnitSound::Words(words) => {
-                        if let Some(key) = self.choices.pick(&words.clips) {
+                        if words.is_talk {
+                            self.talks.start(words);
+                        } else if !self.talks.keep(words.speaker)
+                            && let Some(key) = self.choices.pick(&words.clips)
+                        {
                             self.line(words.speaker, &key.to_string(), WORDS_PRIORITY, None, false)?;
                         }
                     }
@@ -134,9 +165,21 @@ impl Timeline {
             }
         }
         for order in orders {
+            #[cfg(any(vita_debugger, feature = "preview"))]
+            if !matches!(order, SoundOrder::Voice { .. } | SoundOrder::Speech { .. }) {
+                self.playback.push(Playback::Order(order.clone()));
+            }
             match order {
-                SoundOrder::Hush => self.register.silence(30),
-                SoundOrder::EndVoices(ticks) => self.register.silence(ticks.try_into().unwrap_or_default()),
+                SoundOrder::Hush => {
+                    self.talks.pause(true);
+                    self.register.silence(30);
+                }
+                SoundOrder::Unhush => self.talks.pause(false),
+                SoundOrder::EndSounds => self.talks.clear(),
+                SoundOrder::EndVoices(ticks) => {
+                    self.talks.clear();
+                    self.register.silence(ticks.try_into().unwrap_or_default());
+                }
                 SoundOrder::Speech {
                     unit,
                     occasion,
@@ -155,6 +198,11 @@ impl Timeline {
                     self.line(speaker, &clip.to_string(), 255, None, shows_face)?;
                 }
                 _ => (),
+            }
+        }
+        for (speaker, key) in self.talks.advance() {
+            if self.line(speaker, &key.to_string(), WORDS_PRIORITY, None, false)? {
+                self.talks.go_on(speaker);
             }
         }
         self.register.advance();

@@ -18,6 +18,8 @@ mod speech;
 pub(crate) mod waves;
 #[cfg(any(target_os = "vita", feature = "preview"))]
 use speech::Voices;
+#[cfg(any(vita_debugger, feature = "preview"))]
+mod room;
 mod spatial;
 
 pub(crate) enum Cue {
@@ -346,6 +348,13 @@ impl<'a> Audio<'a> {
     }
 
     pub fn tick(&mut self, scene: &crate::game::Match) -> usize {
+        let count = self.battle_sounds(scene);
+        #[cfg(not(target_os = "vita"))]
+        self.mixer.render(&mut [[0.; 2]; 800]);
+        count
+    }
+
+    fn battle_sounds(&mut self, scene: &crate::game::Match) -> usize {
         let battle = &scene.battle;
         if self.music_held != battle.time_is_stopped() {
             self.music_held = battle.time_is_stopped();
@@ -390,8 +399,6 @@ impl<'a> Audio<'a> {
         for change in self.held.advance() {
             count += usize::from(self.effect(&change.sound, change.owner, change.place));
         }
-        #[cfg(not(target_os = "vita"))]
-        self.mixer.render(&mut [[0.; 2]; 800]);
         count
     }
 }

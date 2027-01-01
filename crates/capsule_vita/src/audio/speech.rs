@@ -18,7 +18,7 @@ pub(super) struct Voices {
     register: VoiceRegister,
 }
 impl Voices {
-    fn request(&self, file: &AssetName) -> Option<PendingSound> {
+    pub(super) fn request(&self, file: &AssetName) -> Option<PendingSound> {
         let (ready, sound) = PendingSound::new();
         self.load
             .try_send(Request {
