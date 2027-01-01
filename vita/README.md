@@ -891,7 +891,12 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   used to prepare and submit effects; GPU execution may finish later.
   `Hit reports` counts the latest tick's hits and `Simulation workers`
   records the selected worker count after any pool startup fallback.
-  On a live GDB connection `job_stats[frame]` adds sixteen unsigned 32-bit
+  On a live GDB connection `trace_info` holds three unsigned 64-bit values:
+  capture start in process microseconds, source (0 battle, 1 room, 2 demo)
+  and deployment seed. Read it before and after a transfer. Discard frame
+  data if the start is zero or changes. The demo seed reproduces the squads,
+  stage and camera on the same edition in the preview.
+  `job_stats[frame]` adds sixteen unsigned 32-bit
   values for each zero-based frame: decisions, distinct AI workers,
   total decision time on the busiest worker, time before the first decision,
   time after the last decision, display thread preemptions during Draw,

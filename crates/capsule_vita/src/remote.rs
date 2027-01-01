@@ -6,7 +6,7 @@ unsafe extern "C" {
     fn capsule_network(peer: *const std::ffi::c_char, ip: *mut u8, wait: i32) -> i32;
     fn capsule_remote_start(peer: *const std::ffi::c_char, debug: i32) -> i32;
     fn capsule_remote_stop();
-    fn capsule_trace_start();
+    fn capsule_trace_start(source: i32, seed: u64);
     fn capsule_trace_step(section: i32, units: i32);
     fn capsule_trace_graphics(values: *const u32);
     fn capsule_trace_jobs(values: *const u32);
@@ -178,19 +178,18 @@ impl Trace {
             )
         }
     }
-    pub fn start() -> Self {
-        unsafe { capsule_trace_start() }
-        Self {
-            source: Source::Battle,
-        }
+    fn begin(source: Source, seed: u64) -> Self {
+        unsafe { capsule_trace_start(source as i32, seed) }
+        Self { source }
+    }
+    pub fn start(seed: u64) -> Self {
+        Self::begin(Source::Battle, seed)
     }
     pub fn room() -> Self {
-        unsafe { capsule_trace_start() }
-        Self { source: Source::Room }
+        Self::begin(Source::Room, crate::room::SEED)
     }
-    pub fn demo() -> Self {
-        unsafe { capsule_trace_start() }
-        Self { source: Source::Demo }
+    pub fn demo(seed: u64) -> Self {
+        Self::begin(Source::Demo, seed)
     }
     pub fn step(&self, section: i32, units: usize) {
         unsafe { capsule_trace_step(section, units as i32) }

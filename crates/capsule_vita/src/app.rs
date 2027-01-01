@@ -449,7 +449,7 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     // Finish writing the trace when leaving the results. Draining the whole
     // profiler to the memory card on the last hit can stall the handoff.
     #[cfg(vita_debugger)]
-    let trace = crate::remote::Trace::start();
+    let trace = crate::remote::Trace::start(scene.voice_seed);
     let mut last = Frame::default();
     let (mut audio, keep) = crate::pipeline::play(
         &mut scene,

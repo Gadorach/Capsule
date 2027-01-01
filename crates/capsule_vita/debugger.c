@@ -148,6 +148,9 @@ static struct vp_name_entry entries[32];
 static char text[1024];
 static uint32_t ids[COUNT];
 static uint64_t start;
+// Read before and after a live transfer to detect a switch to another
+// battle. Keep this out of the already full 20-second profiler stream.
+static volatile uint64_t trace_info[3]; // process time, source, simulation seed
 static struct vp_zone_scope zone;
 static int capturing, in_zone;
 
@@ -226,7 +229,8 @@ void capsule_trace_volley(const struct volley_sample *sample) {
     volley_count = n + 1;
 }
 
-void capsule_trace_start(void) {
+void capsule_trace_start(int source, uint64_t seed) {
+    trace_info[0] = 0;
     struct vp_name_dictionary_config cfg = {
         .entries=entries, .entry_capacity=32, .text=text, .text_capacity=sizeof(text)
     };
@@ -241,6 +245,9 @@ void capsule_trace_start(void) {
     if (vp_name_dictionary_seal(&names) != VP_RESULT_OK) goto fail;
     start = sceKernelGetProcessTimeWide();
     job_frame = 0;
+    trace_info[1] = (uint64_t)source;
+    trace_info[2] = seed;
+    trace_info[0] = start;
     capturing = 1;
     return;
 fail:
