@@ -546,6 +546,24 @@ impl Pieces {
     pub fn show(&self, id: usize, camera: Mat4) {
         self.draw(id, 0, self.place(id), camera, true);
     }
+    pub fn decal(&self, id: usize, camera: Mat4) {
+        let Some(layers) = self.parts.get(id).and_then(|p| p.looks.first()) else {
+            return;
+        };
+        let matrix = camera * Mat4::from(self.place(id));
+        unsafe { transform(matrix.to_cols_array().as_ptr(), 1) }
+        for layer in layers {
+            unsafe {
+                scene_pass(culling(layer.cull), 0);
+                super::terrain_layer(2);
+            }
+            layer.batch.draw();
+        }
+        unsafe {
+            super::terrain_layer(0);
+            scene_pass(-1, 1);
+        }
+    }
     pub fn shadow(&self, id: usize, look: usize, place: Affine3A, camera: Mat4) {
         let Some(layers) = self.parts.get(id).and_then(|p| p.looks.get(look)) else {
             return;

@@ -47,6 +47,7 @@ struct Sequence {
     steps: Vec<Step>,
     room: Vec<[usize; 2]>,
     shadows: Vec<[usize; 2]>,
+    shadow: crate::visuals::Floor,
     borgs: BTreeMap<String, String>,
     plays: BTreeMap<String, BTreeMap<String, String>>,
 }
@@ -146,14 +147,6 @@ fn layout() -> Result<Title> {
             .values,
     )
 }
-fn ranges(set: &Pieces, ranges: &[[usize; 2]], camera: Mat4) {
-    for &[first, last] in ranges {
-        for id in first..=last {
-            set.show(id, camera);
-        }
-    }
-}
-
 pub(super) struct Desk {
     title: Pieces,
     layout: Title,
@@ -330,7 +323,18 @@ impl Desk {
     }
 
     fn room(&self, camera: Mat4, age: Option<u32>) {
-        ranges(&self.title, &self.layout.room, camera);
+        for &[first, last] in &self.layout.room {
+            for id in first..=last {
+                if !(69..=82).contains(&id) {
+                    self.title.show(id, camera);
+                }
+            }
+        }
+        // These multiply the finished desk. They must never compete with
+        // the base or the rotating parts of the logo for depth.
+        for id in 69..=82 {
+            self.title.decal(id, camera);
+        }
         self.title.show(34, camera);
         for id in [28, 29, 30, 31, 32, 33, 12, 13, 14] {
             self.title.show(id, camera);
@@ -458,9 +462,19 @@ impl Desk {
                         break;
                     }
                     ui.begin();
-                    self.maker(0, 0)?;
-                    if tick < 60 {
-                        ui.overlay([0, 0, 0, 255 - (tick * 255 / 60) as u8]);
+                    if tick < 75 {
+                        ui.overlay([255; 4]);
+                        let opacity = tick.min(75 - tick).min(15) * 17;
+                        ui.centred(480., 203., 106., "vitaGL", [23, 30, 42, opacity as u8]);
+                        if tick < 30 {
+                            ui.overlay([0, 0, 0, 255 - (tick * 255 / 30) as u8]);
+                        }
+                        capture(ui, "intro-vitagl", tick == 45)?;
+                    } else {
+                        self.maker(0, 0)?;
+                        if tick < 90 {
+                            ui.overlay([255, 255, 255, ((90 - tick) * 17) as u8]);
+                        }
                     }
                     capture(ui, "intro-0", tick == 90)?;
                     ui.finish();
@@ -663,9 +677,22 @@ impl Desk {
                 ui.begin();
                 let moment = track.moment(0, frame);
                 let camera = screen::camera(moment);
-                ranges(room, &values.shadows, camera);
                 self.room(camera, (stage >= 9).then_some(age));
-                ranges(room, &values.room, camera);
+                for &[first, last] in &values.room {
+                    for id in first..=last {
+                        if !matches!(id, 27 | 28 | 31) {
+                            room.show(id, camera);
+                        }
+                    }
+                }
+                for &[first, last] in &values.shadows {
+                    for id in first..=last {
+                        room.decal(id, camera);
+                    }
+                }
+                for id in [27, 28, 31] {
+                    room.decal(id, camera);
+                }
                 if index == 1 {
                     self.maker(frame as usize, t)?;
                 }
@@ -708,6 +735,7 @@ impl Desk {
                         }
                         *last_mark = mark;
                         if *left == 0 {
+                            fx.opening_shadows(unit, &game.rules.definition().shadows, &values.shadow);
                             fx.opening_figure(unit, Affine3A::IDENTITY, self.tick as usize, ribbon, *spark);
                         }
                         if let Some((age, _)) = spark {
@@ -796,7 +824,7 @@ impl Desk {
 }
 
 unsafe extern "C" {
-    fn menu_pointer(xy: *mut f32) -> i32;
+    pub(super) fn menu_pointer(xy: *mut f32) -> i32;
 }
 
 fn pixel(projection: Mat4, point: Vec3) -> Vec2 {
@@ -898,6 +926,39 @@ mod tests {
         }
         assert_eq!(cursor.position, Vec2::splat(150.));
         assert_eq!(cursor.size, 1.);
+    }
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn room_decals_use_multiplication_and_the_opening_has_foot_shadows() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(
+            crate::paths(disc.into(), "../../content"),
+            std::path::Path::new(&cache),
+        )?;
+        for (file, range) in [("stff.pzz", 69..=82), ("tl00_mdl.arc", 27..=36)] {
+            let scene = screen::scene(&game.library, file)?;
+            for id in range {
+                let mesh = scene
+                    .model
+                    .meshes
+                    .iter()
+                    .find(|m| m.part == id)
+                    .context("Desk decal")?;
+                assert_eq!(
+                    scene.model.materials[mesh.material].blend,
+                    capsule_model::material::BlendMode::Multiply
+                );
+            }
+        }
+        for id in ["pl0615", "pl000a"] {
+            let borg = game.index.borg(&id.parse()?)?;
+            assert!(!borg.shadows.is_empty());
+            for s in borg.shadows {
+                assert!(game.rules.definition().shadows.shapes.contains_key(&s.shape));
+            }
+        }
+        Ok(())
     }
     #[test]
     fn every_gear_is_reachable_and_every_shot_has_a_source() -> Result<()> {

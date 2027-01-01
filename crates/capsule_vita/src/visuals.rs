@@ -71,7 +71,61 @@ pub struct History {
     sights: Vec<EffectSight>,
 }
 
+#[cfg(any(target_os = "vita", feature = "preview"))]
+#[derive(serde::Deserialize)]
+pub(crate) struct Floor {
+    floor: f32,
+    corners: [[f32; 2]; 2],
+    turn: f32,
+}
+
 impl Visuals {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub(crate) fn opening_shadows(
+        &mut self,
+        unit: &BattleUnit,
+        rules: &capsule_content::definition::shadow::ShadowRules,
+        floor: &Floor,
+    ) {
+        let Some(file) = &rules.picture else { return };
+        let pose = unit.pose();
+        let borg = &unit.profile().borg;
+        let bulk = borg.body.bulk;
+        let local = pose.placement.inverse();
+        let [[x0, z0], [x1, z1]] = floor.corners;
+        let turn = Affine3A::from_rotation_y(floor.turn.to_radians())
+            * Affine3A::from_rotation_x(-std::f32::consts::FRAC_PI_2);
+        for shadow in &borg.shadows {
+            let Some(shape) = rules.shapes.get(&shadow.shape) else {
+                continue;
+            };
+            let p: Vec3 = (local * pose.joint(Some(shadow.joint))).translation.into();
+            if !(x0..=x1).contains(&p.x) || !(z0..=z1).contains(&p.z) {
+                continue;
+            }
+            let height = (p.y - floor.floor) / (rules.height * bulk);
+            let opacity = rules.opacity * (1. - height * height);
+            if opacity <= 0. {
+                continue;
+            }
+            let scale = shadow.size * bulk;
+            let [left, bottom] = shape.low;
+            let [right, top] = shape.high;
+            let [w, h] = shape.part.size.map(|n| n as f32);
+            let transform = Affine3A::from_translation(p.with_y(floor.floor + rules.lift * bulk))
+                * turn
+                * Affine3A::from_translation(Vec3::new(left + right, top + bottom, 0.) * (0.5 * scale))
+                * Affine3A::from_scale(Vec3::new(
+                    (right - left) * scale / w,
+                    (top - bottom) * scale / h,
+                    1.,
+                ));
+            let mut piece = Piece::new(self.source(file), 0, transform);
+            piece.area = Some(shape.part);
+            piece.opacity = opacity;
+            self.pieces.push(piece);
+        }
+    }
     pub(crate) fn opening_figure(
         &mut self,
         unit: &BattleUnit,

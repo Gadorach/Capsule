@@ -154,6 +154,53 @@ mod tests {
     use super::*;
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn demo_reserves_have_identical_rigs_and_every_stage_deploys() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let progress = std::sync::atomic::AtomicUsize::new(0);
+        let mut stages = BTreeSet::new();
+        let mut checked = BTreeSet::new();
+        for seed in std::iter::once(42).chain(0..400) {
+            let plan = game.demonstration(seed)?;
+            if !stages.insert(plan.stage.clone()) {
+                continue;
+            }
+            for id in plan.borgs() {
+                if !checked.insert(id.clone()) {
+                    continue;
+                }
+                let borg = game.index.borg(id)?;
+                let asset = &borg.appearances[&borg.default_colour];
+                let full = game.library.model::<Model>(asset)?;
+                let rig = SceneFile::archive_pieces(&game.library.assets.read(asset)?, &BTreeSet::new())?;
+                assert_eq!(full.skeleton, rig.model.skeleton, "{id}");
+                assert!(rig.model.meshes.is_empty() && rig.model.textures.is_empty());
+            }
+            let mut scene = game
+                .deploy_while(plan.clone(), seed, true, Some(&progress), || true)
+                .with_context(|| format!("Demo {} seed {seed}", plan.stage))?;
+            assert!(scene.models.len() <= 4);
+            if seed == 42 {
+                let reference = game.deploy(plan.clone(), seed, true)?;
+                assert_eq!(scene.battle.digest(), reference.battle.digest());
+            }
+            Audience::start(&mut scene, seed, 3436, 60)?;
+            for _ in 0..60 {
+                scene.tick(UnitCommand::default())?;
+            }
+            eprintln!(
+                "Demo {} seed {seed}: {} appearances",
+                plan.stage,
+                scene.models.len()
+            );
+        }
+        eprintln!("Demo: {} stages, {} rigs", stages.len(), checked.len());
+        assert!(stages.len() >= 13 && checked.len() > 100);
+        Ok(())
+    }
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn demo_draws_repeating_squads_and_switches_camera() -> Result<()> {
         let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
         let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;

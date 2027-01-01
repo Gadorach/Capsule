@@ -240,9 +240,17 @@ impl Intro {
             0 | 2..=7 | 15 | 18..=25 => 1,
             _ => 0,
         });
-        let icons = Pieces::new(screen::scene(lib, "unitall_mdl.arc")?, |i| {
-            usize::from(sliders.iter().any(|s| s.icon && s.id == i))
-        });
+        // The demo can already have 32 squad entries in memory here. Decode
+        // just the miniatures shown by this lineup, retaining disc piece IDs.
+        let selected = sliders.iter().filter(|s| s.icon).map(|s| s.id).collect();
+        let asset = AssetReference::whole("unitall_mdl.arc".to_owned().try_into()?);
+        let file = capsule_model::scene::SceneFile::archive_pieces(&lib.assets.read(&asset)?, &selected)?;
+        checkpoint!(
+            "VS miniatures: {} pictures, {} bytes",
+            selected.len(),
+            file.model.byte_count()
+        );
+        let icons = Pieces::new(file, |i| usize::from(selected.contains(&i)));
         sliders.sort_by(|a, b| a.base.z.total_cmp(&b.base.z));
         let round = choice.challenge.map(|(_, r)| r + 1);
         checkpoint!(

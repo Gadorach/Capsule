@@ -230,7 +230,7 @@ impl Game {
     }
 
     pub(crate) fn deploy(&self, plan: BattlePlan, seed: u64, native: bool) -> Result<Match> {
-        self.deploy_while(plan, seed, native, || true)
+        self.deploy_while(plan, seed, native, None, || true)
     }
 
     pub(crate) fn deploy_while(
@@ -238,6 +238,7 @@ impl Game {
         mut plan: BattlePlan,
         seed: u64,
         native: bool,
+        demo_progress: Option<&std::sync::atomic::AtomicUsize>,
         running: impl Fn() -> bool,
     ) -> Result<Match> {
         let lib = &self.library;
@@ -282,6 +283,12 @@ impl Game {
             }
         }
         let mut loaded = BTreeSet::new();
+        let opening: BTreeSet<_> = plan
+            .teams
+            .iter()
+            .flat_map(|t| &t.commanders)
+            .filter_map(|c| c.squad.first().map(|b| &b.borg))
+            .collect();
         // Decoding a default appearance already pays for the mesh and texture
         // data to get its skeleton. Keep a bounded set for the first waves.
         let mut prepared: BTreeMap<AssetReference, SceneFile> = BTreeMap::new();
@@ -292,7 +299,10 @@ impl Game {
         let fallback = fallback
             .iter()
             .filter(|_| plan.teams.iter().any(|t| t.outlives_squads));
-        for id in plan.borgs().chain(fallback) {
+        for (position, id) in plan.borgs().chain(fallback).enumerate() {
+            if let Some(progress) = demo_progress {
+                progress.store(position, std::sync::atomic::Ordering::Relaxed);
+            }
             let entry = self.index.entries.get(id).context("Missing borg")?;
             for form in &entry.forms {
                 if !loaded.insert(form.clone()) {
@@ -304,6 +314,17 @@ impl Game {
                 let asset = borg.appearances.get(&borg.default_colour).context("No model")?;
                 let skeleton = if let Some(scene) = prepared.get(asset) {
                     scene.model.skeleton.clone()
+                } else if demo_progress.is_some()
+                    && !opening.contains(form)
+                    && lib.assets.edits(asset)?.is_empty()
+                {
+                    // An attract draw has 32 squad entries. Keep the rig for
+                    // reserves and forms, and strip their geometry before
+                    // decoding. The renderer loads an appearance on arrival.
+                    SceneFile::archive_pieces(&lib.assets.read(asset)?, &BTreeSet::new())
+                        .with_context(|| format!("Demo skeleton {form}"))?
+                        .model
+                        .skeleton
                 } else if form == id && prepared.len() < 6 && room_to_prepare() {
                     let scene = lib.model::<SceneFile>(asset)?;
                     let skeleton = scene.model.skeleton.clone();
@@ -316,11 +337,13 @@ impl Game {
                 } else {
                     lib.model::<Model>(asset)?.skeleton
                 };
-                let profile = UnitProfile::load(&mut animations, form.clone(), borg, skeleton)?;
+                let profile = UnitProfile::load(&mut animations, form.clone(), borg, skeleton)
+                    .with_context(|| format!("Fighter profile {form}"))?;
                 battle.add_profiles([Arc::new(profile)]);
             }
         }
         drop(animations);
+        drop(opening);
         ensure!(running(), "Battle load cancelled");
         check_memory()?;
         let mind = lib.minds.keys().next().context("No computer opponent")?.clone();

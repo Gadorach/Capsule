@@ -3,7 +3,7 @@
 use super::*;
 use crate::{audio::Prepared, game::demonstration::Audience, render::screen};
 use serde::Deserialize;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 #[derive(Debug, PartialEq, Clone, Copy)]
 pub(super) enum Mode {
@@ -57,12 +57,25 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
     let lib = &game.library;
     let seed = micros();
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
-    let seed = if capturing() { 42 } else { seed };
+    let seed = if capturing() {
+        std::env::var("CAPSULE_SEED")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(42)
+    } else {
+        seed
+    };
     let plan = game.demonstration(seed)?;
     let logo = &layout.logo;
     let draw_logo = screen::demo_logo(lib, &logo.picture.scene.file, logo.area, logo.place, logo.size)?;
     let music = plan.music;
-    checkpoint!("Demo: loading {} with seed {seed}", plan.stage);
+    checkpoint!(
+        "Demo: loading {} with seed {seed}, obstacles {:?}",
+        plan.stage,
+        plan.obstacles
+    );
+    let total = plan.borgs().count().max(1);
+    let progress = AtomicUsize::new(0);
     let mut interrupted = None;
     let cancelled = AtomicBool::new(false);
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
@@ -71,11 +84,15 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
     }
     let loaded = std::thread::scope(|scope| -> Result<_> {
         let stop = &cancelled;
+        let done = &progress;
         let worker = std::thread::Builder::new()
             .stack_size(4 * 1024 * 1024)
             .spawn_scoped(scope, move || {
-                let scene = game.deploy_while(plan, seed, true, || !stop.load(Ordering::Relaxed))?;
+                let scene =
+                    game.deploy_while(plan, seed, true, Some(done), || !stop.load(Ordering::Relaxed))?;
                 ensure!(!stop.load(Ordering::Relaxed), "Demo cancelled");
+                done.store(total, Ordering::Relaxed);
+                checkpoint!("Demo: preparing sound");
                 Ok::<_, anyhow::Error>((scene, Prepared::battle(lib, music, true)))
             })?;
         while !worker.is_finished() {
@@ -92,6 +109,12 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
             ui.begin();
             ui.overlay([0, 0, 0, 255]);
             draw_logo();
+            let prepared = progress.load(Ordering::Relaxed).min(total);
+            ui.rect([686., 503., 228., 4.], [55, 58, 68, 255]);
+            ui.rect([686., 503., 228. * prepared as f32 / total as f32, 4.], GOLD);
+            ui.text(685., 469., 22., "Start    Return to title", WHITE);
+            let phase = (ui.frames % 90) as f32 / 89.;
+            ui.rect([686. + 208. * phase, 503., 20., 4.], WHITE);
             ui.finish();
         }
         worker.join().map_err(|_| anyhow::anyhow!("Demo loader failed"))?
@@ -100,9 +123,10 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
         checkpoint!("Demo interrupted while loading");
         return Ok(mode);
     }
-    let (mut scene, audio) = loaded?;
+    let (mut scene, audio) = loaded.context("Demo preparation")?;
+    checkpoint!("Demo: preparing graphics");
     crate::game::check_memory()?;
-    let mut world = World::spectator(&mut scene, lib)?;
+    let mut world = World::spectator(&mut scene, lib).context("Demo graphics")?;
     let mut audio = audio.with_cue(menu.options.levels()).start(lib);
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("demo_intro") {
@@ -110,7 +134,8 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
     }
     let opening = {
         crate::game::check_memory()?;
-        let mut intro = versus::Intro::load(game, &scene, game.defaults(), None)?;
+        checkpoint!("Demo: preparing VS");
+        let mut intro = versus::Intro::load(game, &scene, game.defaults(), None).context("Demo VS")?;
         match intro.show(&world, pad, ui, &mut audio, true)? {
             versus::Next::Title => {
                 checkpoint!("Demo: Start during VS");
