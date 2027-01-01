@@ -569,6 +569,12 @@ impl World {
         self.draw_view(scene, true);
     }
 
+    pub fn pause(&mut self, tick: u32, choice: usize, accepted: Option<u32>) {
+        if let Some(panel) = &mut self.hud {
+            panel.pause(tick, choice, accepted);
+        }
+    }
+
     pub fn draw_view(&mut self, scene: &Frame, hud: bool) {
         let eye = scene.eye;
         let fov = if hud { 49f32 } else { 41f32 };

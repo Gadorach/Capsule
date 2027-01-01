@@ -81,7 +81,7 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Jump / attack / special / burst | Cross / Square / Circle / Triangle |
 | Previous / next target | L / R |
 | Target ally | D-pad Up |
-| Pause / resume | Start |
+| Pause / resume | Start; while paused use Up / Down and Cross to resume or give up |
 | Cycle one, two or three simulation threads | Triangle at selection |
 | Option | D-pad to change rows and values, L / R for 1% volume steps, tap Select for defaults, Circle to save and return |
 | Staff roll | Choose Credits in Option; Circle or Start to return early |
@@ -244,8 +244,10 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   coloured surfaces, and the wheel turns under a fixed panel light.
   The panel keeps the original proportions and anchors its corners to the
   wider screen. It samples changing gauges at fixed increments and simplifies
-  lighting and transitions. Commander names, reserve portraits and the original
-  pause menu are not implemented.
+  lighting and transitions. The pause menu uses the disc's board, gear and
+  lettering over the frozen battle. Start resumes immediately; the selected
+  choice blinks for one second when confirmed with Cross. Commander names
+  and reserve portraits are not implemented.
 - The Vita mixes banked effects and ADX tracks. Battle sounds pan with the
   camera and lose volume in distance steps. Held sounds such as jets stop
   when their owner releases them. Time stop holds the music. Pause lowers
@@ -446,6 +448,8 @@ Add `CAPSULE_MISSION=3` to run Mission 3 through the same sequence.
 ticks and samples each distinct speaking pose. Use missions 2 and 3 for
 the first two other commanders. `CAPSULE_CAPTURE=chatter CAPSULE_MISSION=5`
 runs for up to 1,200 ticks and logs unscripted lines as they start.
+`CAPSULE_CAPTURE=pause CAPSULE_MISSION=3` opens the battle pause menu,
+switches simulation workers, resumes and then gives up on the second pause.
 `CAPSULE_CAPTURE=replay` repeats the opening and exercises rapid fighter
 selection and cache reuse. Add `CAPSULE_COMPARE=1` to capture intermediate
 warp and title effects in the preview.

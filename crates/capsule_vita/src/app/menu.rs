@@ -871,7 +871,7 @@ impl Menu {
 }
 
 #[derive(Default)]
-struct Repeat {
+pub(super) struct Repeat {
     last: u32,
     ticks: u32,
 }
@@ -903,7 +903,7 @@ mod tests {
     }
 }
 impl Repeat {
-    fn read(&mut self, pad: &Pad) -> u32 {
+    pub(super) fn read(&mut self, pad: &Pad) -> u32 {
         let [x, y] = pad.axes;
         let stick = if y < 60 {
             UP

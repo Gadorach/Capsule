@@ -12,6 +12,7 @@ mod ending;
 mod film;
 mod lesson;
 mod menu;
+mod pause;
 mod versus;
 use menu::Menu;
 
@@ -412,7 +413,6 @@ fn display(
     let mut first_frame = true;
     let mut overlay = false;
     let mut stats = String::new();
-    let mut paused = false;
     #[cfg(vita_debugger)]
     let trace = crate::remote::Trace::start();
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
@@ -420,49 +420,63 @@ fn display(
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     let mut faces = std::collections::BTreeSet::new();
     loop {
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("pause") && matches!(frame, 45 | 75) {
+            let mut keys = std::collections::VecDeque::from(vec![0; 190]);
+            keys[0] = START;
+            keys[43] = DOWN;
+            if frame == 45 {
+                keys[47] = TRIANGLE;
+                keys[55] = START;
+            } else {
+                keys[50] = CROSS;
+            }
+            pad.script = Some(keys);
+        }
         pad.read();
         if pad.pressed & QUIT != 0 {
             return Ok(false);
         }
-        if pad.pressed & START != 0 {
+        if !first_frame && pad.pressed & START != 0 {
             let changed = micros();
-            paused = !paused;
-            #[cfg(target_os = "vita")]
-            if !paused {
-                crate::diagnostics::request_clocks();
-            }
-            exchange.pause(paused, menu.options.workers > 1);
+            exchange.pause(true, menu.options.workers > 1);
             #[cfg(vita_debugger)]
-            if paused {
-                trace.save();
+            trace.save();
+            times.report(&log, &scene, changed.saturating_sub(log_start));
+            checkpoint!("Pause: true");
+            match pause::show(
+                &scene,
+                world,
+                ui,
+                pad,
+                exchange,
+                &mut menu.options.workers,
+                available,
+            )? {
+                pause::Answer::Quit => return Ok(false),
+                pause::Answer::GiveUp => {
+                    checkpoint!("Leaving battle");
+                    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+                    if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("pause") {
+                        ensure!(frame == 75, "Did not resume after the first pause");
+                        return Ok(false);
+                    }
+                    return Ok(true);
+                }
+                pause::Answer::Resume => (),
             }
-            checkpoint!("Pause: {paused}");
+            #[cfg(target_os = "vita")]
+            crate::diagnostics::request_clocks();
+            exchange.pause(false, menu.options.workers > 1);
+            checkpoint!("Pause: false");
             frames = 0;
             ticks = scene.timing.ticks;
             sample_start = micros();
-            times.report(&log, &scene, changed.saturating_sub(log_start));
             times = FrameTimes::reset(&scene);
             log_start = sample_start;
         }
         let now = micros();
-        if paused {
-            if pad.pressed & TRIANGLE != 0 {
-                menu.options.workers = if menu.options.workers == 1 { available } else { 1 };
-                checkpoint!("Simulation threads={}", menu.options.workers);
-            }
-            ui.message(
-                match menu.options.workers {
-                    3 => "Paused   /   3 threads",
-                    2 => "Paused   /   2 threads",
-                    _ => "Paused   /   1 thread",
-                },
-                "Start   Resume    Triangle   Threads    Circle   Menu",
-            );
-            if pad.pressed & CIRCLE != 0 {
-                checkpoint!("Leaving battle");
-                return Ok(true);
-            }
-        } else {
+        {
             if pad.pressed & SELECT != 0 {
                 overlay = !overlay;
                 log.record(format_args!("Performance overlay: {overlay}"));

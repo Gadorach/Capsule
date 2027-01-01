@@ -151,6 +151,10 @@ impl Frame {
 struct State {
     #[cfg(any(target_os = "vita", feature = "preview"))]
     lesson: Option<crate::audio::Cue>,
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    menu_sounds: Vec<i64>,
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    menu_fade: Option<u32>,
     frame: Frame,
     ready: bool,
     stop: bool,
@@ -199,6 +203,22 @@ pub struct Exchange {
 }
 
 impl Exchange {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub fn pause_sound(&self, sound: i64) {
+        let mut state = self.state.lock().unwrap();
+        debug_assert!(state.paused);
+        if state.menu_sounds.len() < 8 {
+            state.menu_sounds.push(sound);
+        }
+        self.changed.notify_all();
+    }
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub fn pause_fade(&self, ticks: u32) {
+        let mut state = self.state.lock().unwrap();
+        debug_assert!(state.paused);
+        state.menu_fade = Some(ticks);
+        self.changed.notify_all();
+    }
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub fn lesson_voice(&self, clip: crate::audio::Cue) {
         let mut state = self.state.lock().unwrap();
@@ -259,12 +279,29 @@ impl Exchange {
                 loop {
                     if s.paused != hushed {
                         hushed = s.paused;
+                        drop(s);
                         audio.hush(hushed);
+                        s = self.state.lock().unwrap();
+                        continue;
                     }
                     #[cfg(any(target_os = "vita", feature = "preview"))]
-                    if let Some(clip) = s.lesson.take() {
-                        audio.stop_speaking(false);
-                        audio.send(clip);
+                    if s.lesson.is_some() || !s.menu_sounds.is_empty() || s.menu_fade.is_some() {
+                        let clip = s.lesson.take();
+                        let sounds = std::mem::take(&mut s.menu_sounds);
+                        let fade = s.menu_fade.take();
+                        drop(s);
+                        if let Some(clip) = clip {
+                            audio.stop_speaking(false);
+                            audio.send(clip);
+                        }
+                        for sound in sounds {
+                            audio.sound(sound);
+                        }
+                        if let Some(ticks) = fade {
+                            audio.fade_ticks(ticks);
+                        }
+                        s = self.state.lock().unwrap();
+                        continue;
                     }
                     if !s.paused || s.stop {
                         break;

@@ -53,6 +53,7 @@ pub(super) struct Hud {
     _textures: Vec<Texture>,
     buttons: Texture,
     shapes: Vec<Vec<effects::Shape>>,
+    pause_places: [Vec<Affine3A>; 7],
     arrow_sizes: [[Vec3; 61]; 2],
     batches: Vec<Submission>,
     light: Vec3,
@@ -145,16 +146,69 @@ fn samples(piece: usize) -> (usize, f32) {
         2 | 4 | 16..=21 | 82 | 84 => (9, 1.),
         3 | 5 => (6, 1.),
         22 | 23 | 29 | 90 | 91 | 101 => (32, 32.),
-        24 => (2, 1.),
+        24 | 108 | 109 => (2, 1.),
+        104 => (30, 30.),
+        110 => (42, 1.),
         48..=55 | 60 | 102 | 103 => (1, 1.),
         58 => (108, 4.),
         _ => (0, 1.),
     }
 }
 
+// effects::bake removes the root transform. The pause board's entrance
+// animates that joint as well as the pieces attached to it.
+fn pause_places(scene: &SceneFile) -> [Vec<Affine3A>; 7] {
+    std::array::from_fn(|i| {
+        let id = i + 104;
+        let piece = &scene.pieces[id];
+        if !matches!(id, 104 | 110) {
+            return vec![piece.place()];
+        }
+        let (last, steps) = samples(id);
+        (0..=last)
+            .map(|frame| {
+                let pose = piece.pose(&capsule_model::scene::PieceMoment {
+                    animation: piece.animations.first().map(|a| (a, frame as f32 / steps)),
+                    ..Default::default()
+                });
+                pose.joints.first().copied().unwrap_or_default()
+            })
+            .collect()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn pause_actors_have_visible_poses_in_the_board() -> anyhow::Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").unwrap();
+        let cache = std::env::var_os("CAPSULE_CACHE").unwrap();
+        let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+        let (lib, _) = crate::cache::load(crate::paths(disc.into(), content), std::path::Path::new(&cache))?;
+        let scene = super::super::screen::scene(&lib, "ckpt00_mdl.arc")?;
+        let mut meshes = vec![Vec::new(); scene.pieces.len()];
+        for (i, m) in scene.model.meshes.iter().enumerate() {
+            meshes[m.part].push(i);
+        }
+        for (i, places) in pause_places(&scene).iter().enumerate() {
+            let id = 104 + i;
+            let (last, steps) = samples(id);
+            let pose = places.last().unwrap();
+            let shape = effects::bake(&scene, &meshes, |_| 1, Some(id), last as f32 / steps);
+            eprintln!(
+                "Pause {id} {:?} -> {:?} layers={}",
+                places[0].translation,
+                pose.translation,
+                shape.surfaces.len()
+            );
+            assert!(pose.is_finite() && pose.translation.z < -100., "pause actor {id}");
+            assert!(!shape.surfaces.is_empty(), "missing pause actor {id}");
+        }
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
@@ -242,7 +296,7 @@ impl Hud {
         crate::game::check_memory()?;
         let key = AssetReference::whole("ckpt00_mdl.arc".to_owned().try_into()?);
         let mut scene = lib.model::<SceneFile>(&key)?;
-        anyhow::ensure!(scene.pieces.len() > 103, "Incomplete single-view battle panel");
+        anyhow::ensure!(scene.pieces.len() > 110, "Incomplete single-view battle panel");
         let ambient = scene
             .model
             .lights
@@ -261,7 +315,7 @@ impl Hud {
             .unwrap_or(Vec3::new(-0.48, 0.65, 0.59));
         let mut meshes = vec![Vec::new(); scene.pieces.len()];
         for (i, m) in scene.model.meshes.iter_mut().enumerate() {
-            if !matches!(m.part, 0..=5 | 14..=29 | 32..=42 | 47..=58 | 60..=87 | 90..=91 | 96..=99 | 101..=103)
+            if !matches!(m.part, 0..=5 | 14..=29 | 32..=42 | 47..=58 | 60..=87 | 90..=91 | 96..=99 | 101..=110)
             {
                 continue;
             }
@@ -344,6 +398,7 @@ impl Hud {
             ambient,
             light,
             shapes,
+            pause_places: pause_places(&scene),
             arrow_sizes,
             batches: Vec::new(),
             used: 0,
@@ -503,6 +558,56 @@ impl Hud {
                 None,
             );
         }
+        self.submit();
+    }
+
+    pub fn pause(&mut self, tick: u32, choice: usize, accepted: Option<u32>) {
+        self.used = 0;
+        let ready = tick > 30;
+        for id in [104, 110, 106, 107, 105, 108, 109] {
+            let places = &self.pause_places[id - 104];
+            let root = places[(tick as usize).min(places.len() - 1)];
+            if root.matrix3.determinant().abs() < 1e-9 {
+                continue;
+            }
+            let (mut scale, mut turn, mut place) = root.to_scale_rotation_translation();
+            let look = match id {
+                104 => {
+                    scale.x *= ASPECT / (4. / 3.);
+                    tick.min(30) as f32 / 30.
+                }
+                110 => tick.min(42) as f32,
+                106 | 107 if !ready => continue,
+                106 | 107 => {
+                    place.y = [4., -10.][choice];
+                    if id == 107 {
+                        turn *= rotation(-1.40625 * (tick - 30) as f32);
+                    }
+                    0.
+                }
+                _ => {
+                    let age = tick.saturating_sub(if id == 105 { 8 } else { 16 });
+                    if age == 0 {
+                        continue;
+                    }
+                    scale.y *= age.min(8) as f32 / 8.;
+                    if id == 105 {
+                        0.
+                    } else if id != 108 + choice {
+                        2.
+                    } else if accepted.is_some_and(|age| (60 - age.min(60)) / 4 % 2 == 1) {
+                        1.
+                    } else {
+                        0.
+                    }
+                }
+            };
+            self.put(id, place, look, turn, scale, None);
+        }
+        self.submit();
+    }
+
+    fn submit(&self) {
         let projection = opengl::perspective(30f32.to_radians(), ASPECT, 100., 2000.);
         unsafe { transform(projection.to_cols_array().as_ptr(), 0) }
         let mut current = Pass::default();
