@@ -10,7 +10,10 @@ impl<T: Read + Seek + Send + Debug> Storage for T {}
 
 /// Reads `size` bytes starting at `offset`.
 pub(super) fn read_at(storage: &mut dyn Storage, offset: u64, size: u64) -> Result<Vec<u8>, DiscImageError> {
-    let mut bytes = Vec::new();
+    // Disc sectors and archive members have known lengths. Avoid growing
+    // the buffer through many small card reads. Cap the initial reservation
+    // in case a damaged image advertises an implausibly large file.
+    let mut bytes = Vec::with_capacity(size.min(4 * 1024 * 1024) as usize);
     storage
         .seek(SeekFrom::Start(offset))
         .and_then(|_| storage.take(size).read_to_end(&mut bytes))

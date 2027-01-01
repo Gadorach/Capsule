@@ -1,9 +1,9 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::sync::{PoisonError, RwLock};
 
 use capsule_disc::archive::{AfsArchive, AfsEntry};
-use capsule_disc::container::{PzzContainer, decompress};
+use capsule_disc::container::{PzzContainer, PzzContainerError, PzzDirectory, decompress};
 use capsule_model::DecodeError;
 use capsule_model::source::{Decode, SourceFile};
 
@@ -17,6 +17,9 @@ use crate::folder::ContentFolder;
 #[derive(Debug)]
 pub struct AssetSource {
     disc: DiscAssets,
+    // Only immutable disc members are indexed. A mod may replace a file at
+    // any time and still takes precedence over the cached disc directory.
+    directories: RwLock<BTreeMap<(u64, u64), PzzDirectory>>,
     /// The folders of the mods, to which the game adds the one of a mod it makes.
     folders: RwLock<Vec<AssetFolder>>,
 }
@@ -27,6 +30,7 @@ impl AssetSource {
     pub const fn new(disc: DiscAssets) -> Self {
         Self {
             disc,
+            directories: RwLock::new(BTreeMap::new()),
             folders: RwLock::new(Vec::new()),
         }
     }
@@ -212,12 +216,15 @@ impl AssetSource {
     }
 
     fn read_with_origin(&self, asset: &AssetReference) -> Result<(Vec<u8>, AssetOrigin), AssetError> {
-        let (file, origin) = self.read_file(&asset.file)?;
         let name = asset.file.clone();
         if let Some(entry) = asset.entry {
-            let content = AssetContainer::parse(name, origin.clone(), file)?.read(entry)?;
-            return Ok((content, origin));
+            if let Some((file, origin)) = self.modified(&name, ContentFolder::read)? {
+                let content = AssetContainer::parse(name, origin.clone(), file)?.read(entry)?;
+                return Ok((content, origin));
+            }
+            return Ok((self.read_member(&name, entry)?, AssetOrigin::Disc));
         }
+        let (file, origin) = self.read_file(&name)?;
         // A mod can put a file of another format under the name of a compressed one.
         if !name.is_compressed() || (origin != AssetOrigin::Disc && SourceFile::is_marked(&file)) {
             return Ok((file, origin));
@@ -225,6 +232,51 @@ impl AssetSource {
         match decompress(&file) {
             Ok(content) => Ok((content, origin)),
             Err(source) => Err(AssetError::Compression { name, origin, source }),
+        }
+    }
+
+    fn read_member(&self, name: &AssetName, index: usize) -> Result<Vec<u8>, AssetError> {
+        let file = self.disc_entry(name)?;
+        let key = (file.offset, file.size);
+        let invalid = |source| AssetError::Container {
+            name: name.clone(),
+            origin: AssetOrigin::Disc,
+            source,
+        };
+        let read = |offset, size| {
+            self.disc
+                .image
+                .read(offset, size)
+                .map_err(|source| AssetError::Disc {
+                    name: name.clone(),
+                    source,
+                })
+        };
+        let cached = self
+            .directories
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .get(&key)
+            .map(|dir| dir.entry(index));
+        let member = match cached {
+            Some(result) => result.map_err(invalid)?,
+            None => {
+                // Do not hold the cache lock across disc I/O or decompression.
+                let header = read(file.offset, file.size.min(PzzDirectory::SIZE as u64))?;
+                let directory = PzzDirectory::parse(&header, file.size as usize).map_err(invalid)?;
+                let entry = directory.entry(index).map_err(invalid)?;
+                self.directories
+                    .write()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .insert(key, directory);
+                entry
+            }
+        };
+        let bytes = read(file.offset + member.offset as u64, member.size as u64)?;
+        if member.compressed {
+            decompress(&bytes).map_err(|source| invalid(PzzContainerError::Compression { index, source }))
+        } else {
+            Ok(bytes)
         }
     }
 

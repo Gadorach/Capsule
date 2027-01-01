@@ -54,7 +54,9 @@ impl Words<'_> {
 /// Fails when the data is truncated or refers to output that does not exist.
 pub fn decompress(source: &[u8]) -> Result<Vec<u8>, CompressionError> {
     let mut words = Words { source, offset: 0 };
-    let mut output: Vec<u16> = Vec::with_capacity(source.len());
+    // Keep big-endian bytes throughout. This avoids holding a second full
+    // expanded buffer just to put the words back into disc order.
+    let mut output = Vec::with_capacity(source.len().saturating_mul(WORD_SIZE));
     let mut control = 0;
     let mut bit = 0;
     loop {
@@ -65,7 +67,7 @@ pub fn decompress(source: &[u8]) -> Result<Vec<u8>, CompressionError> {
         let offset = words.offset;
         let word = words.next()?;
         if control & bit == 0 {
-            output.push(word);
+            output.extend_from_slice(&word.to_be_bytes());
         } else {
             let distance = usize::from(word & DISTANCE_MASK);
             let length = match word >> LENGTH_SHIFT {
@@ -74,9 +76,9 @@ pub fn decompress(source: &[u8]) -> Result<Vec<u8>, CompressionError> {
             };
             match (distance, length) {
                 (0, 0) => break,
-                (0, _) => output.resize(output.len() + usize::from(length), 0),
+                (0, _) => output.resize(output.len() + usize::from(length) * WORD_SIZE, 0),
                 _ => {
-                    let produced = output.len();
+                    let produced = output.len() / WORD_SIZE;
                     let start = produced
                         .checked_sub(distance)
                         .ok_or(CompressionError::CopyBeforeStart {
@@ -84,15 +86,21 @@ pub fn decompress(source: &[u8]) -> Result<Vec<u8>, CompressionError> {
                             distance,
                             produced,
                         })?;
-                    for position in start..start + usize::from(length) {
-                        output.push(output[position]);
+                    // A run can overlap its own output. The prefix doubles
+                    // with every copy until the complete pattern is present.
+                    let start = start * WORD_SIZE;
+                    let mut left = usize::from(length) * WORD_SIZE;
+                    while left > 0 {
+                        let copy = left.min(output.len() - start);
+                        output.extend_from_within(start..start + copy);
+                        left -= copy;
                     }
                 }
             }
         }
         bit >>= 1;
     }
-    Ok(output.into_iter().flat_map(u16::to_be_bytes).collect())
+    Ok(output)
 }
 
 #[cfg(test)]
@@ -111,6 +119,13 @@ mod tests {
         let source = stream(&[0b0111_0000_0000_0000, literal, repeat_three, zeros_two, 0, 0]);
         let expected = stream(&[literal, literal, literal, literal, 0, 0]);
         assert_eq!(decompress(&source), Ok(expected));
+    }
+
+    #[test]
+    fn long_copies_preserve_word_order_and_end_mid_pattern() {
+        let source = stream(&[0x3000, 0x1234, 0xabcd, 2, 257, 0, 0]);
+        let expected: Vec<_> = [0x1234, 0xabcd].into_iter().cycle().take(259).collect();
+        assert_eq!(decompress(&source), Ok(stream(&expected)));
     }
 
     #[test]

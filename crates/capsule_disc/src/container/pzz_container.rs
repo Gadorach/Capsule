@@ -8,18 +8,58 @@ const TABLE_ENTRY_SIZE: usize = 4;
 const COMPRESSED_FLAG: u32 = 0x4000_0000;
 const SECTOR_COUNT_MASK: u32 = 0x3fff_ffff;
 
+/// One nonempty member, with its location relative to the start of the PZZ.
 #[derive(Debug, Clone, Copy)]
-struct Slot {
-    offset: usize,
-    size: usize,
-    compressed: bool,
+pub struct PzzEntry {
+    /// Offset in bytes.
+    pub offset: usize,
+    /// Stored size in bytes, including sector padding.
+    pub size: usize,
+    /// Whether to expand the stored bytes before decoding the file.
+    pub compressed: bool,
+}
+
+/// The first sector describes every member. Keep this small index when
+/// repeatedly reading individual models and animations from a disc.
+#[derive(Debug, Clone)]
+pub struct PzzDirectory(Vec<PzzEntry>);
+
+impl PzzDirectory {
+    /// Bytes needed to read the complete table.
+    pub const SIZE: usize = SECTOR_SIZE;
+
+    /// Validate the table against the size of the whole container.
+    ///
+    /// # Errors
+    /// Rejects truncated headers, overflowing offsets and mismatched lengths.
+    pub fn parse(header: &[u8], available: usize) -> Result<Self, PzzContainerError> {
+        let invalid = PzzContainerError::NotAContainer { available };
+        let view = ByteView::new(header.get(..SECTOR_SIZE).ok_or_else(|| invalid.clone())?);
+        let slots = read_slots(view).ok_or_else(|| invalid.clone())?;
+        if slots.last().map(|s| s.offset + s.size) != Some(available) {
+            return Err(invalid);
+        }
+        Ok(Self(slots))
+    }
+
+    /// The stored range of one member.
+    ///
+    /// # Errors
+    /// Fails when the member is absent or empty.
+    pub fn entry(&self, index: usize) -> Result<PzzEntry, PzzContainerError> {
+        self.0
+            .get(index)
+            .copied()
+            .filter(|slot| slot.size != 0)
+            .ok_or(PzzContainerError::MissingFile { index })
+    }
 }
 
 /// A container and the position of each of its files.
 #[derive(Debug, Clone)]
 pub struct PzzContainer {
     data: Vec<u8>,
-    slots: Vec<Slot>,
+    directory: PzzDirectory,
 }
 
 impl PzzContainer {
@@ -28,35 +68,26 @@ impl PzzContainer {
     /// # Errors
     /// Fails when the table does not describe exactly the data that follows it.
     pub fn parse(data: Vec<u8>) -> Result<Self, PzzContainerError> {
-        let not_a_container = PzzContainerError::NotAContainer {
-            available: data.len(),
-        };
-        let Some(slots) = read_slots(ByteView::new(&data)) else {
-            return Err(not_a_container);
-        };
-        let end = slots.last().map_or(0, |slot| slot.offset + slot.size);
-        if end != data.len() {
-            return Err(not_a_container);
-        }
-        Ok(Self { data, slots })
+        let directory = PzzDirectory::parse(&data, data.len())?;
+        Ok(Self { data, directory })
     }
 
     /// Number of positions in the container, empty ones included.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.slots.len()
+        self.directory.0.len()
     }
 
     /// Whether the container has no position at all.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.slots.is_empty()
+        self.directory.0.is_empty()
     }
 
     /// Whether the position holds a file.
     #[must_use]
     pub fn contains(&self, index: usize) -> bool {
-        self.slots.get(index).is_some_and(|slot| slot.size != 0)
+        self.directory.entry(index).is_ok()
     }
 
     /// Returns the file at `index`, expanded if it was compressed.
@@ -64,11 +95,7 @@ impl PzzContainer {
     /// # Errors
     /// Fails when the position is empty or the file is damaged.
     pub fn file(&self, index: usize) -> Result<Cow<'_, [u8]>, PzzContainerError> {
-        let slot = self
-            .slots
-            .get(index)
-            .filter(|slot| slot.size != 0)
-            .ok_or(PzzContainerError::MissingFile { index })?;
+        let slot = self.directory.entry(index)?;
         let stored = ByteView::new(&self.data)
             .slice(slot.offset, slot.size)
             .map_err(|source| PzzContainerError::FileOutOfBounds { index, source })?;
@@ -82,9 +109,9 @@ impl PzzContainer {
     }
 }
 
-fn read_slots(view: ByteView) -> Option<Vec<Slot>> {
+fn read_slots(view: ByteView) -> Option<Vec<PzzEntry>> {
     let count = view.size(0).ok()?;
-    if count == 0 || (count + 1) * TABLE_ENTRY_SIZE > SECTOR_SIZE {
+    if count == 0 || count >= SECTOR_SIZE / TABLE_ENTRY_SIZE {
         return None;
     }
     let mut offset = SECTOR_SIZE;
@@ -92,7 +119,7 @@ fn read_slots(view: ByteView) -> Option<Vec<Slot>> {
     for index in 0..count {
         let word = view.u32((index + 1) * TABLE_ENTRY_SIZE).ok()?;
         let size = ((word & SECTOR_COUNT_MASK) as usize).checked_mul(SECTOR_SIZE)?;
-        slots.push(Slot {
+        slots.push(PzzEntry {
             offset,
             size,
             compressed: word & COMPRESSED_FLAG != 0,
@@ -124,6 +151,21 @@ mod tests {
             container.file(1),
             Err(PzzContainerError::MissingFile { index: 1 })
         );
+    }
+
+    #[test]
+    fn only_the_header_and_requested_sectors_are_needed() {
+        let data = container(&[4, 2, 0, COMPRESSED_FLAG | 3, 1], 6);
+        let table = PzzDirectory::parse(&data[..SECTOR_SIZE], data.len()).unwrap();
+        let entry = table.entry(2).unwrap();
+        assert!(entry.compressed);
+        assert_eq!((entry.offset, entry.size), (3 * SECTOR_SIZE, 3 * SECTOR_SIZE));
+        assert_eq!(table.entry(3).unwrap().offset, 6 * SECTOR_SIZE);
+        assert!(table.entry(1).is_err());
+        assert!(table.entry(4).is_err());
+        assert!(PzzDirectory::parse(&data[..20], data.len()).is_err());
+        assert!(PzzDirectory::parse(&data, data.len() - 1).is_err());
+        assert!(PzzContainer::parse(container(&[u32::MAX], 0)).is_err());
     }
 
     #[test]

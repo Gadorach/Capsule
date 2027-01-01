@@ -70,6 +70,34 @@ fn paths_to(modifications: &str, choices: &ContentChoices, languages: &[&str]) -
 }
 
 #[test]
+fn fighter_members_match_the_whole_archive() {
+    use capsule_disc::container::PzzContainer;
+    for library in libraries() {
+        let assets = &library.assets;
+        let mut checked = 0;
+        for name in assets
+            .disc_names()
+            .filter(|n| n.starts_with("pl") && n.ends_with(".pzz") && n.len() == 10)
+        {
+            let file: AssetName = name.to_owned().try_into().unwrap();
+            let whole = assets.read(&AssetReference::whole(file.clone())).unwrap();
+            let archive = PzzContainer::parse(whole).unwrap();
+            for index in 0..archive.len() {
+                let key = AssetReference::inside(file.clone(), index);
+                if archive.contains(index) {
+                    let member = assets.read(&key).unwrap();
+                    assert!(member == archive.file(index).unwrap().as_ref(), "{key}");
+                } else {
+                    assert!(assets.read(&key).is_err(), "{key}");
+                }
+            }
+            checked += 1;
+        }
+        assert_eq!(checked, BORG_COUNT);
+    }
+}
+
+#[test]
 fn the_picture_covers_the_window() {
     let window = [1000, 700];
     for library in libraries_with("none", &ContentChoices::default()) {
