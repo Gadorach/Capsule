@@ -92,10 +92,16 @@ impl Assignment {
     pub(super) fn apply(&self, engine: &ScriptEngine, unit: &mut UnitScope) -> Result<(), ScriptError> {
         if engine.native_updates
             && let Some(read) = self.planned
-            && let Target::Memory(name) = &self.target
-            && read.apply(unit, name).is_some()
         {
-            return Ok(());
+            if let super::planned::Read::Value(evaluate) = read {
+                if let Some(value) = evaluate(unit) {
+                    return self.assign(unit, value);
+                }
+            } else if let Target::Memory(name) = &self.target
+                && read.copy_stage(unit, name).is_some()
+            {
+                return Ok(());
+            }
         }
         let value = self.expression.evaluate(engine, unit)?;
         self.assign(unit, value)

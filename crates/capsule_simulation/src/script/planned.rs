@@ -5,6 +5,7 @@ use super::{AssignmentSource, UnitScope};
 use capsule_content::definition::{DefinitionKind, action::Assignments};
 use rhai::{Dynamic, INT, Map};
 use std::sync::LazyLock;
+mod motion;
 
 #[derive(Clone, Copy)]
 pub(super) enum Read {
@@ -36,9 +37,9 @@ impl Copies {
 }
 
 impl Read {
-    pub(super) fn apply(self, s: &mut UnitScope, target: &str) -> Option<()> {
+    pub(super) fn copy_stage(self, s: &mut UnitScope, target: &str) -> Option<()> {
         match self {
-            Self::Value(read) => s.remember(target, read(s)?),
+            Self::Value(_) => return None,
             Self::Stage => {
                 let index = usize::try_from(s.memory().get("stage_number")?.as_int().ok()?).ok()?;
                 if s.stages.stage != Some(index) {
@@ -111,6 +112,41 @@ pub(super) fn reader(source: &AssignmentSource<'_>, name: &str, text: &str) -> O
         "memory.way_out" => Read::Value(way_out),
         "memory.way" => Read::Value(way),
         "memory.signs" => Read::Value(signs),
+        "memory.speed" => Read::Value(motion::speed),
+        "memory.next_climb" => Read::Value(motion::next_climb),
+        "memory.pitch" => Read::Value(motion::pitch),
+        "facing" => Read::Value(motion::facing),
+        "acceleration" => Read::Value(motion::acceleration),
+        "gravity" => Read::Value(motion::gravity),
+        "memory.start_lift" => Read::Value(|s| {
+            if flag(s.memory(), "begins")? {
+                return None;
+            }
+            s.memory().get("start_lift").cloned()
+        }),
+        "memory.dashes" | "memory.shows_start" | "lets_go" => {
+            Read::Value(|s| (!flag(s.memory(), "changes")?).then_some(Dynamic::FALSE))
+        }
+        "memory.takes_drive" => Read::Value(|s| (!flag(s.memory(), "is_fresh")?).then_some(Dynamic::FALSE)),
+        "memory.first_sounds" => Read::Value(|s| {
+            (!flag(s.memory(), "changes")?).then(|| {
+                Dynamic::from_map(Map::from([
+                    ("short".into(), Dynamic::UNIT),
+                    ("held".into(), Dynamic::UNIT),
+                ]))
+            })
+        }),
+        "fire" => Read::Value(|s| {
+            let m = s.memory();
+            (!flag(m, "changes")?
+                && !present(m, "trail")?
+                && m.get("volley")?.as_array_ref().ok()?.is_empty())
+            .then(|| Dynamic::from_array(Vec::new()))
+        }),
+        "camera" => Read::Value(|s| {
+            (!flag(s.memory(), "changes")? && !s.unit().has_just_touched()).then_some(Dynamic::UNIT)
+        }),
+        "calls" | "stops_time" => Read::Value(|s| (!flag(s.memory(), "changes")?).then_some(Dynamic::UNIT)),
         _ => return None,
     };
     static PLAN: LazyLock<Option<Plan>> = LazyLock::new(|| {
@@ -378,25 +414,25 @@ mod tests {
         let id = |s: &UnitScope, key: &str| s.memory()[key].as_map_ref().unwrap()["id"].as_int().unwrap();
         s.remember("stages", stages(10));
         s.remember("stage_number", 0_i64.into());
-        Read::Stage.apply(&mut s, "stage").unwrap();
-        Read::LeftStage.apply(&mut s, "left_stage").unwrap();
+        Read::Stage.copy_stage(&mut s, "stage").unwrap();
+        Read::LeftStage.copy_stage(&mut s, "left_stage").unwrap();
         s.remember("stage_number", 1_i64.into());
-        Read::Stage.apply(&mut s, "stage").unwrap();
+        Read::Stage.copy_stage(&mut s, "stage").unwrap();
         for (waiting, expected) in [(true, 10), (false, 11), (false, 11)] {
             s.remember("is_waiting", waiting.into());
-            Read::Course.apply(&mut s, "course").unwrap();
+            Read::Course.copy_stage(&mut s, "course").unwrap();
             assert_eq!(id(&s, "course"), expected);
         }
         s.remember("stage", Dynamic::UNIT);
-        assert!(Read::LeftStage.apply(&mut s, "left_stage").is_none());
-        Read::Stage.apply(&mut s, "stage").unwrap();
+        assert!(Read::LeftStage.copy_stage(&mut s, "left_stage").is_none());
+        Read::Stage.copy_stage(&mut s, "stage").unwrap();
         assert_eq!(id(&s, "stage"), 11);
         s.remember("stages", stages(20));
-        Read::Stage.apply(&mut s, "stage").unwrap();
-        Read::Course.apply(&mut s, "course").unwrap();
+        Read::Stage.copy_stage(&mut s, "stage").unwrap();
+        Read::Course.copy_stage(&mut s, "course").unwrap();
         assert_eq!(id(&s, "course"), 21);
         s.memory_mut().insert("stages".into(), stages(30));
-        Read::Stage.apply(&mut s, "stage").unwrap();
+        Read::Stage.copy_stage(&mut s, "stage").unwrap();
         assert_eq!(id(&s, "stage"), 31);
     }
 }
