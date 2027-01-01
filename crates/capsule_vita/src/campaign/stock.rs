@@ -517,7 +517,8 @@ impl Campaign {
             self.stock.points[i].2 = 0;
             gains.extend(self.stock.gain(game, borg, &colour, part, parts)?);
         }
-        if self.level >= 2
+        if !self.replaying()
+            && self.level >= 2
             && matches!(
                 id.as_str(),
                 "mission_022" | "mission_137" | "mission_163" | "mission_164"

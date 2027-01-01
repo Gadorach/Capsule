@@ -46,6 +46,8 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Skip the opening | Start, Cross or Circle |
 | Choose a gear | D-pad, left stick or front touchscreen |
 | Open a choice | Cross, Start or release a touch on a gear |
+| Story menu | Up / Down to choose, Cross to accept, Circle to go back, tap Select for Mission Test |
+| Story movie and prologue | Press Start separately to skip each part |
 | Story map | D-pad or left stick to travel, Cross to enter, Circle to save and leave |
 | Map menu | Start, then choose to resume, save, or save and exit |
 | Inside a location | Right stick to turn the camera, Up / Down to select, Left / Right to page |
@@ -105,13 +107,23 @@ Use Circle to leave a menu. Select shortcuts fire on release.
 - Menu model preparation runs on a worker. Fast paging supersedes queued
   requests, and texture and rigid-buffer uploads are spread over display
   frames. The three most recent previews stay available across menu pages.
-- Story offers New Game, Continue and a separate Mission Test selector.
+- Story opens the disc's choice panel. Select keeps Mission Test available
+  even before your first save. A new campaign plays the original movie,
+  then the illustrated prologue with its three spoken lines.
   New Game starts with G RED. The map uses the disc's places and routes,
   unlock conditions, events and squads. A completed battle advances the
   clock, awards experience to the borgs that fought and resolves the
   mission's win or loss steps. Wins can award borgs or Data Crystals;
   complete sets combine automatically. The story unlocks custom forces
   after Mission 9. Mission Test never changes campaign progress.
+- Restarting resets the story and its records while keeping the collection,
+  forces, experience and previous victories. Cross confirms replacement of
+  an ongoing campaign. After a clear, you can choose the difficulty of a
+  new run. On the English disc, **Replay** means restarting Story. After
+  clearing two difficulty levels, **Special** opens the town with
+  just the battles won at the chosen level. Replay grants experience, normal
+  drops and Collection sightings. Its temporary 2200 GF allowance, map,
+  difficulty and battle results never replace your regular Story progress.
 - The last victory saves before the ending. If interrupted, choose
   **Continue ending** to return to the final conversation without earning
   the rewards again. Capsule streams the ending movie and its sound from
@@ -427,6 +439,9 @@ decoded audio, then tries Start to skip it. `CAPSULE_CAPTURE=records`
 exercises both pages, scrolling, cancellation and the last illustration.
 `CAPSULE_CAPTURE=ending` simulates an interrupted final victory, resumes
 through the records and checks the handoff to the next playthrough.
+`CAPSULE_CAPTURE=prologue` plays the opening movie and narrated panels
+and tests skipping them. `CAPSULE_CAPTURE=story_menu` checks restarting,
+level selection, Mission Test and a replay through the actual simulation.
 `CAPSULE_CAPTURE=story` renders the opening conversation, early map,
 illustrations, briefing, a reordered force and its lesson. It also plays
 Mission 1 through the simulation, returns to the map, uses the pause menu

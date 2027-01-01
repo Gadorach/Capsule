@@ -1,4 +1,4 @@
-//! Stream the disc movie using Capsule's MPEG and ADX decoders. Keep only
+//! Stream the disc movies using Capsule's MPEG and ADX decoders. Keep only
 //! three packets ahead of the display and one reusable texture in GL.
 use super::*;
 use crate::audio::{Audio, Cue};
@@ -150,7 +150,10 @@ impl Playback {
             self.image.draw();
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             if [200, 750, 1500, 2500].contains(&tick)
-                && std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("film")
+                && matches!(
+                    std::env::var("CAPSULE_CAPTURE").as_deref(),
+                    Ok("film" | "prologue")
+                )
             {
                 screenshot(ui, &format!("film-{tick}.ppm"))?;
             }
@@ -162,14 +165,23 @@ impl Playback {
             self.sound.sent
         );
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
-        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("film") {
+        if matches!(
+            std::env::var("CAPSULE_CAPTURE").as_deref(),
+            Ok("film" | "prologue")
+        ) {
             if skipped {
                 ensure!(self.pictures < 30, "Start did not skip movie");
             } else {
+                let ending = std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("film");
                 ensure!(
-                    self.pictures == 1400 && self.sound.sent > 1000000 && audible,
-                    "Incomplete ending"
+                    if ending {
+                        self.pictures == 1400
+                    } else {
+                        self.pictures == 2473
+                    },
+                    "Incomplete movie"
                 );
+                ensure!(self.sound.sent > 1000000 && audible, "Missing movie audio");
             }
         }
         audio.fade_ticks(fade);
@@ -188,19 +200,43 @@ impl Playback {
 }
 
 pub(super) fn ending(game: &Game, pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>) -> Result<bool> {
-    let settings: toml::Table = toml::from_str(include_str!(
-        "../../../../content/definitions/screens/ending.toml"
-    ))?;
-    let values = &settings["values"];
-    let name = values["film"].as_str().context("Ending movie")?;
-    let limit = values["limit"].as_integer().context("Movie limit")? as u64;
-    let fade = values["fade"].as_integer().context("Movie fade")? as u32;
+    show(
+        game,
+        pad,
+        ui,
+        audio,
+        include_str!("../../../../content/definitions/screens/ending.toml"),
+    )
+}
+
+pub(super) fn opening(game: &Game, pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>) -> Result<bool> {
+    show(
+        game,
+        pad,
+        ui,
+        audio,
+        include_str!("../../../../content/definitions/screens/opening_film.toml"),
+    )
+}
+
+fn show(game: &Game, pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>, source: &str) -> Result<bool> {
+    #[derive(serde::Deserialize)]
+    struct Screen {
+        values: Settings,
+    }
+    #[derive(serde::Deserialize)]
+    struct Settings {
+        film: String,
+        limit: u64,
+        fade: u32,
+    }
+    let Settings { film, limit, fade } = toml::from_str::<Screen>(source)?.values;
     std::thread::scope(|scope| {
         let (sender, packets) = mpsc::sync_channel(3);
         std::thread::Builder::new()
             .stack_size(2 * 1024 * 1024)
             .spawn_scoped(scope, move || {
-                if let Err(e) = decode(game, name, &sender) {
+                if let Err(e) = decode(game, &film, &sender) {
                     let _ = sender.send(Err(e));
                 }
             })?;

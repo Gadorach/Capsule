@@ -285,7 +285,7 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         };
         Ok((world, audio))
     })?;
-    let teaching = campaign;
+    let teaching = campaign.filter(|_| !menu.story.as_ref().is_some_and(|s| s.campaign.replaying()));
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     let teaching = if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("lesson") {
         Some(0)

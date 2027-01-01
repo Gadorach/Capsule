@@ -89,6 +89,14 @@ impl Store {
         Ok(Some((generation, story)))
     }
     pub fn write(&mut self, game: &Game, story: &Campaign) -> Result<()> {
+        let mut restored;
+        let story = if story.replaying() {
+            restored = story.clone();
+            restored.end_replay();
+            &restored
+        } else {
+            story
+        };
         story.validate(game)?;
         let generation = self
             .generation
@@ -139,6 +147,7 @@ impl Campaign {
         }
         ensure!(
             self.level <= 7
+                && self.clears <= 8
                 && self.losses <= self.battles
                 && self.time < 3
                 && self.name.len() <= 64
@@ -176,6 +185,65 @@ impl Campaign {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn replay_saves_inventory_without_overwriting_campaign_progress() -> Result<()> {
+        let game = super::super::tests::game()?;
+        let mut s = Campaign::new(&game, 13)?;
+        s.begun = true;
+        s.battles = 34;
+        s.records.ticks = 6000;
+        s.looks.insert(10, 1);
+        s.stock.insert(1, 0);
+        s.stock.forces[0].name = "Keep me".into();
+        let m = &game.missions[0];
+        s.cleared.entry(0).or_default().insert(m.clone());
+        assert!(s.start_replay(&game, 0).is_err());
+        s.level = 2;
+        s.joined.insert(3);
+        s.over = true;
+        let mut live = s.restart(&game, 0)?;
+        assert_eq!((live.level, live.clears(), live.battles), (0, 3, 0));
+        assert_eq!(live.stock, s.stock);
+        assert!(live.companions.contains(&3));
+        assert!(live.restart(&game, 4).is_err());
+        assert!(live.start_replay(&game, 3).is_err());
+        assert!(live.start_replay(&game, 1).is_err());
+        live.begun = true;
+        live.records.ticks = 700;
+        let mut expected = live.clone();
+        live.start_replay(&game, 0)?;
+        assert!(live.available(m) && !live.available(&game.missions[1]));
+        assert!(
+            live.builds_force
+                && live.energy == 2200
+                && live.immediate(&game).is_none()
+                && live.waiting(&game).is_none()
+        );
+        live.home = 5;
+        live.place = 5;
+        live.ally = 3;
+        live.stock.forces[0].name = "Replay".into();
+        for won in [false, true] {
+            let awards = live.finish(&game, m, won, &[1], &[])?;
+            assert!(awards.gifts.is_empty() && live.available(m));
+        }
+        assert_eq!(live.stock.units[1].experience, 3);
+        expected.stock = live.stock.clone();
+        let root = std::env::temp_dir().join(format!(
+            "capsule-replay-{}-{}",
+            std::process::id(),
+            crate::diagnostics::micros()
+        ));
+        std::fs::create_dir(&root)?;
+        let (mut store, _) = Store::load(&game, Some(root.clone()))?;
+        store.write(&game, &live)?;
+        assert_eq!(Store::load(&game, Some(root.clone()))?.1, Some(expected.clone()));
+        live.end_replay();
+        assert_eq!(live, expected);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn alternate_save_survives_interruption() -> Result<()> {

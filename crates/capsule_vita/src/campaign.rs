@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod records;
+mod replay;
 mod save;
 mod stock;
 pub use save::Store;
@@ -67,6 +68,12 @@ pub struct Campaign {
     pub pending_ending: Option<Id>,
     pub name: String,
     pub level: u32,
+    #[serde(default)]
+    clears: u32,
+    #[serde(default)]
+    companions: BTreeSet<usize>,
+    #[serde(skip)]
+    replay: Option<replay::Resume>,
     pub battles: u32,
     pub losses: u32,
     #[serde(default)]
@@ -107,6 +114,9 @@ impl Campaign {
             pending_ending: None,
             name: "Kou".into(),
             level: 0,
+            clears: 0,
+            companions: Default::default(),
+            replay: None,
             battles: 0,
             losses: 0,
             records: Default::default(),
@@ -144,11 +154,23 @@ impl Campaign {
         Ok(story)
     }
     pub fn next_round(&self, game: &Game) -> Result<Self> {
+        self.restart(game, (self.level + 1).min(7))
+    }
+    pub fn restart(&self, game: &Game, level: u32) -> Result<Self> {
+        ensure!(
+            level <= self.clears().min(7) && !self.replaying(),
+            "Difficulty locked"
+        );
         let mut story = Self::new(game, self.rng)?;
         story.stock = self.stock.clone();
         story.score = self.score;
         story.cleared = self.cleared.clone();
-        story.level = (self.level + 1).min(7);
+        story.level = level;
+        story.clears = self.clears();
+        story.companions = self.companions.clone();
+        if self.over {
+            story.companions.extend(&self.joined);
+        }
         if story.stock.owns("pl0629", -1) {
             story.energy = 500;
             story.limit = 500;
@@ -291,10 +313,16 @@ impl Campaign {
         }
     }
     pub fn available(&self, id: &Id) -> bool {
+        if self.replaying() {
+            return self.cleared.get(&self.level).is_some_and(|ids| ids.contains(id));
+        }
         let p = &self.missions[id.as_str()];
         p.open && !p.done
     }
     pub fn waiting(&self, game: &Game) -> Option<(Id, usize)> {
+        if self.replaying() {
+            return None;
+        }
         game.library.events.iter().rev().find_map(|(id, e)| {
             let p = &self.events[id.as_str()];
             let place = e.values.get("place")?.as_integer()?;
@@ -302,6 +330,9 @@ impl Campaign {
         })
     }
     pub fn immediate(&self, game: &Game) -> Option<Id> {
+        if self.replaying() {
+            return None;
+        }
         game.library.events.iter().find_map(|(id, e)| {
             let p = &self.events[id.as_str()];
             (p.open && !p.done && !e.values.contains_key("place")).then(|| id.clone())
@@ -371,6 +402,21 @@ impl Campaign {
         defeated: &[(Id, String)],
     ) -> Result<Awards> {
         ensure!(self.available(id), "Mission already resolved");
+        if self.replaying() {
+            for &i in fought {
+                self.stock.units[i].teach(game, if won { 2 } else { 1 })?;
+            }
+            let drops = if won {
+                self.rewards(game, id, defeated)?
+            } else {
+                vec![]
+            };
+            self.time = (self.time + 1) % 3;
+            return Ok(Awards {
+                drops,
+                gifts: Default::default(),
+            });
+        }
         self.battles += 1;
         let progress = self.missions.get_mut(id.as_str()).unwrap();
         let m = &game.library.missions[id];
@@ -430,8 +476,18 @@ impl Campaign {
         if number(&m.values, "sides") != 3 {
             return vec![number(&m.values, "ally") as usize];
         }
-        let mut choices: Vec<_> = self.joined.iter().copied().collect();
-        if self.level > 0 {
+        let mut choices: Vec<_> = if self.replaying() {
+            (1..=13)
+                .filter(|&n| {
+                    matches!(n, 1 | 2 | 4..=12)
+                        || self.companions.contains(&n)
+                        || self.over && self.joined.contains(&n)
+                })
+                .collect()
+        } else {
+            self.joined.iter().copied().collect()
+        };
+        if self.clears() > 0 || self.replaying() {
             choices.push(0)
         }
         if let Some(opponents) = m.values.get("opponents").and_then(|v| v.as_array()) {
@@ -454,7 +510,11 @@ impl Campaign {
         }
         let name: Id = format!("commander_{ally:02}").parse()?;
         let squads = &game.library.commanders.get(&name).context("Partner")?.squads;
-        let moment = self.squads.get(name.as_str()).copied().unwrap_or(0);
+        let moment = if self.replaying() {
+            squads.len().saturating_sub(1)
+        } else {
+            self.squads.get(name.as_str()).copied().unwrap_or(0)
+        };
         Ok(squads
             .get(moment)
             .or_else(|| squads.last())

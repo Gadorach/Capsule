@@ -136,6 +136,16 @@ impl Menu {
         let mut age = 0u32;
         let mut idle = 0u32;
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("story_menu") {
+            story::start::exercise(game, ui, &mut audio)?;
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("prologue") {
+            story::prologue::exercise(game, ui, &mut audio)?;
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("ending") {
             story::exercise_ending(game, ui, &mut audio)?;
             let mut input = Pad {
