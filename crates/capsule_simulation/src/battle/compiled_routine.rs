@@ -95,6 +95,14 @@ impl CompiledRoutine {
                 include_str!("../../../../content/definitions/routines/swaying_parts.toml"),
                 parts::sway,
             )),
+            "rolling_parts" => Some((
+                include_str!("../../../../content/definitions/routines/rolling_parts.toml"),
+                parts::treads,
+            )),
+            "settling_joint" => Some((
+                include_str!("../../../../content/definitions/routines/settling_joint.toml"),
+                parts::settle,
+            )),
             _ => None,
         };
         let update = stock.and_then(|(text, update)| {
@@ -120,6 +128,11 @@ impl CompiledRoutine {
     }
 }
 
+fn attacking(unit: &crate::unit::UnitState) -> bool {
+    matches!(unit.body.stance.as_str(), "attacking" | "shooting" | "striking")
+        || unit.upper.as_ref().is_some_and(|layer| !layer.action.is_empty())
+}
+
 // The special button can spend ammunition and change recovery. Leave those
 // ticks to the script. Between presses, even a wire that's no longer in
 // the air must update its cooldown and clear the previous throw.
@@ -128,8 +141,7 @@ fn planted_wire(scope: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
         return None;
     }
     let unit = scope.unit();
-    let attacks = matches!(unit.body.stance.as_str(), "attacking" | "shooting" | "striking")
-        || unit.upper.as_ref().is_some_and(|layer| !layer.action.is_empty());
+    let attacks = attacking(unit);
     let memory = scope.memory();
     let wait = memory.get("wire_wait")?.as_float().ok()?;
     let left = if attacks {

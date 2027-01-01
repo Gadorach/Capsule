@@ -134,6 +134,96 @@ pub(super) fn turn(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
     )
 }
 
+// A launcher shakes when the last round reloads. Attacks hide the angle
+// and pause its decay, even when the reload finishes during the attack.
+pub(super) fn settle(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    let rule = borg.extra.get("settling")?.as_table()?;
+    let joint = usize::try_from(rule.get("joint")?.as_integer()?).ok()?;
+    let unit = s.unit();
+    let ammo = unit.ammunition.get(rule.get("shot")?.as_str()?)?;
+    let short = ammo.count < ammo.definition.maximum;
+    let attacks = super::attacking(unit);
+    let mut shaking = s.memory().get("shaking")?.as_map_ref().ok()?.clone();
+    if shaking.get("is_short")?.as_bool().ok()? && !short {
+        for key in ["height", "wave"] {
+            *shaking.get_mut(key)? = scalar(rule.get(key)?)?.into();
+        }
+    }
+    *shaking.get_mut("is_short")? = short.into();
+    *shaking.get_mut("attacks")? = attacks.into();
+    let mut angle = 0.;
+    if !attacks {
+        let height = shaking.get("height")?.as_float().ok()?;
+        let wave = shaking.get("wave")?.as_float().ok()?;
+        angle = height * libm::sinf(wave.to_radians());
+        *shaking.get_mut("angle")? = angle.into();
+        *shaking.get_mut("height")? = (height * (1. - scalar(rule.get("height_loss")?)? * unit.tempo)).into();
+        *shaking.get_mut("wave")? = (wave * (1. - scalar(rule.get("wave_loss")?)? * unit.tempo)).into();
+    }
+    s.remember("shaking", shaking.into());
+    s.unit_mut().joint_angles.insert(joint, Vec3::new(angle, 0., 0.));
+    Some(())
+}
+
+// Tank tracks read only the measured stride along their own axis. Avoid
+// building a Rhai map of every joint's three components each tick. Wheels
+// with alternate attachments and the knockdown cycle stay scripted.
+pub(super) fn treads(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    if s.unit().body.stance == "down" {
+        return None;
+    }
+    apply(
+        s,
+        borg,
+        |p| p.extra.contains_key("rolling"),
+        |s, part, _| {
+            let rule = part.extra.get("rolling")?.as_table()?;
+            if rule.contains_key("turn") || rule.contains_key("airborne_way") {
+                return None;
+            }
+            let unit = s.unit();
+            let joint = match rule.get("joint") {
+                Some(n) => usize::try_from(n.as_integer()?).ok()?,
+                None => part.joint,
+            };
+            let covered = match unit.measured.get(&joint) {
+                Some(measured) => {
+                    let axis = usize::try_from(rule.get("axis")?.as_integer()?).ok()?;
+                    measured.stride.to_array().get(axis)? * scalar(rule.get("share")?)?
+                }
+                None => 0.,
+            };
+            let walks = matches!(unit.layer().role.as_str(), "walk" | "run");
+            let dashes = unit.body.stance == "stepping";
+            let pace = if unit.body.stance == "hurt" && !unit.grounded {
+                scalar(rule.get("thrown")?)?
+            } else if unit.grounded && !walks && !dashes
+                || difference(scalar(rule.get("least")?)?, covered.abs()) > f32::EPSILON
+            {
+                0.
+            } else if !unit.grounded
+                && let Some(value) = rule.get("airborne")
+            {
+                scalar(value)?
+            } else {
+                let faster = if dashes || !unit.grounded {
+                    scalar(rule.get("faster")?)?
+                } else {
+                    1.
+                };
+                let limit = scalar(rule.get("greatest")?)?;
+                covered.min(limit).max(-limit) * faster
+            };
+            Some(PartChange {
+                pace: Some(pace),
+                ..Default::default()
+            })
+        },
+    )?;
+    s.remember("lying_ticks", 0_f32.into());
+    Some(())
+}
+
 pub(super) fn sway(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
     let unit = s.unit();
     let walking = matches!(unit.layer().role.as_str(), "walk" | "run");

@@ -33,6 +33,7 @@ fn compare(
         routine.tick.apply(engine, scope).unwrap();
     }
     assert_eq!(scope.unit().part_changes, native.unit().part_changes);
+    assert_eq!(scope.unit().joint_angles, native.unit().joint_angles);
     assert_eq!(scope.unit().shots, native.unit().shots);
     assert_eq!(scope.unit().missed_ammunition, native.unit().missed_ammunition);
     assert_eq!(
@@ -81,6 +82,90 @@ fn wire_waits_through_attacks_and_tracks_the_launched_end() {
     s.input_mut().special_pressed = true;
     s.remember("recovery", 1_i64.into());
     assert!(!compare(&engine, &routine, &borg, &mut s));
+}
+
+#[test]
+fn a_reloaded_launcher_settles_only_between_attacks() {
+    let (engine, routine, borg, mut s) = setup(
+        "settling_joint",
+        include_str!("../../../../../content/definitions/routines/settling_joint.toml"),
+        r#"
+        [extra.settling]
+        shot = "special"
+        joint = 3
+        height = 5.625
+        wave = 1170.0
+        height_loss = 0.02
+        wave_loss = 0.04
+        "#,
+    );
+    s.unit_mut().ammunition.insert(
+        "special".into(),
+        AmmunitionState::new(AmmunitionDefinition {
+            initial: 0,
+            maximum: 1,
+            reload: Reload::WhenEmpty,
+            reload_ticks: 4,
+        }),
+    );
+    s.unit_mut().joint_angles.insert(5, glam::Vec3::Y);
+    routine.start.apply(&engine, &mut s).unwrap();
+    for tick in 0..50 {
+        let u = s.unit_mut();
+        u.ammunition.get_mut("special").unwrap().count = u32::from(tick > 3);
+        u.body.stance = if (3..7).contains(&tick) {
+            "shooting"
+        } else {
+            "standing"
+        }
+        .into();
+        u.tempo = if tick < 16 { 1. } else { 0.5 };
+        assert!(compare(&engine, &routine, &borg, &mut s));
+        assert_eq!(s.unit().joint_angles[&5], glam::Vec3::Y);
+        if tick == 7 {
+            assert!(s.unit().joint_angles[&3].x > 5.);
+        }
+    }
+}
+
+#[test]
+fn treads_preserve_stride_sign_and_leave_the_down_cycle_to_the_script() {
+    let (engine, routine, borg, mut s) = setup(
+        "rolling_parts",
+        include_str!("../../../../../content/definitions/routines/rolling_parts.toml"),
+        r#"
+        [parts.track]
+        part = 1
+        joint = 7
+        [parts.track.extra.rolling]
+        axis = 1
+        share = -1.0
+        least = 0.5
+        greatest = 10.0
+        faster = 1.5
+        thrown = 0.0
+        lying = { first = 0.0, ticks = 60, second = 16.0, length = 108 }
+        "#,
+    );
+    routine.start.apply(&engine, &mut s).unwrap();
+    for (stance, role, grounded, stride, expected) in [
+        ("running", "run", true, 0.5, -0.5),
+        ("running", "run", true, 0.4, 0.),
+        ("standing", "idle", true, -10., 0.),
+        ("stepping", "dash", true, 12., -15.),
+        ("airborne", "fall", false, -3., 4.5),
+        ("hurt", "hurt", false, -3., 0.),
+        ("down", "downed", true, 3., 0.),
+        ("running", "walk", true, -6., 6.),
+    ] {
+        let unit = s.unit_mut();
+        unit.body.stance = stance.into();
+        unit.body.role = role.into();
+        unit.grounded = grounded;
+        unit.measured.entry(7).or_default().stride = glam::Vec3::Y * stride;
+        assert_eq!(compare(&engine, &routine, &borg, &mut s), stance != "down");
+        assert_eq!(s.unit().part_changes["track"].pace, Some(expected));
+    }
 }
 
 #[test]
