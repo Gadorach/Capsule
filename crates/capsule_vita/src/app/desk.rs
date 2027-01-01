@@ -98,8 +98,9 @@ struct IntroData {
 }
 
 // The original title has static letters and two nested moving parts per O.
-// Only the outer rings rotate, one sixteenth of a turn in opposite directions
-// every update. The centre and its gold inlay fall with the ring.
+// The two outer rings run in opposite directions at the desktop logo's
+// 0.75 degrees per tick. Keep the centre and gold face fixed as they fall.
+const GEAR_PERIOD: u32 = 480;
 fn prop(id: usize, age: u32) -> Option<(f32, f32)> {
     let delay = match id {
         51 => 0,
@@ -128,11 +129,11 @@ fn prop(id: usize, age: u32) -> Option<(f32, f32)> {
         _ => 0.,
     };
     let turn = match id {
-        48 => -22.5,
-        50 => 22.5,
+        48 => -0.75,
+        50 => 0.75,
         _ => 0.,
     };
-    Some((height, turn * (age % 16) as f32))
+    Some((height, turn * (age % GEAR_PERIOD) as f32))
 }
 
 fn warp_place(origin: Vec3, left: u32) -> Affine3A {
@@ -147,6 +148,24 @@ fn layout() -> Result<Title> {
             .values,
     )
 }
+
+const LETTERS: [usize; 9] = [28, 29, 30, 31, 32, 33, 12, 13, 14];
+
+fn separate_inlays(title: &mut capsule_model::scene::SceneFile) {
+    // The lettering is modelled as gold faces on top of coloured blocks.
+    // Even the order varies: the upper O has its gold mesh first. Keep
+    // every face clear of its backing, including during the gears' bounce.
+    for mesh in &mut title.model.meshes {
+        if (LETTERS.contains(&mesh.part) || matches!(mesh.part, 47 | 49))
+            && !title.model.materials[mesh.material].is_lit
+        {
+            for v in &mut mesh.vertices {
+                v.position.y += 1.;
+            }
+        }
+    }
+}
+
 pub(super) struct Desk {
     title: Pieces,
     layout: Title,
@@ -163,15 +182,7 @@ impl Desk {
         let layout = layout()?;
         let mut title = screen::scene(lib, "stff.pzz")?;
         ensure!(title.pieces.len() >= 83, "Incomplete title scene");
-        // The gold inlays occupy the very same plane as each rotor's
-        // painted face. Lift only the inlay, along the desk normal.
-        for mesh in &mut title.model.meshes {
-            if matches!(mesh.part, 47 | 49) && !title.model.materials[mesh.material].is_lit {
-                for v in &mut mesh.vertices {
-                    v.position.y += 0.55;
-                }
-            }
-        }
+        separate_inlays(&mut title);
         let mut targets = vec![Vec::new(); title.pieces.len()];
         for gear in &layout.choices {
             for id in [gear.gear, gear.ring, gear.label] {
@@ -322,10 +333,17 @@ impl Desk {
         Ok(false)
     }
 
-    fn room(&self, camera: Mat4, age: Option<u32>) {
+    fn room(&self, camera: Mat4, age: Option<u32>, opening: Option<&Pieces>) {
+        // The carpet's lower edge goes through the floor by 0.05 units.
+        // Lay it on the bare floor before any furniture or shadows, with
+        // the floor itself providing depth for the rest of the room.
+        self.title.show(0, camera);
+        if let Some(room) = opening {
+            room.draw(9, 0, room.place(9), camera, false);
+        }
         for &[first, last] in &self.layout.room {
             for id in first..=last {
-                if !(69..=82).contains(&id) {
+                if !matches!(id, 0 | 69..=82) {
                     self.title.show(id, camera);
                 }
             }
@@ -336,7 +354,7 @@ impl Desk {
             self.title.decal(id, camera);
         }
         self.title.show(34, camera);
-        for id in [28, 29, 30, 31, 32, 33, 12, 13, 14] {
+        for id in LETTERS {
             self.title.show(id, camera);
         }
         let Some(age) = age else { return };
@@ -361,7 +379,7 @@ impl Desk {
         moment.field_of_view = self.layout.field_of_view;
         let camera = screen::camera(moment);
         self.gear_age = self.gear_age.wrapping_add(1);
-        self.room(camera, Some(192 + self.gear_age % 16));
+        self.room(camera, Some(GEAR_PERIOD + self.gear_age % GEAR_PERIOD), None);
         let angle = (self.layout.gear_turn * self.tick as f32).to_radians();
         for (n, g) in self.layout.choices.iter().enumerate() {
             if frame > 500. && n != 5 {
@@ -666,11 +684,15 @@ impl Desk {
                 }
                 ui.begin();
                 let moment = track.moment(0, frame);
-                let camera = screen::camera(moment);
-                self.room(camera, (stage >= 9).then_some(age));
+                let camera = if stage == 3 {
+                    screen::action_camera(moment)
+                } else {
+                    screen::camera(moment)
+                };
+                self.room(camera, (stage >= 9).then_some(age), Some(room));
                 for &[first, last] in &values.room {
                     for id in first..=last {
-                        if !matches!(id, 27 | 28 | 31) {
+                        if !matches!(id, 9 | 27 | 28 | 31) {
                             room.show(id, camera);
                         }
                     }
@@ -798,6 +820,9 @@ impl Desk {
                 #[cfg(all(feature = "preview", not(target_os = "vita")))]
                 if std::env::var_os("CAPSULE_COMPARE").is_some()
                     && (index == 16
+                        || index == 6
+                        || matches!(index, 8 | 12) && t % 3 == 0
+                        || index == 18 && t >= 40
                         || index == 19 && t % 6 == 0
                         || index == 17 && t % 5 == 0
                         || index == 3 && t % 4 == 0)
@@ -885,8 +910,28 @@ mod tests {
             assert_eq!(prop(48, tick).unwrap().1, -prop(50, tick).unwrap().1);
         }
         assert_ne!(prop(48, 120), prop(48, 121));
+        assert_eq!(prop(48, 121).unwrap().1 - prop(48, 120).unwrap().1, -0.75);
+        assert_eq!(prop(50, 121), prop(50, 121 + GEAR_PERIOD));
         assert_eq!(prop(51, 90), Some((0., 0.)));
         assert_eq!(prop(28, 0), Some((0., 0.)));
+    }
+    #[test]
+    fn shadows_follow_the_landing_then_move_up_to_the_desk() -> Result<()> {
+        let opening: Opening = toml::from_str(include_str!(
+            "../../../../content/definitions/screens/opening.toml"
+        ))?;
+        let floor = opening.values.shadow;
+        for foot in [
+            Vec3::new(-29.84, -1511.45, 4299.81),
+            Vec3::new(524.86, -1517.69, 4236.95),
+        ] {
+            assert_eq!(floor.under(foot), Some(-1528.));
+        }
+        let desk = Vec3::new(-58.71, 17.93, 1204.38);
+        assert_eq!(floor.under(desk), Some(0.));
+        assert_eq!(floor.under(desk.with_y(-1512.)), Some(-1528.));
+        assert_eq!(floor.under(desk.with_z(4800.)), None);
+        Ok(())
     }
     #[test]
     fn the_warp_stretches_around_the_actor_not_the_room_origin() {
@@ -926,8 +971,55 @@ mod tests {
             crate::paths(disc.into(), "../../content"),
             std::path::Path::new(&cache),
         )?;
+        let landing = screen::scene(&game.library, "tdc06.arc")?
+            .camera
+            .context("Landing shot")?;
+        for tick in 25..=30 {
+            let moment = landing.moment(0, tick as f32);
+            let visor = moment.eye + (moment.focus - moment.eye).normalize() * 84.;
+            let depth = screen::action_camera(moment).project_point3(visor).z;
+            assert!((-1.0..1.0).contains(&depth), "Clipped visor at {tick}");
+        }
         for (file, range) in [("stff.pzz", 69..=82), ("tl00_mdl.arc", 27..=36)] {
-            let scene = screen::scene(&game.library, file)?;
+            let mut scene = screen::scene(&game.library, file)?;
+            if file == "tl00_mdl.arc" {
+                let carpet = scene
+                    .model
+                    .meshes
+                    .iter()
+                    .find(|m| m.part == 9)
+                    .context("Carpet")?;
+                let top = carpet
+                    .vertices
+                    .iter()
+                    .map(|v| v.position.y)
+                    .fold(f32::NEG_INFINITY, f32::max);
+                assert!((top - crate::visuals::Floor::CARPET_TOP).abs() < 0.1);
+            } else {
+                separate_inlays(&mut scene);
+                let materials = &scene.model.materials;
+                for id in LETTERS.into_iter().chain([47, 49]) {
+                    // The Japanese lettering uses fewer pieces.
+                    if LETTERS.contains(&id) && !scene.model.meshes.iter().any(|m| m.part == id) {
+                        continue;
+                    }
+                    let heights = |lit| {
+                        scene
+                            .model
+                            .meshes
+                            .iter()
+                            .filter(move |m| m.part == id && materials[m.material].is_lit == lit)
+                            .flat_map(|m| m.vertices.iter().map(|v| v.position.y))
+                    };
+                    let backing = heights(true)
+                        .reduce(f32::max)
+                        .with_context(|| format!("Backing {id}"))?;
+                    let gold = heights(false)
+                        .reduce(f32::min)
+                        .with_context(|| format!("Gold {id}"))?;
+                    assert!(gold > backing + 0.9, "Logo piece {id}");
+                }
+            }
             for id in range {
                 let mesh = scene
                     .model

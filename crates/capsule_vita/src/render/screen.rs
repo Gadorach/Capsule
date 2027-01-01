@@ -27,7 +27,15 @@ pub use motion::Motion;
 pub fn camera(c: CameraMoment) -> Mat4 {
     // The room is thousands of units across. Keep enough depth precision
     // for the thin surfaces of the lettering and desk props on Vita.
-    opengl::perspective(c.field_of_view.to_radians(), ASPECT, c.near.max(96.), c.far)
+    room_camera(c, 96.)
+}
+pub fn action_camera(c: CameraMoment) -> Mat4 {
+    // The landing camera passes within 84 units of G RED's visor. The
+    // normal desk near plane would expose the inside of his helmet.
+    room_camera(c, 32.)
+}
+fn room_camera(c: CameraMoment, minimum: f32) -> Mat4 {
+    opengl::perspective(c.field_of_view.to_radians(), ASPECT, c.near.max(minimum), c.far)
         * Mat4::from_rotation_z(c.roll)
         * view::look_at_mat4(c.eye, c.focus, Vec3::Y)
 }
@@ -550,12 +558,16 @@ impl Pieces {
         let Some(layers) = self.parts.get(id).and_then(|p| p.looks.first()) else {
             return;
         };
-        let matrix = camera * Mat4::from(self.place(id));
+        // Use a small, fixed depth separation in clip space. A slope-based
+        // polygon offset can pull long, nearly edge-on room shadows through
+        // furniture during the low landing shots.
+        let bias = Mat4::from_translation(Vec3::NEG_Z * (1. / 131072.));
+        let matrix = bias * camera * Mat4::from(self.place(id));
         unsafe { transform(matrix.to_cols_array().as_ptr(), 1) }
         for layer in layers {
             unsafe {
                 scene_pass(culling(layer.cull), 0);
-                super::terrain_layer(2);
+                super::terrain_layer(4);
             }
             layer.batch.draw();
         }
@@ -628,6 +640,10 @@ unsafe extern "C" {
     fn effect_pass(mode: i32);
     fn scene_pass(cull: i32, write: i32);
     fn warp_white(enabled: i32);
+}
+
+pub fn clear_depth() {
+    unsafe { clear_panel_depth() }
 }
 
 /// The same two attack symbols as the battle HUD, for the borg data sheet.
@@ -778,7 +794,7 @@ impl FigureUpload {
                     .get(batch.texture as usize - 1)
                     .map_or(0, |t| t.0);
             }
-            if object.skin[i].joint().is_some() {
+            if batch.part == 0 && object.skin[i].joint().is_some() {
                 batch.make_static();
             }
         }
@@ -802,17 +818,15 @@ impl FigureUpload {
                 appearance: None,
                 joints: Vec::new(),
                 held: Vec::new(),
+                copies: Vec::new(),
             },
         }
     }
 }
 impl Figure {
     pub fn draw(&mut self, camera: Mat4, place: Affine3A) {
-        self.pose.joints.clear();
         self.pose
-            .joints
-            .extend_from_slice(self.borg.placed(place).joints());
-        self.pose.held.clone_from(&self.borg.pose().held_parts);
+            .set_pose(&self.borg.placed(place), &self.borg.pose().held_parts);
         unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
         self.object
             .draw_unit(&self.model, &self.pose, camera, &mut Default::default());

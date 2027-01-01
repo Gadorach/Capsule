@@ -76,6 +76,7 @@ unsafe extern "C" {
     fn movie_frame(id: u32, w: i32, h: i32, pixels: *const u8);
     fn begin_frame();
     fn transform(matrix: *const f32, depth: i32);
+    fn negative_world();
     fn silhouette(opacity: f32, cull: i32);
     fn terrain_layer(mode: i32);
     fn terrain_wrap(texture: u32, u: i32, v: i32);
@@ -249,6 +250,7 @@ impl Batch {
 
 struct Object {
     joints: Vec<Affine3A>,
+    bounds: Vec<skin::Bounds>,
     batches: Vec<Batch>,
     skin: Vec<Skin>,
     roots: BTreeMap<usize, Affine3A>,
@@ -390,6 +392,7 @@ impl Object {
             .collect();
         Self {
             joints: Vec::new(),
+            bounds: Vec::new(),
             batches,
             skin: Vec::new(),
             roots,
@@ -422,6 +425,7 @@ impl Object {
     }
     fn fighter(model: &Model, textures: &[Texture]) -> Self {
         let mut object = Self::fighter_data(model, |i| textures.get(i).map_or(0, |t| t.0));
+        object.bounds = skin::Bounds::for_fighter(model);
         object.skin = object
             .batches
             .iter_mut()
@@ -448,10 +452,52 @@ impl Object {
         self.joints.clear();
         self.joints
             .extend(model.skeleton.skin(&pose.joints).map(|j| j.skin));
+        if pose.copies.is_empty() && skin::Bounds::outside(&self.bounds, &self.joints, camera) {
+            stats.culled += 1;
+            return;
+        }
+        self.draw_parts(model, camera, stats, |part| {
+            part == 0 || pose.held.contains(&part)
+        });
+        for copy in &pose.copies {
+            let Some(range) = self
+                .joints
+                .get_mut(copy.first_joint..)
+                .and_then(|tail| tail.get_mut(..copy.joints.len()))
+            else {
+                continue;
+            };
+            for (joint, skin) in range
+                .iter_mut()
+                .zip(model.skeleton.skin_from(copy.first_joint, &copy.joints))
+            {
+                *joint = skin.skin;
+            }
+            self.draw_parts(model, camera, stats, |part| part == copy.part);
+            for (joint, skin) in self.joints[copy.first_joint..][..copy.joints.len()]
+                .iter_mut()
+                .zip(
+                    model
+                        .skeleton
+                        .skin_from(copy.first_joint, &pose.joints[copy.first_joint..]),
+                )
+            {
+                *joint = skin.skin;
+            }
+        }
+    }
+
+    fn draw_parts(
+        &mut self,
+        model: &Model,
+        camera: Mat4,
+        stats: &mut FighterStats,
+        visible: impl Fn(usize) -> bool,
+    ) {
         let joints = &self.joints;
         let mut current = None;
-        for (batch, skin) in self.batches.iter_mut().zip(&self.skin) {
-            if batch.part != 0 && !pose.held.contains(&batch.part) {
+        for (batch, skin) in self.batches.iter_mut().zip(&mut self.skin) {
+            if !visible(batch.part) {
                 continue;
             }
             let next = skin.joint();
@@ -469,6 +515,7 @@ impl Object {
                 current = next;
             }
             if next.is_some() {
+                skin.upload_held(batch);
                 stats.rigid_draws += 1;
             } else {
                 stats.cpu_vertices += batch.vertices.len();
@@ -484,6 +531,7 @@ impl Object {
 
 #[derive(Default, Clone, Copy)]
 pub struct FighterStats {
+    pub culled: usize,
     pub us: u64,
     pub rigid_draws: usize,
     pub cpu_vertices: usize,
@@ -661,6 +709,11 @@ impl World {
             }
             unsafe { silhouette(0., 0) }
         }
+        // Desktop's Cover::Negative includes the caster and effects. The
+        // HUD, commander portraits and demo logo remain in normal colour.
+        if scene.negative {
+            unsafe { negative_world() }
+        }
         let start = crate::diagnostics::micros();
         if hud && let Some(panel) = &mut self.hud {
             panel.draw(scene, camera);
@@ -721,6 +774,26 @@ impl Ui {
     }
     pub fn rect(&mut self, rect: [f32; 4], colour: Colour) {
         self.batch.quad(rect, [0.5 / 1024., 0.5 / 512., 0., 0.], colour);
+    }
+    pub fn line(&mut self, start: glam::Vec2, end: glam::Vec2, width: f32, colour: Colour) {
+        let along = (end - start).normalize_or_zero() * (width * 0.5);
+        let side = along.perp();
+        self.rect([0.; 4], colour);
+        for (vertex, point) in self
+            .batch
+            .vertices
+            .last_chunk_mut::<4>()
+            .unwrap()
+            .iter_mut()
+            .zip([
+                start - along - side,
+                end + along - side,
+                end + along + side,
+                start - along + side,
+            ])
+        {
+            vertex.xyz = [point.x, point.y, 0.];
+        }
     }
     pub fn centred(&mut self, x: f32, y: f32, size: f32, text: &str, colour: Colour) {
         let width = text

@@ -5,7 +5,89 @@ use super::{Batch, Vertex};
 use capsule_model::mesh::Mesh;
 use glam::{Affine3A, Vec3};
 
+// Bound each joint's source vertices, including every corner of blended
+// meshes. A weighted corner stays inside their convex hull. Only reject a
+// fighter if *all* its joints are outside the same clip plane.
+pub(super) struct Bounds {
+    joint: usize,
+    centre: Vec3,
+    extent: Vec3,
+}
+
+impl Bounds {
+    pub(super) fn for_fighter(model: &super::Model) -> Vec<Self> {
+        let mut boxes =
+            vec![(Vec3::splat(f32::INFINITY), Vec3::splat(f32::NEG_INFINITY)); model.skeleton.joints.len()];
+        for mesh in &model.meshes {
+            for v in &mesh.vertices {
+                let mut sum = 0.;
+                for (&joint, &weight) in v.joints.iter().zip(&v.weights) {
+                    if weight == 0. {
+                        continue;
+                    }
+                    let Some((lo, hi)) = boxes.get_mut(joint as usize) else {
+                        return Vec::new();
+                    };
+                    if weight < 0. {
+                        return Vec::new();
+                    }
+                    sum += weight;
+                    *lo = lo.min(v.position);
+                    *hi = hi.max(v.position);
+                }
+                if (sum - 1f32).abs() > 0.00001 {
+                    return Vec::new();
+                }
+            }
+        }
+        boxes
+            .into_iter()
+            .enumerate()
+            .filter_map(|(joint, (lo, hi))| {
+                lo.is_finite().then_some(Self {
+                    joint,
+                    centre: (lo + hi) * 0.5,
+                    extent: (hi - lo) * 0.5,
+                })
+            })
+            .collect()
+    }
+
+    pub(super) fn outside(bounds: &[Self], joints: &[Affine3A], camera: glam::Mat4) -> bool {
+        if bounds.is_empty() {
+            return false;
+        }
+        let w = camera.row(3);
+        let planes = [
+            w + camera.row(0),
+            w - camera.row(0),
+            w + camera.row(1),
+            w - camera.row(1),
+        ];
+        let mut possible = 0b1111;
+        for b in bounds {
+            let Some(joint) = joints.get(b.joint) else {
+                return false;
+            };
+            let centre = joint.transform_point3(b.centre).extend(1.);
+            let m = &joint.matrix3;
+            let e = m.x_axis.abs() * b.extent.x + m.y_axis.abs() * b.extent.y + m.z_axis.abs() * b.extent.z;
+            let extent = Vec3::from(e) + Vec3::ONE;
+            for (i, plane) in planes.iter().enumerate() {
+                if possible & (1 << i) != 0 && plane.dot(centre) + plane.truncate().abs().dot(extent) >= 0. {
+                    possible &= !(1 << i);
+                }
+            }
+            if possible == 0 {
+                return false;
+            }
+        }
+        true
+    }
+}
+
 pub(super) enum Skin {
+    Pending(u16),
     Rigid(u16),
     Flexible(Vec<Source>),
     Reflected(Vec<u16>),
@@ -50,18 +132,23 @@ impl Skin {
     // The menu loader runs without a GL context. Rigid batches remain
     // drawable from client memory until the display thread uploads them.
     pub(super) fn for_display(batch: &mut Batch, mesh: &Mesh, count: usize) -> Self {
-        if batch.part == 0
-            && let Some(id) = rigid_joint(mesh, count)
-        {
-            return Self::Rigid(id);
+        if let Some(id) = rigid_joint(mesh, count) {
+            return if batch.part == 0 {
+                Self::Rigid(id)
+            } else {
+                Self::Pending(id)
+            };
         }
         Self::compact(batch, mesh)
     }
 
     pub(super) fn prepare(batch: &mut Batch, mesh: &Mesh, joint_count: usize) -> Self {
-        if batch.part == 0
-            && let Some(id) = rigid_joint(mesh, joint_count)
-        {
+        if let Some(id) = rigid_joint(mesh, joint_count) {
+            // Held copies share one vertex stream. Keep the rarely used
+            // projectile parts in client memory until they actually draw.
+            if batch.part != 0 {
+                return Self::Pending(id);
+            }
             batch.make_static();
             if batch.gpu.is_some() {
                 return Self::Rigid(id);
@@ -97,8 +184,16 @@ impl Skin {
 
     pub(super) fn joint(&self) -> Option<u16> {
         match self {
-            Self::Rigid(id) => Some(*id),
+            Self::Pending(id) | Self::Rigid(id) => Some(*id),
             Self::Flexible(_) | Self::Reflected(_) => None,
+        }
+    }
+    pub(super) fn upload_held(&mut self, batch: &mut Batch) {
+        if let Self::Pending(id) = *self {
+            batch.make_static();
+            // If the GPU pool was full the unmodified client vertices
+            // remain usable. Don't retry on every copy and every tick.
+            *self = Self::Rigid(id);
         }
     }
 
@@ -155,6 +250,23 @@ impl Skin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_cull_when_the_entire_fighter_misses_the_same_edge() {
+        let bounds = [0, 1].map(|joint| Bounds {
+            joint,
+            centre: Vec3::ZERO,
+            extent: Vec3::splat(0.2),
+        });
+        let at = |x| Affine3A::from_translation(Vec3::X * x);
+        let outside = |a, b| Bounds::outside(&bounds, &[at(a), at(b)], glam::Mat4::IDENTITY);
+        assert!(outside(-3., -4.));
+        assert!(outside(4., 3.));
+        assert!(!outside(-4., 3.));
+        assert!(!outside(0., 5.));
+        assert!(!outside(5., 1.1));
+        assert!(!Bounds::outside(&bounds, &[at(6.)], glam::Mat4::IDENTITY));
+    }
 
     fn point() -> capsule_model::mesh::Vertex {
         capsule_model::mesh::Vertex {

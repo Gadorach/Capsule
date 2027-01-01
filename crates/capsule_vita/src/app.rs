@@ -145,6 +145,27 @@ struct FrameTimes {
 }
 
 impl FrameTimes {
+    fn graphics(&mut self, scene: &Frame, world: &World) {
+        self.hud += world.hud_us;
+        self.fighters += world.fighters.us;
+        self.rigid_draws += world.fighters.rigid_draws as u64;
+        self.cpu_vertices += world.fighters.cpu_vertices as u64;
+        self.peak_shots = self.peak_shots.max(scene.shots);
+        self.peak_pieces = self.peak_pieces.max(scene.visuals.pieces.len());
+        self.effects += world.stats.us;
+        self.fx_draws += world.stats.draws as u64;
+        self.omitted += world.stats.omitted;
+    }
+
+    fn finish(&mut self, start: u64, simulation: u64, loaded: u64, drawn: u64, done: u64) {
+        self.frames += 1;
+        self.waiting += simulation - start;
+        self.assets += loaded - simulation;
+        self.drawing += drawn - loaded;
+        self.present += done - drawn;
+        self.slowest = self.slowest.max(done - start);
+    }
+
     fn reset(scene: &Frame) -> Self {
         Self {
             previous: scene.timing,
@@ -562,16 +583,8 @@ fn display(
             trace.step(3, 0);
             ui.begin();
             world.draw(&scene);
-            times.hud += world.hud_us;
-            times.fighters += world.fighters.us;
-            times.rigid_draws += world.fighters.rigid_draws as u64;
-            times.cpu_vertices += world.fighters.cpu_vertices as u64;
+            times.graphics(&scene, world);
             let stats_fx = world.stats;
-            times.peak_shots = times.peak_shots.max(scene.shots);
-            times.peak_pieces = times.peak_pieces.max(scene.visuals.pieces.len());
-            times.effects += stats_fx.us;
-            times.fx_draws += stats_fx.draws as u64;
-            times.omitted += stats_fx.omitted;
             #[cfg(vita_debugger)]
             trace.graphics(&scene, &world, menu.options.workers);
             #[cfg(vita_debugger)]
@@ -671,12 +684,7 @@ fn display(
                     present,
                 ]);
             }
-            times.frames += 1;
-            times.waiting += after_sim - now;
-            times.assets += after_load - after_sim;
-            times.drawing += after_draw - after_load;
-            times.present += done - after_draw;
-            times.slowest = times.slowest.max(done - now);
+            times.finish(now, after_sim, after_load, after_draw, done);
             if done - log_start >= 3_000_000 || scene.outcome.is_some() {
                 times.report(&log, &scene, done - log_start);
                 log_start = done;
@@ -696,6 +704,63 @@ fn display(
             frames += 1;
         }
     }
+}
+
+#[cfg(all(feature = "preview", not(target_os = "vita")))]
+fn chrono_preview(game: &Game, ui: &mut Ui) -> Result<()> {
+    let mut choice = game.defaults();
+    choice.player = game
+        .roster
+        .iter()
+        .position(|p| p.as_str() == "pl0707")
+        .context("Chrono Samurai")?;
+    let borg = game.index.borg(&game.roster[choice.player])?;
+    let charge = borg.weapons["special"].charge.context("Time stop charge")? as usize;
+    // Use a second idle controller so a CPU hit cannot cancel the charge.
+    let mut plan = game.setup(choice, 42)?;
+    plan.teams[1].commanders[0].is_player = true;
+    let mut scene = game.deploy(plan, 42, true)?;
+    let mut world = World::new(&mut scene, &game.library)?;
+    let mut frame = Frame::default();
+    let mut history = Default::default();
+    let mut stopped = 0;
+    for tick in 0..charge + 1000 {
+        scene.tick(UnitCommand {
+            special: (120..charge + 160).contains(&tick),
+            ..Default::default()
+        })?;
+        frame.capture(&scene, &mut history);
+        ensure!(
+            frame.negative == scene.battle.time_is_stopped(),
+            "Time stop signal"
+        );
+        if frame.negative {
+            stopped += 1;
+            if stopped != 36 {
+                continue;
+            }
+            world.load_visible(&frame, &game.library)?;
+            for hud in [false, true] {
+                for negative in [false, true] {
+                    frame.negative = negative;
+                    ui.begin();
+                    world.draw_view(&frame, hud);
+                    screenshot(ui, &format!("chrono-{hud}-{negative}.ppm"))?;
+                    ui.finish();
+                }
+            }
+        } else if stopped > 0 {
+            ensure!(stopped >= 36, "Short time stop");
+            world.load_visible(&frame, &game.library)?;
+            ui.begin();
+            world.draw(&frame);
+            screenshot(ui, "chrono-resumed.ppm")?;
+            ui.finish();
+            checkpoint!("Chrono Samurai: {stopped} negative ticks, resumed at {tick}");
+            return Ok(());
+        }
+    }
+    anyhow::bail!("No completed time stop")
 }
 
 #[cfg(all(feature = "preview", not(target_os = "vita")))]

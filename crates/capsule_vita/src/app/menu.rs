@@ -12,6 +12,7 @@ mod collection;
 mod credits;
 mod force_battle;
 mod garage;
+mod keyboard;
 mod options;
 mod story;
 
@@ -327,6 +328,83 @@ impl Menu {
             );
             options::check_audio(game)?;
             credits::capture(game, &mut desk, ui, &mut audio)?;
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("parts") {
+            for i in 0..32 {
+                ui.begin();
+                desk.show(449., None)?;
+                screenshot(ui, &format!("desk-gears-{i}.ppm"))?;
+                ui.finish();
+            }
+            for id in ["pl0f06", "pl0f07"] {
+                let mut plan = game.setup(game.defaults(), 42)?;
+                plan.teams[0].commanders[0].squad[0].borg = id.parse()?;
+                let mut scene = game.deploy(plan, 42, true)?;
+                let mut world = World::spectator(&mut scene, &game.library)?;
+                let mut history = Default::default();
+                let mut frame = Frame::default();
+                for tick in 0..=130 {
+                    scene.tick(UnitCommand {
+                        stick: glam::Vec2::X,
+                        ..Default::default()
+                    })?;
+                    frame.capture(&scene, &mut history);
+                    if !matches!(tick, 100 | 130) {
+                        continue;
+                    }
+                    let player = scene
+                        .battle
+                        .unit(scene.player().context("Missing Death Eye")?)
+                        .unwrap();
+                    let pose = player.pose();
+                    let fighter = frame
+                        .units
+                        .iter()
+                        .find(|u| u.appearance.as_ref() == crate::game::appearance(player))
+                        .context("Death Eye snapshot")?;
+                    ensure!(fighter.copies == pose.pose.copies(), "Lost attachment poses");
+                    ensure!(
+                        fighter.copies.len() == 3 && fighter.held.contains(&1),
+                        "Death Eye legs"
+                    );
+                    checkpoint!(
+                        "Parts: {id} tick {tick}, held={:?}, copies={:?}",
+                        fighter.held,
+                        fighter
+                            .copies
+                            .iter()
+                            .map(|c| (c.part, c.copy, c.joints.len()))
+                            .collect::<Vec<_>>()
+                    );
+                    frame.focus = player.target_point();
+                    let height = player.profile().borg.body.height;
+                    let direction = if tick == 100 {
+                        Vec3::new(0.9, 1.7, -3.6)
+                    } else {
+                        Vec3::new(0., 3.5, -0.25)
+                    };
+                    frame.eye = frame.focus + direction * height;
+                    world.load_visible(&frame, &game.library)?;
+                    for old in [false, true] {
+                        if old {
+                            for fighter in &mut frame.units {
+                                fighter.copies.clear();
+                            }
+                        }
+                        ui.begin();
+                        world.draw_view(&frame, false);
+                        screenshot(ui, &format!("{id}-{tick}-old-{old}.ppm"))?;
+                        ui.finish();
+                    }
+                }
+            }
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("chrono") {
+            super::chrono_preview(game, ui)?;
             return Ok(false);
         }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]

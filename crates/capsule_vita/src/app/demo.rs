@@ -176,9 +176,21 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
     if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("demo_skip") {
         pad.script = Some([0; 115].into_iter().chain([START]).collect());
     }
-    let (_audio, result) =
-        crate::pipeline::play(&mut scene, audio, lib, menu.options.workers, |exchange, _| {
+    let (_audio, result) = crate::pipeline::play(
+        &mut scene,
+        audio,
+        lib,
+        menu.options.workers,
+        |exchange, available| {
             let mut frame = Frame::default();
+            let workers = menu.options.workers.min(available);
+            checkpoint!("Demo: battle seed={seed} workers={workers}");
+            let log = BattleLog::start();
+            let mut times = FrameTimes::default();
+            let mut culled = 0usize;
+            #[cfg(vita_debugger)]
+            let trace = crate::remote::Trace::demo();
+            let mut start = micros();
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             let mut shots = [40, 100, 350, 725, 1400, 2150, 3000, 3450].into_iter().peekable();
             loop {
@@ -187,13 +199,32 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
                     return Ok(Mode::Quit);
                 }
                 if pad.pressed & START != 0 {
+                    times.report(&log, &frame, micros() - start);
                     return Ok(Mode::Title);
                 }
+                let now = micros();
+                #[cfg(vita_debugger)]
+                let previous = frame.timing;
+                #[cfg(vita_debugger)]
+                trace.step(1, frame.units.len());
                 exchange.next(UnitCommand::default(), &mut frame)?;
+                let simulated = micros();
+                #[cfg(vita_debugger)]
+                {
+                    trace.step(2, frame.units.len());
+                    trace.sample(&frame, previous);
+                }
                 let tick = frame.timing.ticks;
                 world.load_visible(&frame, lib)?;
+                let loaded = micros();
+                #[cfg(vita_debugger)]
+                trace.step(3, 0);
                 ui.begin();
                 world.draw_view(&frame, false);
+                culled += world.fighters.culled;
+                times.graphics(&frame, &world);
+                #[cfg(vita_debugger)]
+                trace.graphics(&frame, &world, workers);
                 draw_logo();
                 let appear = u64::from(layout.appear);
                 let fade = u64::from(layout.fade);
@@ -211,12 +242,54 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
                 {
                     screenshot(ui, &format!("demo-{n}.ppm"))?;
                 }
-                ui.finish();
-                if tick >= fade_at + fade || frame.outcome.is_some() {
+                ui.flush();
+                let drawn = micros();
+                #[cfg(vita_debugger)]
+                trace.step(4, 0);
+                unsafe { crate::render::present() }
+                let done = micros();
+                #[cfg(vita_debugger)]
+                trace.step(0, 0);
+                times.finish(now, simulated, loaded, drawn, done);
+                if world.scene_loads() != 0 || done - now >= 100_000 {
+                    log.record(format_args!(
+                        "Demo: tick={tick} loads={} us: wait={} assets={} draw={} present={}",
+                        world.scene_loads(),
+                        simulated - now,
+                        loaded - simulated,
+                        drawn - loaded,
+                        done - drawn
+                    ));
+                    #[cfg(vita_debugger)]
+                    trace.slow_frame([
+                        done,
+                        tick,
+                        frame.shots as u64,
+                        world.scene_loads() as u64,
+                        simulated - now,
+                        loaded - simulated,
+                        drawn - loaded,
+                        world.stats.us,
+                        done - drawn,
+                    ]);
+                }
+                let finished = tick >= fade_at + fade || frame.outcome.is_some();
+                if done - start >= 3_000_000 || finished {
+                    log.record(format_args!(
+                        "Demo: tick={tick} frames={} offscreen_fighters={culled}",
+                        times.frames
+                    ));
+                    culled = 0;
+                    times.report(&log, &frame, done - start);
+                    times = FrameTimes::reset(&frame);
+                    start = done;
+                }
+                if finished {
                     return Ok(Mode::Opening);
                 }
             }
-        })?;
+        },
+    )?;
     checkpoint!(
         "Demo: {opening} opening ticks, {} battle ticks, exit={result:?}",
         scene.timing.ticks

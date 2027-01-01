@@ -271,8 +271,11 @@ void terrain_layer(int mode) {
     if (mode) {
         glDepthMask(GL_FALSE);
         glDepthFunc(GL_LEQUAL);
-        glEnable(GL_POLYGON_OFFSET_FILL);
-        glPolygonOffset(-1.f, -1.f);
+        // Room decals (4) already have a fixed bias in their projection.
+        if (mode != 4) {
+            glEnable(GL_POLYGON_OFFSET_FILL);
+            glPolygonOffset(-1.f, -1.f);
+        }
         glDisable(GL_ALPHA_TEST);
     } else {
         glDisable(GL_POLYGON_OFFSET_FILL);
@@ -281,7 +284,7 @@ void terrain_layer(int mode) {
         glDepthMask(GL_TRUE);
         glEnable(GL_ALPHA_TEST);
     }
-    if (mode == 2) glBlendFunc(GL_DST_COLOR, GL_ZERO);
+    if (mode == 2 || mode == 4) glBlendFunc(GL_DST_COLOR, GL_ZERO);
     else if (mode == 3) glBlendFunc(GL_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA);
     else glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
@@ -464,6 +467,26 @@ void triangles(GLuint texture, const Vertex *v, const uint16_t *indices, int cou
         glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vertex), v->rgba);
     }
     glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, indices);
+}
+
+// White times (1 - destination) inverts RGB in place. Keep the existing
+// depth buffer and the rest of the framebuffer outside this viewport.
+void negative_world(void) {
+    static const Vertex cover[] = {
+        {-1, -1, 0, 0, 0, {255,255,255,255}},
+        { 1, -1, 0, 0, 0, {255,255,255,255}},
+        { 1,  1, 0, 0, 0, {255,255,255,255}},
+        {-1,  1, 0, 0, 0, {255,255,255,255}}
+    };
+    static const uint16_t indices[] = {0,1,2,0,2,3};
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    glDisable(GL_DEPTH_TEST);
+    glBlendFuncSeparate(GL_ONE_MINUS_DST_COLOR, GL_ZERO, GL_ONE, GL_ZERO);
+    triangles(0, cover, indices, 6);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
 // Stage and rigid fighter meshes keep their local geometry. GPU buffers

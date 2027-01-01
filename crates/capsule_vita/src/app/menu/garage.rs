@@ -5,6 +5,7 @@ use crate::{
     campaign::{Campaign, Stock},
     render::screen::{self, Pieces},
 };
+mod board;
 mod lists;
 mod manage;
 mod touch;
@@ -85,7 +86,7 @@ impl Hand {
                 }
                 self.incoming = None;
             } else {
-                self.slot = wrap(self.slot, horizontal + vertical, s.slots().len() + 1);
+                self.slot = wrap(self.slot, horizontal - vertical, s.slots().len() + 1);
             }
             return true;
         }
@@ -105,8 +106,7 @@ impl Hand {
             if b & CIRCLE != 0 {
                 self.held = None;
             } else if b & SQUARE != 0 {
-                self.held = None;
-                if !s.remove(self.slot) {
+                if !s.remove(self.held.take().unwrap_or(self.slot)) {
                     return false;
                 }
             } else if b & CROSS != 0 {
@@ -118,7 +118,7 @@ impl Hand {
                 }
                 self.held = Some(self.slot);
             } else {
-                self.slot = wrap(self.slot, horizontal + vertical, s.slots().len().max(1));
+                self.slot = wrap(self.slot, horizontal - vertical, s.slots().len().max(1));
             }
         } else {
             if b & CROSS != 0 {
@@ -154,7 +154,7 @@ struct Desk {
     icons: Pieces,
     font: capsule_model::text::TextFile,
     selected_name: std::cell::RefCell<Option<(String, crate::render::letters::Letters)>>,
-    offsets: Vec<Vec3>,
+    board: board::Board,
     limit: u32,
 }
 fn place(p: Vec3) -> Affine3A {
@@ -162,10 +162,15 @@ fn place(p: Vec3) -> Affine3A {
 }
 impl Desk {
     fn load(game: &Game, limit: u32) -> Result<Self> {
+        let board = board::Board::load(game)?;
         let mut deck = Pieces::sampled(
             screen::scene(&game.library, "deck00_mdl.arc")?,
             |i| match i {
-                0..=3 | 6 | 8 | 124 | 125 | 149 | 162 => 1,
+                0 | 2 | 3 | 8 | 33 | 128 | 129 | 132 | 149 | 162 => 1,
+                1 | 6 | 124 | 125 => 10,
+                4 | 5 => 5,
+                130 | 131 | 173 => 2,
+                171 => 21 * 5,
                 11..=17 | 172 => 26,
                 18..=31 | 36..=56 | 77..=84 | 106 | 107 | 153..=157 | 161 | 165 | 166 | 169 | 170 => 3,
                 57..=76 | 87 => 5,
@@ -173,34 +178,21 @@ impl Desk {
                 89 | 164 => 30,
                 148 => 2,
                 7 => 11,
-                9 | 10 | 150 => 10,
+                9 | 10 | 34 | 126 | 150 => 10,
+                90..=105 | 108..=122 => 1,
                 _ => 0,
             },
             |i, n| match i {
                 11..=17 | 172 => [0., 0., n as f32],
+                171 => [0., (n % 5) as f32 / 4., (n / 5) as f32],
+                4 | 5 => [0., n as f32 / 4., 0.],
+                1 => [0., n as f32 * 6., 0.],
+                6 | 124 | 125 => [0., n as f32 * 10., 0.],
                 _ => [0., n as f32, 0.],
             },
         );
         deck.upload();
         let icons = Pieces::new(screen::scene(&game.library, "unitall_mdl.arc")?, |_| 1);
-        let mut offsets = Vec::new();
-        for i in 0..30 {
-            let radius = game
-                .field("garage_ring_radii", i, "radius")?
-                .as_float()
-                .context("Ring radius")? as f32;
-            let angle = game
-                .field("garage_ring_angles", i, "angle")?
-                .as_integer()
-                .context("Ring angle")? as f32
-                * std::f32::consts::TAU
-                / 65536.;
-            offsets.push(Vec3::new(
-                -386. + radius - 106. * angle.cos(),
-                7.5,
-                106. * angle.sin(),
-            ));
-        }
         ensure!(!game.library.palettes.is_empty(), "Missing garage palette");
         Ok(Self {
             targets: Default::default(),
@@ -208,13 +200,15 @@ impl Desk {
             selected_name: Default::default(),
             deck,
             icons,
-            offsets,
+            board,
             limit,
         })
     }
     fn draw(&self, game: &Game, c: &Campaign, h: &Hand, ui: &mut Ui) {
         let s = &c.stock;
-        let slots = h.projection(s);
+        let slots = self.preview_slots(h, s);
+        let pose = self.board.advance(s.active, h.slot, ui.frames);
+        ui.overlay([0, 45, 87, 255]);
         let mut targets = self.targets.borrow_mut();
         targets.clear();
         let camera = opengl::perspective(30f32.to_radians(), ASPECT, 20., 2500.)
@@ -240,173 +234,59 @@ impl Desk {
         let scroll = (h.cell % 40 / 5).saturating_sub(4) as f32 * 40.;
         let base = Vec3::new(-65. - 200. * (group % 5) as f32, 0., -25. - scroll);
         self.deck.draw(0, 0, place(base), camera, true);
-        self.deck
-            .draw(1, 0, place(Vec3::new(0., 0., -200.)), camera, true);
+        self.deck.draw(
+            1,
+            pose.tick / 10 % 10,
+            place(Vec3::new(0., 0., -200.)),
+            camera,
+            true,
+        );
         self.deck.draw(2, 0, place(base), camera, true);
+        screen::clear_depth();
+        let mut pointer = None;
         for (n, &id) in s.box_ids.iter().enumerate().skip(group * 40).take(80) {
             let x = ((group % 5 + n / 40 - group) * 5 + n % 5) as f32;
             let y = (n % 40 / 5) as f32;
             let p = base + Vec3::new(-140. + 40. * x, 0., -315. + 40. * y);
-            if screen(p)[1] < 85. || screen(p)[1] > 468. {
+            if screen(p)[1] < 60. || screen(p)[1] > 515. {
                 continue;
             }
             if h.cell == n && h.focus != Focus::Ring {
-                self.deck
-                    .draw(124, 0, place(p + Vec3::new(0., 1., -15.)), camera, false);
+                self.deck.draw(
+                    124,
+                    pose.tick / 10 % 10,
+                    place(p + Vec3::new(0., 1., -15.)),
+                    camera,
+                    false,
+                );
+                pointer = Some(p);
             }
             let [x, y] = screen(p);
             targets.push((glam::Vec2::new(x, y - 13.), touch::Hit::Box(n)));
             if let Some(n) = slots.iter().position(|&i| i == id) {
-                ui.rect([x - 14., y - 28., 28., 24.], DARK);
-                ui.centred(x, y - 27., 20., &(n + 1).to_string(), BLUE);
+                self.tag(n + 1, p - Vec3::Z * 5., camera, false);
             } else if !h.finger.is_some_and(|f| f.dragging(touch::Hit::Box(n))) {
                 icon(id, p, 0.4);
             }
-            if h.focus != Focus::Ring && h.cell == n {
-                ui.rect([x - 29., y + 1., 58., 4.], GOLD);
-            }
         }
-        let hub = Vec3::new(647., 0., -255.);
-        self.deck.draw(6, 0, place(hub), camera, true);
-        let first = h.slot.saturating_sub(2);
-        let paid = s.paid_count(&slots, self.limit);
-        for n in 0..30 {
-            let p = hub + self.offsets[(30 + n - first) % 30];
-            let [x, y] = screen(p);
-            if x > 1010. {
-                continue;
-            }
-            targets.push((glam::Vec2::new(x, y - 10.), touch::Hit::Ring(n)));
-            let selected = h.focus == Focus::Ring && h.slot == n;
-            self.deck
-                .draw(7, if selected { 10 } else { n % 10 }, place(p), camera, true);
-            if let Some(&id) = slots.get(n) {
-                if !h.finger.is_some_and(|f| f.dragging(touch::Hit::Ring(n))) {
-                    icon(id, p, 0.5);
-                }
-                let colour = if selected && !h.free() {
-                    BLUE
-                } else if n >= paid {
-                    [255, 92, 50, 255]
-                } else {
-                    GOLD
-                };
-                ui.rect([x - 20., y - 5., 26., 23.], DARK);
-                ui.centred(x - 7., y - 4., 19., &(n + 1).to_string(), colour);
-            }
-            if selected {
-                ui.rect([x - 31., y + 19., 62., 4.], GOLD);
-            }
+        if h.focus == Focus::Ring {
+            ui.overlay([0, 0, 0, 76]);
         }
-        if let Some(f) = h.finger {
-            f.draw(s, camera, icon, ui);
-        }
-        let title = match h.focus {
-            Focus::Box => "BOX",
-            Focus::Ring => "ORDER",
+        screen::clear_depth();
+        let cost = match &slots {
+            std::borrow::Cow::Borrowed(_) => s.cost(),
+            std::borrow::Cow::Owned(ids) => ids.iter().map(|&id| s.units[id].cost).sum(),
         };
-        ui.rect([0., 0., 960., 76.], DARK);
-        ui.text(24., 6., 32., title, GOLD);
-        ui.text(
-            25.,
-            42.,
-            22.,
-            &format!(
-                "{}/{}",
-                if h.focus == Focus::Ring {
-                    h.slot + 1
-                } else {
-                    h.cell + 1
-                },
-                match h.focus {
-                    Focus::Ring => 30,
-                    _ => 200,
-                }
-            ),
-            BLUE,
-        );
-        ui.centred(
-            480.,
-            6.,
-            32.,
-            &format!(
-                "L    Force {:02}    {}    R",
-                s.active + 1,
-                s.forces[s.active].name
-            ),
-            WHITE,
-        );
-        ui.centred(
-            480.,
-            43.,
-            22.,
-            &format!("{} / 30 slots      {} ready", slots.len(), paid),
-            BLUE,
-        );
-        ui.centred(
-            834.,
-            19.,
-            31.,
-            &format!(
-                "{} / {} GF",
-                s.cost() + h.incoming.map_or(0, |i| s.units[i].cost),
-                self.limit
-            ),
-            if paid < slots.len() {
-                [255, 116, 73, 255]
-            } else {
-                GOLD
-            },
-        );
-        ui.rect([0., 438., 960., 106.], DARK);
-        if let Some(i) = h.item(s) {
-            let unit = &s.units[i];
-            let name = &game.index.entries[&unit.borg].name;
-            let x = if name.is_ascii() { 480. } else { 650. };
-            if !name.is_ascii() {
-                ui.overlay([0; 4]);
-                let mut label = self.selected_name.borrow_mut();
-                if label.as_ref().is_none_or(|(old, _)| old != name) {
-                    *label = Some((name.clone(), collection::letters(game, &self.font, name, 34)));
-                }
-                if let Some((_, words)) = label.as_ref() {
-                    words.draw(usize::MAX, [128., 444.], 1., 20.);
-                }
-            }
-            let name = if name.is_ascii() { name.as_str() } else { "" };
-            ui.centred(
-                x,
-                442.,
-                29.,
-                &format!(
-                    "{name}     {}      Lv. {}     {} EXP     {} GF",
-                    unit.colour,
-                    unit.level + 1,
-                    unit.experience,
-                    unit.cost
-                ),
-                GOLD,
-            );
-        }
-        let commands = match h.focus {
-            Focus::Box => {
-                "Drag borgs to the wheel       Cross   Pick up       Square   Store       Triangle   Order"
-            }
-            Focus::Ring if !h.free() => "D-pad   Move       Cross   Place       Circle   Cancel",
-            Focus::Ring => "Cross   Pick up       Square   Remove       Triangle   Box",
-        };
-        ui.centred(480., 479., 24., commands, WHITE);
-        ui.centred(
-            480.,
-            510.,
-            22.,
-            if h.free() {
-                "Select   Storage    Right stick   Up: Details / Down: Menu    Start   Rename    Circle   Save"
-            }else{
-                "Choose a slot in the force"
-            },
-            BLUE,
-        );
+        drop(targets);
+        let wheel = self.wheel(game, s, h, &slots, pose, camera);
+        screen::clear_depth();
+        self.draw_hand(s, h, pose, camera, wheel.or(pointer), icon);
+        let cursor = h
+            .finger
+            .map(|f| touch::on_board(camera, f.point))
+            .or(wheel)
+            .or(pointer);
+        self.panels(game, s, h, pose, cursor, cost, ui);
     }
 }
 
@@ -515,9 +395,11 @@ fn open(
         if (95..=161).contains(&pad.look[1]) {
             stick_ready = true;
         }
-        if stick_ready && hand.free() && (pad.look[1] < 55 || pad.look[1] > 201) {
+        let menu = b & touch::MENU != 0 || stick_ready && pad.look[1] > 201;
+        let spec = b & touch::SPEC != 0 || stick_ready && pad.look[1] < 55;
+        if hand.free() && (menu || spec) {
             stick_ready = false;
-            if pad.look[1] > 201 {
+            if menu {
                 audio.sound(122);
                 if !desk.manage(game, c, &mut hand, pad, ui, audio)? {
                     return Ok(false);
@@ -549,7 +431,16 @@ fn open(
                 audio.sound(125);
             }
         } else if hand.free() && b & START != 0 {
-            if !story::enter_name(&mut c.stock.forces[c.stock.active].name, pad, ui, "Force name") {
+            if keyboard::edit(
+                game,
+                &mut c.stock.forces[c.stock.active].name,
+                keyboard::Kind::Force,
+                pad,
+                ui,
+                audio,
+            )?
+            .is_none()
+            {
                 return Ok(false);
             }
         } else if b != 0 {
@@ -580,22 +471,54 @@ pub(super) fn capture(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result
     {
         let mut trial = c.clone();
         let mut cursor = Hand::default();
+        ui.begin();
+        desk.draw(game, &trial, &cursor, ui);
+        screenshot(ui, "garage-board.ppm")?;
+        ui.finish();
+        for (x, y, button) in [
+            (80., 45., L),
+            (340., 45., R),
+            (795., 44., START),
+            (70., 517., SELECT),
+            (325., 517., CIRCLE),
+            (412., 517., TRIANGLE),
+            (510., 517., touch::MENU),
+            (601., 517., CROSS),
+            (695., 517., touch::SPEC),
+            (810., 517., SQUARE),
+        ] {
+            let _ = desk.point(&mut cursor, &mut trial.stock, Some(glam::Vec2::new(x, y)));
+            ensure!(
+                matches!(desk.point(&mut cursor, &mut trial.stock, None),
+                touch::Action::Button(key) if key == button),
+                "Touch button at {x}, {y}"
+            );
+        }
         for (from, to, order) in [
-            ([202., 156.], [790., 344.], &[0, 1][..]),
-            ([267., 156.], [766., 278.], &[0, 1, 2][..]),
-            ([790., 344.], [850., 400.], &[1, 0, 2][..]),
-            ([766., 278.], [450., 265.], &[1, 0][..]),
+            ([202., 156.], [744., 341.], &[0, 1][..]),
+            ([267., 156.], [723., 274.], &[0, 1, 2][..]),
+            ([744., 341.], [795., 402.], &[1, 0, 2][..]),
+            ([723., 274.], [450., 265.], &[1, 0][..]),
         ] {
             ui.begin();
             desk.draw(game, &trial, &cursor, ui);
             ui.finish();
+            let before = trial.stock.slots().to_vec();
             for point in [from, to] {
                 let _ = desk.point(&mut cursor, &mut trial.stock, Some(point.into()));
             }
+            ensure!(
+                desk.preview_slots(&cursor, &trial.stock).as_ref() == order,
+                "Projected order"
+            );
             ui.begin();
             desk.draw(game, &trial, &cursor, ui);
             screenshot(ui, "garage-drag.ppm")?;
             ui.finish();
+            ensure!(
+                trial.stock.slots() == before,
+                "Drag changed the force before release"
+            );
             let _ = desk.point(&mut cursor, &mut trial.stock, None);
             ensure!(
                 trial.stock.slots() == order,
@@ -604,6 +527,20 @@ pub(super) fn capture(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result
             );
         }
         checkpoint!("Force Edit: projected touch pickup, order and return passed");
+        let mut wheel = trial.stock.forces[0].clone();
+        wheel.name = "Test 20".into();
+        trial.stock.forces[19] = wheel;
+        trial.stock.active = 19;
+        cursor.focus = Focus::Ring;
+        cursor.slot = 1;
+        for tick in 0..=20 {
+            ui.begin();
+            desk.draw(game, &trial, &cursor, ui);
+            if matches!(tick, 0 | 3 | 6 | 8 | 11 | 20) {
+                screenshot(ui, &format!("garage-turn-{tick}.ppm"))?;
+            }
+            ui.finish();
+        }
     }
     for (name, popup) in [
         ("force", manage::Popup::force(game, &c.stock, Some(0))),
@@ -659,7 +596,14 @@ pub(super) fn capture(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result
         &mut c,
         pad(&[&[DOWN, CROSS]], &[0, CROSS, 0, CROSS, 0, START]),
     )?;
-    ensure!(c.stock.forces[1].name == "AA", "Rename copy");
+    let first = collection::translation(game, "name_letters", 0)?
+        .chars()
+        .next()
+        .context("First key")?;
+    ensure!(
+        c.stock.forces[1].name == first.to_string().repeat(2),
+        "Rename copy"
+    );
     menu(
         &mut hand,
         &mut c,
@@ -797,7 +741,7 @@ pub(super) fn capture_page(game: &Game, ui: &mut Ui, name: &str) -> Result<()> {
     let desk = Desk::load(game, c.energy)?;
     let mut h = Hand::default();
     for b in [
-        RIGHT, CROSS, CROSS, TRIANGLE, RIGHT, CROSS, CROSS, UP, UP, CROSS, DOWN, CROSS,
+        RIGHT, CROSS, CROSS, TRIANGLE, RIGHT, CROSS, CROSS, DOWN, DOWN, CROSS, UP, CROSS,
     ] {
         ensure!(h.input(&mut c.stock, b), "Garage input");
     }

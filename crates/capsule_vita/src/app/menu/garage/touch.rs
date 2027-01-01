@@ -2,6 +2,8 @@
 //! change the inventory until release, so a cancelled drag is harmless.
 use super::*;
 use glam::Vec2;
+pub(super) const MENU: u32 = 1 << 24;
+pub(super) const SPEC: u32 = 1 << 25;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum Hit {
@@ -15,7 +17,7 @@ pub(super) enum Hit {
 pub(super) struct Finger {
     from: Hit,
     start: Vec2,
-    point: Vec2,
+    pub(super) point: Vec2,
 }
 pub(super) enum Action {
     Button(u32),
@@ -28,45 +30,74 @@ impl Finger {
     pub(super) fn dragging(self, hit: Hit) -> bool {
         self.from == hit && self.point.distance_squared(self.start) > 14. * 14.
     }
-    pub(super) fn draw(self, stock: &Stock, camera: Mat4, icon: impl Fn(usize, Vec3, f32), ui: &mut Ui) {
+    pub(super) fn carried(self, stock: &Stock) -> Option<usize> {
         if !self.dragging(self.from) {
-            return;
+            return None;
         }
-        let item = match self.from {
-            Hit::Box(n) => stock.box_ids.get(n),
+        match self.from {
+            Hit::Box(n) => stock.box_ids.get(n).filter(|id| !stock.slots().contains(id)),
             Hit::Ring(n) => stock.slots().get(n),
             _ => None,
-        };
-        if let Some(&id) = item {
-            let v = Vec3::new(self.point.x / 480. - 1., 1. - self.point.y / 272., 0.);
-            let inverse = camera.inverse();
-            let a = inverse.project_point3(v);
-            let ray = inverse.project_point3(v.with_z(0.9)) - a;
-            let p = a - ray * (a.y / ray.y);
-            if p.is_finite() {
-                icon(id, p, 0.55);
-            }
-            ui.rect([self.point.x - 26., self.point.y, 52., 4.], GOLD);
         }
+        .copied()
     }
 }
 
+pub(super) fn on_board(camera: Mat4, point: Vec2) -> Vec3 {
+    let v = Vec3::new(point.x / 480. - 1., 1. - point.y / 272., 0.);
+    let inverse = camera.inverse();
+    let a = inverse.project_point3(v);
+    let ray = inverse.project_point3(v.with_z(0.9)) - a;
+    a - ray * (a.y / ray.y)
+}
+
 impl Desk {
+    pub(super) fn preview_slots<'a>(&self, h: &Hand, stock: &'a Stock) -> std::borrow::Cow<'a, [usize]> {
+        use std::borrow::Cow;
+        let Some(f) = h.finger.filter(|_| h.free()) else {
+            return h.projection(stock);
+        };
+        let Some(id) = f.carried(stock) else {
+            return Cow::Borrowed(stock.slots());
+        };
+        let mut slots = stock.slots().to_vec();
+        match (f.from, self.hit(f.point)) {
+            (Hit::Box(_), Some(Hit::Ring(n))) if n < slots.len() => slots[n] = id,
+            (Hit::Box(_), Some(Hit::Ring(_))) if slots.len() < 30 => slots.push(id),
+            (Hit::Ring(i), Some(Hit::Ring(n))) => {
+                slots.remove(i);
+                slots.insert(n.min(slots.len()), id);
+            }
+            (Hit::Ring(i), Some(Hit::Box(_) | Hit::Board)) => {
+                slots.remove(i);
+            }
+            _ => (),
+        }
+        Cow::Owned(slots)
+    }
+
     fn hit(&self, point: Vec2) -> Option<Hit> {
-        if point.y < 76. {
+        if point.y < 84. {
             return match point.x as i32 {
-                230..=365 => Some(Hit::Button(L)),
-                595..=730 => Some(Hit::Button(R)),
-                366..=594 => Some(Hit::Button(START)),
+                46..=135 => Some(Hit::Button(L)),
+                136..=278 => Some(Hit::Button(SELECT)),
+                279..=378 => Some(Hit::Button(R)),
+                624..=960 => Some(Hit::Button(START)),
                 _ => None,
             };
         }
-        if point.y >= 438. {
-            return match (point.x as i32, point.y as i32) {
-                (150..=294, 501..) => Some(Hit::Button(SELECT)),
-                (685..=850, 501..) => Some(Hit::Button(CIRCLE)),
-                _ => None,
-            };
+        if point.y >= 492. {
+            return Some(Hit::Button(match point.x as i32 {
+                ..=138 => SELECT,
+                139..=230 => L,
+                231..=305 => R,
+                306..=386 => CIRCLE,
+                387..=480 => TRIANGLE,
+                481..=576 => MENU,
+                577..=671 => CROSS,
+                672..=771 => SPEC,
+                _ => SQUARE,
+            }));
         }
         self.targets
             .borrow()
@@ -234,6 +265,15 @@ mod tests {
         assert_eq!(s.slots(), [2]);
         assert_eq!(s.forces[1].slots, [0, 1]);
         assert_eq!(s.box_ids, [1, 0, 2]);
+        assert!(hand.release(&mut s, Box(0), Ring(1)));
+        assert!(hand.input(&mut s, DOWN));
+        assert_eq!(hand.slot, 0);
+        assert!(hand.input(&mut s, CROSS));
+        assert!(hand.input(&mut s, UP));
+        assert_eq!(hand.projection(&s).as_ref(), [1, 2]);
+        assert!(hand.input(&mut s, SQUARE));
+        assert_eq!(s.slots(), [1]);
+        assert_eq!(s.forces[1].slots, [0, 1]);
         Ok(())
     }
 }

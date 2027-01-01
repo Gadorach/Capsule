@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, ensure};
 use capsule_content::asset::AssetReference;
 use capsule_content::definition::battle::{
-    BattlePlan, CommanderPlan, Place, SquadMember, StartPlan, TeamPlan,
+    BattlePlan, CommanderPlan, Place, SquadMember, StartPlan, TeamPlan, WaveAct, WaveSource,
 };
 use capsule_content::definition::common::DefinitionId as Id;
 use capsule_content::library::ContentLibrary;
@@ -293,6 +293,19 @@ impl Game {
         // data to get its skeleton. Keep a bounded set for the first waves.
         let mut prepared: BTreeMap<AssetReference, SceneFile> = BTreeMap::new();
         let mut texture_bytes = 0usize;
+        let mut wave_models = Vec::new();
+        let waves: BTreeSet<_> = plan
+            .teams
+            .iter()
+            .flat_map(|t| t.waves.iter().flatten())
+            .filter_map(|step| match &step.act {
+                WaveAct::Send(unit) => match &unit.source {
+                    WaveSource::Borg(id) => Some(id),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect();
         checkpoint!("Loading fighter profiles");
         let mut animations = AnimationFiles::new(&lib.assets);
         let fallback = battle.rules().definition().force.last_resort.clone();
@@ -312,6 +325,23 @@ impl Game {
                 check_memory()?;
                 let borg = self.index.borg(form)?;
                 let asset = borg.appearances.get(&borg.default_colour).context("No model")?;
+                if form == id && waves.contains(id) {
+                    // Frequent wave colours are chosen on arrival. Prepare
+                    // their art without asking the battle RNG for the result.
+                    for colour in plan
+                        .wave_colours
+                        .iter()
+                        .filter(|d| d.one_in <= 4)
+                        .flat_map(|d| &d.colours)
+                    {
+                        if let Some(key) = borg.appearances.get(colour)
+                            && key != asset
+                            && !wave_models.contains(key)
+                        {
+                            wave_models.push(key.clone());
+                        }
+                    }
+                }
                 let skeleton = if let Some(scene) = prepared.get(asset) {
                     scene.model.skeleton.clone()
                 } else if demo_progress.is_some()
@@ -344,6 +374,7 @@ impl Game {
         }
         drop(animations);
         drop(opening);
+        drop(waves);
         ensure!(running(), "Battle load cancelled");
         check_memory()?;
         let mind = lib.minds.keys().next().context("No computer opponent")?.clone();
@@ -407,6 +438,34 @@ impl Game {
             camera: Default::default(),
         };
         game.load_fighters(lib)?;
+        // Give the actual opening roster priority. Spend only the remaining
+        // six-appearance / 8 MiB texture budget on optional wave variants.
+        if !wave_models.is_empty() {
+            let mut bytes = game
+                .models
+                .values()
+                .flat_map(|s| &s.model.textures)
+                .map(|t| t.pixels.len())
+                .sum::<usize>();
+            let before = game.models.len();
+            for asset in wave_models {
+                if game.models.len() >= 6 || bytes >= 8 * 1024 * 1024 || !room_to_prepare() {
+                    break;
+                }
+                if game.models.contains_key(&asset) {
+                    continue;
+                }
+                let Ok(file) = lib.model::<SceneFile>(&asset) else {
+                    continue;
+                };
+                let size = file.model.textures.iter().map(|t| t.pixels.len()).sum::<usize>();
+                if bytes + size <= 8 * 1024 * 1024 {
+                    game.models.insert(asset, file);
+                    bytes += size;
+                }
+            }
+            checkpoint!("Prepared {} additional wave colours", game.models.len() - before);
+        }
         checkpoint!("Battle loaded; {} prepared appearances", game.models.len());
         game.follow(true);
         Ok(game)
@@ -596,6 +655,30 @@ pub fn stick(x: u8, y: u8) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "preview")]
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn story_first_wave_has_the_common_colour_ready_before_the_fight() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let campaign = crate::campaign::Campaign::new(&game, 4)?;
+        let plan = campaign.plan(&game, &game.missions[0])?;
+        let scene = game.deploy(plan.clone(), 913396737, true)?;
+        let mut alternates = BTreeSet::new();
+        for step in plan.teams.iter().flat_map(|t| t.waves.iter().flatten()) {
+            if let WaveAct::Send(unit) = &step.act
+                && let WaveSource::Borg(id) = &unit.source
+                && let Some(key) = game.index.borg(id)?.appearances.get("alternate")
+            {
+                assert!(scene.models.contains_key(key), "{id}");
+                alternates.insert(key.clone());
+            }
+        }
+        assert!(!alternates.is_empty() && scene.models.len() <= 6);
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]

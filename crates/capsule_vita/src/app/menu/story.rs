@@ -15,7 +15,8 @@ pub(super) mod prologue;
 pub(super) mod records;
 pub(super) mod start;
 use briefing::Briefing;
-use map::{Flight, Layout, eased};
+pub(super) use map::eased;
+use map::{Flight, Layout};
 pub(super) mod rewards;
 use conversation::{Line, Settings, WIDTHS};
 
@@ -1116,7 +1117,7 @@ impl Map {
             let seat = number(v, "seat") as usize;
             if step.act == "ask_name" {
                 audio.end_voices(4);
-                if !enter_name(&mut s.name, pad, ui, "Your name") {
+                if keyboard::edit(game, &mut s.name, keyboard::Kind::Player, pad, ui, audio)?.is_none() {
                     return Ok(false);
                 }
                 named = true;
@@ -1228,59 +1229,6 @@ impl Map {
         }
         audio.end_voices(6);
         Ok(true)
-    }
-}
-
-pub(super) fn enter_name(name: &mut String, pad: &mut Pad, ui: &mut Ui, title: &str) -> bool {
-    edit_name(name, pad, ui, title).is_some()
-}
-
-fn edit_name(name: &mut String, pad: &mut Pad, ui: &mut Ui, title: &str) -> Option<bool> {
-    let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -";
-    let mut draft = name.clone();
-    let mut cursor = 0;
-    let mut repeat = Repeat::default();
-    loop {
-        pad.read();
-        let b = pad.pressed | repeat.read(pad);
-        if b & QUIT != 0 {
-            return None;
-        }
-        if b & CIRCLE != 0 {
-            return Some(false);
-        }
-        if b & START != 0 && !draft.trim().is_empty() {
-            *name = draft;
-            return Some(true);
-        }
-        if b & SQUARE != 0 {
-            draft.pop();
-        }
-        if b & CROSS != 0 && draft.len() < 12 {
-            draft.push(alphabet[cursor] as char);
-        }
-        let step = i32::from(b & RIGHT != 0) - i32::from(b & LEFT != 0)
-            + 8 * (i32::from(b & DOWN != 0) - i32::from(b & UP != 0));
-        cursor = wrap(cursor, step, alphabet.len());
-        ui.begin();
-        ui.centred(480., 18., 34., title, BLUE);
-        ui.centred(480., 65., 40., &draft, GOLD);
-        for (i, &ch) in alphabet.iter().enumerate() {
-            let x = 284. + (i % 8) as f32 * 56.;
-            let y = 127. + (i / 8) as f32 * 43.;
-            if i == cursor {
-                ui.rect([x - 25., y, 50., 40.], [205, 75, 20, 255]);
-            }
-            ui.centred(x, y + 1., 32., &(ch as char).to_string(), WHITE);
-        }
-        ui.centred(
-            480.,
-            488.,
-            26.,
-            "Cross   Type       Square   Erase       Start   Accept       Circle   Cancel",
-            WHITE,
-        );
-        ui.finish();
     }
 }
 
@@ -1454,10 +1402,7 @@ pub(super) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Resul
         session.run(game, &mut pad, ui, audio, force)
     };
     ensure!(
-        matches!(
-            press(&[RIGHT, CROSS, TRIANGLE, CROSS, DOWN, CROSS, CIRCLE], true)?,
-            Action::Back
-        ),
+        matches!(press(&[RIGHT, CROSS, DOWN, CROSS, CIRCLE], true)?, Action::Back),
         "Garage return"
     );
     let mut new_game = vec![0; 10];

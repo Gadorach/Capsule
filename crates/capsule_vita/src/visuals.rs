@@ -79,6 +79,25 @@ pub(crate) struct Floor {
     turn: f32,
 }
 
+#[cfg(any(target_os = "vita", feature = "preview"))]
+impl Floor {
+    // The opening moves from the carpet (tl00, piece 9) to the desk.
+    // Their footprints overlap near the edge of the desk. Pick the highest
+    // surface under the foot, allowing for the sole dipping during impact.
+    pub(crate) const CARPET_TOP: f32 = -1528.;
+
+    pub(crate) fn under(&self, p: Vec3) -> Option<f32> {
+        let [[x0, z0], [x1, z1]] = self.corners;
+        if p.y >= self.floor - 32. && (x0..=x1).contains(&p.x) && (z0..=z1).contains(&p.z) {
+            Some(self.floor)
+        } else if (-1852.66..=1799.46).contains(&p.x) && (1096.35..=4748.47).contains(&p.z) {
+            Some(Self::CARPET_TOP)
+        } else {
+            None
+        }
+    }
+}
+
 impl Visuals {
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub(crate) fn opening_shadows(
@@ -92,7 +111,6 @@ impl Visuals {
         let borg = &unit.profile().borg;
         let bulk = borg.body.bulk;
         let local = pose.placement.inverse();
-        let [[x0, z0], [x1, z1]] = floor.corners;
         let turn = Affine3A::from_rotation_y(floor.turn.to_radians())
             * Affine3A::from_rotation_x(-std::f32::consts::FRAC_PI_2);
         for shadow in &borg.shadows {
@@ -100,10 +118,8 @@ impl Visuals {
                 continue;
             };
             let p: Vec3 = (local * pose.joint(Some(shadow.joint))).translation.into();
-            if !(x0..=x1).contains(&p.x) || !(z0..=z1).contains(&p.z) {
-                continue;
-            }
-            let height = (p.y - floor.floor) / (rules.height * bulk);
+            let Some(surface) = floor.under(p) else { continue };
+            let height = (p.y - surface) / (rules.height * bulk);
             let opacity = rules.opacity * (1. - height * height);
             if opacity <= 0. {
                 continue;
@@ -112,7 +128,7 @@ impl Visuals {
             let [left, bottom] = shape.low;
             let [right, top] = shape.high;
             let [w, h] = shape.part.size.map(|n| n as f32);
-            let transform = Affine3A::from_translation(p.with_y(floor.floor + rules.lift * bulk))
+            let transform = Affine3A::from_translation(p.with_y(surface + rules.lift * bulk))
                 * turn
                 * Affine3A::from_translation(Vec3::new(left + right, top + bottom, 0.) * (0.5 * scale))
                 * Affine3A::from_scale(Vec3::new(

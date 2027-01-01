@@ -285,12 +285,15 @@ impl Desk {
             Choice::Quit => return Ok(false),
             Choice::Pick(0) => return self.browse(game, c, h, lists::Page::Roster, pad, ui, audio),
             Choice::Pick(1) => {
-                return Ok(story::enter_name(
+                return Ok(keyboard::edit(
+                    game,
                     &mut c.stock.forces[c.stock.active].name,
+                    keyboard::Kind::Force,
                     pad,
                     ui,
-                    "Force name",
-                ));
+                    audio,
+                )?
+                .is_some());
             }
             Choice::Pick(2) => {
                 c.stock.copy_force();

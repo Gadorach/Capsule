@@ -163,6 +163,39 @@ mod tests {
     use super::*;
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn retail_demo_replays_keep_all_repeated_parts_in_the_snapshot() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let progress = std::sync::atomic::AtomicUsize::new(0);
+        let mut frame = crate::pipeline::Frame::default();
+        let mut history = Default::default();
+        let mut repeated = false;
+        for seed in [476594483, 660985806, 828088058, 999239165, 1169261812, 1335461214] {
+            let plan = game.demonstration(seed)?;
+            let mut scene = game.deploy_while(plan, seed, true, Some(&progress), || true)?;
+            Audience::start(&mut scene, seed, 3436, 60)?;
+            let mut first = BTreeSet::new();
+            for _ in 0..3496 {
+                scene.tick(UnitCommand::default())?;
+                frame.capture(&scene, &mut history);
+                let units = scene.battle.units().filter(|(_, u)| !u.state().is_gone);
+                for ((_, unit), fighter) in units.zip(&frame.units) {
+                    let copies = unit.pose().pose.copies();
+                    assert_eq!(copies, fighter.copies);
+                    if !copies.is_empty() {
+                        repeated = true;
+                        first.insert((unit.profile().id.clone(), copies.len()));
+                    }
+                }
+            }
+            eprintln!("Demo {seed}: {} copies {first:?}", scene.timing);
+        }
+        assert!(repeated);
+        Ok(())
+    }
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn demo_reserves_have_identical_rigs_and_every_stage_deploys() -> Result<()> {
         let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
         let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;

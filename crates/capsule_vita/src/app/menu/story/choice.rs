@@ -173,6 +173,7 @@ impl Layout {
 struct Panel {
     art: Pieces,
     icons: Pieces,
+    names: std::collections::BTreeMap<usize, crate::render::letters::Letters>,
     layout: Layout,
 }
 fn camera() -> Mat4 {
@@ -209,9 +210,22 @@ impl Panel {
         let icons = Pieces::new(screen::scene(&game.library, "unitall_mdl.arc")?, |i| {
             usize::from(needed.contains(&i))
         });
+        let mut names = std::collections::BTreeMap::new();
+        if stock.forces.iter().any(|f| !f.name.is_ascii()) {
+            let font = collection::text_file(game, "msg00.mdt")?;
+            for (i, force) in stock
+                .forces
+                .iter()
+                .enumerate()
+                .filter(|(_, f)| !f.name.is_ascii())
+            {
+                names.insert(i + 1, collection::letters(game, &font, &force.name, 5));
+            }
+        }
         Ok(Self {
             art,
             icons,
+            names,
             layout: Layout::load()?,
         })
     }
@@ -267,7 +281,12 @@ impl Panel {
                 false,
             );
         }
-        ui.text(388., 436., 29., name, WHITE);
+        if let Some(label) = self.names.get(&number) {
+            let fit = (10. / name.chars().count().max(1) as f32).min(1.);
+            label.draw(usize::MAX, [388., 436.], 1.1 * fit, 22. * fit);
+        } else {
+            ui.text(388., 436., 29., name, WHITE);
+        }
         let price = at(-188., -108.633, -479.) * Affine3A::from_rotation_z(13.99658f32.to_radians());
         self.art.draw(7, 0, price, camera(), false);
         let digits = cost.to_string();
@@ -401,8 +420,8 @@ pub(super) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Resul
     // garage, add a borg and commit just the affordable prefix.
     pad.script = Some(
         [
-            START, 0, CROSS, 0, RIGHT, 0, TRIANGLE, 0, RIGHT, 0, RIGHT, 0, CROSS, 0, CIRCLE, 0, START, 0,
-            CROSS,
+            START, 0, CROSS, 0, RIGHT, 0, TRIANGLE, 0, RIGHT, 0, RIGHT, 0, CROSS, 0, CROSS, 0, CIRCLE, 0,
+            START, 0, CROSS,
         ]
         .into_iter()
         .chain([0; 93])

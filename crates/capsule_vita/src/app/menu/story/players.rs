@@ -35,6 +35,20 @@ impl Menu {
             files[self.player] = Ok((current.store.clone(), Some(current.campaign.clone())));
         }
         let mut row = self.player;
+        let mut labels = Vec::new();
+        if files
+            .iter()
+            .any(|file| matches!(file, Ok((_,Some(s))) if !s.name.is_ascii()))
+        {
+            let font = collection::text_file(game, "msg00.mdt")?;
+            for (index, file) in files.iter().enumerate() {
+                if let Ok((_, Some(s))) = file
+                    && !s.name.is_ascii()
+                {
+                    labels.push((index, collection::letters(game, &font, &s.name, 5)));
+                }
+            }
+        }
         let mut repeat = Repeat::default();
         loop {
             ui.begin();
@@ -54,7 +68,9 @@ impl Menu {
                 ui.text(150., y + 15., 38., &format!("{:02}", index + 1), GOLD);
                 match file {
                     Ok((_, Some(s))) => {
-                        ui.text(225., y + 6., 32., &s.name, WHITE);
+                        if s.name.is_ascii() {
+                            ui.text(225., y + 6., 32., &s.name, WHITE);
+                        }
                         let status = if s.over {
                             "Cleared"
                         } else if s.begun {
@@ -102,6 +118,12 @@ impl Menu {
             if self.page == Some(Page::Story) {
                 ui.centred(480., 514., 21., "Select   Mission Test without saving", WHITE);
             }
+            if !labels.is_empty() {
+                ui.overlay([0; 4]);
+                for (index, name) in &labels {
+                    name.draw(usize::MAX, [225., 106. + *index as f32 * 88.], 1.2, 24.);
+                }
+            }
             capture(ui, "player-files", true)?;
             ui.finish();
             pad.read();
@@ -136,7 +158,7 @@ impl Menu {
                     Some(player) => player.clone(),
                     None => Campaign::new(game, micros() as u32)?,
                 };
-                match edit_name(&mut draft.name, pad, ui, "Player name") {
+                match keyboard::edit(game, &mut draft.name, keyboard::Kind::Player, pad, ui, audio)? {
                     None => return Ok(None),
                     Some(false) => continue,
                     Some(true) => (),

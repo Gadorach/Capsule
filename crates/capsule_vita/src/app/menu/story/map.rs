@@ -146,7 +146,7 @@ impl List {
 }
 
 // Capsule's screen moves use the accumulated area of a 64-step bell curve.
-pub(super) fn eased(tick: u32, ticks: u32) -> f32 {
+pub(in crate::app::menu) fn eased(tick: u32, ticks: u32) -> f32 {
     static CURVE: LazyLock<[f32; 65]> = LazyLock::new(|| {
         let mut a = [0.; 65];
         for i in 0..64 {

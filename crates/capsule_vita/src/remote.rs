@@ -12,7 +12,7 @@ unsafe extern "C" {
     fn capsule_trace_jobs(values: *const u32);
     fn capsule_trace_slow(values: *const u64);
     fn capsule_trace_sample(phases: *const u64, ticks: u64, stationary: i32, steering: i32, frozen: i32);
-    fn capsule_trace_save(room: i32) -> i32;
+    fn capsule_trace_save(source: i32) -> i32;
 }
 
 /// Lifetime of the menu and all its battles. Networking is off until selected.
@@ -70,8 +70,15 @@ impl Drop for Remote {
     }
 }
 
+#[derive(Clone, Copy)]
+#[repr(i32)]
+enum Source {
+    Battle,
+    Room,
+    Demo,
+}
 pub struct Trace {
-    room: bool,
+    source: Source,
 }
 impl Trace {
     pub fn slow_frame(&self, values: [u64; 9]) {
@@ -115,18 +122,28 @@ impl Trace {
     }
     pub fn start() -> Self {
         unsafe { capsule_trace_start() }
-        Self { room: false }
+        Self {
+            source: Source::Battle,
+        }
     }
     pub fn room() -> Self {
         unsafe { capsule_trace_start() }
-        Self { room: true }
+        Self { source: Source::Room }
+    }
+    pub fn demo() -> Self {
+        unsafe { capsule_trace_start() }
+        Self { source: Source::Demo }
     }
     pub fn step(&self, section: i32, units: usize) {
         unsafe { capsule_trace_step(section, units as i32) }
     }
     pub fn save(&self) {
-        let name = if self.room { "room" } else { "battle" };
-        match unsafe { capsule_trace_save(i32::from(self.room)) } {
+        let name = match self.source {
+            Source::Battle => "battle",
+            Source::Room => "room",
+            Source::Demo => "demo",
+        };
+        match unsafe { capsule_trace_save(self.source as i32) } {
             1 => checkpoint!("Saved {name}.vptrace"),
             -1 => checkpoint!("Could not save {name}.vptrace"),
             _ => {}

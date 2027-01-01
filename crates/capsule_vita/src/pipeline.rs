@@ -23,6 +23,29 @@ pub struct Fighter {
     pub appearance: Option<AssetReference>,
     pub joints: Vec<Affine3A>,
     pub held: Vec<usize>,
+    pub copies: Vec<capsule_model::skeleton::PartCopy>,
+}
+
+impl Fighter {
+    pub fn set_pose(&mut self, pose: &capsule_model::skeleton::Pose, held: &[usize]) {
+        self.joints.clear();
+        self.joints.extend_from_slice(pose.joints());
+        self.held.clear();
+        self.held.extend_from_slice(held);
+        // Each additional occurrence has its own animated joint range.
+        // Reuse both the outer vector and the individual joint buffers.
+        self.copies.truncate(pose.copies().len());
+        for (index, copy) in pose.copies().iter().enumerate() {
+            if let Some(out) = self.copies.get_mut(index) {
+                out.part = copy.part;
+                out.copy = copy.copy;
+                out.first_joint = copy.first_joint;
+                out.joints.clone_from(&copy.joints);
+            } else {
+                self.copies.push(copy.clone());
+            }
+        }
+    }
 }
 
 #[derive(Default)]
@@ -51,6 +74,7 @@ pub struct Frame {
     pub idle_ai: usize,
     pub steering_ai: usize,
     pub frozen: bool,
+    pub negative: bool,
 }
 
 // Per viewport. Only the local player's own lock can extend the camera
@@ -94,6 +118,7 @@ impl Frame {
         self.outcome = battle.outcome();
         self.timing = scene.timing;
         self.frozen = battle.stands_still() || battle.time_is_stopped();
+        self.negative = battle.time_is_stopped() && battle.rules().definition().time_stop.is_negative;
         self.idle_ai = 0;
         self.steering_ai = 0;
         let mut count = 0;
@@ -107,6 +132,7 @@ impl Frame {
                     appearance: None,
                     joints: Vec::new(),
                     held: Vec::new(),
+                    copies: Vec::new(),
                 });
             }
             let out = &mut self.units[count];
@@ -115,9 +141,7 @@ impl Frame {
             if out.appearance.as_ref() != appearance {
                 out.appearance = appearance.cloned();
             }
-            out.joints.clear();
-            out.joints.extend_from_slice(unit.pose().pose.joints());
-            out.held.clone_from(&unit.pose().held_parts);
+            out.set_pose(&unit.pose().pose, &unit.pose().held_parts);
             if unit.spawn().mind.is_some() && unit.is_fighting() && state.arrival.is_none() {
                 self.idle_ai += usize::from(state.last_movement.length_squared() < 0.01);
                 self.steering_ai += usize::from(unit.input().moves);

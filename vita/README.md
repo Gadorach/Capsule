@@ -61,7 +61,7 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Collection | Up / Down to browse, Left / Right or L / R to page, Square to sort, Cross to inspect, tap Select to use as leader |
 | Borg details | Left / Right for pages, right stick to rotate, Cross to pose, Square to reset, Circle to return |
 | Open Force Edit from Story once unlocked | Triangle on the map or briefing |
-| Force Edit | L / R for force, Cross to pick up a copy, D-pad to select a position, Cross to place or Circle to cancel. Triangle switches box / order. |
+| Force Edit | L / R for force, Cross to pick up a copy, Up / Down to move around the wheel, Cross to place or Circle to cancel. Triangle switches box / order. |
 | Front touch in Force Edit | Drag from box to wheel, between wheel positions or back to the box. Drop onto an occupied slot to replace it. Tap a copy then a slot to insert. |
 | Force menu | Flick the right stick down with an empty hand to browse, rename, copy, disband, store or discard |
 | Inspect the selected borg or Data Crystal in Force Edit | Flick the right stick up with an empty hand |
@@ -70,7 +70,8 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Warehouse and Data Crystals | Tap Select to cycle pages, Square to store from the box or retrieve from the warehouse, Cross for item actions |
 | Inventory lists | Up / Down for rows, Left / Right for pages, Start to change columns, Triangle for details |
 | Sort and filter | Flick the right stick down on a list. Pick a sort again to reverse it, or choose Tribe to filter |
-| Rename a force | Start, then Cross to type, Square to erase and Start to accept |
+| Rename a force | Start or tap the name on the wheel |
+| Player and force keyboard | D-pad and Cross or tap a letter. L / R move the caret, Square erases, Triangle changes pages where available, Start accepts and Circle cancels. Tap the name to position the caret. |
 | Save forces and leave | Circle with an empty hand |
 | Select row / change value | D-pad or left stick Up, Down / Left, Right |
 | Toggle single borg / saved forces in Versus, Challenge and Mission Test | Tap Select, then Left / Right on the first row (2000 GF limit) |
@@ -117,6 +118,12 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   the fight loads. The loader prepares the skeletons of reserves without
   decoding their surfaces and displays progress while assembling the squads.
   If memory is low or an asset fails, the opening resumes.
+  Capsule Debug writes the demonstration's frame timings to `demo.vptrace`
+  separately from `battle.vptrace` and `room.vptrace`. `debug.log` records
+  the stage, seed, simulation and display rates and reserve loading times.
+- Battles and previews draw repeated parts such as Death Eye's legs with
+  their own animated joints. When the rules request negative colours during
+  time stop, the whole battle changes colour before the HUD or demo logo.
 - Menu model preparation runs on a worker. Fast paging supersedes queued
   requests, and texture and rigid-buffer uploads are spread over display
   frames. The three most recent previews stay available across menu pages.
@@ -151,6 +158,9 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   Each force has up to 30 slots. Two copies of a borg have independent
   experience. The affordable prefix of the selected force fights, in order.
   The desk previews the cost and ready slots while placing or moving a borg.
+  Its wheel, slot numbers, cost panels, hand and 15-by-7 name keyboard use
+  the disc scenes and regional tables. The player and force name limits
+  follow the edition. Existing longer names stay intact when opened.
   Copy fills the first empty force and keeps the destination's name.
   Disbanding removes the lineup and keeps all its borgs. Storing a borg
   removes that copy from every lineup after confirmation. Discarding a
@@ -630,6 +640,11 @@ pages, idle and victory poses for owned and encountered borgs.
 `CAPSULE_CAPTURE=garage` renders the force menus and inventory lists and
 exercises copying, renaming, disbanding, sorted pickup, warehouse moves
 and crystal discard with an in-memory inventory.
+`CAPSULE_CAPTURE=players` also captures every regional keyboard page.
+`CAPSULE_CAPTURE=parts` samples the tilted desk and both Death Eye models,
+with and without the repeated legs. `CAPSULE_CAPTURE=chrono` charges
+Chrono Samurai's special and compares the same pose with and without
+the negative pass, with the HUD on and off, then checks time resumes.
 `CAPSULE_CAPTURE=full_stock` fills the box and warehouse, declines a
 reward, then opens the full crystal list and makes room for a new part.
 `CAPSULE_CAPTURE=options` checks volume steps and mono output, runs the
