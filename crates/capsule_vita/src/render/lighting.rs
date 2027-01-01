@@ -157,7 +157,7 @@ mod tests {
             .library
             .model(&definition.appearances[&definition.default_colour])?;
         let object = super::super::Object::fighter_data(&model, |i| i as u32 + 1);
-        assert!(object.batches[..object.opaque].iter().all(|b| b.layer == 0));
+        assert!(object.batches[..object.opaque].iter().all(|b| b.layer <= 0));
         for part in [11, 12] {
             let layers: Vec<_> = object.batches[object.opaque..]
                 .iter()
@@ -171,6 +171,41 @@ mod tests {
             );
             assert!(layers[1].vertices.iter().all(|v| v.colour[..3] == [255; 3]));
         }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn normal_knight_shield_keeps_its_textured_back_under_the_depth_mask() -> anyhow::Result<()> {
+        use super::super::{DEPTH_ONLY, Object};
+        use anyhow::Context as _;
+        use capsule_model::material::BlendMode;
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = crate::game::Game::load(
+            crate::paths(disc.into(), "../../content"),
+            std::path::Path::new(&cache),
+        )?;
+        let definition = game.index.borg(&"pl020a".parse()?)?;
+        let shield = definition
+            .parts
+            .values()
+            .find(|p| p.guard.is_some())
+            .context("shield")?
+            .part;
+        let model =
+            crate::game::fighter_model(&game.library, &definition.appearances[&definition.default_colour])?;
+        let object = Object::fighter_data(&model, |i| i as u32 + 1);
+        let layers: Vec<_> = object.batches[..object.opaque]
+            .iter()
+            .filter(|b| b.part == shield)
+            .collect();
+        let mask = layers.last().context("shield mask")?;
+        let mat = &model.materials[model.meshes[mask.mesh].material];
+        assert_eq!(mat.blend, BlendMode::Unseen);
+        assert!(mat.writes_depth && mat.diffuse == Vec3::Y);
+        assert_eq!(mask.layer, DEPTH_ONLY);
+        assert!(layers.iter().any(|b| b.layer == 0 && b.texture != 0));
         Ok(())
     }
 

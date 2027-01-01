@@ -28,6 +28,48 @@ fn label<const N: usize>(text: &str) -> [u8; N] {
     out
 }
 
+#[repr(C)]
+pub(crate) struct Contact {
+    start: u64,
+    tick: u64,
+    response_us: u64,
+    flags: u64,
+    hp_before: f32,
+    hp_after: f32,
+    recoil: f32,
+    point: [f32; 3],
+    fighter: [u8; 8],
+    target: [u8; 8],
+    shot: [u8; 24],
+}
+
+#[cfg(vita_debugger)]
+impl Contact {
+    pub fn measure(
+        (start, tip, health): (u64, glam::Vec3, f32),
+        tick: u64,
+        shot: &capsule_simulation::battle::Projectile,
+        victim: &capsule_simulation::battle::BattleUnit,
+        hit: &capsule_simulation::unit::HitReport,
+    ) -> Self {
+        let response_us = super::micros().saturating_sub(start);
+        let beam = shot.definition().is_some_and(|s| s.beam.is_some());
+        Self {
+            start,
+            tick,
+            response_us,
+            flags: u64::from(hit.is_guarded) | (u64::from(hit.is_shielded) << 1) | (u64::from(beam) << 2),
+            hp_before: health,
+            hp_after: victim.state().health,
+            recoil: tip.distance(shot.position),
+            point: hit.contact.into(),
+            fighter: label(shot.profile().id.as_str()),
+            target: label(victim.profile().id.as_str()),
+            shot: label(shot.name.as_str()),
+        }
+    }
+}
+
 impl Volley {
     pub fn add(&mut self, owner: u32, fighter: &str, shot: &str, behaviour: &str) {
         self.count += 1;
@@ -61,6 +103,7 @@ impl Volley {
 #[cfg(test)]
 #[test]
 fn the_table_keeps_owners_separate_and_counts_overflow() {
+    assert_eq!(std::mem::size_of::<Contact>(), 96);
     assert_eq!(std::mem::size_of::<Volley>(), 544);
     let mut row = Volley::default();
     assert_eq!((row.start, row.tick, row.elapsed), (0, 0, 0));

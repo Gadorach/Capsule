@@ -353,6 +353,46 @@ impl Menu {
             return Ok(false);
         }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("shield") {
+            let mut plan = game.setup(game.defaults(), 42)?;
+            plan.teams[0].commanders[0].squad[0].borg = "pl020a".parse()?;
+            let mut scene = game.deploy(plan, 42, true)?;
+            let mut world = World::spectator(&mut scene, &game.library)?;
+            let mut history = Default::default();
+            let mut frame = Frame::default();
+            for _ in 0..160 {
+                scene.tick(UnitCommand::default())?;
+                frame.capture(&scene, &mut history);
+            }
+            let knight = scene
+                .battle
+                .unit(scene.player().context("Missing Normal Knight")?)
+                .unwrap();
+            frame.focus = knight.target_point();
+            let height = knight.profile().borg.body.height;
+            let shield = knight
+                .profile()
+                .borg
+                .parts
+                .values()
+                .find(|part| part.guard.is_some())
+                .context("Missing shield")?;
+            ensure!(
+                knight.pose().held_parts.contains(&shield.part),
+                "Shield is not held"
+            );
+            world.load_visible(&frame, &game.library)?;
+            for i in 0..12 {
+                let (x, z) = (i as f32 * std::f32::consts::TAU / 12.).sin_cos();
+                frame.eye = frame.focus + Vec3::new(x, 0.13, z) * height * 2.1;
+                ui.begin();
+                world.draw_view(&frame, false);
+                screenshot(ui, &format!("shield-{i}.ppm"))?;
+                ui.finish();
+            }
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("blade") {
             let seed = 1169261812;
             let mut scene = game.deploy(game.demonstration(seed)?, seed, true)?;

@@ -13,8 +13,14 @@ unsafe extern "C" {
     fn capsule_trace_slow(values: *const u64);
     fn capsule_trace_move(values: *const u64, labels: *const u8);
     fn capsule_trace_volley(sample: *const crate::diagnostics::volley::Volley);
+    fn capsule_trace_contact(sample: *const crate::diagnostics::volley::Contact);
+    fn capsule_trace_long_frame(values: *const u64);
     fn capsule_trace_sample(phases: *const u64, ticks: u64, stationary: i32, steering: i32, frozen: i32);
     fn capsule_trace_save(source: i32) -> i32;
+}
+
+pub fn contact(sample: &crate::diagnostics::volley::Contact) {
+    unsafe { capsule_trace_contact(sample) }
 }
 
 /// Sample long individual moves even after the frame capture has ended.
@@ -139,6 +145,39 @@ pub struct Trace {
     source: Source,
 }
 impl Trace {
+    pub fn long_frame(
+        &self,
+        frame: &crate::pipeline::Frame,
+        previous: crate::diagnostics::Simulation,
+        [start, simulated, loaded, drawn, done]: [u64; 5],
+        fx: u64,
+    ) {
+        if done - start < 22_000 {
+            return;
+        }
+        let delta = frame.timing.since(previous);
+        let [prep, ai, movement, resolve, _, _, shots, _, strikes] = delta.phases();
+        let values = [
+            start,
+            frame.timing.ticks,
+            delta.ticks,
+            frame.units.len() as u64,
+            frame.shots as u64,
+            simulated - start,
+            loaded - simulated,
+            drawn - loaded,
+            done - drawn,
+            fx,
+            prep,
+            ai,
+            movement,
+            resolve,
+            shots,
+            strikes,
+        ];
+        unsafe { capsule_trace_long_frame(values.as_ptr()) }
+    }
+
     pub fn slow_frame(&self, values: [u64; 9]) {
         // The C side copies all nine fields synchronously, even after pause.
         unsafe { capsule_trace_slow(values.as_ptr()) }

@@ -747,7 +747,7 @@ impl Match {
         let jobs = crate::diagnostics::Decisions::default();
         #[cfg(vita_debugger)]
         let tick = self.timing.ticks + 1;
-        self.battle.advance_with_projectiles(
+        self.battle.advance_with_contacts(
             commands,
             |phase, _shots| {
                 let now = crate::diagnostics::micros();
@@ -777,6 +777,17 @@ impl Match {
                 #[cfg(vita_debugger)]
                 crate::remote::movement(_start, tick, _id, _unit);
             },
+            #[cfg(vita_debugger)]
+            (
+                |shot, victim| (crate::diagnostics::micros(), shot.position, victim.state().health),
+                |start, shot, victim, hit| {
+                    crate::remote::contact(&crate::diagnostics::volley::Contact::measure(
+                        start, tick, shot, victim, hit,
+                    ));
+                },
+            ),
+            #[cfg(not(vita_debugger))]
+            (|_, _| (), |_, _, _, _| {}),
         )?;
         self.timing.ticks += 1;
         Ok(())
@@ -836,6 +847,88 @@ pub fn stick(x: u8, y: u8) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn g_black_charges_match_scripts_against_normal_knight() -> Result<()> {
+        use capsule_content::definition::battle::Facing;
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        // The same beam reaches the shield from the front and the
+        // unprotected body from behind. Let the disc rules choose the hit.
+        for facing in [180., 0.] {
+            let mut plan = game.setup(game.defaults(), 42)?;
+            for (i, id) in ["pl062a", "pl020a"].into_iter().enumerate() {
+                let c = &mut plan.teams[i].commanders[0];
+                c.squad[0].borg = id.parse()?;
+                c.start.place = Place::At([0., 0., if i == 0 { -300. } else { 300. }]);
+                c.start.facing = Facing::Angle(if i == 0 { 0. } else { facing });
+                c.is_player = true;
+                c.port = Some(i);
+            }
+            let mut reference = game.deploy(plan.clone(), 42, false)?;
+            let mut scene = game.deploy(plan, 42, true)?;
+            let mut blocked = 0;
+            let mut square = false;
+            let mut special = false;
+            for tick in 0..550 {
+                let command = |id: UnitId| UnitCommand {
+                    attack: id.index() == 0 && (120..250).contains(&tick),
+                    special: id.index() == 0 && (320..475).contains(&tick),
+                    ..Default::default()
+                };
+                reference.battle.advance(command)?;
+                let mut shield = false;
+                scene.battle.advance_with_contacts(
+                    command,
+                    |_, _| {},
+                    |_| {},
+                    || (),
+                    |_, _, _| {},
+                    (
+                        |p, u| (p.position, u.state().health),
+                        |(tip, hp), p, u, h| {
+                            if p.name == "charge_ray_16" {
+                                square = true;
+                                assert!(h.strike.pierces);
+                                assert_eq!(tip, p.position);
+                            }
+                            if p.name == "special_charged" {
+                                special = true;
+                                if h.is_shielded {
+                                    shield = true;
+                                    blocked += 1;
+                                    assert!(h.is_guarded);
+                                    assert_eq!(hp, u.state().health);
+                                }
+                            }
+                        },
+                    ),
+                )?;
+                if shield {
+                    assert!(scene.battle.hits().is_empty());
+                }
+                assert_eq!(
+                    reference.battle.digest(),
+                    scene.battle.digest(),
+                    "facing={facing} tick={tick}"
+                );
+                for ((_, a), (_, b)) in reference.battle.units().zip(scene.battle.units()) {
+                    assert_eq!(a.state(), b.state(), "facing={facing} tick={tick}");
+                    for key in ["left_guard", "new_guard"] {
+                        let read = |unit: &capsule_simulation::battle::BattleUnit| {
+                            unit.memory(key).and_then(|v| v.as_float().ok())
+                        };
+                        assert_eq!(read(a), read(b), "{key} at tick {tick}");
+                    }
+                }
+            }
+            assert!(square && special);
+            assert_eq!(blocked > 0, facing == 180.);
+        }
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]

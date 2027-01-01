@@ -854,6 +854,10 @@ Chrono Samurai's special and compares the same pose with and without
 the negative pass, with the HUD on and off, then checks time resumes.
 `CAPSULE_CAPTURE=blade` replays the Dark Knight demonstration and samples
 the coloured blade shells and additive cores during combat.
+`CAPSULE_CAPTURE=shield` circles Normal Knight in twelve steps. Check
+the white cross on the front and the dark plate and fittings on the back.
+Fighter surfaces marked `Unseen` that write depth preserve the colour
+already drawn below them.
 `CAPSULE_CAPTURE=full_stock` fills the box and warehouse, declines a
 reward, then opens the full crystal list and makes room for a new part.
 `CAPSULE_CAPTURE=options` checks volume steps and mono output, runs the
@@ -1030,6 +1034,21 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   groups. Labels are truncated to fit their fields. The snapshot precedes
   new launches joining the list and expired shots being removed. The time
   covers the entire phase, including separation and any preemption.
+  Two other GDB histories continue past the first 20 seconds. Pause before
+  reading them and use `trace_info[0]` to exclude samples from earlier fights.
+  `shot_contacts[(contact_count - 1) % 256]` records a projectile's response
+  to hitting a unit, including blocks omitted from the regular damage list.
+  Flags 1, 2 and 4 indicate a guard, a held shield and a beam, respectively.
+  The sample includes health immediately before and after that hit, how
+  far the shot position moved during resolution, contact point, both
+  fighter IDs and the projectile name. Response time includes applying
+  the hit to both units. Hit search, spark and sound work are outside it.
+  `long_frames[(long_count - 1) % 256]` records battle and demo frames
+  of at least 22 ms. Columns are start time, last tick, ticks covered,
+  units, shots, wait, load, draw, present, effects, prepare, AI, movement,
+  resolve, projectiles and strikes. Times are microseconds, summed over
+  all covered ticks for simulation phases. Effects are part of draw;
+  projectiles and strikes are part of resolve.
   Pause or leave the results to save `ux0:data/capsule/battle.vptrace`. Copy the file
   before starting another match. Open it with the upstream profiler GUI or
   `python3 "$VITADEBUGGER_DIR/profiler/tools/vitaprofiler_trace.py" view battle.vptrace`.

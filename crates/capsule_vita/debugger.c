@@ -237,6 +237,32 @@ void capsule_trace_volley(const struct volley_sample *sample) {
     volley_count = n + 1;
 }
 
+// Keep these two independent rings running after the opening trace fills.
+// The simulation writes contacts, the display writes long frames. Match
+// them by tick (including skipped snapshots) within the current trace_info.
+struct contact_sample {
+    uint64_t start, tick, response_us, flags;
+    float hp_before, hp_after, recoil, point[3];
+    char fighter[8], target[8], shot[24];
+};
+_Static_assert(sizeof(struct contact_sample) == 96, "contact layout");
+static volatile struct contact_sample shot_contacts[256];
+static volatile uint32_t contact_count;
+static volatile uint64_t long_frames[256][16];
+static volatile uint32_t long_count;
+
+void capsule_trace_contact(const struct contact_sample *sample) {
+    uint32_t n = contact_count;
+    shot_contacts[n % 256] = *sample;
+    contact_count = n + 1;
+}
+
+void capsule_trace_long_frame(const uint64_t *values) {
+    uint32_t n = long_count;
+    for (int i = 0; i < 16; ++i) long_frames[n % 256][i] = values[i];
+    long_count = n + 1;
+}
+
 void capsule_trace_start(int source, uint64_t seed) {
     trace_info[0] = 0;
     struct vp_name_dictionary_config cfg = {

@@ -425,9 +425,11 @@ void gauge_pass(int cull, int write_depth, int clear_depth) {
 // The final call restores the UI's blend, alpha test and the next depth clear.
 void effect_pass(int mode) {
     glDepthMask(mode <= 0 ? GL_TRUE : GL_FALSE);
-    if (mode > 0) glDisable(GL_ALPHA_TEST);
+    if (mode > 0 || mode == -2) glDisable(GL_ALPHA_TEST);
     else glEnable(GL_ALPHA_TEST);
-    if (mode == 2) glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    // BlendMode::Unseen: preserve the colour under the depth mask.
+    if (mode == -2) glBlendFunc(GL_ZERO, GL_ONE);
+    else if (mode == 2) glBlendFunc(GL_SRC_ALPHA, GL_ONE);
     else if (mode == 3) glBlendFunc(GL_ONE, GL_ONE);
     else glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }

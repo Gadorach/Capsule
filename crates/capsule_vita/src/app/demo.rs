@@ -252,7 +252,15 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
                 unsafe { crate::render::present() }
                 let done = micros();
                 #[cfg(vita_debugger)]
-                trace.step(0, 0);
+                {
+                    trace.step(0, 0);
+                    trace.long_frame(
+                        &frame,
+                        previous,
+                        [now, simulated, loaded, drawn, done],
+                        world.stats.us,
+                    );
+                }
                 times.finish(now, simulated, loaded, drawn, done);
                 if world.scene_loads() != 0 || done - now >= 100_000 {
                     log.record(format_args!(

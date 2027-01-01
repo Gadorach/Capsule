@@ -10,7 +10,11 @@ const TICKS_AFTER_STRIKE: u32 = 1;
 
 /// What hits what, and what comes of it.
 impl Battle {
-    pub(super) fn strike(&mut self) -> Result<(), BattleError> {
+    pub(super) fn strike<Mark>(
+        &mut self,
+        mark: impl Fn(&Projectile, &super::BattleUnit) -> Mark,
+        mut contact: impl FnMut(Mark, &Projectile, &super::BattleUnit, &HitReport),
+    ) -> Result<(), BattleError> {
         for unit in self.units.iter_mut().filter(|unit| !unit.is_still) {
             unit.go_on_striking();
         }
@@ -35,6 +39,18 @@ impl Battle {
         self.hits.clear();
         let mut gains: BTreeMap<usize, f32> = BTreeMap::new();
         for mut hit in found {
+            let observed = match (hit.source, hit.struck) {
+                (StrikeSource::Projectile(index), Struck::Unit(victim))
+                    if !hit.report.strike.only_touches =>
+                {
+                    Some((
+                        mark(&self.projectiles[index], &self.units[victim.0]),
+                        index,
+                        victim,
+                    ))
+                }
+                _ => None,
+            };
             self.note_strike(&hit);
             let mut report = hit.report.clone();
             match hit.struck {
@@ -81,6 +97,14 @@ impl Battle {
                     self.units[report.attacker.0].give(&self.rules, report.clone())?;
                     self.hits.push(report);
                 }
+            }
+            if let Some((start, index, victim)) = observed {
+                contact(
+                    start,
+                    &self.projectiles[index],
+                    &self.units[victim.0],
+                    &hit.report,
+                );
             }
             self.hear_hit(&hit);
             self.show_hit(&hit)?;

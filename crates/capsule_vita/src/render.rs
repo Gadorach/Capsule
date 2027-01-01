@@ -168,6 +168,10 @@ impl Drop for StaticGeometry {
     }
 }
 
+// A colourless fighter surface still writes depth in the opaque pass.
+// This value is also used by effect_pass in platform.c.
+const DEPTH_ONLY: i32 = -2;
+
 #[derive(Default)]
 struct Batch {
     gpu: Option<StaticGeometry>,
@@ -404,14 +408,16 @@ impl Object {
         // blade surrounds an additive core. Neither may occlude the other.
         for batch in &mut object.batches {
             let mat = &model.materials[model.meshes[batch.mesh].material];
-            if !mat.writes_depth
+            if mat.blend == BlendMode::Unseen {
+                batch.layer = DEPTH_ONLY;
+            } else if !mat.writes_depth
                 && matches!(mat.blend, BlendMode::Alpha | BlendMode::Additive | BlendMode::Sum)
             {
                 batch.layer = i32::from(effects::pass(mat.blend));
             }
         }
-        object.batches.sort_by_key(|b| b.layer != 0);
-        object.opaque = object.batches.partition_point(|b| b.layer == 0);
+        object.batches.sort_by_key(|b| b.layer > 0);
+        object.opaque = object.batches.partition_point(|b| b.layer <= 0);
         object
     }
 
@@ -421,6 +427,9 @@ impl Object {
             let Some(mat) = model.materials.get(mesh.material) else {
                 continue;
             };
+            if kind == lighting::Kind::Fighter && mat.blend == BlendMode::Unseen && !mat.writes_depth {
+                continue;
+            }
             let surface = kind.surface(mat);
             let layer = surface.layer;
             let texture = layer.map_or(0, |l| texture_id(l.texture));
@@ -623,9 +632,15 @@ impl Object {
                 if pass != Some((batch.layer, cull)) {
                     unsafe {
                         effects::effect_pass(batch.layer);
-                        screen::scene_pass(cull, 0);
+                        screen::scene_pass(cull, i32::from(batch.layer == DEPTH_ONLY));
                     }
                     pass = Some((batch.layer, cull));
+                }
+            } else if pass.take().is_some() {
+                // An ordinary opaque mesh can follow a depth mask.
+                unsafe {
+                    effects::effect_pass(-1);
+                    screen::scene_pass(-1, 1);
                 }
             }
             batch.draw();

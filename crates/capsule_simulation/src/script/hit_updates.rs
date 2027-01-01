@@ -174,6 +174,49 @@ fn value(field: &str, s: &UnitScope, borg: &BorgDefinition, rules: &RulesDefinit
         "hit_damage.memory.stagger" => ((strike.stagger * number(s, "hit_scale")?).floor()
             * if h.giver.is_bursting { 2. } else { 1. })
         .into(),
+        // A shield can take a hit every tick of a sustained beam. Keep
+        // guard depletion, hit stop and the guard-break reaction even
+        // though the protected unit loses no health.
+        "on_guard.memory.is_hurt" => (down || u.body.stance == "hurt").into(),
+        "on_guard.memory.is_behind_guard" => (!reads("is_hurt")? || reads("keeps_guard")?).into(),
+        "on_guard.freeze_ticks" => if reads("is_behind_guard")? {
+            u.freeze_ticks.max(INT::from(strike.freeze_ticks))
+        } else {
+            u.freeze_ticks
+        }
+        .into(),
+        "on_guard.memory.guard_ticks" => Dynamic::from_int(if reads("is_behind_guard")? {
+            0
+        } else {
+            counter(s, "guard_ticks")?
+        }),
+        "on_guard.memory.falls" | "on_guard.memory.is_healed" => Dynamic::FALSE,
+        "on_guard.memory.new_guard" => {
+            let left = number(s, "left_guard")?;
+            let keep = !reads("is_behind_guard")?
+                || reads("is_hurt")?
+                    && difference(number(s, "full_poise")?, number(s, "stagger")?) > f32::EPSILON;
+            if keep { left } else { left - number(s, "stagger")? }.into()
+        }
+        "on_guard.memory.reacts" => (reads("is_behind_guard")?
+            && difference(1., number(s, "new_guard")?) > f32::EPSILON
+            && !borg.extra.contains_key("holds_guard"))
+        .into(),
+        "on_guard.memory.left_guard" => {
+            let new = number(s, "new_guard")?;
+            if difference(1., new) > f32::EPSILON {
+                number(s, "full_poise")?
+            } else {
+                new
+            }
+            .into()
+        }
+        "on_guard.memory.keeps_guard" => if reads("reacts")? {
+            body.keeps_guard && !reaction.is_forced
+        } else {
+            reads("keeps_guard")?
+        }
+        .into(),
         "on_hit.freeze_ticks" => if strike.is_unfelt {
             u.freeze_ticks
         } else {

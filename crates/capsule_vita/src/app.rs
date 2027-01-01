@@ -745,7 +745,15 @@ fn display(
             unsafe { crate::render::present() }
             let done = micros();
             #[cfg(vita_debugger)]
-            trace.step(0, 0);
+            {
+                trace.step(0, 0);
+                trace.long_frame(
+                    &scene,
+                    previous,
+                    [now, after_sim, after_load, after_draw, done],
+                    stats_fx.us,
+                );
+            }
             if done - now >= 100_000 {
                 let wait = after_sim - now;
                 let assets = after_load - after_sim;

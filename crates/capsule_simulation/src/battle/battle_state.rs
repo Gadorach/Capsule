@@ -439,10 +439,41 @@ impl Battle {
     pub fn advance_with_projectiles<Mark>(
         &mut self,
         command: impl Fn(UnitId) -> UnitCommand,
+        completed: impl FnMut(BattlePhase, &[Projectile]),
+        decision: impl Fn(bool) + Sync,
+        mark: impl Fn() -> Mark + Sync,
+        moved: impl Fn(Mark, UnitId, &BattleUnit) + Sync,
+    ) -> Result<(), BattleError> {
+        self.advance_with_contacts(
+            command,
+            completed,
+            decision,
+            mark,
+            moved,
+            (|_, _| (), |_, _, _, _| {}),
+        )
+    }
+
+    /// Also observe projectile hits on units, including shield contacts that
+    /// do not go into [`Self::hits`]. The mark is taken after hit search,
+    /// immediately before applying the hit. The shot and victim are observed
+    /// after their response, before any expired projectile can be removed.
+    /// The report describes the contact as found. To measure damage, use
+    /// the victim's health before and after, including on a multi-hit tick.
+    ///
+    /// # Errors
+    /// Fails when a script fails.
+    pub fn advance_with_contacts<Mark, Start>(
+        &mut self,
+        command: impl Fn(UnitId) -> UnitCommand,
         mut completed: impl FnMut(BattlePhase, &[Projectile]),
         decision: impl Fn(bool) + Sync,
         mark: impl Fn() -> Mark + Sync,
         moved: impl Fn(Mark, UnitId, &BattleUnit) + Sync,
+        (begin, contact): (
+            impl Fn(&Projectile, &BattleUnit) -> Start,
+            impl FnMut(Start, &Projectile, &BattleUnit, &HitReport),
+        ),
     ) -> Result<(), BattleError> {
         let is_over = self.outcome.is_some();
         let is_running = self.begin_tick()?;
@@ -488,7 +519,7 @@ impl Battle {
         self.follow_effects();
         self.count_attacks();
         completed(BattlePhase::Stage, &self.projectiles);
-        self.strike()?;
+        self.strike(begin, contact)?;
         self.explode()?;
         completed(BattlePhase::Strikes, &self.projectiles);
         self.follow_bursts(self.is_played && !self.stands_still());
