@@ -16,6 +16,8 @@ const STEEL: Colour = [199, 204, 224, 255];
 pub(in crate::app::menu) struct Board {
     shapes: Pieces,
     tick: u32,
+    #[cfg(all(vita_debugger, feature = "server-test"))]
+    pub(super) server_test: bool,
 }
 
 impl Board {
@@ -27,6 +29,8 @@ impl Board {
         Ok(Self {
             shapes: Pieces::new(shapes, |i| usize::from(i >= 4)),
             tick: 0,
+            #[cfg(all(vita_debugger, feature = "server-test"))]
+            server_test: Path::new(TEST_ADDRESS).is_file(),
         })
     }
 
@@ -119,6 +123,12 @@ impl Board {
             ui.rounded([277., 513., 68., 22.], 5., STEEL);
             ui.centred(311., 514., 18., "SQUARE", INK);
             ui.text(352., 512., 22., "Play against a simulated controller", WHITE);
+        }
+        #[cfg(all(vita_debugger, feature = "server-test"))]
+        if self.server_test {
+            ui.rounded([724., 513., 88., 22.], 5., STEEL);
+            ui.centred(768., 514., 18., "TRIANGLE", INK);
+            ui.text(819., 512., 22., "Server test", WHITE);
         }
     }
 }

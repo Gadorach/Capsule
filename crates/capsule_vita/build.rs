@@ -74,6 +74,10 @@ fn main() {
                 println!("cargo:rerun-if-changed={}", path.display());
             }
             println!("cargo:rerun-if-changed=debugger.c");
+            if std::env::var_os("CARGO_FEATURE_SERVER_TEST").is_some() {
+                println!("cargo:rerun-if-changed=direct.c");
+                build.file("direct.c");
+            }
             println!("cargo:rustc-cfg=vita_debugger");
             println!("cargo:rustc-link-search=native={}", root.display());
             println!("cargo:rustc-link-search=native={}", profiler.display());

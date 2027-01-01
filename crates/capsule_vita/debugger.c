@@ -43,9 +43,9 @@ void capsule_live_log(const char *data, size_t length) {
     uvdb_debugnet_write(UVDB_LOG_INFO, line);
 }
 
-// May be retried while waiting for Wi-Fi. host is a validated private IPv4.
-int capsule_network(const char *host, char *ip, int wait) {
-    if (gdb_started || atomic_load(&logging)) return -1;
+// Owned by Remote for the life of the application. Opening an outgoing
+// game socket must never change the permitted debugger address.
+int capsule_net_init(void) {
     if (!module_up) {
         int rc = sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
         if (rc < 0) return rc;
@@ -57,6 +57,14 @@ int capsule_network(const char *host, char *ip, int wait) {
         if (rc < 0) return rc;
         net_up = 1;
     }
+    return 0;
+}
+
+// May be retried while waiting for Wi-Fi. host is a validated private IPv4.
+int capsule_network(const char *host, char *ip, int wait) {
+    if (gdb_started || atomic_load(&logging)) return -1;
+    int result = capsule_net_init();
+    if (result < 0) return result;
     if (!ctl_up) {
         int rc = sceNetCtlInit();
         if (rc < 0) return rc;

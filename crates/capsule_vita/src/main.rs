@@ -20,6 +20,8 @@ mod remote;
 mod render;
 #[cfg(any(not(target_os = "vita"), vita_debugger, feature = "preview"))]
 mod room;
+#[cfg(all(feature = "server-test", any(vita_debugger, not(target_os = "vita"))))]
+mod server_test;
 #[cfg(any(target_os = "vita", feature = "preview", test))]
 mod visuals;
 use capsule_content::library::ContentPaths;
@@ -77,6 +79,10 @@ fn main() {
 fn main() -> anyhow::Result<()> {
     use capsule_simulation::input::UnitCommand;
     let args: Vec<_> = std::env::args_os().collect();
+    #[cfg(feature = "server-test")]
+    if args.len() == 3 && args[1] == "server-test" {
+        return server_test::host(Path::new(&args[2]));
+    }
     anyhow::ensure!(
         args.len() == 4,
         "Usage: capsule_vita prepare|movies|check|sweep|bench|barrage|room|room_join DISC CACHE"

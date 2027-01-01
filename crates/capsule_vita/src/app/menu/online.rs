@@ -99,6 +99,15 @@ pub(super) fn run(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>, row: &mut u
         if keys & QUIT != 0 {
             return Ok(Action::Quit);
         }
+        #[cfg(all(vita_debugger, feature = "server-test"))]
+        if keys & TRIANGLE != 0 && board.server_test {
+            audio.sound(122);
+            if !check_server(pad, ui, audio) {
+                return Ok(Action::Quit);
+            }
+            repeat = Repeat::default();
+            continue;
+        }
         *row = wrap(
             *row,
             i32::from(keys & DOWN != 0) - i32::from(keys & UP != 0),
@@ -124,6 +133,75 @@ pub(super) fn run(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>, row: &mut u
         if keys & (CROSS | START) != 0 {
             audio.sound(122);
             return Ok(Action::Check(CHECKS[*row].2));
+        }
+    }
+}
+
+#[cfg(all(vita_debugger, feature = "server-test"))]
+const TEST_ADDRESS: &str = "ux0:data/capsule/test-server.txt";
+
+#[cfg(all(vita_debugger, feature = "server-test"))]
+fn check_server(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>) -> bool {
+    use crate::server_test::{Check, Server};
+    let mut check: Option<Check> = None;
+    let mut result = None;
+    let mut last = "";
+    loop {
+        let status = if let Some(status) = result {
+            status
+        } else if let Some(active) = &mut check {
+            match active.step() {
+                Ok(false) => active.status(),
+                Ok(true) => {
+                    result = Some(active.status());
+                    check = None;
+                    audio.sound(124);
+                    continue;
+                }
+                Err(e) => {
+                    checkpoint!("Server test: {e:#}");
+                    result = Some("Could not verify the test server. See debug.log.");
+                    check = None;
+                    audio.sound(125);
+                    continue;
+                }
+            }
+        } else {
+            "Create a temporary account on the local test server?"
+        };
+        if last != status {
+            checkpoint!("Server test: {status}");
+            last = status;
+        }
+        ui.begin();
+        ui.overlay([5, 23, 46, 255]);
+        ui.centred(480., 135., 42., "CAPSULE SERVER TEST", GOLD);
+        ui.centred(480., 231., 30., status, WHITE);
+        let hint = if check.is_some() {
+            "Circle   Cancel"
+        } else if result.is_some() {
+            "Cross or Circle   Back"
+        } else {
+            "Cross   Test connection     Circle   Back"
+        };
+        ui.centred(480., 341., 25., hint, BLUE);
+        ui.finish();
+        pad.read();
+        if pad.pressed & QUIT != 0 {
+            return false;
+        }
+        if pad.pressed & CIRCLE != 0 || result.is_some() && pad.pressed & CROSS != 0 {
+            return true;
+        }
+        if check.is_none() && pad.pressed & CROSS != 0 {
+            match Server::read(Path::new(TEST_ADDRESS)).and_then(Check::start) {
+                Ok(c) => check = Some(c),
+                Err(e) => {
+                    checkpoint!("Server test: {e:#}");
+                    result = Some("Could not start the test. See debug.log.");
+                    audio.sound(125);
+                }
+            }
         }
     }
 }

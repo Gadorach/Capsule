@@ -16,16 +16,18 @@ out="${CARGO_TARGET_DIR:-target}/$target/release"
 title=Capsule
 id=CAPS00001
 package=Capsule.vpk
+features=()
 if [[ -n "${VITADEBUGGER_DIR:-}" ]]; then
   title="Capsule Debug"
   id=CAPSDBG01
   package=Capsule-Debug.vpk
+  features=(--features server-test)
   out="$out/debugger"
   mkdir -p "$out"
 else
   unset VITADEBUGGER_DIR
 fi
-cargo build --locked --release -Zbuild-std=std,panic_abort --target "$target" -p capsule_vita \
+cargo build --locked --release -Zbuild-std=std,panic_abort --target "$target" -p capsule_vita "${features[@]}" \
   --config 'profile.release.package.capsule_vita.debug=1'
 elf="${CARGO_TARGET_DIR:-target}/$target/release/capsule_vita.elf"
 if [[ "${CAPSULE_PASSIVE_CLOCKS:-0}" == 1 ]]; then

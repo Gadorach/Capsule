@@ -513,8 +513,8 @@ to app registration.
 ## Offline room check
 
 The globe, title settings and lettering are embedded in the executable.
-Online shows the offline page because Vita has no authenticated connection to
-desktop Capsule yet. In Capsule Debug, use Up / Down and Cross, or tap a row,
+Online shows the offline page until a multiplayer session is available.
+In Capsule Debug, use Up / Down and Cross, or tap a row,
 to run a scripted NEO G RED versus G BLACK match. Host view shows the
 first camera, Guest view the second, and Join in progress follows a spectator.
 Completing or cancelling returns to the same row. The Versus shortcuts still
@@ -575,6 +575,37 @@ the renderer has prepared the graphics. `CAPSULE_CAPTURE=room_cancel` and
 `CAPSULE_CAPTURE=online` navigates from Story through the globe, runs all
 three checks, plays each seat, cancels a late join and verifies that the
 player and selection survive the return. It requires in-memory saves.
+
+## Local Capsule server test
+
+Capsule Debug has an opt-in connectivity test separate from the scripted
+rooms above. It uses the desktop server's `capsule-server/2` and `capsule/7`
+protocols. It checks the server's public key, creates a temporary test
+account, requests the ranking, opens a private party and checks that the
+server assigned the expected player. It disconnects after the check. No
+player file, game image, friend list or password is sent.
+
+1. Run `cargo run --release --locked -p capsule_server --example loopback`
+   on the same computer as the emulator. This starts the Capsule account
+   and party services on IPv4 loopback with a fresh key and database.
+   Press Enter to stop, or let it stop after three minutes. Its accounts
+   are deleted on shutdown.
+2. Copy the printed line (`127.0.0.1:PORT PUBLIC_KEY`) to
+   `ux0:data/capsule/test-server.txt` in the **isolated emulator profile**.
+   Use the address as seen by the client. WSL and Windows can have separate
+   loopback interfaces. Only loopback and private IPv4 addresses are accepted.
+   The second field is the server's 64-digit hexadecimal public key. Never
+   copy a private key to this file.
+3. Open Online, press Triangle, and confirm with Cross. Circle cancels.
+   The test only appears when the file exists. Use disposable servers only:
+   every confirmed run registers a new identity and discards its credentials.
+   The host preview can run the same check with
+   `capsule_vita server-test PATH_TO_TEST_SERVER_TXT`.
+
+The client uses `noq-proto` with rustls and the same pinned Ed25519 raw
+public keys as Iroh. The Vita supplies its own nonblocking UDP socket.
+There is no directory lookup, relay discovery or persistent login in this
+test. `debug-pc.txt` and the debugger's access controls are independent.
 
 ## Host verification
 
@@ -661,7 +692,8 @@ the active fighter for the selected borg.
 The late viewer currently accepts only the diagnostic duel without gifts
 or prizes. `capsule_network`'s `peer-messages` feature includes the desktop
 party and message types without Iroh, account signing or socket access.
-It does not authenticate peers. The Vita executable still needs a multiplayer lobby, transport,
+It does not authenticate peers. The `direct` feature adds authenticated
+QUIC to known addresses. The Vita executable still needs a multiplayer lobby,
 room transitions, choices from remote saves and multiplayer results.
 Live desktop crossplay is unavailable.
 
