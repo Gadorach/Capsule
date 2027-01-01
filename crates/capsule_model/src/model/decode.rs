@@ -42,7 +42,7 @@ impl<'a> ModelDecoder<'a> {
         Self::decode(archive, |_| true, true)
     }
 
-    fn decode(
+    pub(super) fn decode(
         archive: &'a Archive<'a>,
         includes: impl Fn(usize) -> bool,
         share: bool,

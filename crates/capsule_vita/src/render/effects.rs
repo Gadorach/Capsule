@@ -503,20 +503,38 @@ impl Effects {
             art.idle = None;
             art.prepare_fighter();
         }
-        let reserves = std::mem::take(&mut scene.reserve_models);
+        Ok(effects)
+    }
+
+    pub(super) fn preload(
+        &mut self,
+        lib: &ContentLibrary,
+        reserves: Vec<crate::game::ReserveModel>,
+        mut running: impl FnMut() -> bool,
+    ) -> anyhow::Result<()> {
         if !reserves.is_empty() {
             let mut bytes = 0;
             let mut count = 0;
+            let mut reused = 0;
+            let scheduled = reserves.len();
             #[cfg(vita_debugger)]
             let (mut decode_us, mut upload_us) = (0, 0);
-            for key in reserves.iter().take(16) {
+            for crate::game::ReserveModel { key, archive } in reserves {
+                if !running() {
+                    break;
+                }
                 #[cfg(target_os = "vita")]
                 if crate::diagnostics::heap_mb() < 64 {
                     break;
                 }
                 #[cfg(vita_debugger)]
                 let start = crate::diagnostics::micros();
-                let file = crate::game::fighter_scene(lib, key)?;
+                let file = if let Some(data) = archive {
+                    reused += 1;
+                    SceneFile::archive_shared_images(&data)?
+                } else {
+                    crate::game::fighter_scene(lib, &key)?
+                };
                 #[cfg(vita_debugger)]
                 let decoded = crate::diagnostics::micros();
                 #[cfg(vita_debugger)]
@@ -535,7 +553,7 @@ impl Effects {
                 let mut art = Art::new(file);
                 art.idle = None;
                 art.prepare_fighter();
-                effects.scenes.insert(key.clone(), art);
+                self.scenes.insert(key, art);
                 #[cfg(vita_debugger)]
                 {
                     upload_us += crate::diagnostics::micros() - decoded;
@@ -544,8 +562,7 @@ impl Effects {
                 count += 1;
             }
             checkpoint!(
-                "Reserve GPU uploads: {count}/{} ({} KiB)",
-                reserves.len(),
+                "Reserve GPU uploads: {count}/{scheduled} ({} KiB), reused {reused} archives",
                 bytes / 1024
             );
             #[cfg(vita_debugger)]
@@ -554,7 +571,7 @@ impl Effects {
                 unsafe { graphics_free() } / 1024
             );
         }
-        Ok(effects)
+        Ok(())
     }
 
     fn load(&mut self, lib: &ContentLibrary, key: &AssetReference) -> anyhow::Result<()> {

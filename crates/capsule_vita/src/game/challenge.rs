@@ -281,7 +281,7 @@ mod tests {
                     let fighter = scene.battle.unit(*unit).context("Missing replacement")?;
                     let key = appearance(fighter).context("Missing appearance")?;
                     assert!(
-                        scene.models.contains_key(key) || scene.reserve_models.contains(key),
+                        scene.models.contains_key(key) || scene.reserve_models.iter().any(|r| &r.key == key),
                         "Unscheduled replacement at {tick}: {key:?}"
                     );
                     arrivals += 1;

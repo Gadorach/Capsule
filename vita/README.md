@@ -117,8 +117,10 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   tables, observes the shared rare-borg limit and uses desktop Capsule's
   roving camera. The VS introduction counts toward the demonstration time.
   It has no player HUD, rewards or save effects. The room is released before
-  the fight loads. The loader prepares the skeletons of reserves without
-  decoding their surfaces and displays progress while assembling the squads.
+  the fight loads. The loader prepares reserve skeletons first, then uploads
+  up to four replacements per commander while memory allows. It keeps at
+  most 2 MiB of unpacked model files between these steps and checks for
+  Start between uploads. Sound loading follows the graphics upload.
   If memory is low or an asset fails, the opening resumes.
   Capsule Debug writes the demonstration's frame timings to `demo.vptrace`
   separately from `battle.vptrace` and `room.vptrace`. `debug.log` records
@@ -274,9 +276,15 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   times. Battle and menu rendering share one upload per set of identical
   CMPR data and dimensions within each model. Edited and repainted assets
   retain their original image indices. The disc and v3 cache stay unchanged.
+  Stages and props decode the selected pieces, including obstacle bases,
+  and share images while keeping separate texture wrapping and alpha masks.
+  On stock stages the same model supplies the root joints for hittable
+  decorations. Floor, wall and ceiling collision still use the disc meshes.
   Challenge prepares reserves in squad order before the VS screen, one
-  from each commander in turn. A limit of 16 additional appearances and
-  40 MiB of reserve textures applies. The loader also checks heap and
+  from each commander in turn. Up to 4 MiB of unpacked fighter archives
+  can pass directly from skeleton loading to the graphics thread.
+  The limits are 16 additional appearances and 40 MiB of reserve textures.
+  The loader also checks heap and
   graphics memory; an unprepared fighter still loads on arrival.
 - Shots use disc models, scene pieces,
   beams, links and trails. The renderer groups repeated pieces by texture and
@@ -353,12 +361,20 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   expressions are checked individually. Unchanged
   stages reuse their existing copies until a script or transition replaces
   them. Different expressions and unsupported cases use the original scripts.
+  Actions share a table of transitions indexed by the current stance.
+  Automatic endings run separately. Stock rules can reject an unavailable
+  command before looking up the next action; ties still favour the action's
+  own transitions. Floating bodies and weapon attachments without turn
+  tables also have native updates when their routines match the originals.
   The AI still makes a decision every eligible tick. When the fighter mind
   and its helpers match the stock scripts, each AI unit copies only the
   decision timer rows for its commander and skill. Opening fighters prepare
   their private timer and attack data while the battle loads. Their first
   decision still reads the live position, facing and targets. Later arrivals
   and form changes use the full start function.
+  While a fighter keeps a valid lock and its target timer is still running,
+  Rust updates its view and timers. Target selection, wake-up, siege orders,
+  partner requests, weapon choices and random draws remain scripted.
   The executable requests a 192 MiB newlib heap, a 4 MiB game stack and a
   3 MiB stack per simulation worker.
   The loading screen primes the textured and untextured effect shaders.

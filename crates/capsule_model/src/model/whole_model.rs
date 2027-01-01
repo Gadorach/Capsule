@@ -53,6 +53,16 @@ impl Model {
         ModelDecoder::shared_images(&Archive::whole(content)?)?.finish()
     }
 
+    /// A read-only model with local texture numbers and only the requested
+    /// surfaces. Joint and piece numbering is unchanged for collisions.
+    ///
+    /// # Errors
+    /// Fails when the archive or a selected surface cannot be decoded.
+    pub fn archive_surfaces(content: &[u8], pieces: &[usize]) -> Result<Self, DecodeError> {
+        let archive = Archive::whole(content)?;
+        ModelDecoder::decode(&archive, |i| pieces.contains(&i), true)?.finish()
+    }
+
     /// Memory its surfaces and its images take, in bytes, the rest being small beside them.
     #[must_use]
     pub fn byte_count(&self) -> usize {

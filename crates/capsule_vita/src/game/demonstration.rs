@@ -173,14 +173,41 @@ mod tests {
         let mut repeated = false;
         for seed in [476594483, 660985806, 828088058, 999239165, 1169261812, 1335461214] {
             let plan = game.demonstration(seed)?;
+            let mut reference = game.deploy_while(plan.clone(), seed, false, Some(&progress), || true)?;
             let mut scene = game.deploy_while(plan, seed, true, Some(&progress), || true)?;
+            assert!(scene.reserve_models.len() <= 16);
+            let cached = scene
+                .reserve_models
+                .iter()
+                .filter_map(|m| m.archive.as_ref())
+                .map(Vec::len)
+                .sum::<usize>();
+            assert!(cached > 0 && cached <= 2 << 20);
+            Audience::start(&mut reference, seed, 3436, 60)?;
             Audience::start(&mut scene, seed, 3436, 60)?;
             let mut first = BTreeSet::new();
-            for _ in 0..3496 {
+            let mut cold = BTreeSet::new();
+            for tick in 1..=3496 {
+                reference.tick(UnitCommand::default())?;
                 scene.tick(UnitCommand::default())?;
                 frame.capture(&scene, &mut history);
+                if tick % 120 == 0 || tick == 3496 || frame.arrivals != 0 {
+                    assert_eq!(
+                        reference.battle.digest(),
+                        scene.battle.digest(),
+                        "Demo {seed} tick {tick}"
+                    );
+                    assert_eq!(reference.camera.eye, scene.camera.eye);
+                    assert_eq!(reference.camera.focus, scene.camera.focus);
+                }
                 let units = scene.battle.units().filter(|(_, u)| !u.state().is_gone);
                 for ((_, unit), fighter) in units.zip(&frame.units) {
+                    if let Some(key) = &fighter.appearance
+                        && !scene.models.contains_key(key)
+                        && !scene.reserve_models.iter().any(|r| &r.key == key)
+                    {
+                        cold.insert(unit.profile().id.clone());
+                    }
                     let copies = unit.pose().pose.copies();
                     assert_eq!(copies, fighter.copies);
                     if !copies.is_empty() {
@@ -189,7 +216,7 @@ mod tests {
                     }
                 }
             }
-            eprintln!("Demo {seed}: {} copies {first:?}", scene.timing);
+            eprintln!("Demo {seed}: {} copies {first:?} cold {cold:?}", scene.timing);
         }
         assert!(repeated);
         Ok(())

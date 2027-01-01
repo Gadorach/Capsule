@@ -76,6 +76,13 @@ pub struct Selection {
     pub challenge: Option<(usize, usize)>,
 }
 
+pub struct ReserveModel {
+    pub key: AssetReference,
+    // Borrow the unpacked archive from rig loading until the graphics
+    // thread can upload it. Only stock, unedited fighter files qualify.
+    pub archive: Option<Vec<u8>>,
+}
+
 pub struct Match {
     // Room seats keep ownership even after their camera starts watching
     // another unit. Ordinary battles discover the sole player each tick.
@@ -101,7 +108,7 @@ pub struct Match {
     pub music: Option<u32>,
     pub battle: Battle,
     pub models: BTreeMap<AssetReference, SceneFile>,
-    pub reserve_models: Vec<AssetReference>,
+    pub reserve_models: Vec<ReserveModel>,
     pub props: BTreeMap<AssetReference, Model>,
     pub stage: Model,
     #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -266,17 +273,27 @@ impl Game {
             }
             Arc::new(rules)
         };
-        let arena = Arena::load(&lib.assets, stage, rules.definition().into())?;
+        let mut scenery = None;
+        if stage.decor.iter().any(|d| !d.strikable.is_empty()) && stock_model(lib, &stage.model)? {
+            scenery = Some(terrain_model(lib, &stage.model, &stage.pieces)?);
+        }
+        let arena = Arena::load_with_model(&lib.assets, stage, rules.definition().into(), scenery.as_ref())?;
         let mut battle = Battle::new(rules, arena);
         let mut props = BTreeMap::new();
         if let Some(list) = plan.obstacles {
             let obstacles = Obstacle::of_list(lib, &plan.stage, list)?;
+            let mut pieces: BTreeMap<_, Vec<usize>> = BTreeMap::new();
             for obstacle in &obstacles {
+                let def = obstacle.definition();
+                let parts = pieces.entry(&def.scene).or_default();
+                parts.push(def.piece);
+                parts.extend(def.base);
+            }
+            for (scene, mut selected) in pieces {
                 ensure!(running(), "Battle load cancelled");
-                let scene = &obstacle.definition().scene;
-                if !props.contains_key(scene) {
-                    props.insert(scene.clone(), lib.model::<Model>(scene)?);
-                }
+                selected.sort_unstable();
+                selected.dedup();
+                props.insert(scene.clone(), terrain_model(lib, scene, &selected)?);
             }
             battle.place_obstacles(obstacles);
             if let Some(turns) = &stage.obstacle_turns {
@@ -292,14 +309,25 @@ impl Game {
             .collect();
         // Challenge has three CPU squads. Upload their reserves one at a
         // time after transferring the opening roster to graphics memory.
-        let squads = demo_progress.is_none()
-            && plan.mission.is_none()
+        let squads = plan.mission.is_none()
             && plan
                 .teams
                 .iter()
                 .filter(|team| team.commanders.len() >= 2)
                 .count()
                 >= 2;
+        let demo = demo_progress.is_some();
+        // The rig and the appearance live in the same PZZ member. Cache
+        // its bytes, not the expanded textures, for the first replacements.
+        let mut archives = BTreeMap::new();
+        let mut archive_budget = if demo { 2 << 20 } else { 4 << 20 };
+        let upcoming: BTreeSet<_> = plan
+            .teams
+            .iter()
+            .flat_map(|team| &team.commanders)
+            .flat_map(|c| c.squad.iter().skip(1).take(if demo { 4 } else { 16 }))
+            .map(|member| &member.borg)
+            .collect();
         // Decoding a default appearance already pays for the mesh and texture
         // data to get its skeleton. Keep a bounded set for the first waves.
         let mut prepared: BTreeMap<AssetReference, SceneFile> = BTreeMap::new();
@@ -355,15 +383,22 @@ impl Game {
                 }
                 let skeleton = if let Some(scene) = prepared.get(asset) {
                     scene.model.skeleton.clone()
-                } else if (demo_progress.is_some() || squads)
-                    && !opening.contains(form)
-                    && lib.assets.edits(asset)?.is_empty()
-                {
+                } else if (demo || squads) && !opening.contains(form) && lib.assets.edits(asset)?.is_empty() {
                     // Decode only the rig for reserves and forms.
-                    SceneFile::archive_pieces(&lib.assets.read(asset)?, &BTreeSet::new())
+                    let data = lib.assets.read(asset)?;
+                    let skeleton = SceneFile::archive_pieces(&data, &BTreeSet::new())
                         .with_context(|| format!("Reserve skeleton {form}"))?
                         .model
-                        .skeleton
+                        .skeleton;
+                    if upcoming.contains(form)
+                        && data.len() <= archive_budget
+                        && room_to_prepare()
+                        && stock_fighter(lib, asset)?
+                    {
+                        archive_budget -= data.len();
+                        archives.insert(asset.clone(), data);
+                    }
+                    skeleton
                 } else if form == id && prepared.len() < 6 && room_to_prepare() {
                     let scene = fighter_scene(lib, asset)?;
                     let skeleton = scene.model.skeleton.clone();
@@ -383,6 +418,7 @@ impl Game {
         }
         drop(animations);
         drop(opening);
+        drop(upcoming);
         drop(waves);
         ensure!(running(), "Battle load cancelled");
         check_memory()?;
@@ -404,17 +440,23 @@ impl Game {
         if native && room_to_prepare() {
             let ready = battle.prepare_wave_units(6);
             checkpoint!("Prepared private script values for {ready} wave arrivals");
-            if squads {
+            if squads && !demo {
                 let count = battle.prepare_reserves(12);
                 checkpoint!("Prepared private script values for {count} replacements");
             }
             let minds = battle.prepare_opening_minds();
             checkpoint!("Prepared {minds} opening AI minds");
         }
-        let mut scene: Model = lib.model(&stage.model)?;
-        scene
-            .meshes
-            .retain(|mesh| stage.pieces.is_empty() || stage.pieces.contains(&mesh.part));
+        let scene = match scenery {
+            Some(scene) => scene,
+            None => terrain_model(lib, &stage.model, &stage.pieces)?,
+        };
+        checkpoint!(
+            "Stage graphics: {} meshes, {} KiB, {} prop archives",
+            scene.meshes.len(),
+            scene.byte_count() / 1024,
+            props.len()
+        );
         let mut game = Match {
             local_player: None,
             #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -453,15 +495,26 @@ impl Game {
         };
         game.load_fighters(lib)?;
         if squads {
-            for spawn in game.battle.reserves_in_order() {
+            for spawn in game
+                .battle
+                .reserves_in_order()
+                .take(if demo { 16 } else { usize::MAX })
+            {
                 if let Some(asset) = spawn_appearance(spawn)
                     && !game.models.contains_key(asset)
-                    && !game.reserve_models.contains(asset)
+                    && !game.reserve_models.iter().any(|model| &model.key == asset)
                 {
-                    game.reserve_models.push(asset.clone());
+                    game.reserve_models.push(ReserveModel {
+                        key: asset.clone(),
+                        archive: archives.remove(asset),
+                    });
+                    if game.reserve_models.len() == 16 {
+                        break;
+                    }
                 }
             }
         }
+        drop(archives);
         // Give the actual opening roster priority. Spend only the remaining
         // six-appearance / 8 MiB texture budget on optional wave variants.
         if !wave_models.is_empty() {
@@ -531,13 +584,31 @@ pub fn check_memory() -> Result<()> {
 // original texture indices whenever edits or replacements can address them.
 fn stock_fighter(lib: &ContentLibrary, asset: &AssetReference) -> Result<bool> {
     let name = asset.file.as_str();
-    Ok(asset.entry.is_some()
-        && name.starts_with("pl")
-        && name.ends_with(".pzz")
-        && asset.dye.is_none()
+    Ok(asset.entry.is_some() && name.starts_with("pl") && name.ends_with(".pzz") && stock_model(lib, asset)?)
+}
+
+fn stock_model(lib: &ContentLibrary, asset: &AssetReference) -> Result<bool> {
+    Ok(asset.dye.is_none()
         && lib.assets.is_only_on_disc(&asset.file)
         && lib.assets.edits(asset)?.is_empty()
         && !lib.repaints.values().any(|r| r.scene.is_file_of(asset)))
+}
+
+fn terrain_model(lib: &ContentLibrary, asset: &AssetReference, selected: &[usize]) -> Result<Model> {
+    if stock_model(lib, asset)? {
+        let data = lib.assets.read(asset)?;
+        return if selected.is_empty() {
+            Model::archive_shared_images(&data)
+        } else {
+            Model::archive_surfaces(&data, selected)
+        }
+        .with_context(|| format!("Loading scenery {asset}"));
+    }
+    let mut model = lib.model::<Model>(asset)?;
+    model
+        .meshes
+        .retain(|m| selected.is_empty() || selected.contains(&m.part));
+    Ok(model)
 }
 
 pub fn fighter_scene(lib: &ContentLibrary, asset: &AssetReference) -> Result<SceneFile> {
@@ -722,6 +793,68 @@ pub fn stick(x: u8, y: u8) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn terrain_keeps_visible_surfaces_and_collision() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let lib = &game.library;
+        let mut props = BTreeMap::<_, BTreeSet<usize>>::new();
+        let mut totals = [0u64; 4];
+        let mut verify = |key: &AssetReference, pieces: &[usize]| -> Result<Model> {
+            let mut old = lib.model::<Model>(key)?;
+            let new = terrain_model(lib, key, pieces)?;
+            let size = |model: &Model| model.textures.iter().map(|t| t.pixels.len() as u64).sum::<u64>();
+            totals[0] += old.byte_count() as u64;
+            totals[1] += new.byte_count() as u64;
+            totals[2] += size(&old);
+            totals[3] += size(&new);
+            old.meshes
+                .retain(|m| pieces.is_empty() || pieces.contains(&m.part));
+            assert!(old.skeleton == new.skeleton, "{key} joint numbering");
+            assert_eq!(old.meshes.len(), new.meshes.len(), "{key}");
+            for (a, b) in old.meshes.iter_mut().zip(&new.meshes) {
+                let mut left = old.materials[a.material].clone();
+                let right = &new.materials[b.material];
+                a.material = b.material;
+                assert!(a == b, "{key} geometry");
+                for (x, y) in left.layers.iter_mut().zip(&right.layers) {
+                    assert!(old.textures[x.texture] == new.textures[y.texture], "{key} pixels");
+                    x.texture = y.texture;
+                }
+                assert!(&left == right, "{key} material");
+            }
+            Ok(new)
+        };
+        let mut decorated = 0;
+        for stage in lib.stages.values() {
+            let model = verify(&stage.model, &stage.pieces)?;
+            if stage.decor.iter().any(|d| !d.strikable.is_empty()) {
+                let margins = game.rules.definition().into();
+                let old = Arena::load(&lib.assets, stage, margins)?;
+                let new = Arena::load_with_model(&lib.assets, stage, margins, Some(&model))?;
+                assert_eq!(old, new, "{}", stage.model);
+                decorated += 1;
+            }
+            for placed in stage.obstacles.iter().flatten() {
+                let def = &lib.obstacles[&placed.obstacle];
+                let selected = props.entry(&def.scene).or_default();
+                selected.insert(def.piece);
+                selected.extend(def.base);
+            }
+        }
+        for (key, selected) in &props {
+            verify(key, &selected.iter().copied().collect::<Vec<_>>())?;
+        }
+        eprintln!(
+            "{} stages, {decorated} with strikable decor, {} prop archives; model and texture bytes before/after {totals:?}",
+            lib.stages.len(),
+            props.len()
+        );
+        Ok(())
+    }
 
     #[cfg(feature = "preview")]
     #[test]

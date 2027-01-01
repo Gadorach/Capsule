@@ -127,7 +127,9 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
         // time as both soundtracks pushed real draws under the 32 MiB guard.
         checkpoint!("Demo: preparing graphics");
         crate::game::check_memory().context("Before demo graphics")?;
-        let world = World::spectator(&mut scene, lib).context("Demo graphics")?;
+        let mut world = World::spectator(&mut scene, lib).context("Demo graphics")?;
+        world.preload_squads(&mut scene, lib, &mut loading)?;
+        ensure!(!cancelled.load(Ordering::Relaxed), "Demo cancelled");
         checkpoint!("Demo: preparing sound after upload");
         crate::game::check_memory().context("Before demo sound")?;
         let audio = std::thread::Builder::new()
@@ -240,6 +242,7 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
                 if capturing()
                     && let Some(n) = shots.next_if(|&n| n <= tick)
                 {
+                    checkpoint!("Demo: capture {n} at tick {tick}");
                     screenshot(ui, &format!("demo-{n}.ppm"))?;
                 }
                 ui.flush();

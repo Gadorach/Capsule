@@ -4,7 +4,9 @@ use std::sync::Arc;
 use capsule_content::asset::{AssetReference, AssetSource};
 use capsule_content::definition::{StageDefinition, StageReturns};
 use capsule_model::collision::{CollisionMesh, CollisionTriangle};
+use capsule_model::model::Model;
 use capsule_model::scene::SceneFile;
+use capsule_model::skeleton::Joint;
 use glam::{Vec2, Vec3, Vec3Swizzles};
 
 use super::{
@@ -53,11 +55,39 @@ impl Arena {
         stage: &StageDefinition,
         margins: ArenaMargins,
     ) -> Result<Self, ArenaError> {
+        Self::load_with_model(assets, stage, margins, None)
+    }
+
+    /// Reuse the unedited rendering model's root joints for destructible
+    /// decor. Floor, wall and ceiling collision still use the disc meshes.
+    ///
+    /// # Errors
+    /// Fails if a required collision asset is missing or damaged.
+    pub fn load_with_model(
+        assets: &AssetSource,
+        stage: &StageDefinition,
+        margins: ArenaMargins,
+        model: Option<&Model>,
+    ) -> Result<Self, ArenaError> {
         let load = |asset: &AssetReference| assets.decode(asset);
         let load_optional =
             |asset: &Option<AssetReference>| asset.as_ref().map_or(Ok(CollisionMesh::default()), load);
         let has_strikable_decor = stage.decor.iter().any(|decor| !decor.strikable.is_empty());
-        let decor = if has_strikable_decor {
+        let decor = if let Some(model) = model {
+            stage
+                .decor
+                .iter()
+                .filter(|d| !d.strikable.is_empty())
+                .filter_map(|d| {
+                    let root = model
+                        .skeleton
+                        .joints
+                        .iter()
+                        .find(|j| j.part == d.piece && j.parent.is_none())?;
+                    StandingDecor::at(d, Joint::transform(root.translation, root.rotation, root.scale))
+                })
+                .collect()
+        } else if has_strikable_decor {
             let model: SceneFile = assets.decode(&stage.model)?;
             let decor = stage.decor.iter();
             decor

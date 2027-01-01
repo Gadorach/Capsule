@@ -260,17 +260,32 @@ struct Object {
 
 impl Object {
     fn new(model: &mut Model) -> Self {
-        let mut textures: Vec<_> = model
-            .textures
-            .iter()
-            .map(|t| Texture::new(t.width, t.height, &t.pixels))
-            .collect();
-        let mut object = Self::assemble(
-            model,
-            |i| textures.get(i).map_or(0, |t| t.0),
-            lighting::Kind::Scenery,
-        );
-        let mut masks = BTreeMap::new();
+        let mut object = Self::assemble(model, |_| 0, lighting::Kind::Scenery);
+        // Wrapping belongs to the GL texture. Shared image data can have
+        // independent samplers on different stage surfaces or alpha masks.
+        let mut textures = BTreeMap::new();
+        let mut upload = |index: usize, wrap: [TextureWrap; 2], mask: bool| {
+            let tex = model.textures.get(index)?;
+            let [u, v] = wrap.map(|mode| match mode {
+                TextureWrap::Repeat => 0,
+                TextureWrap::Clamp => 1,
+                TextureWrap::Mirror => 2,
+            });
+            let texture = textures.entry((index, u, v, mask)).or_insert_with(|| {
+                let texture = if mask {
+                    let mut pixels = tex.pixels.clone();
+                    for pixel in pixels.chunks_exact_mut(4) {
+                        pixel[..3].fill(255);
+                    }
+                    Texture::new(tex.width, tex.height, &pixels)
+                } else {
+                    Texture::new(tex.width, tex.height, &tex.pixels)
+                };
+                unsafe { terrain_wrap(texture.0, u, v) }
+                texture
+            });
+            Some(texture.0)
+        };
         for batch in &mut object.batches {
             let mat = &model.materials[model.meshes[batch.mesh].material];
             if mat.turn == DrawTurn::Last && !mat.writes_depth {
@@ -285,13 +300,7 @@ impl Object {
                 .iter()
                 .filter(|l| l.coordinates == TextureCoordinates::Surface);
             let Some(colour) = layers.next() else { continue };
-            let mode = |wrap| match wrap {
-                TextureWrap::Repeat => 0,
-                TextureWrap::Clamp => 1,
-                TextureWrap::Mirror => 2,
-            };
-            let [u, v] = colour.wrap.map(mode);
-            unsafe { terrain_wrap(batch.texture, u, v) }
+            batch.texture = upload(colour.texture, colour.wrap, false).unwrap_or(0);
             let Some(mask) = layers.find(|l| {
                 l.colour == ColourCombine::Keep && l.alpha == AlphaCombine::Blend && l.amount == 1.
             }) else {
@@ -301,22 +310,9 @@ impl Object {
             if !uv.is_finite() {
                 continue;
             }
-            let Some(tex) = model.textures.get(mask.texture) else {
+            let Some(id) = upload(mask.texture, mask.wrap, true) else {
                 continue;
             };
-            let id = masks
-                .entry(mask.texture)
-                .or_insert_with(|| {
-                    let mut pixels = tex.pixels.clone();
-                    for pixel in pixels.chunks_exact_mut(4) {
-                        pixel[..3].fill(255);
-                    }
-                    let alpha = Texture::new(tex.width, tex.height, &pixels);
-                    let [u, v] = mask.wrap.map(mode);
-                    unsafe { terrain_wrap(alpha.0, u, v) }
-                    alpha
-                })
-                .0;
             let [x, y, t] = [uv.matrix2.x_axis, uv.matrix2.y_axis, uv.translation];
             let matrix = Mat4::from_cols(
                 x.extend(0.).extend(0.),
@@ -327,8 +323,7 @@ impl Object {
             batch.mask = Some(Box::new((id, matrix)));
         }
         model.textures.clear();
-        textures.extend(masks.into_values());
-        object._textures = textures;
+        object._textures = textures.into_values().collect();
         object
     }
 
@@ -614,8 +609,18 @@ impl World {
     }
     pub fn new(scene: &mut Match, lib: &ContentLibrary) -> anyhow::Result<Self> {
         let mut world = Self::spectator(scene, lib)?;
+        world.preload_squads(scene, lib, || true)?;
         world.hud = Some(hud::Hud::load(lib)?);
         Ok(world)
+    }
+    pub fn preload_squads(
+        &mut self,
+        scene: &mut Match,
+        lib: &ContentLibrary,
+        running: impl FnMut() -> bool,
+    ) -> anyhow::Result<()> {
+        self.effects
+            .preload(lib, std::mem::take(&mut scene.reserve_models), running)
     }
     pub fn reserve_icons(scene: &Match) -> std::collections::BTreeSet<usize> {
         let Some(id) = scene.player().filter(|&id| scene.battle.chosen(id).is_some()) else {
