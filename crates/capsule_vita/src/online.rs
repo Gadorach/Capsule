@@ -16,8 +16,8 @@ use glam::Vec2;
 #[cfg(feature = "preview")]
 mod forces;
 
-// The Vita has no screen runtime. Keep the room's named save parts as JSON
-// in this local test; never read an actual player's saved Story.
+// Keep the room's named save parts as JSON in this codec test; never read
+// an actual player's saved Story.
 type Offer = capsule_network::room::RoomOffer<
     capsule_content::library::VoiceLengths,
     std::collections::BTreeMap<String, serde_json::Value>,
@@ -228,6 +228,23 @@ fn two_players_wait_and_compare_scripted_and_native_battles() -> Result<()> {
                 "unexpected screen change at {tick}"
             );
             assert_eq!(battle.ticks(), tick);
+            if matches!(tick, 120 | 450) {
+                let scene = &battle.scene;
+                let id = scene.player().context("Local player")?;
+                let unit = scene.battle.unit(id).context("Local fighter")?;
+                assert_eq!(unit.state().team, i, "Wrong seat at {tick}");
+                let mut frame = crate::pipeline::Frame::default();
+                frame.capture(scene, &mut Default::default());
+                let sight = frame.sight.context("Local visibility")?;
+                assert_eq!(sight.player, unit.target_point());
+                assert_eq!(frame.panel.health.value, unit.state().health as u32);
+                let enemy = unit
+                    .state()
+                    .target
+                    .and_then(|t| t.as_unit())
+                    .and_then(|target| scene.battle.unit(target));
+                assert_eq!(sight.enemy, enemy.map(|u| u.target_point()));
+            }
             if let Some(bytes) = bytes {
                 trace.push((bytes, battle.scene.battle.digest(), battle.digest()));
             }

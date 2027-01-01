@@ -198,7 +198,11 @@ impl Views {
             self.rig.track(&mut self.cameras[i], battle, self.shown[i], shown);
             self.shown[i] = shown;
         }
+        self.show_local(scene);
+    }
+    fn show_local(&self, scene: &mut Match) {
         let camera = &self.cameras[self.local];
+        scene.local_player = Some(self.units[self.local]);
         scene.view = camera.heading();
         scene.camera.eye = camera.eye();
         scene.camera.focus = camera.focus();
@@ -236,8 +240,15 @@ impl Views {
 }
 
 impl Duel {
-    pub fn open(shelf: &SceneShelf, scene: Match, local: usize, seed: u64, arguments: Map) -> Result<Self> {
+    pub fn open(
+        shelf: &SceneShelf,
+        mut scene: Match,
+        local: usize,
+        seed: u64,
+        arguments: Map,
+    ) -> Result<Self> {
         let views = Views::new(&scene, local)?;
+        views.show_local(&mut scene);
         let mut opening = ScreenOpening::new(SCREEN.parse()?, seed);
         opening.arguments = arguments.clone();
         opening.battle = views.report(&scene, false)?;
@@ -321,7 +332,7 @@ impl Duel {
             }
             battle.set_played(direction.is_played);
             let commands = inputs.each_ref().map(WrittenTick::command);
-            battle.advance(|id| {
+            self.scene.advance_units(|id| {
                 self.views
                     .units
                     .iter()
@@ -330,7 +341,6 @@ impl Duel {
                     .unwrap_or_default()
             })?;
             self.advances += 1;
-            self.scene.timing.ticks += 1;
             self.views.follow(&mut self.scene);
         } else {
             self.pauses += 1;

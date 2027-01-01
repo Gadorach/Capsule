@@ -82,7 +82,7 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Previous / next target | L / R |
 | Target ally | D-pad Up |
 | Pause / resume | Start; while paused use Up / Down and Cross to resume or give up |
-| Offline room check (Capsule Debug) | Highlight Versus on the desk, hold L and R, then press Cross. Circle stops the check. |
+| Offline room check (Capsule Debug) | Highlight Versus and hold L and R. Press Cross for 1P or Circle for 2P. Tap Circle again to exit. |
 | Cycle one, two or three simulation threads | Triangle at selection |
 | Option | D-pad to change rows and values, L / R for 1% volume steps, tap Select for defaults, Circle to save and return |
 | Staff roll | Choose Credits in Option; Circle or Start to return early |
@@ -356,7 +356,8 @@ to app registration.
 ## Offline room check
 
 Capsule Debug can run a scripted NEO G RED versus G BLACK match.
-Hold L and R and press Cross **on the Versus gear**. The check opens no
+Hold L and R **on the Versus gear**, then press Cross for the first
+player or Circle for the second. The check opens no
 socket, changes no save and does not need a PC. The second controller
 pauses, moves the highlight to Quit, then resumes with Start. The final
 screen shows the session digest and time spent processing inputs, the
@@ -364,8 +365,8 @@ battle and the screen scripts. These timings exclude mixing, drawing and
 display waits. Cross or Circle returns to the desk.
 
 Both controllers go through the regular packet codec and lockstep clocks
-on the handheld. The check runs one battle and draws the first player's
-view with the Vita renderer. The original `online_battle` script drives
+on the handheld. Each view has its own camera, gauges, spatial sound and
+scenery visibility. The original `online_battle` script drives
 the battle clock and pause state. The opening music, effects and combat
 voices use the saved audio settings. The room clock chooses the recording
 and channel before the loader starts, so a late read cannot change what
@@ -373,9 +374,14 @@ the scripts see. The offline check times voices from the local disc.
 A session using other editions can have different timings
 because the peers agree on the longer recordings.
 
-The log records session and battle digests at 120-tick intervals. A full
+The handheld logs the full display rate separately and writes the first
+20 seconds of profiling to `ux0:data/capsule/room.vptrace`. The frame
+wait section includes the input exchange, simulation, scripts, sound
+requests, digest checks and snapshot. Ordinary battles keep their own
+`battle.vptrace`. The log records session and battle digests at 120-tick intervals. A full
 run has 600 screen ticks, 555 battle advances and 45 paused ticks. To
-compare a handheld run, use `CAPSULE_CAPTURE=room` in the host preview
+compare a handheld run, use `CAPSULE_CAPTURE=room` or
+`CAPSULE_CAPTURE=room_guest` in the host preview
 or `capsule_vita room DISC CACHE` without a display. Use the same disc
 and cache. The check uses the existing v3 cache. It decodes the HUD once
 and keeps just its joints, lights and animation data for the scripts after

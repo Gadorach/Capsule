@@ -12,7 +12,7 @@ unsafe extern "C" {
     fn capsule_trace_jobs(values: *const u32);
     fn capsule_trace_slow(values: *const u64);
     fn capsule_trace_sample(phases: *const u64, ticks: u64, stationary: i32, steering: i32, frozen: i32);
-    fn capsule_trace_save() -> i32;
+    fn capsule_trace_save(room: i32) -> i32;
 }
 
 /// Lifetime of the menu and all its battles. Networking is off until selected.
@@ -70,13 +70,30 @@ impl Drop for Remote {
     }
 }
 
-pub struct Trace;
+pub struct Trace {
+    room: bool,
+}
 impl Trace {
     pub fn slow_frame(&self, values: [u64; 9]) {
         // The C side copies all nine fields synchronously, even after pause.
         unsafe { capsule_trace_slow(values.as_ptr()) }
     }
-    pub fn graphics(&self, values: [usize; 13]) {
+    pub fn graphics(&self, frame: &crate::pipeline::Frame, world: &crate::render::World, workers: usize) {
+        let values = [
+            frame.shots,
+            frame.visuals.pieces.len(),
+            world.stats.vertices,
+            world.stats.draws,
+            world.stats.omitted,
+            world.stats.us as usize,
+            frame.hits,
+            workers,
+            world.fighters.us as usize,
+            world.fighters.rigid_draws,
+            world.fighters.cpu_vertices,
+            world.hud_us as usize,
+            frame.arrivals,
+        ];
         let values = values.map(|v| v as u32);
         // Read synchronously by the display thread's trace writer.
         unsafe { capsule_trace_graphics(values.as_ptr()) }
@@ -98,15 +115,20 @@ impl Trace {
     }
     pub fn start() -> Self {
         unsafe { capsule_trace_start() }
-        Self
+        Self { room: false }
+    }
+    pub fn room() -> Self {
+        unsafe { capsule_trace_start() }
+        Self { room: true }
     }
     pub fn step(&self, section: i32, units: usize) {
         unsafe { capsule_trace_step(section, units as i32) }
     }
     pub fn save(&self) {
-        match unsafe { capsule_trace_save() } {
-            1 => checkpoint!("Saved battle.vptrace"),
-            -1 => checkpoint!("Could not save battle.vptrace"),
+        let name = if self.room { "room" } else { "battle" };
+        match unsafe { capsule_trace_save(i32::from(self.room)) } {
+            1 => checkpoint!("Saved {name}.vptrace"),
+            -1 => checkpoint!("Could not save {name}.vptrace"),
             _ => {}
         }
     }

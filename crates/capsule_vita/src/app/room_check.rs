@@ -3,20 +3,27 @@
 use super::*;
 use crate::room::{self, Duel, SEED, TICKS};
 
-pub(super) fn run(game: &mut Game, ui: &mut Ui, pad: &mut Pad, levels: crate::audio::Cue) -> Result<bool> {
+pub(super) fn run(
+    game: &mut Game,
+    ui: &mut Ui,
+    pad: &mut Pad,
+    levels: crate::audio::Cue,
+    local: usize,
+) -> Result<bool> {
+    let player = local + 1;
     ui.message(
         "Local room check",
         "Loading the multiplayer screen and two simulated controllers...",
     );
     checkpoint!(
-        "Local room: opening {}",
+        "Local room: opening {} player={player}",
         game.library.assets.disc().image.game_id()
     );
     let (plan, deployment) = room::plan(game)?;
     let mut scene = game.deploy(plan, deployment, true)?;
     let mut world = World::spectator(&mut scene, &game.library)?;
     let shelf = room::shelf(game, |panel| world.bake_panel(panel))?;
-    let mut duel = Duel::open(&shelf, scene, 0, SEED, room::arguments()?)?;
+    let mut duel = Duel::open(&shelf, scene, local, SEED, room::arguments()?)?;
     let mut pair = room::local::Pair::new()?;
     let mut frame = Frame::default();
     let mut history = Default::default();
@@ -27,12 +34,18 @@ pub(super) fn run(game: &mut Game, ui: &mut Ui, pad: &mut Pad, levels: crate::au
     let mut peak_times = [0; 4];
     let mut over_budget = 0;
     let mut status = String::new();
+    #[cfg(vita_debugger)]
+    let mut display_us = 0;
     crate::game::check_memory()?;
     let music = duel.music();
     let prepared = crate::audio::Prepared::load(&game.library, music).with_cue(levels);
     let completed = std::thread::scope(|scope| -> Result<bool> {
         let mut audio = prepared.start(&game.library);
         audio.enable_voices(scope, &game.library);
+        #[cfg(vita_debugger)]
+        let trace = crate::remote::Trace::room();
+        #[cfg(vita_debugger)]
+        let display_start = micros();
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         let mut audible = 0;
         for tick in 1..=TICKS {
@@ -41,6 +54,8 @@ pub(super) fn run(game: &mut Game, ui: &mut Ui, pad: &mut Pad, levels: crate::au
                 checkpoint!("Local room: cancelled at {tick}");
                 return Ok(false);
             }
+            #[cfg(vita_debugger)]
+            trace.step(1, frame.units.len());
             let start = micros();
             let [input, _] = pair.next(tick)?;
             let previous = duel.advances;
@@ -67,28 +82,54 @@ pub(super) fn run(game: &mut Game, ui: &mut Ui, pad: &mut Pad, levels: crate::au
             if tick % 120 == 0 {
                 checks.push((tick, duel.digest(), duel.scene.battle.digest()));
             }
+            #[cfg(vita_debugger)]
+            let timing = frame.timing;
             if duel.advances != previous {
                 frame.capture(&duel.scene, &mut history);
+            }
+            #[cfg(vita_debugger)]
+            {
+                trace.step(2, frame.units.len());
+                trace.sample(&frame, timing);
+            }
+            if duel.advances != previous {
                 world.load_visible(&frame, &game.library)?;
             }
+            #[cfg(vita_debugger)]
+            trace.step(3, 0);
             ui.begin();
             world.draw(&frame);
+            #[cfg(vita_debugger)]
+            trace.graphics(&frame, &world, 1);
             if let Some((age, port, row)) = duel.pause() {
                 world.pause(age, port, row, None);
             }
             if tick == 1 || tick % 15 == 0 {
                 status = format!(
-                    "Local room   {tick}/{TICKS}    {:.2} ms/tick    Circle: Exit",
+                    "Local room  {player}P   {tick}/{TICKS}    {:.2} ms/tick    Circle: Exit",
                     total as f32 / tick as f32 / 1000.
                 );
             }
             ui.rect([247., 495., 466., 36.], DARK);
             ui.centred(480., 501., 21., &status, WHITE);
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
-            if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("room") && matches!(tick, 120 | 280 | 450) {
+            if matches!(
+                std::env::var("CAPSULE_CAPTURE").as_deref(),
+                Ok("room" | "room_guest")
+            ) && matches!(tick, 120 | 280 | 450)
+            {
                 screenshot(ui, &format!("room-{tick}.ppm"))?;
             }
-            ui.finish();
+            ui.flush();
+            #[cfg(vita_debugger)]
+            trace.step(4, 0);
+            unsafe { crate::render::present() }
+            #[cfg(vita_debugger)]
+            trace.step(0, 0);
+        }
+        #[cfg(vita_debugger)]
+        {
+            display_us = micros().saturating_sub(display_start);
         }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         checkpoint!("Local room: music={music:?} audible_ticks={audible}");
@@ -101,6 +142,11 @@ pub(super) fn run(game: &mut Game, ui: &mut Ui, pad: &mut Pad, levels: crate::au
         checkpoint!("Local room: tick={tick} session={session:016x} battle={battle:016x}");
     }
     let avg = total / u64::from(TICKS);
+    #[cfg(vita_debugger)]
+    checkpoint!(
+        "Local room: player={player} frames={TICKS} elapsed_us={display_us} fps={:.2}",
+        f64::from(TICKS) * 1_000_000. / display_us.max(1) as f64
+    );
     checkpoint!("Local room: slowest tick us [input, battle, screen, voices]={peak_times:?}");
     checkpoint!(
         "Local room: ticks={} advances={} paused={} speaking={} mean_us={avg} peak_us={peak} peak_tick={peak_tick} over_budget={over_budget}",
@@ -131,7 +177,10 @@ pub(super) fn run(game: &mut Game, ui: &mut Ui, pad: &mut Pad, levels: crate::au
             GOLD,
         );
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
-        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("room") {
+        if matches!(
+            std::env::var("CAPSULE_CAPTURE").as_deref(),
+            Ok("room" | "room_guest")
+        ) {
             screenshot(ui, "room-summary.ppm")?;
         }
         ui.finish();

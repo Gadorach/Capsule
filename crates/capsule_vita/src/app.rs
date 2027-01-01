@@ -532,21 +532,7 @@ fn display(
             times.fx_draws += stats_fx.draws as u64;
             times.omitted += stats_fx.omitted;
             #[cfg(vita_debugger)]
-            trace.graphics([
-                scene.shots,
-                scene.visuals.pieces.len(),
-                stats_fx.vertices,
-                stats_fx.draws,
-                stats_fx.omitted,
-                stats_fx.us as usize,
-                scene.hits,
-                menu.options.workers,
-                world.fighters.us as usize,
-                world.fighters.rigid_draws,
-                world.fighters.cpu_vertices,
-                world.hud_us as usize,
-                scene.arrivals,
-            ]);
+            trace.graphics(&scene, &world, menu.options.workers);
             #[cfg(vita_debugger)]
             if scene.arrivals != 0 || world.scene_loads() != 0 {
                 log.record(format_args!(
@@ -904,8 +890,8 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
         }
         opening = false;
         #[cfg(any(vita_debugger, feature = "preview"))]
-        if std::mem::take(&mut menu.room_check) {
-            let result = room_check::run(&mut game, &mut ui, &mut pad, menu.options.levels());
+        if let Some(local) = menu.room_check.take() {
+            let result = room_check::run(&mut game, &mut ui, &mut pad, menu.options.levels(), local);
             crate::room::release(&mut game);
             match result {
                 Ok(true) => (),

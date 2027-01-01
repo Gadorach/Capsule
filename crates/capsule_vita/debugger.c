@@ -248,13 +248,14 @@ static int write_trace(void *file, const uint8_t *bytes, size_t len) {
     return fwrite(bytes, 1, len, file) == len ? 0 : -1;
 }
 
-int capsule_trace_save(void) {
+int capsule_trace_save(int room) {
     if (!capturing) return 0;
     capsule_trace_step(0,0);
     capturing = 0;
     static uint8_t dictionary[4096];
     struct vp_stream_writer writer = {0};
-    FILE *file = fopen("ux0:data/capsule/battle.vptrace","wb");
+    const char *path = room ? "ux0:data/capsule/room.vptrace" : "ux0:data/capsule/battle.vptrace";
+    FILE *file = fopen(path,"wb");
     int result = -1;
     if (file) {
         struct vp_stream_writer_config config = {

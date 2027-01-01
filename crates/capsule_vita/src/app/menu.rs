@@ -38,7 +38,7 @@ const GEARS: [Page; 7] = [
 
 pub(super) struct Menu {
     #[cfg(any(vita_debugger, feature = "preview"))]
-    pub room_check: bool,
+    pub room_check: Option<usize>,
     pub demo: Option<demo::Mode>,
     pub story: Option<story::Session>,
     use_force: bool,
@@ -64,7 +64,7 @@ impl Menu {
     pub fn new(game: &Game) -> Self {
         Self {
             #[cfg(any(vita_debugger, feature = "preview"))]
-            room_check: false,
+            room_check: None,
             demo: None,
             story: None,
             use_force: false,
@@ -148,7 +148,9 @@ impl Menu {
         let mut age = 0u32;
         let mut idle = 0u32;
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
-        if let Ok(mode @ ("room" | "room_cancel")) = std::env::var("CAPSULE_CAPTURE").as_deref() {
+        if let Ok(mode @ ("room" | "room_guest" | "room_cancel")) =
+            std::env::var("CAPSULE_CAPTURE").as_deref()
+        {
             if pad.script.is_some() {
                 ensure!(
                     self.page.is_none() && GEARS[self.selected] == Page::Versus,
@@ -171,13 +173,14 @@ impl Menu {
             }
             camera = 449.;
             self.selected = GEARS.iter().position(|&p| p == Page::Versus).unwrap();
-            let (ticks, exit) = if mode == "room" {
-                (crate::room::TICKS, CROSS)
-            } else {
+            let button = if mode == "room_guest" { CIRCLE } else { CROSS };
+            let (ticks, exit) = if mode == "room_cancel" {
                 (30, CIRCLE)
+            } else {
+                (crate::room::TICKS, CROSS)
             };
             pad.script = Some(
-                std::iter::once(L | R | CROSS)
+                std::iter::once(L | R | button)
                     .chain((0..ticks).map(|_| 0))
                     .chain([exit])
                     .collect(),
@@ -439,9 +442,9 @@ impl Menu {
                 && camera == 449.
                 && GEARS[self.selected] == Page::Versus
                 && pad.held & (L | R) == (L | R)
-                && pad.pressed & CROSS != 0
+                && pad.pressed & (CROSS | CIRCLE) != 0
             {
-                self.room_check = true;
+                self.room_check = Some(usize::from(pad.pressed & CROSS == 0));
                 audio.fade();
                 return Ok(true);
             }

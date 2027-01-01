@@ -75,6 +75,9 @@ pub struct Selection {
 }
 
 pub struct Match {
+    // Room seats keep ownership even after their camera starts watching
+    // another unit. Ordinary battles discover the sole player each tick.
+    pub local_player: Option<UnitId>,
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub voice_seed: u64,
     #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -344,6 +347,7 @@ impl Game {
             .meshes
             .retain(|mesh| stage.pieces.is_empty() || stage.pieces.contains(&mesh.part));
         let mut game = Match {
+            local_player: None,
             #[cfg(any(target_os = "vita", feature = "preview"))]
             voice_seed: seed,
             #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -450,6 +454,9 @@ impl Match {
     }
 
     pub fn player(&self) -> Option<UnitId> {
+        if let Some(id) = self.local_player {
+            return self.battle.unit(id).filter(|u| !u.state().is_gone).map(|_| id);
+        }
         self.battle
             .units()
             .find(|(_, u)| !u.state().is_gone && u.spawn().mind.is_none())
@@ -488,20 +495,12 @@ impl Match {
             .follow(origin, target, self.view, distance, &borg.camera, snap);
     }
 
-    pub fn tick(&mut self, mut command: UnitCommand) -> Result<()> {
-        command.view = self.view;
-        let player = self.player();
+    pub(crate) fn advance_units(&mut self, commands: impl Fn(UnitId) -> UnitCommand) -> Result<()> {
         let mut last = crate::diagnostics::micros();
         #[cfg(vita_debugger)]
         let jobs = crate::diagnostics::Decisions::default();
         self.battle.advance_profiled(
-            |id| {
-                if Some(id) == player {
-                    command
-                } else {
-                    UnitCommand::default()
-                }
-            },
+            commands,
             |phase| {
                 let now = crate::diagnostics::micros();
                 #[cfg(vita_debugger)]
@@ -517,6 +516,19 @@ impl Match {
             },
         )?;
         self.timing.ticks += 1;
+        Ok(())
+    }
+
+    pub fn tick(&mut self, mut command: UnitCommand) -> Result<()> {
+        command.view = self.view;
+        let player = self.player();
+        self.advance_units(|id| {
+            if Some(id) == player {
+                command
+            } else {
+                UnitCommand::default()
+            }
+        })?;
         #[cfg(any(target_os = "vita", feature = "preview"))]
         for event in self.battle.events() {
             use capsule_simulation::battle::BattleEvent;
