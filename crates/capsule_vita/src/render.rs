@@ -489,7 +489,7 @@ pub struct World {
     props: BTreeMap<AssetReference, Object>,
     obstacles: Vec<(AssetReference, usize, Option<usize>)>,
     effects: effects::Effects,
-    hud: hud::Hud,
+    hud: Option<hud::Hud>,
     pub hud_us: u64,
     pub stats: effects::Stats,
     pub fighters: FighterStats,
@@ -509,6 +509,14 @@ impl World {
         }
     }
     pub fn new(scene: &mut Match, lib: &ContentLibrary) -> anyhow::Result<Self> {
+        let mut world = Self::spectator(scene, lib)?;
+        world.hud = Some(hud::Hud::load(lib)?);
+        Ok(world)
+    }
+
+    /// A watched title battle uses the same stage and effects, without the
+    /// player's instruments and their texture allocations.
+    pub fn spectator(scene: &mut Match, lib: &ContentLibrary) -> anyhow::Result<Self> {
         let veil = veil::Veil::new(&lib.stages[&scene.stage_id], &scene.stage, &scene.battle);
         let mut stage = Object::new(&mut scene.stage);
         for batch in &mut stage.batches {
@@ -539,7 +547,7 @@ impl World {
             props,
             obstacles,
             effects: effects::Effects::new(lib, scene)?,
-            hud: hud::Hud::load(lib)?,
+            hud: None,
             hud_us: 0,
             stats: Default::default(),
             fighters: Default::default(),
@@ -634,8 +642,8 @@ impl World {
             unsafe { silhouette(0., 0) }
         }
         let start = crate::diagnostics::micros();
-        if hud {
-            self.hud.draw(scene, camera);
+        if hud && let Some(panel) = &mut self.hud {
+            panel.draw(scene, camera);
         }
         self.hud_us = crate::diagnostics::micros() - start;
     }

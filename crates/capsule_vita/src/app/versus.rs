@@ -98,6 +98,12 @@ fn scale(size: f32) -> Affine3A {
     Affine3A::from_scale(Vec3::new(size, size, 1.))
 }
 
+pub(super) enum Next {
+    Battle(u32),
+    Title,
+    Quit,
+}
+
 impl Intro {
     pub fn load(game: &Game, scene: &Match, choice: Selection, name: Option<&str>) -> Result<Self> {
         let lib = &game.library;
@@ -394,18 +400,29 @@ impl Intro {
             );
         }
     }
-    pub fn show(&mut self, world: &World, pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>) -> Result<bool> {
+    pub fn show(
+        &mut self,
+        world: &World,
+        pad: &mut Pad,
+        ui: &mut Ui,
+        audio: &mut Audio<'_>,
+        watched: bool,
+    ) -> Result<Next> {
         let fade = self.layout.fade;
         let mut leaving = None;
         audio.sound(self.layout.sounds.open);
         for tick in 1..=self.layout.patience + fade {
             pad.read();
             if pad.pressed & QUIT != 0 {
-                return Ok(false);
+                return Ok(Next::Quit);
+            }
+            if watched && pad.pressed & START != 0 {
+                return Ok(Next::Title);
             }
             if leaving.is_none()
                 && (tick >= self.layout.patience
-                    || pad.pressed & (CROSS | CIRCLE | SQUARE | TRIANGLE | START | L | R | SELECT) != 0)
+                    || !watched
+                        && pad.pressed & (CROSS | CIRCLE | SQUARE | TRIANGLE | START | L | R | SELECT) != 0)
             {
                 leaving = Some(tick);
                 audio.fade();
@@ -421,16 +438,19 @@ impl Intro {
             ui.overlay([0, 0, 0, (dark * 255 / fade) as u8]);
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             if matches!(tick, 12 | 35 | 90 | 175)
-                && std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("versus")
+                && matches!(
+                    std::env::var("CAPSULE_CAPTURE").as_deref(),
+                    Ok("versus" | "demo" | "demo_skip")
+                )
             {
                 screenshot(ui, &format!("versus-{tick}.ppm"))?;
             }
             ui.finish();
             if dark >= fade {
-                break;
+                pad.reserved |= pad.raw;
+                return Ok(Next::Battle(tick));
             }
         }
-        pad.reserved |= pad.raw;
-        Ok(true)
+        Ok(Next::Battle(self.layout.patience + fade))
     }
 }

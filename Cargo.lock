@@ -878,6 +878,7 @@ dependencies = [
  "capsule_network",
  "capsule_simulation",
  "cc",
+ "fastrand",
  "glam 0.34.4",
  "postcard",
  "rayon",

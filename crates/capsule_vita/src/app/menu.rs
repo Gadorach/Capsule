@@ -37,6 +37,7 @@ const GEARS: [Page; 7] = [
 ];
 
 pub(super) struct Menu {
+    pub demo: Option<demo::Mode>,
     pub story: Option<story::Session>,
     use_force: bool,
     pub choice: Selection,
@@ -60,6 +61,7 @@ pub(super) fn prepare(lib: &capsule_content::library::ContentLibrary) -> Result<
 impl Menu {
     pub fn new(game: &Game) -> Self {
         Self {
+            demo: None,
             story: None,
             use_force: false,
             choice: game.defaults(),
@@ -123,7 +125,13 @@ impl Menu {
         (mut desk, mut audio): (desk::Desk, Audio<'_>),
     ) -> Result<bool> {
         desk.upload();
-        if opening {
+        let after_demo = self.demo.take();
+        let opening = opening || after_demo == Some(demo::Mode::Opening);
+        if after_demo == Some(demo::Mode::Opening) {
+            if !desk.opening_without_logos(game, ui, pad, &mut audio)? {
+                return Ok(false);
+            }
+        } else if opening {
             if !desk.opening(game, ui, pad, &mut audio)? {
                 return Ok(false);
             }
@@ -135,6 +143,28 @@ impl Menu {
         let mut repeat = Repeat::default();
         let mut age = 0u32;
         let mut idle = 0u32;
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if demo::capturing() {
+            if let Some(mode) = after_demo {
+                let full = std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("demo");
+                ensure!(
+                    mode == if full {
+                        demo::Mode::Opening
+                    } else {
+                        demo::Mode::Title
+                    },
+                    "Demo handoff {mode:?}"
+                );
+                ensure!(self.story.is_none() && self.page.is_none(), "Demo changed Story");
+                ui.begin();
+                desk.show(449., Some(self.selected))?;
+                screenshot(ui, "demo-return.ppm")?;
+                ui.finish();
+                checkpoint!("Demo returned through {mode:?}");
+                return Ok(false);
+            }
+            idle = desk.patience() - 1;
+        }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("story_menu") {
             story::start::exercise(game, ui, &mut audio)?;
@@ -153,7 +183,7 @@ impl Menu {
                 ..Default::default()
             };
             ensure!(
-                desk.opening_after_story(game, ui, &mut input, &mut audio)?,
+                desk.opening_without_logos(game, ui, &mut input, &mut audio)?,
                 "Opening after records"
             );
             return Ok(false);
@@ -337,7 +367,7 @@ impl Menu {
                     Ok(story::Action::Replay) => self.page = Some(Page::Replay),
                     Ok(story::Action::Opening) => {
                         self.selected = 0;
-                        if !desk.opening_after_story(game, ui, pad, &mut audio)? {
+                        if !desk.opening_without_logos(game, ui, pad, &mut audio)? {
                             return Ok(false);
                         }
                         camera = 400.;
@@ -368,7 +398,7 @@ impl Menu {
             }
             let mut buttons = pad.pressed | repeat.read(pad);
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
-            if std::env::var_os("CAPSULE_CAPTURE").is_some() && camera == 449. {
+            if std::env::var_os("CAPSULE_CAPTURE").is_some() && camera == 449. && !demo::capturing() {
                 let story = std::env::var("CAPSULE_MISSION")
                     .ok()
                     .and_then(|s| s.parse::<usize>().ok())
@@ -497,7 +527,7 @@ impl Menu {
                 if desk.touch(&mut self.selected, buttons != 0)? {
                     buttons |= CROSS;
                 }
-                idle = if buttons != 0 || previous != self.selected {
+                idle = if buttons != 0 || pad.held != 0 || desk.touching() || previous != self.selected {
                     0
                 } else {
                     idle + 1
@@ -519,13 +549,17 @@ impl Menu {
                     self.row = 0;
                     age = 0;
                 }
-                if idle == 1800 {
-                    if !desk.opening(game, ui, pad, &mut audio)? {
-                        return Ok(false);
-                    }
-                    camera = 400.;
-                    speed = 0.;
+                if idle == desk.patience() {
                     idle = 0;
+                    match desk.leave_for_demo(ui, pad, &mut audio)? {
+                        demo::Mode::Quit => return Ok(false),
+                        demo::Mode::Requested => {
+                            self.selected = 0;
+                            self.demo = Some(demo::Mode::Requested);
+                            return Ok(true);
+                        }
+                        _ => audio.music(&game.library, 29, 1.),
+                    }
                 }
             }
             ui.begin();

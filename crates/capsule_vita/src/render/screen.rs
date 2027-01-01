@@ -821,6 +821,37 @@ pub fn logos(lib: &ContentLibrary) -> Result<impl Fn() + use<>> {
     picture(lib, "titles.tpl")
 }
 
+/// The title demonstration has a small picture anchored to the lower
+/// left corner of the viewport, in the original 640 by 480 coordinates.
+pub fn demo_logo(
+    lib: &ContentLibrary,
+    name: &str,
+    area: [f32; 4],
+    place: [f32; 3],
+    size: [f32; 2],
+) -> Result<impl Fn() + use<>> {
+    let file = scene(lib, name)?;
+    let image = file.model.textures.first().context("Missing demo logo")?;
+    let texture = Texture::new(image.width, image.height, &image.pixels);
+    let mut batch = Batch {
+        texture: texture.0,
+        ..Default::default()
+    };
+    let unit = 544. / 480.;
+    let (w, h) = (image.width as f32, image.height as f32);
+    batch.quad(
+        [place[0] * unit, -place[1] * unit, size[0] * unit, size[1] * unit],
+        [area[0] / w, area[1] / h, area[2] / w, area[3] / h],
+        [255; 4],
+    );
+    Ok(move || {
+        let _keep = &texture;
+        let projection = opengl::orthographic(0., 960., 544., 0., -1., 1.);
+        unsafe { transform(projection.to_cols_array().as_ptr(), 0) }
+        batch.draw();
+    })
+}
+
 /// Fit the entire 4:3 picture including the lettering at the edges.
 pub fn picture(lib: &ContentLibrary, name: &str) -> Result<impl Fn() + use<>> {
     let file = scene(lib, name)?;

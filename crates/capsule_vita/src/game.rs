@@ -23,6 +23,8 @@ use std::{
 };
 mod camera;
 mod challenge;
+#[cfg(any(target_os = "vita", feature = "preview"))]
+pub(crate) mod demonstration;
 
 // Standalone CPU benchmark. Interactive builds use a separate pool in pipeline.rs.
 #[cfg(not(target_os = "vita"))]
@@ -73,6 +75,8 @@ pub struct Selection {
 }
 
 pub struct Match {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub audience: Option<Box<demonstration::Audience>>,
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub seen: BTreeSet<(Id, String)>,
     // Slots can be reused by later waves. Remember every commander who entered.
@@ -216,7 +220,17 @@ impl Game {
         Ok(plan)
     }
 
-    pub(crate) fn deploy(&self, mut plan: BattlePlan, seed: u64, native: bool) -> Result<Match> {
+    pub(crate) fn deploy(&self, plan: BattlePlan, seed: u64, native: bool) -> Result<Match> {
+        self.deploy_while(plan, seed, native, || true)
+    }
+
+    pub(crate) fn deploy_while(
+        &self,
+        mut plan: BattlePlan,
+        seed: u64,
+        native: bool,
+        running: impl Fn() -> bool,
+    ) -> Result<Match> {
         let lib = &self.library;
         draw_groups(&mut plan, &lib.groups, seed as usize);
         let stage = &lib.stages[&plan.stage];
@@ -247,6 +261,7 @@ impl Game {
         if let Some(list) = plan.obstacles {
             let obstacles = Obstacle::of_list(lib, &plan.stage, list)?;
             for obstacle in &obstacles {
+                ensure!(running(), "Battle load cancelled");
                 let scene = &obstacle.definition().scene;
                 if !props.contains_key(scene) {
                     props.insert(scene.clone(), lib.model::<Model>(scene)?);
@@ -274,6 +289,7 @@ impl Game {
                 if !loaded.insert(form.clone()) {
                     continue;
                 }
+                ensure!(running(), "Battle load cancelled");
                 check_memory()?;
                 let borg = self.index.borg(form)?;
                 let asset = borg.appearances.get(&borg.default_colour).context("No model")?;
@@ -296,6 +312,7 @@ impl Game {
             }
         }
         drop(animations);
+        ensure!(running(), "Battle load cancelled");
         check_memory()?;
         let mind = lib.minds.keys().next().context("No computer opponent")?.clone();
         let music = plan.music;
@@ -321,6 +338,8 @@ impl Game {
             .meshes
             .retain(|mesh| stage.pieces.is_empty() || stage.pieces.contains(&mesh.part));
         let mut game = Match {
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            audience: None,
             #[cfg(any(target_os = "vita", feature = "preview"))]
             commanders: battle
                 .units()
@@ -428,6 +447,11 @@ impl Match {
     }
 
     fn follow(&mut self, snap: bool) {
+        #[cfg(any(target_os = "vita", feature = "preview"))]
+        if let Some(audience) = &mut self.audience {
+            audience.follow(&mut self.battle, &mut self.camera);
+            return;
+        }
         let Some(id) = self.player() else { return };
         let unit = self.battle.unit(id).unwrap();
         let origin = unit.target_point();

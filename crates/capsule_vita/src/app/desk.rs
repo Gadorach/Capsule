@@ -16,6 +16,8 @@ struct Screen<T> {
 }
 #[derive(Deserialize)]
 struct Title {
+    patience: u32,
+    fade: u32,
     room: Vec<[usize; 2]>,
     gear_turn: f32,
     cursor_turn: f32,
@@ -223,6 +225,35 @@ impl Desk {
     pub fn upload(&mut self) {
         self.title.upload();
     }
+    pub fn patience(&self) -> u32 {
+        self.layout.patience
+    }
+    pub fn touching(&self) -> bool {
+        self.pointer.held
+    }
+    pub fn leave_for_demo(
+        &mut self,
+        ui: &mut Ui,
+        pad: &mut Pad,
+        audio: &mut Audio<'_>,
+    ) -> Result<demo::Mode> {
+        let fade = self.layout.fade;
+        audio.fade_ticks(fade);
+        for tick in 1..=fade {
+            pad.read();
+            if pad.pressed & QUIT != 0 {
+                return Ok(demo::Mode::Quit);
+            }
+            if pad.pressed & START != 0 {
+                return Ok(demo::Mode::Title);
+            }
+            ui.begin();
+            self.show(449., None)?;
+            ui.overlay([0, 0, 0, (255 * tick / fade) as u8]);
+            ui.finish();
+        }
+        Ok(demo::Mode::Requested)
+    }
     pub fn direction(&self, current: usize, buttons: u32) -> usize {
         [UP, DOWN, LEFT, RIGHT]
             .iter()
@@ -384,7 +415,7 @@ impl Desk {
     ) -> Result<bool> {
         self.play_opening(game, ui, pad, audio, true)
     }
-    pub fn opening_after_story(
+    pub fn opening_without_logos(
         &mut self,
         game: &Game,
         ui: &mut Ui,

@@ -286,7 +286,20 @@ impl Exchange {
             // Fixed 60 Hz, with no backlog after loading, suspension, or a slow tick.
             next = next.max((started * 60).saturating_sub(1_000_000)) + 1_000_000;
             scene.tick(command)?;
-            audio.tick(&scene.battle);
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            let hears = if let Some(watch) = &scene.audience {
+                if scene.timing.ticks == watch.fade_at {
+                    audio.fade_ticks(watch.fade);
+                }
+                scene.timing.ticks < watch.fade_at
+            } else {
+                true
+            };
+            #[cfg(not(any(target_os = "vita", feature = "preview")))]
+            let hears = true;
+            if hears {
+                audio.tick(&scene.battle);
+            }
             back.capture(scene, &mut history);
             work += micros() - started;
             back.work_us = work;

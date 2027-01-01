@@ -46,6 +46,7 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Skip the opening | Start, Cross or Circle |
 | Choose a gear | D-pad, left stick or front touchscreen |
 | Open a choice | Cross, Start or release a touch on a gear |
+| Leave the title demonstration | Start during loading, the VS screen or the battle |
 | Story menu | Up / Down to choose, Cross to accept, Circle to go back, tap Select for Mission Test |
 | Story movie and prologue | Press Start separately to skip each part |
 | Story map | D-pad or left stick to travel, Cross to enter, Circle to save and leave |
@@ -98,12 +99,17 @@ Use Circle to leave a menu. Select shortcuts fire on release.
 - Startup uses the disc logos, room, opening clips, animated cameras and
   title lettering. The desk uses the seven original gears and their directional
   links. Touch follows the projected models and text. Drag off a choice before
-  releasing to cancel. After 30 seconds idle the opening plays again. The
-  demonstration battle, some lighting, shadows and transition effects differ.
+  releasing to cancel. After 30 seconds idle the title shows a CPU battle,
+  followed by the opening. Some lighting, shadows and transitions differ.
   The desk and sound banks prepare alongside the battle scripts. The Capcom
   splash covers the first read of the camera tracks, effects and actors.
   Replays reuse these assets until the player starts a battle. The title
   reveal uses the disc's animated light shafts, highlights and gear rings.
+- The demonstration draws four repeating eight-borg squads from the disc
+  tables, observes the shared rare-borg limit and uses desktop Capsule's
+  roving camera. The VS introduction counts toward the demonstration time.
+  It has no player HUD, rewards or save effects. The room is released before
+  the fight loads. If memory is low or an asset fails, the opening resumes.
 - Menu model preparation runs on a worker. Fast paging supersedes queued
   requests, and texture and rigid-buffer uploads are spread over display
   frames. The three most recent previews stay available across menu pages.
@@ -427,6 +433,9 @@ Add `CAPSULE_MISSION=3` to run Mission 3 through the same sequence.
 `CAPSULE_CAPTURE=replay` repeats the opening and exercises rapid fighter
 selection and cache reuse. Add `CAPSULE_COMPARE=1` to capture intermediate
 warp and title effects in the preview.
+`CAPSULE_CAPTURE=demo` skips the idle wait, runs the demonstration and
+returns through the opening. Use `demo_load`, `demo_intro` and `demo_skip`
+to test Start during loading, VS and gameplay respectively.
 `CAPSULE_CAPTURE=collection` checks all four list orders and samples the
 pages, idle and victory poses for owned and encountered borgs.
 `CAPSULE_CAPTURE=garage` renders the force menus and inventory lists and

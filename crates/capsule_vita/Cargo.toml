@@ -19,6 +19,7 @@ capsule_content.workspace = true
 capsule_film.workspace = true
 capsule_model.workspace = true
 capsule_simulation.workspace = true
+fastrand.workspace = true
 glam.workspace = true
 rayon.workspace = true
 serde.workspace = true

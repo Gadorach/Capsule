@@ -6,6 +6,7 @@ use anyhow::{Context, Result, ensure};
 use capsule_content::library::ContentPaths;
 use capsule_simulation::{battle::BattleOutcome, input::UnitCommand};
 use std::path::Path;
+mod demo;
 mod desk;
 mod ending;
 mod film;
@@ -316,7 +317,10 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     };
     let mut audio = audio.with_cue(menu.options.levels()).start(lib);
     if let Some(mut intro) = intro {
-        if !intro.show(&world, pad, ui, &mut audio)? {
+        if !matches!(
+            intro.show(&world, pad, ui, &mut audio, false)?,
+            versus::Next::Battle(_)
+        ) {
             return Ok(false);
         }
     }
@@ -840,6 +844,23 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
             }
         }
         opening = false;
+        if menu.demo == Some(demo::Mode::Requested) {
+            menu.demo = Some(match demo::run(&game, &menu, &mut pad, &mut ui) {
+                Ok(demo::Mode::Quit) => break,
+                Ok(next) => next,
+                Err(error) => {
+                    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+                    if demo::capturing() {
+                        return Err(error);
+                    }
+                    // An unattended demo should never strand a player in
+                    // an error dialog, including after a low-memory load.
+                    checkpoint!("Demo unavailable: {error:#}");
+                    demo::Mode::Opening
+                }
+            });
+            continue;
+        }
         loop {
             menu.won = false;
             match play(&game, &mut menu, &mut pad, &mut ui) {

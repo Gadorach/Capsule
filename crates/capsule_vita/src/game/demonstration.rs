@@ -1,0 +1,215 @@
+//! The unattended title battle. The draws for its squads and camera
+//! never consume the campaign's RNG or change a player's selection.
+use super::*;
+use capsule_simulation::roving::{RovingCamera, RovingScene};
+use fastrand::Rng;
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct Rules {
+    fighters: usize,
+    borgs: usize,
+    skill: u32,
+    times: usize,
+    absent_family: usize,
+}
+
+impl Game {
+    pub(crate) fn demonstration(&self, seed: u64) -> Result<BattlePlan> {
+        let mut rng = Rng::with_seed(seed);
+        let rules: Rules =
+            toml::Value::Table(self.table("demonstration_rules")?.values.clone()).try_into()?;
+        let draw = |rng: &mut Rng, table: &str, key: &str| -> Result<u32> {
+            let row = rng.choice(&self.table(table)?.rows).context("Empty demo table")?;
+            Ok(u32::try_from(row[key].as_integer().context("Demo number")?)?)
+        };
+        let number = draw(&mut rng, "demonstration_stages", "stage")?;
+        let (id, stage) = self
+            .library
+            .stages
+            .iter()
+            .find(|(_, s)| s.number == Some(number))
+            .context("Demo stage")?;
+        let mut plan = self.plan(self.defaults());
+        plan.stage = stage.by_time.get(rng.usize(0..rules.times)).unwrap_or(id).clone();
+        let lists = self.library.stages[&plan.stage].obstacles.len();
+        plan.obstacles = rng.usize(0..=lists).checked_sub(1);
+        plan.teams = vec![TeamPlan::default(); 2];
+        let listed = |name: &str| -> Result<BTreeSet<i64>> {
+            self.table(name)?
+                .rows
+                .iter()
+                .map(|r| r["borg"].as_integer().context("Demo borg"))
+                .collect()
+        };
+        let excluded = listed("demonstration_absent")?;
+        let rare = listed("demonstration_rare")?;
+        let sizes = &self.table("borg_family_sizes")?.rows;
+        let mut has_rare = false;
+        let mut starts = [rng.usize(0..4), rng.usize(0..4)];
+        for n in 0..rules.fighters {
+            let side = n % 2;
+            let mut squad = Vec::with_capacity(rules.borgs);
+            // Draw the family first. Sampling uniformly from the roster would
+            // disproportionately favour families with many variants.
+            for _ in 0..1024 {
+                let family = rng.usize(0..sizes.len());
+                let variants = sizes[family]["count"].as_integer().context("Demo family size")?;
+                if variants <= 0 {
+                    continue;
+                }
+                let borg = family as i64 * 256 + rng.i64(0..variants);
+                if family == rules.absent_family
+                    || excluded.contains(&borg)
+                    || has_rare && rare.contains(&borg)
+                {
+                    continue;
+                }
+                let id: Id = format!("pl{borg:04x}").parse()?;
+                // Generated form aliases have longer names, and are never
+                // selected by a four-digit disc number.
+                if !self.index.entries.contains_key(&id) {
+                    continue;
+                }
+                has_rare |= rare.contains(&borg);
+                squad.push(SquadMember {
+                    borg: id,
+                    colour: Some("normal".into()),
+                    level: Some(0),
+                    health: None,
+                });
+                if squad.len() == rules.borgs {
+                    break;
+                }
+            }
+            ensure!(squad.len() == rules.borgs, "Incomplete demo squad");
+            let row = (number as usize * 2 + side) * 4 + starts[side] % 4;
+            starts[side] += 1;
+            let [x, z]: [f32; 2] = self.field("versus_starts", row, "place")?.clone().try_into()?;
+            plan.teams[side].commanders.push(CommanderPlan {
+                squad,
+                repeats: true,
+                skill: rules.skill,
+                start: StartPlan {
+                    place: Place::At([x, 0., z]),
+                    keeps_to_stage: true,
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+        }
+        plan.music = Some(draw(&mut rng, "battle_musics", "music")?);
+        Ok(plan)
+    }
+}
+
+pub(crate) struct Audience {
+    camera: RovingCamera,
+    rng: Rng,
+    size_share: f32,
+    waiting: bool,
+    pub fade_at: u64,
+    pub fade: u32,
+}
+impl Audience {
+    pub fn start(scene: &mut Match, seed: u64, fade_at: u64, fade: u32) -> Result<()> {
+        #[derive(Deserialize)]
+        struct Lens {
+            size_share: f32,
+            roving: capsule_content::definition::RovingDefinition,
+        }
+        let lens: Lens = toml::from_str(include_str!(
+            "../../../../content/definitions/cameras/follow.toml"
+        ))?;
+        scene.battle.set_played(false);
+        scene.camera.eye = glam::Vec3::new(0., 900., 1600.);
+        scene.camera.focus = glam::Vec3::Y * 100.;
+        scene.audience = Some(Box::new(Self {
+            camera: RovingCamera::new(lens.roving),
+            rng: Rng::with_seed(seed),
+            size_share: lens.size_share,
+            waiting: true,
+            fade_at,
+            fade,
+        }));
+        scene.follow(true);
+        Ok(())
+    }
+    pub(super) fn follow(&mut self, battle: &mut Battle, view: &mut camera::Follow) {
+        if self.waiting && !battle.expects_units() {
+            self.waiting = false;
+            battle.set_played(true);
+        }
+        self.camera
+            .advance(&RovingScene::of(battle, self.size_share), &mut self.rng);
+        if let Some(look) = self.camera.look() {
+            view.eye = look.eye;
+            view.focus = look.focus;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn demo_draws_repeating_squads_and_switches_camera() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let mut seen = BTreeSet::new();
+        let mut stages = BTreeSet::new();
+        let mut rare_count = 0;
+        for seed in 0..128 {
+            let plan = game.demonstration(seed)?;
+            stages.insert(plan.stage.clone());
+            let mut rare = 0;
+            for team in &plan.teams {
+                assert!(!team.has_energy);
+                assert_eq!(team.commanders.len(), 2);
+                assert_ne!(team.commanders[0].start, team.commanders[1].start);
+                for c in &team.commanders {
+                    assert!(!c.is_player && c.repeats && c.skill == 7 && c.squad.len() == 8);
+                    for member in &c.squad {
+                        let id = &member.borg;
+                        let number = i64::from_str_radix(&id.as_str()[2..], 16)?;
+                        let listed = |table| {
+                            game.table(table)
+                                .unwrap()
+                                .rows
+                                .iter()
+                                .any(|row| row["borg"].as_integer() == Some(number))
+                        };
+                        assert!(number / 256 != 4 && !listed("demonstration_absent"));
+                        rare += usize::from(listed("demonstration_rare"));
+                        if seen.insert(id.clone()) {
+                            let borg = game.index.borg(id)?;
+                            assert!(
+                                borg.form_of.is_none() && borg.appearances.contains_key("normal"),
+                                "{id}"
+                            );
+                        }
+                    }
+                }
+            }
+            assert!(rare <= 1);
+            rare_count += rare;
+        }
+        assert!(rare_count > 0 && stages.len() >= 13 && seen.len() > 100);
+        let mut scene = game.deploy(game.demonstration(42)?, 42, true)?;
+        Audience::start(&mut scene, 42, 3436, 60)?;
+        assert!(scene.player().is_none());
+        let mut eyes = BTreeSet::new();
+        for tick in 1..=3496 {
+            scene.tick(UnitCommand::default())?;
+            assert!(scene.camera.eye.is_finite() && scene.camera.focus.is_finite());
+            assert!(scene.battle.outcome().is_none(), "Demo ended at {tick}");
+            if tick % 300 == 0 {
+                eyes.insert(scene.camera.eye.to_array().map(|v| v as i32));
+            }
+        }
+        assert!(eyes.len() > 6 && !scene.audience.unwrap().waiting);
+        Ok(())
+    }
+}
