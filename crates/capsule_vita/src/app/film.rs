@@ -12,6 +12,8 @@ use capsule_film::{
     picture::{FilmPicture, PictureRate},
 };
 use std::{io::BufReader, sync::mpsc};
+#[cfg(target_os = "vita")]
+mod hardware;
 
 enum Packet {
     Picture(FilmPicture, PictureRate),
@@ -231,6 +233,20 @@ fn show(game: &Game, pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>, source: 
         fade: u32,
     }
     let Settings { film, limit, fade } = toml::from_str::<Screen>(source)?.values;
+    #[cfg(target_os = "vita")]
+    {
+        let edition = game.library.assets.disc().image.game_id();
+        let path = format!("ux0:data/capsule/movies/{edition}/{film}.mp4");
+        if matches!(film.as_str(), "opening" | "ending") && Path::new(&path).is_file() {
+            match hardware::play(&path, pad, ui, audio, limit, fade) {
+                Ok(result) => return Ok(result),
+                Err(e) => {
+                    checkpoint!("Hardware movie failed: {e:#}; reverting to disc");
+                    audio.fade();
+                }
+            }
+        }
+    }
     std::thread::scope(|scope| {
         let (sender, packets) = mpsc::sync_channel(3);
         std::thread::Builder::new()

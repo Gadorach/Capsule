@@ -23,6 +23,7 @@ fn main() {
     println!("cargo:rustc-check-cfg=cfg(vita_debugger)");
     println!("cargo:rerun-if-env-changed=VITADEBUGGER_DIR");
     println!("cargo:rerun-if-env-changed=CAPSULE_PASSIVE_CLOCKS");
+    println!("cargo:rerun-if-env-changed=CAPSULE_VITAGL_DIR");
     if !vita && !cfg!(feature = "preview") {
         return;
     }
@@ -31,6 +32,8 @@ fn main() {
     build.file("platform.c");
     if vita {
         build.define("VITA", None);
+        println!("cargo:rerun-if-changed=movie.c");
+        build.file("movie.c");
         if std::env::var("CAPSULE_PASSIVE_CLOCKS").as_deref() == Ok("1") {
             build.define("CAPSULE_PASSIVE_CLOCKS", None);
         }
@@ -77,7 +80,19 @@ fn main() {
         }
     }
     let libraries = if vita {
-        "vitaGL stdc++ SceLibKernel_stub SceAppMgr_stub SceAppUtil_stub mathneon c \
+        if let Some(directory) = std::env::var_os("CAPSULE_VITAGL_DIR") {
+            let path = std::path::PathBuf::from(directory)
+                .canonicalize()
+                .expect("CAPSULE_VITAGL_DIR");
+            let archive = path.join("libcapsule_vgl.a");
+            assert!(archive.is_file(), "Missing {}", archive.display());
+            println!("cargo:rerun-if-changed={}", archive.display());
+            println!("cargo:rustc-link-search=native={}", path.display());
+            println!("cargo:rustc-link-lib=static=capsule_vgl");
+        } else {
+            println!("cargo:rustc-link-lib=static=vitaGL");
+        }
+        "stdc++ SceAvPlayer_stub SceLibKernel_stub SceAppMgr_stub SceAppUtil_stub mathneon c \
          SceCommonDialog_stub m SceGxm_stub SceDisplay_stub SceSysmodule_stub \
          zip z vitashark SceShaccCgExt taihen_stub SceShaccCg_stub SceKernelDmacMgr_stub \
          SceCtrl_stub SceTouch_stub ScePower_stub SceAudio_stub SceIofilemgr_stub SceSysmem_stub SceKernelThreadMgr_stub"

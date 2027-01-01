@@ -79,7 +79,7 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<_> = std::env::args_os().collect();
     anyhow::ensure!(
         args.len() == 4,
-        "Usage: capsule_vita prepare|check|sweep|bench|barrage|room|room_join DISC CACHE"
+        "Usage: capsule_vita prepare|movies|check|sweep|bench|barrage|room|room_join DISC CACHE"
     );
     let paths = paths(PathBuf::from(&args[2]), "content");
     let cache = Path::new(&args[3]);
@@ -89,6 +89,25 @@ fn main() -> anyhow::Result<()> {
     }
     if args[1] == "prepare" {
         cache::prepare(&paths, cache)?;
+        return Ok(());
+    }
+    if args[1] == "movies" {
+        use anyhow::Context as _;
+        let (library, _) = cache::load(paths, cache)?;
+        let root = PathBuf::from(
+            std::env::var_os("CAPSULE_MOVIE_DIR").context("Set CAPSULE_MOVIE_DIR to a private directory")?,
+        )
+        .join(library.assets.disc().image.game_id().to_string());
+        std::fs::create_dir_all(&root)?;
+        for film in ["opening", "ending"] {
+            let recording = &library.films.get(&film.parse()?).context("Unknown film")?.file;
+            let mut source = library.assets.open(recording)?;
+            let path = root.join(format!("{film}.sfd"));
+            let mut dest = std::fs::File::create_new(&path)?;
+            let count = std::io::copy(&mut source, &mut dest)?;
+            dest.sync_all()?;
+            println!("{}: {count} bytes", path.display());
+        }
         return Ok(());
     }
     if args[1] == "room" || args[1] == "room_join" {

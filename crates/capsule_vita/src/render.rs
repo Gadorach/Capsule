@@ -108,8 +108,29 @@ pub struct Movie {
     quad: Batch,
 }
 impl Movie {
-    pub fn update(&mut self, picture: &capsule_film::picture::FilmPicture) -> anyhow::Result<()> {
+    #[cfg(target_os = "vita")]
+    pub fn hardware() -> (Self, u32) {
+        let texture = Texture::new(8, 8, &[0; 8 * 8 * 4]);
+        let id = texture.0;
+        let mut movie = Self::default();
+        movie.bind(texture, [640, 448]);
+        (movie, id)
+    }
+
+    fn bind(&mut self, texture: Texture, size: [u32; 2]) {
         use capsule_model::scene::{Framing, ScreenPart};
+        unsafe { terrain_wrap(texture.0, 1, 1) }
+        self.quad = Batch {
+            texture: texture.0,
+            ..Default::default()
+        };
+        let [a, b] = Framing::new(ScreenPart::WHOLE, screen::ASPECT).seen_of_cover();
+        self.quad
+            .quad([0., 0., 960., 544.], [a.x, a.y, b.x - a.x, b.y - a.y], [255; 4]);
+        self.texture = Some(texture);
+        self.size = size;
+    }
+    pub fn update(&mut self, picture: &capsule_film::picture::FilmPicture) -> anyhow::Result<()> {
         let [w, h] = picture.size;
         anyhow::ensure!(
             (1..=1024).contains(&w)
@@ -123,17 +144,7 @@ impl Movie {
             // The allocation and this upload have identical RGBA dimensions.
             unsafe { movie_frame(texture.0, w as i32, h as i32, picture.pixels.as_ptr()) }
         } else {
-            let tex = Texture::new(w, h, &picture.pixels);
-            unsafe { terrain_wrap(tex.0, 1, 1) }
-            self.quad = Batch {
-                texture: tex.0,
-                ..Default::default()
-            };
-            let [a, b] = Framing::new(ScreenPart::WHOLE, screen::ASPECT).seen_of_cover();
-            self.quad
-                .quad([0., 0., 960., 544.], [a.x, a.y, b.x - a.x, b.y - a.y], [255; 4]);
-            self.texture = Some(tex);
-            self.size = picture.size;
+            self.bind(Texture::new(w, h, &picture.pixels), picture.size);
         }
         Ok(())
     }

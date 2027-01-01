@@ -9,6 +9,9 @@
 *.cvsav
 *.vpk
 *.ppm
+*.sfd
+opening.mp4
+ending.mp4
 *.dol
 *.afs
 *.pzz
