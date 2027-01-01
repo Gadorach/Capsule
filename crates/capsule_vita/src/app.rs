@@ -267,17 +267,30 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     checkpoint!("Preparing graphics and audio");
     let lib = &game.library;
     let music = scene.music;
+    let mission = choice
+        .mission
+        .map(|index| &lib.missions[&game.missions[index]].battle);
     let introduce = campaign.is_some() || choice.mission.is_none();
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     let introduce = introduce || std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("versus");
     let (mut world, audio) = std::thread::scope(|scope| -> Result<_> {
         // DiscImage serialises reads. The GL context stays on this thread
         // while the loader prepares the audio mixer and sample banks.
-        let load = || crate::audio::Prepared::battle(lib, music, introduce);
+        let load = || {
+            let audio = crate::audio::Prepared::battle(lib, music, introduce);
+            if let Some(plan) = mission {
+                audio.mission(lib, plan)
+            } else {
+                audio
+            }
+        };
         let pending = std::thread::Builder::new()
             .stack_size(2 * 1024 * 1024)
             .spawn_scoped(scope, load);
-        let world = World::new(&mut scene, lib)?;
+        let mut world = World::new(&mut scene, lib)?;
+        if let Some(plan) = mission {
+            world.prepare_faces(lib, plan);
+        }
         let audio = match pending {
             Ok(worker) => worker
                 .join()
@@ -402,6 +415,8 @@ fn display(
     let trace = crate::remote::Trace::start();
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     let mut frame = 0;
+    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+    let mut faces = std::collections::BTreeSet::new();
     loop {
         pad.read();
         if pad.pressed & QUIT != 0 {
@@ -551,7 +566,23 @@ fn display(
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             if std::env::var_os("CAPSULE_CAPTURE").is_some() {
                 frame += 1;
-                if frame == 150 {
+                if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("wave") {
+                    for face in scene.faces.iter().flatten() {
+                        if face.height == 4 && faces.insert((face.speaker, face.picture)) {
+                            screenshot(ui, &format!("wave-{}-{}.ppm", face.speaker, face.picture))?;
+                            checkpoint!(
+                                "Wave face: {}:{} at {}",
+                                face.speaker,
+                                face.picture,
+                                scene.timing.ticks
+                            );
+                        }
+                    }
+                    if scene.timing.ticks >= 750 || scene.outcome.is_some() {
+                        ensure!(!faces.is_empty(), "No wave faces");
+                        return Ok(false);
+                    }
+                } else if frame == 150 {
                     screenshot(ui, "battle.ppm")?;
                     return Ok(false);
                 }

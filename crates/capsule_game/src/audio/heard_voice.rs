@@ -39,15 +39,13 @@ pub(super) struct SpeechNote {
 impl SpeechNote {
     /// The speech some time after its start.
     pub(super) fn at(&self, channel: usize, played: Duration) -> HeardVoice {
-        let mut steps = self.mouth.iter().rev();
-        let step = steps.find(|step| step.time <= played.as_secs_f64());
         HeardVoice {
             number: self.number,
             channel,
             speaker: self.speaker.clone(),
             unit: self.unit,
             shows_face: self.shows_face,
-            mouth: step.or(self.mouth.first()).map(|step| step.picture),
+            mouth: MouthStep::picture_at(&self.mouth, played.as_secs_f64()),
         }
     }
 }
@@ -71,6 +69,8 @@ mod tests {
             [0, 100, 499, 500, 9000].map(|time| mouth(&note, time)),
             [Some(0), Some(0), Some(0), Some(2), Some(1)]
         );
+        note.mouth.push(step(2.0, u32::MAX));
+        assert_eq!(mouth(&note, 2000), None);
         note.mouth.clear();
         assert_eq!(mouth(&note, 500), None);
     }

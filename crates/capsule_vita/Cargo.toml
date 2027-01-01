@@ -8,7 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-preview = []
+preview = ["dep:capsule_film", "dep:fastrand"]
 
 [dependencies]
 ab_glyph.workspace = true
@@ -16,15 +16,21 @@ anyhow.workspace = true
 capsule_audio = { path = "../capsule_audio", default-features = false }
 capsule_disc.workspace = true
 capsule_content.workspace = true
-capsule_film.workspace = true
 capsule_model.workspace = true
 capsule_simulation.workspace = true
-fastrand.workspace = true
 glam.workspace = true
 rayon.workspace = true
 serde.workspace = true
 rmp-serde = "1.3"
 toml.workspace = true
+
+[target.'cfg(target_os = "vita")'.dependencies]
+capsule_film.workspace = true
+fastrand.workspace = true
+
+[target.'cfg(not(target_os = "vita"))'.dependencies]
+capsule_film = { workspace = true, optional = true }
+fastrand = { workspace = true, optional = true }
 
 [dev-dependencies]
 capsule_network = { path = "../capsule_network", default-features = false }

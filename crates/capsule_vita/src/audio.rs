@@ -15,6 +15,8 @@ use std::time::Duration;
 #[cfg(any(target_os = "vita", feature = "preview"))]
 mod speech;
 #[cfg(any(target_os = "vita", feature = "preview"))]
+pub(crate) mod waves;
+#[cfg(any(target_os = "vita", feature = "preview"))]
 use speech::Voices;
 
 pub(crate) enum Cue {
@@ -24,6 +26,8 @@ pub(crate) enum Cue {
     Silence(Duration),
     Effect(Effect),
     Music(PendingSound, f32),
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    Change(PendingSound, f32, Duration),
     #[cfg(any(target_os = "vita", feature = "preview"))]
     Levels(capsule_audio::mixer::Levels, bool),
     #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -39,6 +43,8 @@ impl Cue {
             Self::Silence(duration) => mixer.silence_voices(duration),
             Self::Effect(effect) => mixer.play_effect(effect),
             Self::Music(track, volume) => mixer.play_music(track, volume),
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            Self::Change(track, volume, duration) => mixer.change_music(track, volume, duration),
             #[cfg(any(target_os = "vita", feature = "preview"))]
             Self::Levels(levels, mono) => {
                 mixer.set_levels(levels);
@@ -84,6 +90,8 @@ fn track(lib: &ContentLibrary, number: u32, share: f32, bytes: Arc<[u8]>) -> Opt
 
 pub struct Audio<'a> {
     #[cfg(any(target_os = "vita", feature = "preview"))]
+    waves: Option<Box<waves::Waves>>,
+    #[cfg(any(target_os = "vita", feature = "preview"))]
     voices: Option<Voices>,
     #[cfg(any(target_os = "vita", feature = "preview"))]
     tracks: HashMap<u32, Arc<[u8]>>,
@@ -96,6 +104,8 @@ pub struct Audio<'a> {
 }
 
 pub struct Prepared {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    waves: Option<Box<waves::Waves>>,
     banks: HashMap<(AssetName, AssetName), SampleBank>,
     mixer: SoundMixer,
     #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -137,6 +147,8 @@ impl Prepared {
             cue.play(&mut mixer);
         }
         Self {
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            waves: None,
             banks,
             mixer,
             #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -172,6 +184,8 @@ impl Prepared {
         }
         checkpoint!("Loaded {} audio banks", self.banks.len());
         Audio {
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            waves: self.waves,
             #[cfg(any(target_os = "vita", feature = "preview"))]
             voices: None,
             banks: self.banks,
@@ -272,6 +286,10 @@ impl<'a> Audio<'a> {
     }
 
     pub fn tick(&mut self, battle: &Battle) -> usize {
+        #[cfg(any(target_os = "vita", feature = "preview"))]
+        if self.waves.is_some() {
+            self.follow_waves(battle);
+        }
         let mut count = 0;
         for event in battle.sounds() {
             if let UnitSound::Played { sound, .. } = &event.sound {

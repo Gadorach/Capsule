@@ -202,7 +202,7 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   energy score tables and a first-hit bonus. Story adds the animated victory
   or defeat portrait on the left, with the deployed partner. Press Start or
   Cross to show any rival portraits, move the verdict aside and leave the
-  board in turn. Battle chatter is absent.
+  board in turn.
 - Rendering uses 960×544 vitaGL and a follow camera. The camera tracks
   elevation using the borg's aim angles and pulls back when the player
   and target would no longer fit vertically. Changing elevation leaves
@@ -247,8 +247,12 @@ Use Circle to leave a menu. Select shortcuts fire on release.
 - The Vita mixes banked one-shot effects and the starting ADX track of a
   mission when available. Opening, title and result tracks use the same mixer.
   Option adjusts music, effects and voice levels independently. Story clips
-  load on a worker; the battle lesson loads before the match starts. Battle
-  chatter, held sounds and mid-battle music changes are incomplete.
+  load on a worker; the battle lesson loads before the match starts.
+  Story and Mission Test preload the current mission's scripted speech,
+  portraits and track changes, including the final boss's regional track.
+  Two voices can speak at once. Faces follow the disc's mouth timings, with
+  the screen's three-tick beat where no drawing is specified. Random combat
+  remarks, held sounds and the final enemy's last words are still incomplete.
   A temporary worker prepares audio while the display thread uploads the
   stage and HUD. If the worker cannot start, preparation runs sequentially.
   The Ready animation begins after loading, before the first simulation tick.
@@ -430,6 +434,9 @@ CAPSULE_CAPTURE=1` saves local opening, menu, setup and battle snapshots and
 exits. Set `CAPSULE_CAPTURE=pages` to see all seven choices or `finish` for
 an automated duel through the results screen (`loss` leaves the player idle).
 Add `CAPSULE_MISSION=3` to run Mission 3 through the same sequence.
+`CAPSULE_CAPTURE=wave CAPSULE_MISSION=1` runs the first mission for 750
+ticks and samples each distinct speaking pose. Use missions 2 and 3 for
+the first two other commanders.
 `CAPSULE_CAPTURE=replay` repeats the opening and exercises rapid fighter
 selection and cache reuse. Add `CAPSULE_COMPARE=1` to capture intermediate
 warp and title effects in the preview.

@@ -19,9 +19,9 @@ const STILL_MOUTH: u32 = 0;
 
 const MOUTH_STEP_SIZE: u32 = 8;
 const MOUTH_STEP_PICTURE: u32 = 4;
-/// Moment that closes the movements of a mouth, in milliseconds.
+/// Disc timestamps are microseconds. The terminator is 99 seconds.
 const LAST_MOMENT: u32 = 99_000_000;
-const MILLISECONDS: f64 = 1000.0;
+const MICROSECONDS: f64 = 1_000_000.0;
 
 const LINE_SIZE: u32 = 8;
 const LINE_CLIPS: u32 = 4;
@@ -97,7 +97,7 @@ impl VoiceReader<'_> {
                 return Ok(steps);
             }
             steps.push(MouthStep {
-                time: f64::from(moment) / MILLISECONDS,
+                time: f64::from(moment) / MICROSECONDS,
                 picture: self.executable.u32(record.offset(MOUTH_STEP_PICTURE))?,
             });
             record = record.offset(MOUTH_STEP_SIZE);

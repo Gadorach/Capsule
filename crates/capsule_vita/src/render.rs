@@ -15,6 +15,7 @@ use glam::{
 };
 use std::collections::{BTreeMap, HashMap};
 mod effects;
+mod faces;
 pub(crate) use effects::Effects;
 mod hud;
 pub mod letters;
@@ -490,6 +491,7 @@ pub struct World {
     obstacles: Vec<(AssetReference, usize, Option<usize>)>,
     effects: effects::Effects,
     hud: Option<hud::Hud>,
+    faces: faces::Faces,
     pub hud_us: u64,
     pub stats: effects::Stats,
     pub fighters: FighterStats,
@@ -548,6 +550,7 @@ impl World {
             obstacles,
             effects: effects::Effects::new(lib, scene)?,
             hud: None,
+            faces: Default::default(),
             hud_us: 0,
             stats: Default::default(),
             fighters: Default::default(),
@@ -644,6 +647,7 @@ impl World {
         let start = crate::diagnostics::micros();
         if hud && let Some(panel) = &mut self.hud {
             panel.draw(scene, camera);
+            self.faces.draw(&scene.faces);
         }
         self.hud_us = crate::diagnostics::micros() - start;
     }
