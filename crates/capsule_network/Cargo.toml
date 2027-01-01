@@ -10,9 +10,11 @@ publish.workspace = true
 [features]
 # The exchange and lockstep clock also run on targets without Iroh's UDP APIs.
 default = ["transport"]
+# The same ordered peer messages, without the endpoint or credentials.
+peer-messages = ["dep:sha2", "dep:unicode-normalization"]
 transport = [
-    "dep:argon2", "dep:ed25519-dalek", "dep:fastrand", "dep:iroh", "dep:iroh-dns",
-    "dep:sha2", "dep:tokio", "dep:unicode-normalization", "dep:url",
+    "peer-messages", "dep:argon2", "dep:ed25519-dalek", "dep:fastrand", "dep:iroh", "dep:iroh-dns",
+    "dep:tokio", "dep:url",
 ]
 
 [dependencies]

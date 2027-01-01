@@ -7,13 +7,15 @@
 //!
 //! Disable the default `transport` feature to use the same input exchange,
 //! lockstep clock, late-join data and state comparisons without opening sockets.
+//! `peer-messages` adds the ordered message codecs and party data. Decoding
+//! a message does not authenticate its sender.
 
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 pub mod account;
 #[cfg(feature = "transport")]
 pub mod directory;
 pub mod exchange;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 pub mod fingerprint;
 #[cfg(feature = "transport")]
 pub mod friend;
@@ -27,7 +29,7 @@ pub mod lockstep;
 #[cfg(feature = "transport")]
 pub mod meeting;
 pub mod message;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 pub mod party;
 pub mod room;
 #[cfg(feature = "transport")]

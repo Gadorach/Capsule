@@ -64,7 +64,7 @@ impl FromStr for PartyPass {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "transport"))]
 mod tests {
     use super::*;
 

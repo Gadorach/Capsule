@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use super::FriendTie;
 use crate::account::{PlayerName, Vow};
-use crate::friend::FriendTie;
 
 /// What a computer tells of its player to one it has just reached.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -1,11 +1,13 @@
 use std::fmt;
 use std::str::FromStr;
 
+#[cfg(feature = "transport")]
 use ed25519_dalek::{Signature, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
-use super::account_key::vowed_words;
-use super::{Vow, digits};
+use super::digits;
+#[cfg(feature = "transport")]
+use super::{Vow, account_key::vowed_words};
 
 /// What names a player for the other computers, from which nobody finds the password.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -34,6 +36,7 @@ impl PublicKey {
     }
 
     /// Whether the player who has made this key has agreed to be the friend of another one.
+    #[cfg(feature = "transport")]
     #[must_use]
     pub fn has_vowed(&self, friend: &Self, vow: &Vow) -> bool {
         let Ok(key) = VerifyingKey::from_bytes(&self.0) else {

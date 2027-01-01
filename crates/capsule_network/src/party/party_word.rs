@@ -1,6 +1,7 @@
 use std::fmt;
 use std::str::FromStr;
 
+#[cfg(feature = "transport")]
 use iroh::SecretKey;
 use serde::{Deserialize, Serialize};
 
@@ -23,6 +24,7 @@ impl PartyWord {
     pub const BYTES: usize = 16;
 
     /// A word that nobody knows yet.
+    #[cfg(feature = "transport")]
     #[must_use]
     pub fn draw() -> Self {
         // The key of a computer is made of the best luck there is.

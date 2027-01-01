@@ -20,11 +20,13 @@ impl Vow {
     /// Bytes of a vow.
     const BYTES: usize = 64;
 
+    #[cfg(feature = "transport")]
     pub(super) const fn new(bytes: [u8; Self::BYTES]) -> Self {
         Self(bytes)
     }
 
     /// Its bytes.
+    #[cfg(feature = "transport")]
     pub(super) const fn as_bytes(&self) -> &[u8; Self::BYTES] {
         &self.0
     }

@@ -1,7 +1,7 @@
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 use sha2::{Digest as _, Sha256};
 
 /// Sums up the files of a prize, so that everybody who plays with it has the same ones.
@@ -13,7 +13,7 @@ impl PrizeDigest {
     pub const BYTES: usize = 32;
 
     /// Sums up the files of a prize as they are sent.
-    #[cfg(feature = "transport")]
+    #[cfg(feature = "peer-messages")]
     #[must_use]
     pub fn of(packed: &[u8]) -> Self {
         Self(Sha256::digest(packed).into())

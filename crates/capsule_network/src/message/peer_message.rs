@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::{FriendMessage, Greeting, GuestMessage, HostMessage, SharedData, WireMessage};
+use super::{FriendMessage, Greeting, GuestMessage, HostMessage, MessageError, SharedData, WireMessage};
 use crate::party::{MemberNote, PublicParty};
 use crate::room::RoomPlace;
 
@@ -49,6 +49,42 @@ impl WireMessage for PeerMessage {
     }
 }
 
+impl PeerMessage {
+    /// One complete ordered message, with the same little-endian byte count
+    /// as the stream used by the desktop peer connection.
+    ///
+    /// # Errors
+    /// Fails if serialization fails or the message exceeds its limit.
+    pub fn framed(&self) -> Result<Vec<u8>, MessageError> {
+        let mut frame = postcard::to_extend(self, vec![0; 4]).map_err(MessageError::Unreadable)?;
+        let length = frame.len() - 4;
+        super::wire::check(length, self.longest())?;
+        frame[..4].copy_from_slice(&(length as u32).to_le_bytes());
+        Ok(frame)
+    }
+
+    /// Read exactly one frame supplied by the transport. The sender must
+    /// be authenticated separately before using any of its contents.
+    ///
+    /// # Errors
+    /// Rejects truncated, oversized or concatenated messages.
+    pub fn from_frame(frame: &[u8]) -> Result<Self, MessageError> {
+        let invalid = || MessageError::Unreadable(postcard::Error::DeserializeBadEncoding);
+        let (prefix, bytes) = frame.split_first_chunk::<4>().ok_or_else(invalid)?;
+        let length = u32::from_le_bytes(*prefix) as usize;
+        super::wire::check(length, Self::LONGEST)?;
+        if bytes.len() != length {
+            return Err(invalid());
+        }
+        let (message, tail) = postcard::take_from_bytes::<Self>(bytes).map_err(MessageError::Unreadable)?;
+        if !tail.is_empty() {
+            return Err(invalid());
+        }
+        super::wire::check(length, message.longest())?;
+        Ok(message)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,6 +93,35 @@ mod tests {
     use crate::message::{read, written};
     use crate::party::{MemberState, PartyMember, PartyPass, PartyState, PartyWord};
     use crate::room::GameNumber;
+
+    #[test]
+    fn reliable_frames_match_the_desktop_stream_and_need_exactly_one_message() {
+        for message in [
+            PeerMessage::Guest(GuestMessage::Ready(true)),
+            PeerMessage::Host(HostMessage::PastTold),
+            PeerMessage::Host(HostMessage::Brought {
+                place: RoomPlace::HOST,
+                data: SharedData::pack(&[8; 1024]).unwrap(),
+            }),
+        ] {
+            let payload = written(&message).unwrap();
+            let mut frame = message.framed().unwrap();
+            assert_eq!(frame[..4], (payload.len() as u32).to_le_bytes());
+            assert_eq!(frame[4..], payload);
+            assert_eq!(PeerMessage::from_frame(&frame), Ok(message));
+            for n in 0..frame.len() {
+                assert!(PeerMessage::from_frame(&frame[..n]).is_err());
+            }
+            frame.push(0);
+            assert!(PeerMessage::from_frame(&frame).is_err());
+            frame[..4].copy_from_slice(&(payload.len() as u32 + 1).to_le_bytes());
+            assert!(PeerMessage::from_frame(&frame).is_err());
+        }
+        assert!(matches!(
+            PeerMessage::from_frame(&u32::MAX.to_le_bytes()),
+            Err(MessageError::TooLong { .. })
+        ));
+    }
 
     #[test]
     fn only_shared_data_is_long() {
@@ -80,7 +145,7 @@ mod tests {
         let name = "\u{20000}".repeat(16).parse().expect("a name");
         let pass = PartyPass {
             host: PublicKey::new([u8::MAX; PublicKey::BYTES]),
-            word: PartyWord::draw(),
+            word: "ab".repeat(PartyWord::BYTES).parse().unwrap(),
         };
         let member = PartyMember {
             key: pass.host,

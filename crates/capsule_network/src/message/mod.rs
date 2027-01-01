@@ -20,40 +20,44 @@ pub use shared_data::{SharedData, SharedDataError};
 pub use state_digest::StateDigest;
 pub use wire::{WireMessage, read, written};
 
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 mod friend_message;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
+mod friend_tie;
+#[cfg(feature = "peer-messages")]
 mod greeting;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 mod guest_message;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 mod host_message;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 mod knock;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 mod peer_message;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 mod presence;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 mod refusal;
 #[cfg(feature = "transport")]
 mod sign_in_refusal;
 
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 pub use friend_message::FriendMessage;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
+pub use friend_tie::FriendTie;
+#[cfg(feature = "peer-messages")]
 pub use greeting::Greeting;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 pub use guest_message::GuestMessage;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 pub use host_message::HostMessage;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 pub use knock::Knock;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 pub use peer_message::PeerMessage;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 pub use presence::Presence;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 pub use refusal::Refusal;
 #[cfg(feature = "transport")]
 pub use sign_in_refusal::SignInRefusal;

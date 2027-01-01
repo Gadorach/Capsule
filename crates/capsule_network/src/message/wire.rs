@@ -35,7 +35,7 @@ pub fn read<Message: WireMessage>(bytes: &[u8]) -> Result<Message, MessageError>
     Ok(message)
 }
 
-const fn check(length: usize, longest: usize) -> Result<(), MessageError> {
+pub(super) const fn check(length: usize, longest: usize) -> Result<(), MessageError> {
     if length > longest {
         return Err(MessageError::TooLong { length, longest });
     }
