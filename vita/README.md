@@ -80,13 +80,15 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Target ally | D-pad Up |
 | Pause / resume | Start |
 | Cycle one, two or three simulation threads | Triangle at selection |
+| Option | D-pad to change rows and values, L / R for 1% volume steps, tap Select for defaults, Circle to save and return |
+| Staff roll | Choose Credits in Option; Circle or Start to return early |
 | Toggle single-threaded simulation and the battle's worker pool | Triangle while paused |
 | Toggle performance display during play | Tap Select alone |
 | Return to selection | Circle while paused |
 | Quit | Circle at the desk, then Cross |
 
 Select + Up/Down and L + R + Start/Select are reserved for plugin menus.
-Use Circle to leave a menu; Select alone has no action on the selection screen.
+Use Circle to leave a menu. Select shortcuts fire on release.
 
 ## Scope
 
@@ -157,11 +159,14 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   earlier battles must be encountered again. Sorting by number, name, tribe
   or rarity keeps the selection on the same borg.
 - The destination screens are Vita adaptations. Some transitions, lighting,
-  map colour animations and effects are simplified. The credits sequence
-  is incomplete.
+  map colour animations and effects are simplified. The Options staff roll
+  uses the title room and disc artwork. Story still has a summary ending.
   Versus lets you choose a fighter, opponent, stage and CPU level.
   Challenge draws squads for the three single-player courses.
-  Option changes audio levels and simulation workers and can replay the opening.
+  Option changes audio levels, stereo/mono output and simulation workers,
+  and can replay the opening. Leaving Option saves these settings separately
+  from Story in alternating `options-0.toml` and `options-1.toml` files
+  under `ux0:data/capsule/`. Worker shortcuts outside Option are temporary.
   Trade, multiplayer, mods, the launcher and desktop editor are unavailable.
 - The ending shows Finish, the last blow at reduced then normal speed, the
   attacker when available and the results over the fighters. The single-player
@@ -399,6 +404,8 @@ pages, idle and victory poses for owned and encountered borgs.
 `CAPSULE_CAPTURE=garage` renders the force menus and inventory lists and
 exercises copying, renaming, disbanding, sorted pickup, warehouse moves
 and crystal discard with an in-memory inventory.
+`CAPSULE_CAPTURE=options` checks volume steps and mono output, runs the
+staff roll to its end and tests cancelling back to Option.
 `CAPSULE_CAPTURE=story` renders the opening conversation, early map,
 illustrations, briefing, a reordered force and its lesson. It also plays
 Mission 1 through the simulation, returns to the map, uses the pause menu

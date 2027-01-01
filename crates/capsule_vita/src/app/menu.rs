@@ -9,7 +9,9 @@ use glam::{
 };
 use std::sync::mpsc;
 mod collection;
+mod credits;
 mod garage;
+mod options;
 mod story;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -38,10 +40,7 @@ pub(super) struct Menu {
     pub story: Option<story::Session>,
     use_force: bool,
     pub choice: Selection,
-    pub workers: usize,
-    pub music: usize,
-    pub effects: usize,
-    pub voices: usize,
+    pub options: options::Options,
     pub won: bool,
     pub cleared: bool,
     selected: usize,
@@ -64,10 +63,7 @@ impl Menu {
             story: None,
             use_force: false,
             choice: game.defaults(),
-            workers: 2,
-            music: 10,
-            effects: 10,
-            voices: 10,
+            options: options::Options::load(),
             won: false,
             cleared: false,
             selected: 0,
@@ -111,7 +107,7 @@ impl Menu {
                 failed: false,
             };
             let (desk, prepared) = prepared;
-            let mut audio = prepared.start(&game.library);
+            let mut audio = prepared.with_cue(self.options.levels()).start(&game.library);
             audio.enable_voices(scope, &game.library);
             self.navigate(game, pad, ui, opening, preview, (desk, audio))
         })
@@ -127,7 +123,6 @@ impl Menu {
         (mut desk, mut audio): (desk::Desk, Audio<'_>),
     ) -> Result<bool> {
         desk.upload();
-        audio.levels(self.music, self.effects, self.voices);
         if opening {
             if !desk.opening(game, ui, pad, &mut audio)? {
                 return Ok(false);
@@ -140,6 +135,38 @@ impl Menu {
         let mut repeat = Repeat::default();
         let mut age = 0u32;
         let mut idle = 0u32;
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("options") {
+            self.story = Some(story::Session::open(game)?);
+            self.use_force = true;
+            let active = self.force().unwrap().active;
+            for (row, b) in [(0, LEFT), (1, L), (2, LEFT), (3, RIGHT), (4, RIGHT), (6, 0)] {
+                self.row = row;
+                self.change(game, Page::Options, b, &mut audio);
+                ui.begin();
+                desk.show(589., None)?;
+                self.draw(game, Page::Options, &mut preview, ui)?;
+                screenshot(ui, &format!("options-{row}.ppm"))?;
+                ui.finish();
+            }
+            ensure!(
+                self.options.music == 95
+                    && self.options.effects == 99
+                    && self.options.voices == 95
+                    && self.options.mono
+                    && self.options.workers == 3,
+                "Option controls"
+            );
+            ensure!(
+                self.force().unwrap().active == active,
+                "Options changed the active force"
+            );
+            self.change(game, Page::Options, SELECT, &mut audio);
+            ensure!(self.options == options::Options::default(), "Restore defaults");
+            options::check_audio(game)?;
+            credits::capture(game, &mut desk, ui, &mut audio)?;
+            return Ok(false);
+        }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("garage") {
             garage::capture(game, ui, &mut audio)?;
@@ -319,7 +346,7 @@ impl Menu {
                 };
             }
             if buttons & TRIANGLE != 0 {
-                self.workers = self.workers % 3 + 1;
+                self.options.workers = self.options.workers % 3 + 1;
                 audio.sound(119);
             }
             if camera < 449. {
@@ -337,6 +364,11 @@ impl Menu {
                 }
             } else if let Some(page) = self.page {
                 if buttons & CIRCLE != 0 {
+                    if page == Page::Options
+                        && let Err(e) = self.options.save()
+                    {
+                        report(&e, pad, ui);
+                    }
                     audio.sound(123);
                     self.page = None;
                     preview.hide();
@@ -383,7 +415,19 @@ impl Menu {
                                 return Ok(true);
                             }
                             Page::Quit => return Ok(false),
-                            Page::Options if self.row == 4 => {
+                            Page::Options if self.row == 6 => {
+                                audio.sound(122);
+                                match credits::show(game, &mut desk, ui, pad, &mut audio) {
+                                    Ok(false) => return Ok(false),
+                                    Ok(true) => (),
+                                    Err(e) => report(&e, pad, ui),
+                                }
+                                repeat = Repeat::default();
+                            }
+                            Page::Options if self.row == 5 => {
+                                if let Err(e) = self.options.save() {
+                                    report(&e, pad, ui);
+                                }
                                 self.page = None;
                                 if !desk.opening(game, ui, pad, &mut audio)? {
                                     return Ok(false);
@@ -392,6 +436,11 @@ impl Menu {
                                 speed = 0.;
                             }
                             _ => {
+                                if page == Page::Options
+                                    && let Err(e) = self.options.save()
+                                {
+                                    report(&e, pad, ui);
+                                }
                                 audio.sound(122);
                                 self.page = None;
                             }
@@ -462,10 +511,16 @@ impl Menu {
     }
 
     fn change(&mut self, game: &Game, page: Page, b: u32, audio: &mut Audio<'_>) {
+        if page == Page::Options && b & SELECT != 0 {
+            self.options = options::Options::default();
+            audio.send(self.options.levels());
+            audio.sound(122);
+            return;
+        }
         let rows = match page {
             Page::Replay | Page::Challenge => 2,
             Page::Versus => 4,
-            Page::Options => 5,
+            Page::Options => 7,
             _ => 1,
         };
         let vertical = i32::from(b & DOWN != 0) - i32::from(b & UP != 0);
@@ -480,6 +535,7 @@ impl Menu {
         }
         let c = &mut self.choice;
         if self.use_force
+            && matches!(page, Page::Replay | Page::Challenge | Page::Versus)
             && self.row == 0
             && let Some(session) = self.story.as_mut()
         {
@@ -498,14 +554,11 @@ impl Menu {
             (Page::Versus, 1) => c.enemy = wrap(c.enemy, step, len),
             (Page::Versus, 2) => c.stage = wrap(c.stage, step, game.stages.len()),
             (Page::Versus, 3) => c.skill = wrap(c.skill as usize, step, 16) as u32,
-            (Page::Options, 0) => self.music = wrap(self.music, step, 11),
-            (Page::Options, 1) => self.effects = wrap(self.effects, step, 11),
-            (Page::Options, 2) => self.voices = wrap(self.voices, step, 11),
-            (Page::Options, 3) => self.workers = 1 + wrap(self.workers - 1, step, 3),
+            (Page::Options, _) => self.options.change(self.row, step),
             _ => {}
         }
         if page == Page::Options {
-            audio.levels(self.music, self.effects, self.voices);
+            audio.send(self.options.levels());
             if self.row == 2 {
                 audio.voice(&game.library, 0, 0);
             }
@@ -596,13 +649,15 @@ impl Menu {
             Page::Options => {
                 model = None;
                 rows.extend([
-                    ("Music", self.music.to_string()),
-                    ("Effects", self.effects.to_string()),
-                    ("Voices", self.voices.to_string()),
-                    ("Workers", self.workers.to_string()),
+                    ("Music", format!("{}%", self.options.music)),
+                    ("Effects", format!("{}%", self.options.effects)),
+                    ("Voices", format!("{}%", self.options.voices)),
+                    ("Output", if self.options.mono { "Mono" } else { "Stereo" }.into()),
+                    ("Workers", self.options.workers.to_string()),
                     ("Opening", "Replay".into()),
+                    ("Credits", "Staff roll".into()),
                 ]);
-                action = "Confirm";
+                action = if self.row >= 5 { "Open" } else { "Save" };
             }
             _ => unreachable!(),
         }
@@ -640,28 +695,43 @@ impl Menu {
         ui.centred(x + 284., 65., 46., title, GOLD);
         for (i, (label, value)) in rows.iter().enumerate() {
             let y = if page == Page::Options {
-                115. + 52. * i as f32
+                114. + 38. * i as f32
             } else {
                 135. + 60. * i as f32
             };
             let selected = i == self.row;
+            let height = if page == Page::Options { 38. } else { 52. };
+            let top = y + (height - 30.) / 2.;
             ui.rect(
-                [x + 16., y, 536., 52.],
+                [x + 16., y, 536., height],
                 if selected {
                     [218, 87, 18, 245]
                 } else {
                     [27, 61, 99, 236]
                 },
             );
-            ui.text(x + 31., y + 11., 28., label, if selected { WHITE } else { BLUE });
+            ui.text(x + 31., top, 28., label, if selected { WHITE } else { BLUE });
             let size = (570. / value.len().max(1) as f32).clamp(18., 30.);
-            ui.centred(x + 349., y + 11., size, value, WHITE);
-            if selected {
-                ui.text(x + 167., y + 10., 29., "<", GOLD);
-                ui.text(x + 521., y + 10., 29., ">", GOLD);
+            if page == Page::Options && i < 3 {
+                let level = [self.options.music, self.options.effects, self.options.voices][i];
+                ui.rect([x + 205., y + 15., 206., 9.], [5, 15, 32, 255]);
+                if level != 0 {
+                    ui.rect(
+                        [x + 205., y + 15., 2.06 * level as f32, 9.],
+                        if selected { GOLD } else { BLUE },
+                    );
+                }
+                ui.centred(x + 466., top, 27., value, WHITE);
+            } else {
+                ui.centred(x + 349., top, size, value, WHITE);
+            }
+            if selected && (page != Page::Options || i < 5) {
+                ui.text(x + 167., top, 29., "<", GOLD);
+                ui.text(x + 521., top, 29., ">", GOLD);
             }
         }
         if page == Page::Options {
+            ui.text(x + 220., 384., 21., "Volume: D-pad  5%     L / R  1%", BLUE);
             #[cfg(target_os = "vita")]
             ui.text(
                 x + 25.,
@@ -692,15 +762,25 @@ impl Menu {
                         } else {
                             "Saved force (2000 GF)"
                         },
-                        self.workers
+                        self.options.workers
                     )
                 } else {
-                    format!("L / R   Skip ten      Triangle   Workers: {}", self.workers)
+                    format!(
+                        "L / R   Skip ten      Triangle   Workers: {}",
+                        self.options.workers
+                    )
                 },
                 BLUE,
             );
         }
         ui.rect([0., 480., 960., 64.], DARK);
+        if page == Page::Options {
+            let hint = format!(
+                "D-pad   Adjust      Select   Defaults      Cross   {action}      Circle   Save and return"
+            );
+            ui.centred(480., 496., 26., &hint, WHITE);
+            return Ok(());
+        }
         ui.centred(
             480.,
             493.,

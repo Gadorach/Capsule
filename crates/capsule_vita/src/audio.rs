@@ -25,7 +25,7 @@ pub(crate) enum Cue {
     Effect(Effect),
     Music(PendingSound, f32),
     #[cfg(any(target_os = "vita", feature = "preview"))]
-    Levels(capsule_audio::mixer::Levels),
+    Levels(capsule_audio::mixer::Levels, bool),
     #[cfg(any(target_os = "vita", feature = "preview"))]
     Fade,
 }
@@ -40,7 +40,10 @@ impl Cue {
             Self::Effect(effect) => mixer.play_effect(effect),
             Self::Music(track, volume) => mixer.play_music(track, volume),
             #[cfg(any(target_os = "vita", feature = "preview"))]
-            Self::Levels(levels) => mixer.set_levels(levels),
+            Self::Levels(levels, mono) => {
+                mixer.set_levels(levels);
+                mixer.set_mono(mono);
+            }
             #[cfg(any(target_os = "vita", feature = "preview"))]
             Self::Fade => {
                 mixer.end_effects();
@@ -152,6 +155,13 @@ impl Prepared {
         prepared
     }
 
+    // Configure the mixer before the Vita output thread can render its first buffer.
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub fn with_cue(mut self, cue: Cue) -> Self {
+        cue.play(&mut self.mixer);
+        self
+    }
+
     pub fn start(self, lib: &ContentLibrary) -> Audio<'_> {
         let mut sounds = HashMap::new();
         for (i, (id, definition)) in lib.sounds.iter().enumerate() {
@@ -208,14 +218,9 @@ impl<'a> Audio<'a> {
         self.send(Cue::Fade);
     }
 
-    #[cfg(any(target_os = "vita", feature = "preview"))]
-    pub fn levels(&mut self, music: usize, effects: usize, voices: usize) {
-        self.send(Cue::Levels(capsule_audio::mixer::Levels {
-            music: music as f32 * 0.1,
-            effects: effects as f32 * 0.1,
-            voices: voices as f32 * 0.1,
-            ..Default::default()
-        }));
+    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+    pub fn render_samples(&mut self, frames: &mut [[f32; 2]]) {
+        self.mixer.render(frames);
     }
 
     #[cfg(any(target_os = "vita", feature = "preview"))]

@@ -314,6 +314,12 @@ impl Desk {
         }
     }
 
+    pub fn options_camera(&self) -> Result<Mat4> {
+        let mut moment = self.title.view(589.)?;
+        moment.field_of_view = self.layout.field_of_view;
+        Ok(screen::camera(moment))
+    }
+
     pub fn show(&mut self, frame: f32, selected: Option<usize>) -> Result<()> {
         self.tick = self.tick.wrapping_add(1);
         let mut moment = self.title.view(frame)?;

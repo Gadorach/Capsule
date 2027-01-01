@@ -313,8 +313,7 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     } else {
         None
     };
-    let mut audio = audio.start(lib);
-    audio.levels(menu.music, menu.effects, menu.voices);
+    let mut audio = audio.with_cue(menu.options.levels()).start(lib);
     if let Some(mut intro) = intro {
         if !intro.show(&world, pad, ui, &mut audio)? {
             return Ok(false);
@@ -348,11 +347,16 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         ending::show(game, &mut scene, choice.mission, &mut world, &mut audio, pad, ui)?;
         return Ok(false);
     }
-    let keep = crate::pipeline::run(&mut scene, &mut audio, menu.workers, |exchange, available| {
-        menu.workers = menu.workers.min(available);
-        checkpoint!("Simulation threads={}", menu.workers);
-        display(game, menu, pad, ui, &mut world, exchange, available, tutorial)
-    })?;
+    let keep = crate::pipeline::run(
+        &mut scene,
+        &mut audio,
+        menu.options.workers,
+        |exchange, available| {
+            menu.options.workers = menu.options.workers.min(available);
+            checkpoint!("Simulation threads={}", menu.options.workers);
+            display(game, menu, pad, ui, &mut world, exchange, available, tutorial)
+        },
+    )?;
     if keep && scene.battle.outcome().is_some() {
         menu.won = scene.battle.outcome() == Some(BattleOutcome::Won(0));
         if let Some(index) = campaign {
@@ -405,7 +409,7 @@ fn display(
             if !paused {
                 crate::diagnostics::request_clocks();
             }
-            exchange.pause(paused, menu.workers > 1);
+            exchange.pause(paused, menu.options.workers > 1);
             #[cfg(vita_debugger)]
             if paused {
                 trace.save();
@@ -421,11 +425,11 @@ fn display(
         let now = micros();
         if paused {
             if pad.pressed & TRIANGLE != 0 {
-                menu.workers = if menu.workers == 1 { available } else { 1 };
-                checkpoint!("Simulation threads={}", menu.workers);
+                menu.options.workers = if menu.options.workers == 1 { available } else { 1 };
+                checkpoint!("Simulation threads={}", menu.options.workers);
             }
             ui.message(
-                match menu.workers {
+                match menu.options.workers {
                     3 => "Paused   /   3 threads",
                     2 => "Paused   /   2 threads",
                     _ => "Paused   /   1 thread",
@@ -455,7 +459,7 @@ fn display(
             world.load_visible(&scene, &game.library)?;
             if scene.outcome.is_none() && tutorial.as_ref().is_some_and(|l| scene.timing.ticks >= l.wait) {
                 let mut lesson = tutorial.take().unwrap();
-                exchange.pause(true, menu.workers > 1);
+                exchange.pause(true, menu.options.workers > 1);
                 checkpoint!("Teaching at tick {}", scene.timing.ticks);
                 times.report(&log, &scene, micros().saturating_sub(log_start));
                 if !lesson.show(
@@ -466,7 +470,7 @@ fn display(
                 )? {
                     return Ok(false);
                 }
-                exchange.pause(false, menu.workers > 1);
+                exchange.pause(false, menu.options.workers > 1);
                 log_start = micros();
                 sample_start = log_start;
                 frames = 0;
@@ -498,7 +502,7 @@ fn display(
                 stats_fx.omitted,
                 stats_fx.us as usize,
                 scene.hits,
-                menu.workers,
+                menu.options.workers,
                 world.fighters.us as usize,
                 world.fighters.rigid_draws,
                 world.fighters.cpu_vertices,

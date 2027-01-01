@@ -14,6 +14,14 @@ pub struct Store {
     root: Option<PathBuf>,
     generation: u64,
 }
+pub(crate) fn save_root() -> Option<PathBuf> {
+    #[cfg(target_os = "vita")]
+    return Some(PathBuf::from("ux0:data/capsule"));
+    #[cfg(not(target_os = "vita"))]
+    std::env::var_os("CAPSULE_PREVIEW_SAVE")
+        .filter(|_| std::env::var_os("CAPSULE_CAPTURE").is_none())
+        .map(PathBuf::from)
+}
 fn checksum(bytes: &[u8]) -> u32 {
     bytes.iter().fold(2166136261, |hash, &byte| {
         (hash ^ u32::from(byte)).wrapping_mul(16777619)
@@ -24,13 +32,7 @@ impl Store {
         self.generation != 0
     }
     pub fn open(game: &Game) -> Result<(Self, Option<Campaign>)> {
-        #[cfg(target_os = "vita")]
-        let root = Some(PathBuf::from("ux0:data/capsule"));
-        #[cfg(not(target_os = "vita"))]
-        let root = std::env::var_os("CAPSULE_PREVIEW_SAVE")
-            .filter(|_| std::env::var_os("CAPSULE_CAPTURE").is_none())
-            .map(PathBuf::from);
-        Self::load(game, root)
+        Self::load(game, save_root())
     }
     fn load(game: &Game, root: Option<PathBuf>) -> Result<(Self, Option<Campaign>)> {
         let mut store = Self { root, generation: 0 };

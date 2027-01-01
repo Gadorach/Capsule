@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 mod save;
 mod stock;
 pub use save::Store;
+pub(crate) use save::save_root;
 pub use stock::{COLOURS, Stock};
 
 /// A receipt for an inventory change, never part of the saved stock.
