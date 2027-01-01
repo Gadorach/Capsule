@@ -1,4 +1,5 @@
-use capsule_content::definition::battle::{WaveAct, WaveStep};
+use capsule_content::definition::battle::{WaveAct, WaveSource, WaveStep};
+use capsule_content::definition::common::DefinitionId;
 
 /// A list of what comes during a battle, and how far it is.
 #[derive(Debug, Clone)]
@@ -45,6 +46,17 @@ impl WaveTrack {
     /// Number of steps.
     pub(in crate::battle) const fn length(&self) -> usize {
         self.steps.len()
+    }
+
+    pub(in crate::battle) fn upcoming(&self) -> impl Iterator<Item = &DefinitionId> {
+        self.steps.iter().skip(self.next).filter_map(|step| {
+            if let WaveAct::Send(unit) = &step.act
+                && let WaveSource::Borg(id) = &unit.source
+            {
+                return Some(id);
+            }
+            None
+        })
     }
 
     /// Lets a tick pass.

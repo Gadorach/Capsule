@@ -5,6 +5,7 @@ use capsule_content::definition::AwaitedUnits;
 use capsule_content::definition::common::DefinitionId;
 use capsule_content::definition::obstacle::ObstacleTurns;
 use fastrand::Rng;
+use rhai::Dynamic;
 
 use super::crowd::Crowd;
 use super::effect::{BattleEffects, UnitEffects};
@@ -32,6 +33,45 @@ mod remains;
 
 /// What the turns of the effects are drawn from, which change nothing in the battle.
 const EFFECT_SEED: u64 = 0;
+
+#[derive(Default)]
+pub(super) struct Profiles {
+    loaded: BTreeMap<DefinitionId, Arc<UnitProfile>>,
+    // A separate copy for each arrival: Rhai may lock it during parallel ticks.
+    ready: Vec<(Arc<UnitProfile>, Dynamic, Dynamic)>,
+    // Keep the replaced constants until teardown. Releasing thousands of
+    // strings and nested maps on the arrival tick also blocks the next frame.
+    retired: Vec<(Dynamic, Dynamic)>,
+}
+
+impl std::ops::Deref for Profiles {
+    type Target = BTreeMap<DefinitionId, Arc<UnitProfile>>;
+    fn deref(&self) -> &Self::Target {
+        &self.loaded
+    }
+}
+
+impl std::fmt::Debug for Profiles {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Prepared constants are not simulation state.
+        self.loaded.fmt(f)
+    }
+}
+
+impl Profiles {
+    pub(super) fn take_values(
+        &mut self,
+        profile: &Arc<UnitProfile>,
+        previous: Option<&BattleUnit>,
+    ) -> Option<(Dynamic, Dynamic)> {
+        let i = self.ready.iter().position(|(p, _, _)| Arc::ptr_eq(profile, p))?;
+        let (_, borg, rules) = self.ready.swap_remove(i);
+        if let Some(unit) = previous {
+            self.retired.push(unit.script_constants());
+        }
+        Some((borg, rules))
+    }
+}
 
 /// A battle in progress.
 ///
@@ -65,7 +105,7 @@ pub struct Battle {
     /// The units that want the same after that.
     pub(super) next_time_stops: Vec<TimeStop>,
     /// Every borg the units are or can turn into.
-    pub(super) profiles: BTreeMap<DefinitionId, Arc<UnitProfile>>,
+    pub(super) profiles: Profiles,
     /// What the battle was started with, if it has a plan.
     pub(super) forces: Option<Forces>,
     /// What comes during the battle.
@@ -140,7 +180,7 @@ impl Battle {
             next_standstills: VecDeque::new(),
             time_stop: None,
             next_time_stops: Vec::new(),
-            profiles: BTreeMap::new(),
+            profiles: Profiles::default(),
             forces: None,
             tracks: Vec::new(),
             silences_everyone: false,
@@ -167,7 +207,25 @@ impl Battle {
     pub fn add_profiles(&mut self, profiles: impl IntoIterator<Item = Arc<UnitProfile>>) {
         let profiles = profiles.into_iter();
         self.profiles
+            .loaded
             .extend(profiles.map(|profile| (profile.id.clone(), profile)));
+    }
+
+    /// Prepares private script constants for up to `limit` upcoming wave
+    /// arrivals during loading. No unit is created or random number drawn.
+    pub fn prepare_wave_units(&mut self, limit: usize) -> usize {
+        self.profiles.ready.clear();
+        self.profiles.retired.clear();
+        for id in self.tracks.iter().flat_map(WaveTrack::upcoming).take(limit) {
+            if let Some(profile) = self.profiles.loaded.get(id) {
+                self.profiles.ready.push((
+                    profile.clone(),
+                    profile.own_script_value(),
+                    self.rules.own_script_value(),
+                ));
+            }
+        }
+        self.profiles.ready.len()
     }
 
     /// Puts obstacles on the stage, instead of those it had.

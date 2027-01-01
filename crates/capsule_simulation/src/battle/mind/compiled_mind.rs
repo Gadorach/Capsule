@@ -12,7 +12,7 @@ use rhai::{Dynamic, Map};
 use serde::Serialize;
 
 use super::MindEngine;
-use crate::battle::BattleError;
+use crate::battle::{BattleError, UnitSpawn};
 use crate::script::{ScriptError, ScriptPlace};
 
 const VALUES: &str = "values";
@@ -30,6 +30,7 @@ pub(in crate::battle) struct CompiledMind {
     pub(super) values: Dynamic,
     /// Tables the definition asks for.
     pub(super) tables: Dynamic,
+    pub(super) select_waits: bool,
     /// Whether each addition is on, by name.
     pub(super) additions: Dynamic,
     /// The definition.
@@ -80,6 +81,7 @@ impl CompiledMind {
             functions: ScriptFunctions::new(&engine.engine, script),
             values: converted(&place(&key, VALUES), &mind.values)?,
             tables: Dynamic::from_map(tables),
+            select_waits: stock_waits(library, mind),
             additions: converted(&place(&key, ADDITIONS), &library.additions_on())?,
             key,
         })
@@ -93,8 +95,49 @@ impl CompiledMind {
     }
 
     /// The tables as the script of one unit sees them, for the same reason.
-    pub(super) fn own_tables(&self) -> Dynamic {
+    pub(super) fn own_tables(&self, spawn: &UnitSpawn, native: bool) -> Dynamic {
+        if native
+            && self.select_waits
+            && let Some(tables) = self.for_skill(spawn)
+        {
+            return tables.into_shared();
+        }
         self.tables.clone().into_shared()
+    }
+
+    // The stock start function selects one commander and one skill. Retain
+    // only that row per timer. Its min(skill, idle.len()-1) now selects row
+    // zero; the script still makes all random draws in its original order.
+    fn for_skill(&self, spawn: &UnitSpawn) -> Option<Dynamic> {
+        let tables = self.tables.as_map_ref().ok()?;
+        let waits = tables.get("waits")?.as_map_ref().ok()?;
+        let values = self.values.as_map_ref().ok()?;
+        let fallback = values.get("commander")?.as_immutable_string_ref().ok()?;
+        let commander = spawn
+            .commander
+            .as_ref()
+            .map(DefinitionId::as_str)
+            .filter(|name| waits.contains_key(*name))
+            .unwrap_or(fallback.as_str());
+        let kinds = waits.get(commander)?.as_map_ref().ok()?;
+        let max = kinds.get("idle")?.as_array_ref().ok()?.len().checked_sub(1)?;
+        let level = (spawn.orders.skill as usize).min(max);
+        let mut selected = Map::new();
+        for (key, rows) in kinds.iter() {
+            let row = rows.as_array_ref().ok()?.get(level)?.clone();
+            selected.insert(key.clone(), Dynamic::from_array(vec![row]));
+        }
+        let mut own = Map::new();
+        for (name, table) in tables.iter() {
+            if name != "waits" {
+                own.insert(name.clone(), table.clone());
+            }
+        }
+        own.insert(
+            "waits".into(),
+            Dynamic::from_map(Map::from([(commander.into(), Dynamic::from_map(selected))])),
+        );
+        Some(Dynamic::from_map(own))
     }
 
     /// Whether each addition is on as the script of one unit sees it, for the same reason.
@@ -106,6 +149,34 @@ impl CompiledMind {
     pub(super) fn place(&self, function: &str) -> ScriptPlace {
         place(&self.key, function)
     }
+}
+
+// An edited or additional helper could inspect the other rows.
+fn stock_waits(library: &ContentLibrary, mind: &MindDefinition) -> bool {
+    macro_rules! stock {
+        ($($name:literal),*) => {
+            [$(($name, include_str!(concat!("../../../../../content/definitions/scripts/", $name, ".rhai")))),*]
+        };
+    }
+    let helpers = stock!(
+        "mind_targets",
+        "mind_sieges",
+        "mind_places",
+        "mind_walk",
+        "mind_flight",
+        "mind_planes",
+        "mind_giants",
+        "mind_attacks",
+        "mind_charge",
+        "mind_dodge",
+        "mind_partner",
+        "mind_habits"
+    );
+    mind.script == include_str!("../../../../../content/definitions/minds/fighter.rhai")
+        && mind.uses.len() == helpers.len()
+        && mind.uses.iter().zip(helpers).all(|(id, (name, text))| {
+            id.as_str() == name && library.scripts.get(id).is_some_and(|s| s.script == text)
+        })
 }
 
 fn place(definition: &DefinitionKey, field: &str) -> ScriptPlace {

@@ -114,7 +114,12 @@ pub struct BattleUnit {
 
 impl BattleUnit {
     /// Puts a unit in its first action, `seed` deciding its luck.
-    pub(super) fn new(rules: &BattleRules, spawn: UnitSpawn, seed: u64) -> Result<Self, BattleError> {
+    pub(super) fn new(
+        rules: &BattleRules,
+        spawn: UnitSpawn,
+        seed: u64,
+        prepared: Option<(Dynamic, Dynamic)>,
+    ) -> Result<Self, BattleError> {
         let role = &rules.definition.first_action;
         let cast = CastAction::find(rules, &spawn.profile, &role.into()).ok_or_else(|| {
             BattleError::MissingRole {
@@ -122,7 +127,7 @@ impl BattleUnit {
                 role: role.clone(),
             }
         })?;
-        Self::acting(rules, spawn, seed, cast)
+        Self::acting(rules, spawn, seed, cast, prepared)
     }
 
     /// Puts a unit in an action, `seed` deciding its luck.
@@ -131,6 +136,7 @@ impl BattleUnit {
         spawn: UnitSpawn,
         seed: u64,
         cast: CastAction,
+        prepared: Option<(Dynamic, Dynamic)>,
     ) -> Result<Self, BattleError> {
         let borg = &spawn.profile.borg;
         let health = spawn.health(&rules.further_levels)?;
@@ -162,20 +168,17 @@ impl BattleUnit {
                     id: id.clone(),
                 },
             })?;
-            MindState::new(mind, &spawn, seed).map_err(BattleError::from)
+            MindState::new(mind, &spawn, seed, rules.engine.native_updates).map_err(BattleError::from)
         });
         let first_borg = FirstBorg::new(&spawn);
         let cost = spawn.cost(&rules.definition.force);
         let pose = Arc::new(UnitPose::new(&spawn.profile, &state));
         state.turn_guns(borg, &rules.definition.joints, &pose);
+        let (borg_value, rule_value) =
+            prepared.unwrap_or_else(|| (spawn.profile.own_script_value(), rules.own_script_value()));
         let mut unit = Self {
             mind: mind.transpose()?,
-            scope: UnitScope::new(
-                &rules.engine,
-                state,
-                spawn.profile.own_script_value(),
-                rules.own_script_value(),
-            ),
+            scope: UnitScope::new(&rules.engine, state, borg_value, rule_value),
             action: Arc::clone(&cast.action),
             upper_action: None,
             input: InputTracker::default(),
@@ -223,6 +226,10 @@ impl BattleUnit {
     /// The borg of the unit as its scripts see it.
     pub(super) fn borg_value(&self) -> Dynamic {
         self.scope.borg()
+    }
+
+    pub(super) fn script_constants(&self) -> (Dynamic, Dynamic) {
+        (self.scope.borg(), self.scope.rules())
     }
 
     /// A value the scripts of the rules keep for the unit.

@@ -93,7 +93,8 @@ impl Battle {
             slot.rank = team.next_rank;
             team.next_rank += 1;
         }
-        let unit = BattleUnit::new(&self.rules, spawn, self.chance.u64(..))?;
+        let prepared = self.profiles.take_values(&spawn.profile, self.units.get(index));
+        let unit = BattleUnit::new(&self.rules, spawn, self.chance.u64(..), prepared)?;
         if index < self.units.len() {
             self.units[index] = unit;
             self.slots[index] = slot;

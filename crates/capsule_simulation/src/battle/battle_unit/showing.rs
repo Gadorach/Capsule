@@ -22,7 +22,7 @@ impl BattleUnit {
         movement: &str,
     ) -> Result<Self, BattleError> {
         let cast = showing(&spawn.profile, movement);
-        let mut unit = Self::acting(rules, spawn, SHOWN_SEED, cast)?;
+        let mut unit = Self::acting(rules, spawn, SHOWN_SEED, cast, None)?;
         unit.scope.unit_mut().grounded = true;
         unit.end_start(rules, arena)?;
         Ok(unit)

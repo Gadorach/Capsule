@@ -70,6 +70,7 @@ impl MindState {
         mind: Arc<CompiledMind>,
         spawn: &UnitSpawn,
         seed: u64,
+        native: bool,
     ) -> Result<Self, ScriptError> {
         let orders = to_dynamic(&spawn.orders).map_err(|source| ScriptError::Conversion {
             place: mind.place(ORDERS),
@@ -82,7 +83,7 @@ impl MindState {
             (ORDERS.into(), orders),
             (COMMANDER.into(), commander),
             (VALUES.into(), mind.own_values()),
-            (TABLES.into(), mind.own_tables()),
+            (TABLES.into(), mind.own_tables(spawn, native)),
             (ADDITIONS.into(), mind.own_additions()),
             (COMMAND.into(), Dynamic::from(UnitCommand::default())),
         ]);
@@ -184,6 +185,7 @@ mod tests {
             functions: ScriptFunctions::new(&engine.engine, script),
             values: Dynamic::UNIT,
             tables: Dynamic::UNIT,
+            select_waits: false,
             additions: Dynamic::UNIT,
             key,
         };
