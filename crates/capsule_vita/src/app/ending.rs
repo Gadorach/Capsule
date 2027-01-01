@@ -1,6 +1,7 @@
 //! Hand off the battle from the simulation pool once the final frame has
 //! been presented. Only the ending now advances it, with no player input.
 use super::*;
+use crate::audio::waves::verdict::{Dialogue, Speakers};
 use crate::{audio::Audio, game::Match, render::results::Results};
 use capsule_simulation::{
     angle::Heading,
@@ -47,7 +48,7 @@ fn orbit(frame: &mut Frame, battle: &Battle, id: UnitId, age: u32) {
 pub(super) fn show(
     game: &Game,
     scene: &mut Match,
-    mission: Option<usize>,
+    speakers: Option<Speakers>,
     world: &mut World,
     audio: &mut Audio<'_>,
     pad: &mut Pad,
@@ -55,6 +56,7 @@ pub(super) fn show(
 ) -> Result<bool> {
     let battle = &mut scene.battle;
     let outcome = battle.outcome().context("Unfinished battle")?;
+    let won = outcome == BattleOutcome::Won(0);
     let player = battle
         .units()
         .find(|(_, u)| u.spawn().mind.is_none() && u.state().team == 0)
@@ -71,14 +73,16 @@ pub(super) fn show(
     let mut end = STRIKER + if striker.is_some() { 120 } else { 0 };
     battle.set_played(false);
     battle.set_threads(UnitThreads::One);
-    audio.fade();
+    audio.send(crate::audio::Cue::Finish);
     audio.sound(0x76);
+    let mut dialogue = Dialogue::last_words(&game.library, won && speakers.is_some(), battle);
     let mut frame = Frame::default();
     let mut history = Default::default();
     frame.capture(scene, &mut history);
     let mut board = None;
     let mut leave = None;
     let mut fade = None;
+    let mut last_press = 0;
     checkpoint!("Battle result: {outcome:?}");
     let mut tick = 0;
     loop {
@@ -91,19 +95,29 @@ pub(super) fn show(
             end = tick;
         }
         if tick == BLOW {
-            audio.music(
-                &game.library,
-                if outcome == BattleOutcome::Won(0) { 16 } else { 17 },
-                1.,
-            );
+            audio.music(&game.library, if won { 16 } else { 17 }, 1.);
         }
         if tick == end {
             scene.battle.celebrate();
-            let story = mission.map(|i| &game.library.missions[&game.missions[i]]);
-            board = Some(Results::new(&game.library, tally, outcome, story, scene.partner)?);
+            board = Some(Results::new(&game.library, tally, outcome, speakers.as_ref())?);
+            if let Some(speakers) = &speakers {
+                dialogue.results(&game.library, speakers, won, scene.voice_seed);
+            }
         }
         let age = tick.saturating_sub(end);
-        if tick >= end || (SLOW..USUAL).contains(&tick) && tick % 4 == 0 || (USUAL..STRIKER).contains(&tick) {
+        // While the final enemy speaks the camera and simulation stay on the
+        // blow. Confirm can still jump straight to the results.
+        let waiting = if tick >= SLOW || board.is_some() {
+            let spoken = dialogue.advance(audio);
+            tick == SLOW && board.is_none() && !spoken
+        } else {
+            false
+        };
+        if !waiting
+            && (tick >= end
+                || (SLOW..USUAL).contains(&tick) && tick % 4 == 0
+                || (USUAL..STRIKER).contains(&tick))
+        {
             scene.tick(UnitCommand::default())?;
             frame.capture(scene, &mut history);
             world.load_visible(&frame, &game.library)?;
@@ -118,15 +132,22 @@ pub(super) fn show(
             orbit(&mut frame, &scene.battle, orbit_id, age);
             frame.sight = None;
             world.draw_view(&frame, false);
+            #[cfg(all(feature = "preview", not(target_os = "vita")))]
+            let accept = accept
+                || matches!(std::env::var("CAPSULE_CAPTURE").as_deref(), Ok("finish" | "loss"))
+                    && (age == 95 || age == 122 && leave.is_none());
             if age >= 74 && accept && fade.is_none() {
+                last_press = age;
                 audio.sound(122);
                 if leave.is_some() {
                     fade = Some(age);
-                } else if !results.answer(age) {
+                } else if results.answer(age) {
+                    dialogue.answer();
+                } else {
                     leave = Some(age);
                 }
             }
-            if age == 1800 {
+            if age - last_press >= 1800 && fade.is_none() {
                 fade = Some(age);
             }
             results.draw(ui, age, leave.map_or(0, |t| age - t + 1));
@@ -168,15 +189,14 @@ pub(super) fn show(
             if matches!(tick, 15 | 125 | 212 | 285 | 371) || matches!(age, 42 | 86 | 115 | 158) {
                 screenshot(ui, &format!("end-{tick}.ppm"))?;
             }
-            if age == 95 && !board.as_mut().is_some_and(|b| b.answer(age)) || age == 122 && leave.is_none() {
-                leave = Some(age);
-            }
             if age == 159 {
                 return Ok(true);
             }
         }
         ui.finish();
-        tick += 1;
+        if !waiting {
+            tick += 1;
+        }
     }
 }
 

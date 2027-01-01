@@ -16,6 +16,7 @@ use capsule_simulation::{
 };
 use std::collections::BTreeMap;
 mod chatter;
+pub(crate) mod verdict;
 use chatter::Chatter;
 
 #[derive(Clone)]
@@ -28,6 +29,14 @@ struct Clip {
 }
 
 impl Clip {
+    fn cue(&self, channel: usize) -> Option<Cue> {
+        let stream = AdxStream::open(self.bytes.clone(), None).ok()?;
+        Some(Cue::Voice(Speech {
+            channel,
+            sound: PendingSound::ready(Box::new(stream)),
+            volume: self.volume,
+        }))
+    }
     fn load(lib: &ContentLibrary, id: &DefinitionId, text: u32) -> Option<Self> {
         let speaker = lib.look_alike(id)?;
         Self::recording(lib, speaker, &text.to_string())
@@ -179,7 +188,6 @@ impl Waves {
                 shows_face,
             } => {
                 let clip = self.clips.get(commander)?.get(text)?;
-                let stream = AdxStream::open(clip.bytes.clone(), None).ok()?;
                 let channel = self
                     .register
                     .speak(VoiceOrder {
@@ -199,11 +207,7 @@ impl Waves {
                 {
                     self.active[channel] = Some(Active::new(id, u.spawn().commander.clone(), clip));
                 }
-                Some(Cue::Voice(Speech {
-                    channel,
-                    sound: PendingSound::ready(Box::new(stream)),
-                    volume: clip.volume,
-                }))
+                clip.cue(channel)
             }
             _ => None,
         }

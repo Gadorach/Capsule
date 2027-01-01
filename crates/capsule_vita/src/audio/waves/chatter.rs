@@ -172,18 +172,14 @@ impl Chatter {
             if !register.loaded(pending.voice, clip.ticks) {
                 continue;
             }
-            let Ok(sound) = AdxStream::open(clip.bytes.clone(), None) else {
+            let Some(cue) = clip.cue(channel) else {
                 continue;
             };
             active[channel] = pending.unit.and_then(|(id, leader)| {
                 let unit = battle.unit(id)?;
                 (unit.spawn().commander == leader).then(|| Active::new(id, leader, &clip))
             });
-            audio.send(Cue::Voice(Speech {
-                channel,
-                sound: PendingSound::ready(Box::new(sound)),
-                volume: clip.volume,
-            }));
+            audio.send(cue);
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("chatter") {
                 checkpoint!(

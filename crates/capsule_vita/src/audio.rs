@@ -40,6 +40,8 @@ pub(crate) enum Cue {
     Levels(capsule_audio::mixer::Levels, bool),
     #[cfg(any(target_os = "vita", feature = "preview"))]
     Fade(Duration),
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    Finish,
 }
 
 impl Cue {
@@ -72,6 +74,17 @@ impl Cue {
             Self::Levels(levels, mono) => {
                 mixer.set_levels(levels);
                 mixer.set_mono(mono);
+            }
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            Self::Finish => {
+                // Leave any final battle line audible over the banner.
+                mixer.end_effects();
+                mixer.hold_music(false);
+                mixer.fade_music(capsule_audio::mixer::MusicFade {
+                    share: 0.,
+                    length: Duration::from_secs_f64(32. / 60.),
+                    ends: true,
+                });
             }
             #[cfg(any(target_os = "vita", feature = "preview"))]
             Self::Fade(length) => {

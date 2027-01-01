@@ -270,6 +270,7 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     let mission = choice
         .mission
         .map(|index| &lib.missions[&game.missions[index]].battle);
+    let speakers = mission.map(|_| crate::audio::waves::verdict::Speakers::deployed(lib, &scene.battle));
     let introduce = campaign.is_some() || choice.mission.is_none();
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     let introduce = introduce || std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("versus");
@@ -362,7 +363,7 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     if matches!(std::env::var("CAPSULE_CAPTURE").as_deref(), Ok("finish" | "loss")) {
         ending::preview(&mut scene)?;
-        ending::show(game, &mut scene, choice.mission, &mut world, &mut audio, pad, ui)?;
+        ending::show(game, &mut scene, speakers, &mut world, &mut audio, pad, ui)?;
         return Ok(false);
     }
     let (mut audio, keep) = crate::pipeline::play(
@@ -384,7 +385,7 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
                 .unwrap()
                 .finish(game, index, &scene, menu.won)?;
         }
-        ending::show(game, &mut scene, choice.mission, &mut world, &mut audio, pad, ui)
+        ending::show(game, &mut scene, speakers, &mut world, &mut audio, pad, ui)
     } else {
         Ok(keep)
     }

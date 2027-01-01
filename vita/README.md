@@ -200,9 +200,11 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   attacker when available and the results over the fighters. The single-player
   board uses the local commander's tally, including reserves, the disc's two
   energy score tables and a first-hit bonus. Story adds the animated victory
-  or defeat portrait on the left, with the deployed partner. Press Start or
-  Cross to show any rival portraits, move the verdict aside and leave the
-  board in turn.
+  or defeat portrait on the left. The player and deployed partner speak
+  in turn. Press Start or Cross to let up to two rivals answer, move the
+  verdict aside and leave the board in turn. In a final boss victory the
+  camera holds the last blow until the third sentence starts. Start or
+  Cross can skip straight to results.
 - Rendering uses 960×544 vitaGL and a follow camera. The camera tracks
   elevation using the borg's aim angles and pulls back when the player
   and target would no longer fit vertically. Changing elevation leaves

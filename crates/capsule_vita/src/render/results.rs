@@ -3,8 +3,8 @@ use super::{
     Affine3A, GOLD, Mat4, Ui, Vec3, opengl,
     screen::{ASPECT, Pieces, scene},
 };
+use crate::audio::waves::verdict::Speakers;
 use anyhow::{Context, Result};
-use capsule_content::definition::campaign::MissionDefinition;
 use capsule_content::library::ContentLibrary;
 use capsule_simulation::battle::{BattleOutcome, UnitTally};
 use glam::Quat;
@@ -64,28 +64,9 @@ struct Portraits {
 }
 
 impl Portraits {
-    fn new(
-        lib: &ContentLibrary,
-        mission: &MissionDefinition,
-        won: bool,
-        partner: Option<usize>,
-    ) -> Result<Self> {
-        // The ally's result archive contains both characters. Mission Test
-        // has no campaign partner, so it uses the disc's initial choice.
-        let field = |key: &str| {
-            mission
-                .values
-                .get(key)
-                .and_then(toml::Value::as_integer)
-                .unwrap_or(0)
-        };
-        let ally = partner
-            .map(|n| n as i64)
-            .unwrap_or_else(|| match (field("sides"), field("ally")) {
-                (3, 0) => 1,
-                (_, id @ 1..=13) => id,
-                _ => 0,
-            });
+    fn new(lib: &ContentLibrary, speakers: &Speakers, won: bool) -> Result<Self> {
+        // The ally's result archive contains both characters.
+        let ally = speakers.ours.get(1).copied().unwrap_or(0);
         let expression = if won { 3 } else { 4 };
         let mut file = scene(lib, &format!("face{ally:02x}{expression:02}_mdl.arc"))?;
         let length = file
@@ -102,23 +83,7 @@ impl Portraits {
         });
         let leader = Pieces::new(file, |id| if id == 0 { length as usize + 1 } else { 0 });
         let mut rivals = Vec::new();
-        for id in mission
-            .battle
-            .teams
-            .iter()
-            .skip(1)
-            .flat_map(|team| &team.commanders)
-            .filter_map(|c| {
-                c.commander
-                    .as_ref()?
-                    .as_str()
-                    .strip_prefix("commander_")?
-                    .parse::<u8>()
-                    .ok()
-            })
-            .filter(|n| (1..=13).contains(n))
-            .take(2)
-        {
+        for id in &speakers.theirs {
             let expression = if won { 5 } else { 0 };
             let file = scene(lib, &format!("face{id:02x}{expression:02}_mdl.arc"))?;
             rivals.push(Pieces::new(file, |_| 1));
@@ -165,8 +130,7 @@ impl Results {
         lib: &ContentLibrary,
         t: UnitTally,
         outcome: BattleOutcome,
-        story: Option<&MissionDefinition>,
-        partner: Option<usize>,
+        speakers: Option<&Speakers>,
     ) -> Result<Self> {
         let gained = t.energy_destroyed as i64;
         let lost = t.energy_lost as i64;
@@ -226,8 +190,8 @@ impl Results {
             pieces,
             rows,
             outcome,
-            portraits: story.and_then(|m| {
-                Portraits::new(lib, m, outcome == BattleOutcome::Won(0), partner)
+            portraits: speakers.and_then(|s| {
+                Portraits::new(lib, s, outcome == BattleOutcome::Won(0))
                     .map_err(|e| checkpoint!("Result portraits unavailable: {e:#}"))
                     .ok()
             }),
