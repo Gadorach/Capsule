@@ -12,7 +12,11 @@ use capsule_simulation::battle::{Battle, BattleRules, Forces, Obstacle, draw_gro
 use capsule_simulation::input::UnitCommand;
 use capsule_simulation::unit::{AnimationFiles, UnitId, UnitProfile};
 use glam::{Vec2, Vec3, Vec3Swizzles};
-use std::{collections::BTreeMap, path::Path, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::Path,
+    sync::Arc,
+};
 
 pub struct Game {
     pub library: ContentLibrary,
@@ -148,7 +152,7 @@ impl Game {
                 battle.turn_obstacles(turns.clone());
             }
         }
-        let mut models = BTreeMap::new();
+        let mut loaded = BTreeSet::new();
         let mut animations = AnimationFiles::new(&lib.assets);
         let fallback = battle.rules().definition().force.last_resort.clone();
         let fallback = fallback
@@ -157,25 +161,21 @@ impl Game {
         for id in plan.borgs().chain(fallback) {
             let entry = self.index.entries.get(id).context("Missing borg")?;
             for form in &entry.forms {
-                if models.contains_key(form) {
+                if !loaded.insert(form.clone()) {
                     continue;
                 }
+                check_memory()?;
                 let borg = self.index.borg(form)?;
                 let asset = borg.appearances.get(&borg.default_colour).context("No model")?;
-                let model: Model = lib.model(asset)?;
-                for shot in borg.projectiles.values() {
-                    let pieces = shot.pieces().filter_map(|p| p.scene.as_ref());
-                    for asset in shot.model.iter().chain(pieces) {
-                        if !props.contains_key(asset) {
-                            props.insert(asset.clone(), lib.model::<Model>(asset)?);
-                        }
-                    }
-                }
-                let profile = UnitProfile::load(&mut animations, form.clone(), borg, model.skeleton.clone())?;
+                // Deployment needs all profiles for scoring, but later waves don't
+                // need to keep meshes and texture pixels resident.
+                let skeleton = lib.model::<Model>(asset)?.skeleton;
+                let profile = UnitProfile::load(&mut animations, form.clone(), borg, skeleton)?;
                 battle.add_profiles([Arc::new(profile)]);
-                models.insert(form.clone(), model);
             }
         }
+        drop(animations);
+        check_memory()?;
         let mind = lib.minds.keys().next().context("No computer opponent")?.clone();
         let music = plan.music;
         battle.deploy(Forces { plan, mind, seed })?;
@@ -186,19 +186,64 @@ impl Game {
         let mut game = Match {
             music,
             battle,
-            models,
+            models: BTreeMap::new(),
             props,
             stage: scene,
             view: Heading::default(),
             focus: Vec3::ZERO,
             distance: 480.,
         };
+        game.load_visible(lib)?;
         game.follow(true);
         Ok(game)
     }
 }
 
+fn check_memory() -> Result<()> {
+    #[cfg(target_os = "vita")]
+    {
+        unsafe extern "C" {
+            fn heap_remaining() -> u32;
+        }
+        ensure!(
+            unsafe { heap_remaining() } >= 32 * 1024 * 1024,
+            "Low memory. Choose a smaller battle or a different fighter."
+        );
+    }
+    Ok(())
+}
+
 impl Match {
+    /// Load graphics for new arrivals and release those of departed fighters.
+    pub fn load_visible(&mut self, lib: &ContentLibrary) -> Result<()> {
+        self.models.retain(|id, _| {
+            self.battle
+                .units()
+                .any(|(_, u)| !u.state().is_gone && &u.profile().id == id)
+        });
+        for (_, unit) in self.battle.units().filter(|(_, u)| !u.state().is_gone) {
+            let profile = unit.profile();
+            if self.models.contains_key(&profile.id) {
+                continue;
+            }
+            check_memory()?;
+            let borg = &profile.borg;
+            let asset = borg.appearances.get(&borg.default_colour).context("No model")?;
+            self.models.insert(profile.id.clone(), lib.model(asset)?);
+        }
+        for shot in self.battle.projectiles() {
+            let Some(def) = shot.definition() else { continue };
+            let pieces = def.pieces().filter_map(|p| p.scene.as_ref());
+            for asset in def.model.iter().chain(pieces) {
+                if !self.props.contains_key(asset) {
+                    check_memory()?;
+                    self.props.insert(asset.clone(), lib.model(asset)?);
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn player(&self) -> Option<UnitId> {
         self.battle
             .units()

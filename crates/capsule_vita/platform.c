@@ -7,10 +7,16 @@
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
 #include <stdlib.h>
+#include <malloc.h>
 #include <psp2/power.h>
 #include <psp2/display.h>
 
 unsigned int _newlib_heap_size_user = 192 * 1024 * 1024;
+
+uint32_t heap_remaining(void) {
+    size_t used = mallinfo().uordblks;
+    return used < _newlib_heap_size_user ? _newlib_heap_size_user - used : 0;
+}
 
 int run_on_stack(SceKernelChangeStackFunc entry) {
     const size_t size = 4 * 1024 * 1024;

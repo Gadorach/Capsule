@@ -67,7 +67,10 @@ preview. **Startup, performance and sound on physical hardware are unverified.**
   The host checker and preview mix into memory silently.
 - The simulation requests 60 ticks per second with a catch-up limit. The
   executable requests a 192 MiB newlib heap and uses a 4 MiB game stack.
-  Large missions and repeated loads still need memory and timing tests on Vita.
+  Fighter meshes are released as units leave, and projectile graphics load
+  on first use. This can cause brief pauses. If less than 32 MiB of heap
+  remains at a loading checkpoint, the app returns a low-memory error. Large
+  missions and repeated loads still need memory and timing tests on Vita.
 
 ## Build a VPK
 
@@ -109,3 +112,15 @@ cargo run --release --locked -p capsule_vita --features preview -- preview /path
 Use arrows, Enter, WASD, Space, J, K, U, Q/E, Escape and Backspace in the
 preview. `SDL_VIDEODRIVER=offscreen CAPSULE_CAPTURE=1` saves local `menu.ppm`
 and `battle.ppm` snapshots and exits. Keep these snapshots private too.
+
+### Hardware test checklist
+
+1. Launch with the shader compiler installed and verify the loading screen,
+   selection menu and readable text. Start the default duel.
+2. Move the left stick in a circle. Check that centring it stops movement.
+   Jump, fire, and confirm that hit points decrease and effects are audible.
+3. Use Start to pause and resume. Finish the duel, return with Cross and
+   start a mission. Check targeting, audio and new enemies entering the stage.
+4. Pause, press Select and repeat with another stage. If a failure occurs,
+   record the mode, fighter, opponent or mission number and stage along with
+   the error text. Avoid sharing disc images or cache files.

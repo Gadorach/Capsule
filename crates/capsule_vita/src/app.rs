@@ -245,7 +245,8 @@ fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bo
                 }
             }
             ui.begin();
-            world.draw(&scene, ui);
+            scene.load_visible(&game.library)?;
+            world.draw(&mut scene, ui);
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             if std::env::var_os("CAPSULE_CAPTURE").is_some() {
                 frame += 1;

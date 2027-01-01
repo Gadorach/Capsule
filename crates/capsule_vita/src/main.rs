@@ -84,6 +84,7 @@ fn main() -> anyhow::Result<()> {
             let result = game.start(choice, 1).and_then(|mut scene| {
                 for _ in 0..5 {
                     scene.tick(UnitCommand::default())?;
+                    scene.load_visible(&game.library)?;
                 }
                 Ok(())
             });
@@ -117,6 +118,7 @@ fn main() -> anyhow::Result<()> {
                 ..Default::default()
             })?;
             hits += scene.battle.hits().len();
+            scene.load_visible(&game.library)?;
             effects += audio.tick(&game.library, &scene.battle);
             if scene.battle.outcome().is_some() {
                 break;

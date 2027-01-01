@@ -217,19 +217,27 @@ impl World {
     pub fn new(scene: &mut Match) -> Self {
         let stage = Object::new(&mut scene.stage);
         scene.stage = Model::default();
-        let units = scene
-            .models
-            .iter_mut()
-            .map(|(id, model)| (id.clone(), Object::new(model)))
-            .collect();
-        let props = std::mem::take(&mut scene.props)
-            .into_iter()
-            .map(|(key, mut model)| (key, Object::new(&mut model)))
-            .collect();
-        Self { stage, units, props }
+        Self {
+            stage,
+            units: BTreeMap::new(),
+            props: BTreeMap::new(),
+        }
     }
 
-    pub fn draw(&mut self, scene: &Match, ui: &mut Ui) {
+    pub fn draw(&mut self, scene: &mut Match, ui: &mut Ui) {
+        self.units.retain(|id, _| scene.models.contains_key(id));
+        for (id, model) in &mut scene.models {
+            if !self.units.contains_key(id) {
+                self.units.insert(id.clone(), Object::new(model));
+            }
+        }
+        for (asset, model) in &mut scene.props {
+            if !self.props.contains_key(asset) {
+                self.props.insert(asset.clone(), Object::new(model));
+                // Keep just the key so the next shot reuses the uploaded resource.
+                *model = Model::default();
+            }
+        }
         let eye = scene.focus + (Vec3::Y * 0.36 - scene.view.vector()) * scene.distance * 1.5;
         let camera = opengl::perspective(49f32.to_radians(), 960. / 544., 8., 100000.)
             * view::look_at_mat4(eye, scene.focus, Vec3::Y);
