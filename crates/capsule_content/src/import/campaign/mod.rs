@@ -46,6 +46,8 @@ pub struct CampaignData {
     pub jingles: BTreeMap<DefinitionId, RecordingDefinition>,
     /// Indices into the shared miniature scene, for the partner chooser.
     pub icons: BTreeMap<DefinitionId, usize>,
+    /// Tribe and normal-colour rarity used to sort the collection.
+    pub collection: BTreeMap<DefinitionId, (u16, u16)>,
 }
 
 impl CampaignData {
@@ -75,18 +77,34 @@ impl CampaignData {
             family_count: profile.family_count,
         };
         let mut icons = BTreeMap::new();
+        let mut collection = BTreeMap::new();
         for family in 0..profile.family_count {
-            let Some(table) = executable.table_pointer(profile.tables.icons, family)? else {
-                continue;
-            };
+            let table = executable.table_pointer(profile.tables.icons, family)?;
+            let tribes = executable.table_pointer(profile.tables.affinities, family)?;
+            let rarities = executable.table_pointer(profile.tables.rarities, family)?;
             let count = executable.u8(profile.tables.variant_counts.offset(family))?;
             for variant in 0..count {
                 let number = ((family as u16) << 8) | u16::from(variant);
-                let index = executable.u32(table.offset(u32::from(variant) * 4))?;
-                icons.insert(identifiers::borg_id(number)?, index as usize);
+                let id = identifiers::borg_id(number)?;
+                let slot = u32::from(variant);
+                if let Some(table) = table {
+                    let index = executable.u32(table.offset(slot * 4))?;
+                    icons.insert(id.clone(), index as usize);
+                }
+                // The first of the six halfwords per variant is normal.
+                let tribe = tribes
+                    .map(|p| executable.u16(p.offset(slot * 2)))
+                    .transpose()?
+                    .unwrap_or(0);
+                let rarity = rarities
+                    .map(|p| executable.u16(p.offset(slot * 6 * 2)))
+                    .transpose()?
+                    .unwrap_or(0);
+                collection.insert(id, (tribe, rarity));
             }
         }
         Ok(Self {
+            collection,
             icons,
             events: reader.events()?.into_iter().collect(),
             commanders: reader.commanders()?.into_iter().collect(),

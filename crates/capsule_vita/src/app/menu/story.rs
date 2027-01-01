@@ -46,6 +46,9 @@ impl Session {
     pub fn take_battle(&mut self) -> Option<usize> {
         self.battle.take()
     }
+    pub(super) fn collection(&self) -> Option<&crate::campaign::Stock> {
+        self.store.has_save().then_some(&self.campaign.stock)
+    }
     pub fn finish(&mut self, game: &Game, index: usize, scene: &crate::game::Match, won: bool) -> Result<()> {
         let id = &game.missions[index];
         let squad = self.campaign.squad(&game.library.missions[id]);
@@ -61,6 +64,7 @@ impl Session {
             .filter_map(|i| squad.get(i).copied())
             .collect();
         let mut next = self.campaign.clone();
+        next.stock.seen.extend(scene.seen.iter().cloned());
         let awards = next.finish(game, id, won, &fought, &scene.defeated)?;
         self.after = Some((index, won, awards));
         self.campaign = next;
@@ -1370,6 +1374,10 @@ pub(super) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Resul
     ending::preview(&mut scene)?;
     let won = scene.battle.outcome() == Some(BattleOutcome::Won(0));
     session.finish(game, 0, &scene, won)?;
+    ensure!(
+        scene.seen.len() >= 2 && scene.seen.is_subset(&session.campaign.stock.seen),
+        "Story encounters missing from Collection"
+    );
     drop(scene);
     ensure!(
         session.campaign.battles == 1 && session.campaign.stock.units[0].experience > 0,

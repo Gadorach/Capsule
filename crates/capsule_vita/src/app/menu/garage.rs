@@ -343,7 +343,7 @@ impl Desk {
             480.,
             510.,
             22.,
-            "Select   Storage      Start   Rename force      Circle   Save and return",
+            "Select   Storage    Right stick up   Details    Start   Rename    Circle   Save and return",
             BLUE,
         );
     }
@@ -396,6 +396,7 @@ pub(super) fn edit_with_limit(
         c.learned_force = true;
     }
     let mut repeat = Repeat::default();
+    let mut inspecting = false;
     loop {
         pad.read();
         let b = pad.pressed | repeat.read(pad);
@@ -405,6 +406,29 @@ pub(super) fn edit_with_limit(
         if b & CIRCLE != 0 && hand.held.is_none() {
             audio.sound(123);
             return Ok(true);
+        }
+        let up = pad.look[1] < 55;
+        if up && !inspecting && hand.held.is_none() {
+            inspecting = true;
+            if hand.focus == Focus::Crystals && hand.cell < c.stock.crystals.len() {
+                audio.sound(122);
+                if !collection::sheet::inspect_crystal(game, &c.stock, hand.cell, pad, ui, audio)? {
+                    return Ok(false);
+                }
+                repeat = Repeat::default();
+            } else if let Some(index) = hand.item(&c.stock) {
+                audio.sound(122);
+                if !collection::sheet::inspect(game, &c.stock, index, pad, ui, audio)? {
+                    return Ok(false);
+                }
+                repeat = Repeat::default();
+            } else {
+                audio.sound(125);
+            }
+            continue;
+        }
+        if pad.look[1] > 95 {
+            inspecting = false;
         }
         if b & START != 0 {
             if !story::enter_name(&mut c.stock.forces[c.stock.active].name, pad, ui, "Force name") {

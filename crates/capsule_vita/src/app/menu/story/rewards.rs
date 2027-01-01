@@ -114,17 +114,7 @@ impl Scene {
             }
         }
         let crystal = if matches!(entry, 1..=5) {
-            let name = if id == "pl0204" {
-                "it020d_mdl.arz".into()
-            } else {
-                format!("it{}_mdl.arz", id.strip_prefix("pl").context("Crystal borg")?)
-            };
-            let file_part = screen::scene(&game.library, &name)?;
-            let pieces = Pieces::sampled(
-                file_part,
-                |i| if i == colour { 5 } else { usize::from(i == 6) },
-                |_, n| [0., n as f32, 0.],
-            );
+            let mut pieces = Pieces::prepare_crystal(&game.library, id, colour)?;
             let mut anchors = vec![];
             if let RewardKind::Part(part) = reward.kind {
                 anchors.push((7, 0, part.saturating_sub(1) as usize));
@@ -150,7 +140,6 @@ impl Scene {
                     anchors.push((0, branch_end(&file.pieces[0], i)?, i));
                 }
             }
-            let mut pieces = pieces;
             pieces.upload();
             Some(Crystal {
                 pieces,

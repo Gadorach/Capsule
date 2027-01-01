@@ -54,6 +54,8 @@ pub struct Entry {
 
 pub struct Index {
     #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub collection: BTreeMap<DefinitionId, (u16, u16)>,
+    #[cfg(any(target_os = "vita", feature = "preview"))]
     pub icons: BTreeMap<DefinitionId, usize>,
     pub entries: BTreeMap<DefinitionId, Entry>,
     file: std::sync::Mutex<File>,
@@ -150,6 +152,8 @@ macro_rules! battle_data {
                 file: file.into(),
                 #[cfg(any(target_os = "vita", feature = "preview"))]
                 icons: campaign.icons,
+                #[cfg(any(target_os = "vita", feature = "preview"))]
+                collection: campaign.collection,
             }))
         }
     };
@@ -192,6 +196,15 @@ mod tests {
         let (lib, index) = load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
         assert_eq!(lib.commanders.len(), 18);
         assert_eq!(lib.voices.len(), 27);
+        #[cfg(feature = "preview")]
+        for (id, &(tribe, rarity)) in &index.collection {
+            if !index.entries.contains_key(id) {
+                continue;
+            }
+            let borg = index.borg(id)?;
+            assert_eq!(borg.affinity.as_str(), format!("affinity_{tribe:02}"), "{id}");
+            assert_eq!(borg.rarity.get("normal"), Some(&u32::from(rarity)), "{id}");
+        }
         #[cfg(feature = "preview")]
         for id in lib
             .commanders

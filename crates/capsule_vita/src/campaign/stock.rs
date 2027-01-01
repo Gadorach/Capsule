@@ -130,6 +130,10 @@ pub struct Force {
 }
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Stock {
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub seen: BTreeSet<(Id, String)>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub owned: BTreeSet<(Id, String)>,
     // Stable instance numbers: the box and warehouse list these same
     // indices, so moving a duplicate never changes another one's level.
     pub units: Vec<Owned>,
@@ -143,6 +147,8 @@ pub struct Stock {
 impl Stock {
     pub(super) fn new(game: &Game) -> Result<Self> {
         let mut stock = Self {
+            seen: Default::default(),
+            owned: Default::default(),
             units: vec![],
             box_ids: vec![],
             stored: vec![],
@@ -170,6 +176,11 @@ impl Stock {
             && n <= CAPACITY
             && self.box_ids.len() <= BOX
             && self.stored.len() <= 2000
+            && self
+                .seen
+                .iter()
+                .chain(&self.owned)
+                .all(|(id, colour)| game.index.entries.contains_key(id) && COLOURS.contains(&colour.as_str()))
             && self.box_ids.len() + self.stored.len() == n
             && all.clone().all(|&i| i < n)
             && all.collect::<BTreeSet<_>>().len() == n
@@ -270,6 +281,7 @@ impl Stock {
             return Ok(());
         }
         let unit = Owned::new(game, borg, colour)?;
+        self.owned.insert((unit.borg.clone(), unit.colour.clone()));
         let dest = if self.box_ids.len() < BOX {
             &mut self.box_ids
         } else {
@@ -281,7 +293,9 @@ impl Stock {
     }
     pub(super) fn power_up(&mut self, game: &Game) -> Result<Vec<Reward>> {
         if let Some(unit) = self.units.iter_mut().find(|u| u.borg.as_str() == "pl0615") {
+            self.owned.insert((unit.borg.clone(), unit.colour.clone()));
             *unit = Owned::new(game, "pl0629".parse()?, &unit.colour)?;
+            self.owned.insert((unit.borg.clone(), unit.colour.clone()));
             return Ok(vec![Reward {
                 borg: unit.borg.clone(),
                 colour: unit.colour.clone(),

@@ -8,6 +8,7 @@ use glam::{
     camera::rh::{proj::opengl, view},
 };
 use std::sync::mpsc;
+mod collection;
 mod garage;
 mod story;
 
@@ -48,7 +49,6 @@ pub(super) struct Menu {
     row: usize,
     mission: usize,
     course: usize,
-    collection: usize,
     #[cfg(vita_debugger)]
     remote: crate::remote::Remote,
 }
@@ -75,7 +75,6 @@ impl Menu {
             row: 0,
             mission: 0,
             course: 0,
-            collection: 0,
             #[cfg(vita_debugger)]
             remote: Default::default(),
         }
@@ -142,6 +141,11 @@ impl Menu {
         let mut age = 0u32;
         let mut idle = 0u32;
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("collection") {
+            collection::capture(game, ui, &mut preview, &mut audio)?;
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("rewards") {
             story::rewards::capture(game, ui)?;
             return Ok(false);
@@ -194,6 +198,10 @@ impl Menu {
                     garage::capture_page(game, ui, "page-3")?;
                     continue;
                 }
+                if page == Page::Collection {
+                    collection::capture_page(game, ui)?;
+                    continue;
+                }
                 let page = if page == Page::Story { Page::Replay } else { page };
                 for tick in 0..600 {
                     ui.begin();
@@ -216,6 +224,28 @@ impl Menu {
             game.missions.len()
         );
         loop {
+            if self.page == Some(Page::Collection) && camera == 449. {
+                preview.hide();
+                self.page = None;
+                let result = (|| {
+                    if self.story.is_none() {
+                        self.story = Some(story::Session::open(game)?);
+                    }
+                    let stock = self.story.as_ref().and_then(story::Session::collection);
+                    collection::run(game, pad, ui, &mut audio, &mut preview, stock)
+                })();
+                match result {
+                    Ok(collection::Action::Quit) => return Ok(false),
+                    Ok(collection::Action::Leader(index)) => self.choice.player = index,
+                    Ok(collection::Action::Back) => (),
+                    Err(e) => report(&e, pad, ui),
+                }
+                preview.hide();
+                audio.music(&game.library, 29, 1.);
+                idle = 0;
+                repeat = Repeat::default();
+                continue;
+            }
             if matches!(self.page, Some(Page::Story | Page::Force)) && camera == 449. {
                 preview.hide();
                 let force = self.page == Some(Page::Force);
@@ -348,11 +378,6 @@ impl Menu {
                                 return Ok(true);
                             }
                             Page::Quit => return Ok(false),
-                            Page::Collection => {
-                                self.choice.player = self.collection;
-                                audio.sound(122);
-                                self.page = None;
-                            }
                             Page::Options if self.row == 4 => {
                                 self.page = None;
                                 if !desk.opening(game, ui, pad, &mut audio)? {
@@ -395,9 +420,6 @@ impl Menu {
                     self.use_force = false;
                     self.row = 0;
                     age = 0;
-                    if page == Page::Collection {
-                        self.collection = self.choice.player;
-                    }
                 }
                 if idle == 1800 {
                     if !desk.opening(game, ui, pad, &mut audio)? {
@@ -415,7 +437,7 @@ impl Menu {
                 capture(ui, "menu", true)?;
             }
             if let Some(page) = self.page
-                && !matches!(page, Page::Story | Page::Force)
+                && !matches!(page, Page::Story | Page::Force | Page::Collection)
                 && (page != Page::Options || camera == 589.)
             {
                 self.draw(game, page, &mut preview, ui)?;
@@ -471,7 +493,6 @@ impl Menu {
             (Page::Versus, 1) => c.enemy = wrap(c.enemy, step, len),
             (Page::Versus, 2) => c.stage = wrap(c.stage, step, game.stages.len()),
             (Page::Versus, 3) => c.skill = wrap(c.skill as usize, step, 16) as u32,
-            (Page::Collection, _) => self.collection = wrap(self.collection, step, len),
             (Page::Options, 0) => self.music = wrap(self.music, step, 11),
             (Page::Options, 1) => self.effects = wrap(self.effects, step, 11),
             (Page::Options, 2) => self.voices = wrap(self.voices, step, 11),
@@ -498,12 +519,11 @@ impl Menu {
         };
         let title = match page {
             Page::Replay => "MISSION TEST",
-            Page::Story | Page::Force => unreachable!(),
+            Page::Story | Page::Force | Page::Collection => unreachable!(),
             Page::Challenge => "CHALLENGE",
             Page::Versus => "VERSUS",
             Page::Trade => "TRADE",
             Page::Options => "OPTION",
-            Page::Collection => "COLLECTION",
             Page::Quit => "QUIT GAME?",
         };
         ui.overlay([5, 12, 30, 170]);
@@ -567,11 +587,6 @@ impl Menu {
                 if self.row == 1 {
                     model = Some(c.enemy);
                 }
-            }
-            Page::Collection => {
-                model = Some(self.collection);
-                rows.push(("Borg", name(self.collection)));
-                action = "Use as leader";
             }
             Page::Options => {
                 model = None;
@@ -798,7 +813,7 @@ impl Preview {
     fn ready(&self) -> bool {
         self.failed || self.cache.last().is_some_and(|(id, _)| Some(*id) == self.index)
     }
-    fn show(&mut self, index: usize, ui: &mut Ui) -> Result<()> {
+    fn poll(&mut self, index: usize) -> Option<&mut Figure> {
         if self.index != Some(index) {
             self.hide();
             self.index = Some(index);
@@ -832,10 +847,21 @@ impl Preview {
             }
             self.cache.push((index, figure));
         }
-        if let Some((_, f)) = self.cache.last_mut().filter(|(id, _)| *id == index) {
+        self.cache
+            .last_mut()
+            .filter(|(id, _)| *id == index)
+            .map(|(_, f)| f)
+    }
+    fn show(&mut self, index: usize, ui: &mut Ui) -> Result<()> {
+        let angle = if self.index == Some(index) {
+            self.age.wrapping_add(1)
+        } else {
+            1
+        } as f32
+            * 0.013;
+        if let Some(f) = self.poll(index) {
             let borg = &f.borg.unit().profile().borg;
             let centre = Vec3::Y * borg.body.height * 0.5;
-            let angle = self.age as f32 * 0.013;
             let distance = borg.body.height.max(borg.body.width).max(1.) * 3.65;
             let eye = centre + Vec3::new(angle.sin(), 0.16, angle.cos()) * distance;
             let projection = Mat4::from_translation(Vec3::new(-0.57, 0.17, 0.))

@@ -20,6 +20,9 @@ fn checksum(bytes: &[u8]) -> u32 {
     })
 }
 impl Store {
+    pub fn has_save(&self) -> bool {
+        self.generation != 0
+    }
     pub fn open(game: &Game) -> Result<(Self, Option<Campaign>)> {
         #[cfg(target_os = "vita")]
         let root = Some(PathBuf::from("ux0:data/capsule"));
@@ -85,11 +88,14 @@ impl Store {
     }
     pub fn write(&mut self, game: &Game, story: &Campaign) -> Result<()> {
         story.validate(game)?;
-        let Some(root) = &self.root else { return Ok(()) };
         let generation = self
             .generation
             .checked_add(1)
             .context("Save generation overflow")?;
+        let Some(root) = &self.root else {
+            self.generation = generation;
+            return Ok(());
+        };
         let slot = generation % 2;
         let body = rmp_serde::to_vec_named(&(generation, game.library.assets.disc().image.game_id(), story))?;
         ensure!(
@@ -168,10 +174,14 @@ mod tests {
         let load = || Store::load(&game, Some(root.clone()));
         let (mut store, empty) = load()?;
         assert!(empty.is_none());
-        let first = Campaign::new(&game, 17)?;
+        let mut first = Campaign::new(&game, 17)?;
+        // The previous format omitted both of the collection sets.
+        first.stock.owned.clear();
         store.write(&game, &first)?;
+        assert_eq!(load()?.1, Some(first.clone()));
         let mut next = first.clone();
         next.begun = true;
+        next.stock.seen.insert(("pl0004".parse()?, "silver".into()));
         next.stock.insert(1, 0);
         store.write(&game, &next)?;
         assert_eq!(load()?.1, Some(next.clone()));

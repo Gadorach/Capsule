@@ -233,6 +233,31 @@ pub struct Pieces {
     lights: Vec<SceneLight>,
 }
 impl Pieces {
+    /// The shell varies with its colour and the miniature faces the camera.
+    pub fn prepare_crystal(lib: &ContentLibrary, id: &str, colour: usize) -> Result<Self> {
+        let number = if id == "pl0204" {
+            "020d"
+        } else {
+            id.strip_prefix("pl").context("Crystal borg")?
+        };
+        let file = scene(lib, &format!("it{number}_mdl.arz"))?;
+        Ok(Self::sampled(
+            file,
+            |i| if i == colour { 5 } else { usize::from(i == 6) },
+            |_, n| [0., n as f32, 0.],
+        ))
+    }
+    pub fn radius(&self, id: usize) -> f32 {
+        self.parts
+            .get(id)
+            .and_then(|p| p.looks.first())
+            .into_iter()
+            .flatten()
+            .flat_map(|layer| &layer.batch.vertices)
+            .map(|v| Vec3::from(v.xyz).length_squared())
+            .fold(0., f32::max)
+            .sqrt()
+    }
     pub fn new(scene: SceneFile, frames: impl Fn(usize) -> usize) -> Self {
         let mut pieces = Self::prepare(scene, frames);
         pieces.upload();
@@ -587,6 +612,40 @@ unsafe extern "C" {
     fn warp_white(enabled: i32);
 }
 
+/// The same two attack symbols as the battle HUD, for the borg data sheet.
+pub struct AttackButtons {
+    _texture: Texture,
+    icons: [Batch; 2],
+}
+impl AttackButtons {
+    pub fn new() -> Self {
+        let texture = Texture::new(256, 64, &hud::buttons());
+        let icons = std::array::from_fn(|i| {
+            let mut batch = Batch {
+                texture: texture.0,
+                ..Default::default()
+            };
+            for tile in [0, i + 1] {
+                batch.quad(
+                    [-82., 82., 164., -164.],
+                    [tile as f32 * 0.25, 0., 0.25, 1.],
+                    [255; 4],
+                );
+            }
+            batch
+        });
+        Self {
+            _texture: texture,
+            icons,
+        }
+    }
+    pub fn draw(&self, special: bool, place: Affine3A, camera: Mat4) {
+        let matrix = camera * Mat4::from(place);
+        unsafe { transform(matrix.to_cols_array().as_ptr(), 0) }
+        self.icons[usize::from(special)].draw();
+    }
+}
+
 pub struct Figure {
     pub borg: ShownBorg,
     object: Object,
@@ -625,17 +684,26 @@ impl FigureData {
         // A displayed borg never runs the combat action graph. Preserve
         // ancillary clips referenced by routines, but skip attack sequences.
         definition.sequences.retain(|name, _| {
-            name == "idle" || opening && name.starts_with("opening_") || reward.is_some() && name == "victory"
+            name == "idle" || opening && name.starts_with("opening_") || !opening && name == "victory"
         });
         let mut files = AnimationFiles::new(&game.library.assets);
         let profile = UnitProfile::load(&mut files, id, definition, model.skeleton.clone())?;
         let borg = ShownBorg::new(game.rules.clone(), Arc::new(profile), &colour, "idle")?;
         // One-based indices are replaced with actual handles on upload.
         let mut object = Object::assemble(&model, |i| i as u32 + 1);
+        object.reflections(&model, |i| i as u32 + 1);
         object.skin = object
             .batches
             .iter_mut()
-            .map(|b| super::Skin::for_display(b, &model.meshes[b.mesh], model.skeleton.joints.len()))
+            .map(|b| {
+                let mesh = &model.meshes[b.mesh];
+                let layers = &model.materials[mesh.material].layers;
+                if !opening && layers.len() == 1 && layers[0].coordinates == TextureCoordinates::Reflection {
+                    super::Skin::reflected(b, mesh)
+                } else {
+                    super::Skin::for_display(b, mesh, model.skeleton.joints.len())
+                }
+            })
             .collect();
         Ok(Self {
             borg,
@@ -779,6 +847,73 @@ pub fn picture(lib: &ContentLibrary, name: &str) -> Result<impl Fn() + use<>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn collection_figures_and_victories() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(
+            crate::paths(disc.into(), "../../content"),
+            std::path::Path::new(&cache),
+        )?;
+        let mut tested = 0;
+        for row in &game.table("borg_list")?.rows {
+            let id = row["borg"].as_str().context("Borg number")?;
+            if !game.roster.iter().any(|n| n.as_str() == id) {
+                continue;
+            }
+            let mut data = FigureData::load(&game, id, false).with_context(|| format!("Sheet {id}"))?;
+            let definition = &data.borg.unit().profile().borg;
+            let poses = definition.sequences.contains_key("victory");
+            let stats = &definition.sheet;
+            assert!(stats.size.is_finite() && stats.size > 0., "{id}");
+            assert!(stats.attacks.iter().all(|&m| (-1..=26).contains(&m)), "{id}");
+            data.borg.advance(Affine3A::IDENTITY)?;
+            if poses {
+                data.borg.play("victory").with_context(|| format!("Pose {id}"))?;
+                for _ in 0..60 {
+                    data.borg
+                        .advance(Affine3A::IDENTITY)
+                        .with_context(|| format!("Victory {id}"))?;
+                }
+                data.borg.play("idle")?;
+            }
+            tested += 1;
+        }
+        assert_eq!(tested, 206);
+        Ok(())
+    }
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn collection_art() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let (lib, index) = crate::cache::load(
+            crate::paths(disc.into(), "../../content"),
+            std::path::Path::new(&cache),
+        )?;
+        let def = index.borg(&"pl0615".parse()?)?;
+        for colour in ["gold", "silver", "crystal"] {
+            let model = lib.model::<Model>(&def.appearances[colour])?;
+            let mut object = Object::assemble(&model, |i| i as u32 + 1);
+            object.reflections(&model, |i| i as u32 + 1);
+            let metallic = object.batches.iter().filter(|b| b.texture > 0);
+            assert!(
+                metallic.map(|b| b.vertices.len()).sum::<usize>() > 5000,
+                "{colour}"
+            );
+        }
+        for (file, count) in [("d002_mdl.arc", 53), ("d001_mdl.arc", 44)] {
+            let f = scene(&lib, file)?;
+            assert!(f.pieces.len() >= count);
+            assert!(f.pieces.iter().all(|p| p.place().is_finite()));
+        }
+        let text: capsule_model::text::TextFile = lib.assets.decode(
+            &capsule_content::asset::AssetReference::whole("sh_msg.mdt".to_owned().try_into()?),
+        )?;
+        assert!(text.groups[0].len() >= 206 && text.groups[1].len() >= 206 * 5);
+        Ok(())
+    }
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn campaign_map_art() -> Result<()> {

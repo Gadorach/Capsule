@@ -54,8 +54,11 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Briefing | L / R to change force, Cross to accept, Circle to go back |
 | Choose a partner when offered | Left / Right to preview their squad, Cross to accept, Circle to return to the briefing |
 | Choose a force after unlocking Force Edit | Left / Right or L / R to browse, Triangle to edit, Cross to fight, Circle to go back |
+| Collection | Up / Down to browse, Left / Right or L / R to page, Square to sort, Cross to inspect, tap Select to use as leader |
+| Borg details | Left / Right for pages, right stick to rotate, Cross to pose, Square to reset, Circle to return |
 | Open Force Edit from Story once unlocked | Triangle on the map or briefing |
 | Force Edit | L / R for force, Cross to add or remove an instance, Triangle for slot order |
+| Inspect the selected borg or Data Crystal in Force Edit | Flick the right stick up with an empty hand |
 | Change order | Cross to pick up, D-pad to move, Cross to place, Square to remove |
 | Warehouse and Data Crystals | Tap Select to cycle pages, Square to store / retrieve |
 | Rename a force | Start, then Cross to type, Square to erase and Start to accept |
@@ -108,6 +111,12 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   The pre-battle chooser skips empty forces and shows reserves beyond the
   mission's GF limit as shadows. Triangle opens the garage with the same
   limit. Circle cancels browsing; changes made in the garage are saved.
+  A garage sheet shows the selected copy's colour, level, HP and experience.
+  A crystal sheet counts different parts of that colour and copies of the
+  selected part.
+  Metallic figures reflect the disc's environment map as they turn in the
+  viewer. Battles and the opening use fixed reflection coordinates to keep
+  rigid meshes in GPU buffers.
   Save data alternates between `ux0:data/capsule/story-0.cvsav` and
   `story-1.cvsav`. Both copies belong to the disc edition. Back up both.
   The host preview keeps progress in memory unless `CAPSULE_PREVIEW_SAVE`
@@ -130,13 +139,18 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   when the cursor moves away. Briefings use the disc's board, stage,
   objective and commander artwork. The partner panel shows the same squad
   that the mission will deploy.
+- Collection uses the disc's numbered list. It scrolls as far as the last
+  known borg. A Story win or loss records the borgs that actually appeared,
+  including reinforcements and fusions. The attack page requires ownership.
+  Older saves recover ownership from the box and warehouse; opponents from
+  earlier battles must be encountered again. Sorting by number, name, tribe
+  or rarity keeps the selection on the same borg.
 - The destination screens are Vita adaptations. Some transitions, lighting,
   map colour animations and effects are simplified. The credits sequence
   is incomplete.
   Versus lets you choose a fighter, opponent, stage and CPU level.
   Challenge draws squads for the three single-player courses.
-  Collection previews a fighter. Option
-  changes audio levels and simulation workers and can replay the opening.
+  Option changes audio levels and simulation workers and can replay the opening.
   Trade, multiplayer, mods, the launcher and desktop editor are unavailable.
 - The ending shows Finish, the last blow at reduced then normal speed, the
   attacker when available and the results over the fighters. The single-player
@@ -369,6 +383,8 @@ Add `CAPSULE_MISSION=3` to run Mission 3 through the same sequence.
 `CAPSULE_CAPTURE=replay` repeats the opening and exercises rapid fighter
 selection and cache reuse. Add `CAPSULE_COMPARE=1` to capture intermediate
 warp and title effects in the preview.
+`CAPSULE_CAPTURE=collection` checks all four list orders and samples the
+pages, idle and victory poses for owned and encountered borgs.
 `CAPSULE_CAPTURE=story` renders the opening conversation, early map,
 illustrations, briefing, a reordered force and its lesson. It also plays
 Mission 1 through the simulation, returns to the map, uses the pause menu

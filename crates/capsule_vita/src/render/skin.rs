@@ -8,6 +8,7 @@ use glam::{Affine3A, Vec3};
 pub(super) enum Skin {
     Rigid(u16),
     Flexible(Vec<Source>),
+    Reflected(Vec<u16>),
 }
 
 // Most corners in a flexible mesh still follow just one joint. Only
@@ -29,6 +30,23 @@ fn rigid_joint(mesh: &Mesh, joint_count: usize) -> Option<u16> {
 }
 
 impl Skin {
+    pub(super) fn reflected(batch: &mut Batch, mesh: &Mesh) -> Self {
+        let mut originals = Vec::new();
+        super::compact_vertices(
+            &mut batch.vertices,
+            &mut batch.indices,
+            |i| {
+                let v = &mesh.vertices[i as usize];
+                (
+                    v.joints,
+                    v.weights.map(f32::to_bits),
+                    v.normal.to_array().map(f32::to_bits),
+                )
+            },
+            |i| originals.push(i),
+        );
+        Self::Reflected(originals)
+    }
     // The menu loader runs without a GL context. Rigid batches remain
     // drawable from client memory until the display thread uploads them.
     pub(super) fn for_display(batch: &mut Batch, mesh: &Mesh, count: usize) -> Self {
@@ -80,11 +98,38 @@ impl Skin {
     pub(super) fn joint(&self) -> Option<u16> {
         match self {
             Self::Rigid(id) => Some(*id),
-            Self::Flexible(_) => None,
+            Self::Flexible(_) | Self::Reflected(_) => None,
         }
     }
 
-    pub(super) fn update(&self, vertices: &mut [Vertex], mesh: &Mesh, joints: &[Affine3A]) {
+    pub(super) fn update(
+        &self,
+        vertices: &mut [Vertex],
+        mesh: &Mesh,
+        joints: &[Affine3A],
+        camera: &glam::Mat4,
+    ) {
+        if let Self::Reflected(originals) = self {
+            let right = camera.row(0).truncate().normalize_or_zero();
+            let up = camera.row(1).truncate().normalize_or_zero();
+            for (dst, &id) in vertices.iter_mut().zip(originals) {
+                let v = &mesh.vertices[id as usize];
+                let mut world = Vec3::ZERO;
+                let mut normal = Vec3::ZERO;
+                for (&joint, &weight) in v.joints.iter().zip(&v.weights) {
+                    if weight != 0.
+                        && let Some(m) = joints.get(joint as usize)
+                    {
+                        world += m.transform_point3(v.position) * weight;
+                        normal += m.transform_vector3(v.normal) * weight;
+                    }
+                }
+                let n = normal.normalize_or_zero();
+                dst.xyz = world.into();
+                dst.uv = [0.5 + 0.5 * n.dot(right), 0.5 - 0.5 * n.dot(up)];
+            }
+            return;
+        }
         let Self::Flexible(sources) = self else { return };
         for (out, source) in vertices.iter_mut().zip(sources) {
             if source.joint != u16::MAX
@@ -120,6 +165,38 @@ mod tests {
             joints: [0, 1, 0, 0],
             weights: [1., 0., 0., 0.],
         }
+    }
+
+    #[test]
+    fn reflected_corners_follow_joint_turn_and_preserve_opposite_normals() {
+        let mut mesh = Mesh {
+            vertices: vec![point(); 3],
+            ..Default::default()
+        };
+        mesh.vertices[0].normal = Vec3::Z;
+        mesh.vertices[1].normal = -Vec3::Z;
+        let mut batch = Batch {
+            vertices: vec![
+                Vertex {
+                    xyz: Vec3::X.into(),
+                    uv: [0.5; 2],
+                    colour: [255; 4]
+                };
+                3
+            ],
+            indices: vec![0, 1, 2],
+            ..Default::default()
+        };
+        let skin = Skin::reflected(&mut batch, &mesh);
+        assert_eq!(batch.vertices.len(), 3);
+        skin.update(
+            &mut batch.vertices,
+            &mesh,
+            &[Affine3A::from_rotation_y(std::f32::consts::FRAC_PI_2)],
+            &glam::Mat4::IDENTITY,
+        );
+        assert!(batch.vertices[0].uv[0] > 0.99 && batch.vertices[1].uv[0] < 0.01);
+        assert!(batch.vertices[2].uv[1] < 0.01);
     }
 
     #[test]
@@ -164,6 +241,7 @@ mod tests {
                 &mut batch.vertices,
                 &mesh,
                 &[Affine3A::IDENTITY, Affine3A::from_translation(Vec3::Y * lift)],
+                &glam::Mat4::IDENTITY,
             );
             assert_eq!(batch.vertices[0].xyz, [1., 0., 0.]);
             assert_eq!(batch.vertices[3].xyz, [1., lift * 0.75, 0.]);

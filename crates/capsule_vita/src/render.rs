@@ -346,8 +346,32 @@ impl Object {
         }
     }
 
+    // Metallic appearances can consist almost entirely of reflection maps.
+    // Bake a front view for battle's rigid GPU buffers. The inspection screen
+    // updates these coordinates as the player turns the model.
+    fn reflections(&mut self, model: &Model, texture_id: impl Fn(usize) -> u32) {
+        for batch in &mut self.batches {
+            let mesh = &model.meshes[batch.mesh];
+            let Some(layer) = model.materials[mesh.material].layers.first() else {
+                continue;
+            };
+            if batch.texture != 0 || layer.coordinates != TextureCoordinates::Reflection {
+                continue;
+            }
+            batch.texture = texture_id(layer.texture);
+            for (dst, src) in batch.vertices.iter_mut().zip(&mesh.vertices) {
+                let n = src.normal.normalize_or_zero();
+                dst.uv = [0.5 + 0.5 * n.x, 0.5 - 0.5 * n.y];
+                for channel in &mut dst.colour[..3] {
+                    *channel =
+                        (*channel as f32 + (255. - *channel as f32) * layer.amount.clamp(0., 1.)) as u8;
+                }
+            }
+        }
+    }
     fn fighter(model: &Model, textures: &[Texture]) -> Self {
         let mut object = Self::with_textures(model, textures);
+        object.reflections(model, |i| textures.get(i).map_or(0, |t| t.0));
         object.skin = object
             .batches
             .iter_mut()
@@ -398,7 +422,7 @@ impl Object {
                 stats.rigid_draws += 1;
             } else {
                 stats.cpu_vertices += batch.vertices.len();
-                skin.update(&mut batch.vertices, &model.meshes[batch.mesh], joints);
+                skin.update(&mut batch.vertices, &model.meshes[batch.mesh], joints, &camera);
             }
             batch.draw();
         }

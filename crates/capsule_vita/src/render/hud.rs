@@ -77,7 +77,7 @@ fn digit(value: u32, index: usize) -> f32 {
 // Capsule's PlayStation controls name West and East with Unicode square
 // and circle. The disc chambers contain baked-in letters, so make a small
 // RGBA strip: a spinning rim, then the two upright Vita symbols.
-fn buttons() -> Vec<u8> {
+pub(super) fn buttons() -> Vec<u8> {
     let mut pixels = vec![0; 256 * 64 * 4];
     let cover = |distance: f32| (0.5 - distance).clamp(0., 1.);
     for y in 0..64 {

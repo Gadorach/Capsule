@@ -74,6 +74,8 @@ pub struct Selection {
 
 pub struct Match {
     #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub seen: BTreeSet<(Id, String)>,
+    #[cfg(any(target_os = "vita", feature = "preview"))]
     pub defeated: Vec<(Id, String)>,
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub partner: Option<usize>,
@@ -317,6 +319,11 @@ impl Game {
             .retain(|mesh| stage.pieces.is_empty() || stage.pieces.contains(&mesh.part));
         let mut game = Match {
             #[cfg(any(target_os = "vita", feature = "preview"))]
+            seen: battle
+                .units()
+                .map(|(_, u)| (u.profile().base_id().clone(), u.spawn().colour.clone()))
+                .collect(),
+            #[cfg(any(target_os = "vita", feature = "preview"))]
             defeated: vec![],
             #[cfg(any(target_os = "vita", feature = "preview"))]
             partner,
@@ -471,6 +478,12 @@ impl Match {
         #[cfg(any(target_os = "vita", feature = "preview"))]
         for event in self.battle.events() {
             use capsule_simulation::battle::BattleEvent;
+            if let BattleEvent::Arrived { unit } | BattleEvent::Fused { unit } = event
+                && let Some(u) = self.battle.unit(*unit)
+            {
+                self.seen
+                    .insert((u.profile().base_id().clone(), u.spawn().colour.clone()));
+            }
             if let BattleEvent::Defeated {
                 unit, by: Some(by), ..
             } = event
