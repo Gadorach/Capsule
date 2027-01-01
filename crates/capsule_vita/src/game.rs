@@ -24,11 +24,18 @@ use std::{
 pub fn parallel_available() -> bool {
     static ACTIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *ACTIVE.get_or_init(|| {
+        let workers = std::env::var("CAPSULE_WORKERS")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(2);
+        if !(2..=3).contains(&workers) {
+            return false;
+        }
         match rayon::ThreadPoolBuilder::new()
-            .num_threads(2)
+            .num_threads(workers)
             .use_current_thread()
             .stack_size(3 * 1024 * 1024)
-            .start_handler(|_| crate::diagnostics::simulation_cpu(true))
+            .start_handler(crate::diagnostics::simulation_cpu)
             .build_global()
         {
             Ok(()) => true,
@@ -365,6 +372,63 @@ pub fn stick(x: u8, y: u8) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn repeated_beam_hits_keep_damage_and_respect_edited_rules() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("CAPSULE_DISC")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("CAPSULE_CACHE")?;
+        let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+        let mut game = Game::load(crate::paths(disc.into(), content), Path::new(&cache))?;
+        let mut selection = game.defaults();
+        selection.mission = Some(0);
+        selection.player = game
+            .roster
+            .iter()
+            .position(|id| id.as_str() == "pl062a")
+            .context("G BLACK")?;
+        let run = |game: &Game, native: bool| -> Result<Vec<(u32, u64)>> {
+            let mut scene = game.start_with_updates(selection, 284_857_219, native)?;
+            let mut contacts = Vec::new();
+            // The opening charge can miss. Replay the same four releases
+            // as the host benchmark so the test covers sustained contact.
+            for tick in 0..1200 {
+                scene.tick(UnitCommand {
+                    special: tick % 300 < 165,
+                    ..Default::default()
+                })?;
+                if !scene.battle.hits().is_empty()
+                    && scene
+                        .battle
+                        .projectiles()
+                        .iter()
+                        .any(|p| p.name == "special_charged")
+                {
+                    contacts.push((tick, scene.battle.digest()));
+                }
+            }
+            Ok(contacts)
+        };
+        let original = run(&game, false)?;
+        assert!(original.len() >= 10);
+        assert_eq!(run(&game, true)?, original);
+        let id = game.library.rules.keys().next().context("rules")?.clone();
+        let rules = game.library.rules.get_mut(&id).unwrap();
+        let (_, damage) = rules
+            .hit_damage
+            .0
+            .iter_mut()
+            .find(|(key, _)| key == "damage")
+            .context("damage")?;
+        *damage = "0.0".to_owned();
+        let mut edited = BattleRules::compile(&game.library, &id)?;
+        assert!(edited.optimize_unit_updates());
+        game.rules = Arc::new(edited);
+        let reference = run(&game, false)?;
+        assert_ne!(reference, original);
+        assert_eq!(run(&game, true)?, reference);
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]

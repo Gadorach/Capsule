@@ -20,6 +20,14 @@ struct Stock {
     tick: Assignments,
     follow: Assignments,
     time: Assignments,
+    on_touch: Assignments,
+    hit_worth: Assignments,
+    hit_damage: Assignments,
+    obstacle_damage: Assignments,
+    on_hit: Assignments,
+    on_guard: Assignments,
+    reaction: Assignments,
+    on_strike: Assignments,
 }
 
 impl UnitUpdates {
@@ -32,6 +40,7 @@ impl UnitUpdates {
 
     pub(crate) fn optimize(
         rules: &RulesDefinition,
+        engine: &mut ScriptEngine,
         tick: &mut Self,
         follow: &mut Self,
         time: &mut Self,
@@ -44,6 +53,14 @@ impl UnitUpdates {
             return false;
         };
         if rules.tick == stock.tick && rules.follow == stock.follow && rules.time == stock.time {
+            engine.native_hits = rules.on_touch == stock.on_touch
+                && rules.hit_worth == stock.hit_worth
+                && rules.hit_damage == stock.hit_damage
+                && rules.obstacle_damage == stock.obstacle_damage
+                && rules.on_hit == stock.on_hit
+                && rules.on_guard == stock.on_guard
+                && rules.reaction == stock.reaction
+                && rules.on_strike == stock.on_strike;
             tick.install(&stock.tick, tick_value);
             follow.install(&stock.follow, follow_value);
             time.install(&stock.time, time_value);
@@ -78,22 +95,22 @@ impl UnitUpdates {
     }
 }
 
-fn flag(scope: &UnitScope, key: &str) -> Option<bool> {
+pub(super) fn flag(scope: &UnitScope, key: &str) -> Option<bool> {
     scope.memory().get(key)?.as_bool().ok()
 }
 
-fn counter(scope: &UnitScope, key: &str) -> Option<INT> {
+pub(super) fn counter(scope: &UnitScope, key: &str) -> Option<INT> {
     scope.memory().get(key)?.as_int().ok()
 }
 
-fn number(scope: &UnitScope, key: &str) -> Option<f32> {
+pub(super) fn number(scope: &UnitScope, key: &str) -> Option<f32> {
     scope.memory().get(key)?.as_float().ok()
 }
 
 // Rhai's checked float operators compare a relative difference, except at
 // zero. In particular a value one rounding step from a threshold can compare
 // equal. Preserve that behaviour at attack ranges and size changes.
-fn difference(a: f32, b: f32) -> f32 {
+pub(super) fn difference(a: f32, b: f32) -> f32 {
     if a * b == 0.0 {
         a - b
     } else {

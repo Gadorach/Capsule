@@ -1,5 +1,6 @@
 //! Read the current attack stage by reference. The script's local variables
 //! otherwise clone large nested maps, including every possible stage exit.
+use super::unit_updates::{difference, number};
 use super::{AssignmentSource, UnitScope};
 use capsule_content::definition::{DefinitionKind, action::Assignments};
 use rhai::{Dynamic, INT, Map};
@@ -73,8 +74,31 @@ struct Plan {
     tick: Assignments,
 }
 
+#[derive(serde::Deserialize)]
+struct Knockdown {
+    enter: Assignments,
+}
+
 pub(super) fn reader(source: &AssignmentSource<'_>, name: &str, text: &str) -> Option<Read> {
-    if source.definition.kind != DefinitionKind::Action || source.part != "tick" {
+    if source.definition.kind != DefinitionKind::Action {
+        return None;
+    }
+    if source.part == "enter" && name == "memory.blow" {
+        static DOWN: LazyLock<Option<Knockdown>> = LazyLock::new(|| {
+            toml::from_str(include_str!(
+                "../../../../content/definitions/actions/knockdown.toml"
+            ))
+            .ok()
+        });
+        return DOWN
+            .as_ref()?
+            .enter
+            .0
+            .iter()
+            .any(|(key, expression)| key == name && expression == text)
+            .then_some(Read::Value(blow));
+    }
+    if source.part != "tick" {
         return None;
     }
     let read: Read = match name {
@@ -85,6 +109,8 @@ pub(super) fn reader(source: &AssignmentSource<'_>, name: &str, text: &str) -> O
         "memory.course" => Read::Course,
         "memory.is_late" => Read::Value(is_late),
         "memory.way_out" => Read::Value(way_out),
+        "memory.way" => Read::Value(way),
+        "memory.signs" => Read::Value(signs),
         _ => return None,
     };
     static PLAN: LazyLock<Option<Plan>> = LazyLock::new(|| {
@@ -106,6 +132,64 @@ fn flag(map: &Map, name: &str) -> Option<bool> {
 }
 fn present(map: &Map, name: &str) -> Option<bool> {
     Some(!map.get(name)?.is_unit())
+}
+
+// A new knockdown can be requested on every tick of a ray. Read all four
+// components directly, without materializing the report four times.
+fn blow(s: &UnitScope) -> Option<Dynamic> {
+    if flag(s.memory(), "is_thrown_again")? {
+        return None;
+    }
+    let h = s.unit().hit.as_ref()?;
+    Some(Dynamic::from_map(Map::from([
+        ("heading".into(), h.heading.degrees().into()),
+        ("rise".into(), h.rise.into()),
+        ("side".into(), h.side.degrees().into()),
+        ("across".into(), h.across.into()),
+    ])))
+}
+
+fn signs(s: &UnitScope) -> Option<Dynamic> {
+    let numbers = s.memory().get("numbers")?.as_map_ref().ok()?;
+    let mut signs = Map::new();
+    for (key, value) in numbers.iter() {
+        let sign = if let Ok(n) = value.as_int() {
+            n.signum()
+        } else {
+            let n = value.as_float().ok()?;
+            if n > f32::EPSILON {
+                1
+            } else if n < -f32::EPSILON {
+                -1
+            } else {
+                0
+            }
+        };
+        let label = match sign {
+            1 => "positive",
+            -1 => "negative",
+            _ => "none",
+        };
+        signs.insert(key.clone(), label.into());
+    }
+    Some(Dynamic::from_map(signs))
+}
+
+fn way(s: &UnitScope) -> Option<Dynamic> {
+    let m = s.memory();
+    if flag(m, "begins")? {
+        return None;
+    }
+    let course = m.get("course")?.as_map_ref().ok()?;
+    let start = course.get("start")?.as_map_ref().ok()?;
+    let way = start.get("way")?.as_immutable_string_ref().ok()?;
+    if !flag(m, "follows")? || way.as_str() == "range" {
+        return m.get("range").cloned();
+    }
+    if way.as_str() != "target" || present(&start, "leap")? {
+        return None;
+    }
+    m.get("distances")?.as_map_ref().ok()?.get("way").cloned()
 }
 
 fn glides_first(s: &UnitScope) -> Option<Dynamic> {
@@ -179,8 +263,27 @@ fn way_out(s: &UnitScope) -> Option<Dynamic> {
             || flag(&e, "airborne")? && unit.grounded
             || flag(&e, "finished")? && !flag(m, "is_over")?
             || flag(&e, "struck")? && !flag(m, "has_struck_before")?
+            || flag(&e, "missed")? && unit.empty_ammunition.is_none()
         {
             continue;
+        }
+        // A held beam waits for its minimum duration and the animation
+        // mark. Never select an exit here: the script handles ties, named
+        // durations, previous-clip marks and any remaining conditions.
+        if let Ok(ticks) = e.get("ticks")?.as_float()
+            && difference(number(s, "extra_ticks")? + ticks, number(s, "stage_time")?) > f32::EPSILON
+        {
+            continue;
+        }
+        if !flag(&e, "before_clip")?
+            && let Ok(wanted) = e.get("mark")?.as_immutable_string_ref()
+            && matches!(wanted.as_str(), "positive" | "negative" | "none")
+        {
+            let signs = m.get("signs")?.as_map_ref().ok()?;
+            let actual = signs.get("mark")?.as_immutable_string_ref().ok()?;
+            if actual.as_str() != wanted.as_str() {
+                continue;
+            }
         }
         return None;
     }

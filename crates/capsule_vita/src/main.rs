@@ -231,15 +231,18 @@ fn barrage_command(i: u32) -> capsule_simulation::input::UnitCommand {
 #[cfg(not(target_os = "vita"))]
 fn barrage(game: &game::Game) -> anyhow::Result<()> {
     use capsule_simulation::battle::UnitThreads;
+    let beam = std::env::var_os("CAPSULE_BEAM").is_some();
     let mut choice = game.defaults();
     choice.mission = Some(0);
-    let player = std::env::var("CAPSULE_PLAYER").unwrap_or_else(|_| "pl0102".into());
+    let player =
+        std::env::var("CAPSULE_PLAYER").unwrap_or_else(|_| if beam { "pl062a" } else { "pl0102" }.into());
     choice.player = game
         .roster
         .iter()
         .position(|p| p.as_str() == player)
         .ok_or_else(|| anyhow::anyhow!("unknown fighter"))?;
     anyhow::ensure!(game::parallel_available(), "simulation worker");
+    println!("Simulation pool: {} workers", rayon::current_num_threads());
     let mut expected = None;
     #[cfg(feature = "preview")]
     let render = std::env::var_os("CAPSULE_CAPTURE").is_some();
@@ -253,6 +256,10 @@ fn barrage(game: &game::Game) -> anyhow::Result<()> {
         let mut groups = [(0u64, 0u64, 0u64, 0u64); 5];
         let mut peak = 0;
         let mut hits = 0;
+        let mut beam_ticks = 0;
+        let mut beam_hits = 0;
+        let mut contact = crate::diagnostics::Simulation::default();
+        let mut checks = Vec::new();
         #[cfg(feature = "preview")]
         let mut preview = if render && mode == UnitThreads::Several {
             Some(app::BarragePreview::new(game, &mut scene)?)
@@ -260,12 +267,37 @@ fn barrage(game: &game::Game) -> anyhow::Result<()> {
             None
         };
         for i in 0..1200 {
-            let command = barrage_command(i);
+            let command = if beam {
+                capsule_simulation::input::UnitCommand {
+                    special: i % 300 < 165,
+                    ..Default::default()
+                }
+            } else {
+                barrage_command(i)
+            };
+            let before = scene.timing;
             let start = diagnostics::micros();
             scene.tick(command)?;
             let elapsed = diagnostics::micros() - start;
             let count = scene.battle.projectiles().len();
             hits += scene.battle.hits().len();
+            if beam {
+                let ray = scene
+                    .battle
+                    .projectiles()
+                    .iter()
+                    .any(|s| s.definition().is_some_and(|d| d.ray.is_some()));
+                if ray {
+                    beam_ticks += 1;
+                    if !scene.battle.hits().is_empty() {
+                        beam_hits += scene.battle.hits().len();
+                        contact.add_tick(scene.timing, before);
+                    }
+                }
+                if i % 60 == 59 || ray && !scene.battle.hits().is_empty() {
+                    checks.push((i, scene.battle.digest()));
+                }
+            }
             peak = peak.max(count);
             let bucket = match count {
                 0 => 0,
@@ -288,8 +320,13 @@ fn barrage(game: &game::Game) -> anyhow::Result<()> {
             }
         }
         let digest = scene.battle.digest();
+        if beam {
+            println!("Held beam: {beam_ticks} ticks, {beam_hits} hits; contact: {contact}");
+            anyhow::ensure!(beam_hits > 0, "No sustained beam contact");
+        }
+        let result = (digest, peak, hits, beam_ticks, beam_hits, checks);
         anyhow::ensure!(
-            *expected.get_or_insert((digest, peak, hits)) == (digest, peak, hits),
+            expected.get_or_insert_with(|| result.clone()) == &result,
             "Barrage changed with rule evaluation or worker count"
         );
         anyhow::ensure!(peak > 0, "No projectiles were fired");

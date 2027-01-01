@@ -62,6 +62,10 @@ impl std::fmt::Debug for Assignment {
 }
 
 impl Assignment {
+    pub(super) fn field(&self) -> &str {
+        &self.expression.place.field
+    }
+
     /// Compiles the text of an assignment.
     pub(super) fn compile(
         engine: &ScriptEngine,

@@ -19,10 +19,10 @@ pub fn clock_mhz() -> i32 {
     unsafe { cpu_mhz() }
 }
 
-pub fn simulation_cpu(worker: bool) {
+pub fn simulation_cpu(worker: usize) {
     #[cfg(target_os = "vita")]
     unsafe {
-        log_simulation_cpu(i32::from(worker))
+        log_simulation_cpu(worker as i32)
     }
     #[cfg(not(target_os = "vita"))]
     let _ = worker;
@@ -163,6 +163,13 @@ pub struct Simulation {
 }
 
 impl Simulation {
+    #[cfg(not(target_os = "vita"))]
+    pub fn add_tick(&mut self, current: Self, previous: Self) {
+        self.ticks += current.ticks - previous.ticks;
+        for i in 0..4 {
+            self.phases[i] += current.phases[i] - previous.phases[i];
+        }
+    }
     #[cfg(any(target_os = "vita", feature = "preview", test))]
     pub fn since(self, earlier: Self) -> Self {
         Self {

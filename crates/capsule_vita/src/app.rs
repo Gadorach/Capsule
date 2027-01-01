@@ -203,13 +203,13 @@ mod tests {
 struct Menu {
     choice: Selection,
     row: usize,
-    parallel: bool,
+    workers: usize,
 }
 
 impl Menu {
     fn change(&mut self, game: &Game, buttons: u32) {
         if buttons & TRIANGLE != 0 {
-            self.parallel = !self.parallel;
+            self.workers = self.workers % 3 + 1;
         }
         let c = &mut self.choice;
         let rows = if c.mission.is_some() { 3 } else { 5 };
@@ -279,10 +279,10 @@ impl Menu {
             441.,
             46.,
             24.,
-            if self.parallel {
-                "Triangle   2 threads"
-            } else {
-                "Triangle   1 thread"
+            match self.workers {
+                3 => "Triangle   3 threads",
+                2 => "Triangle   2 threads",
+                _ => "Triangle   1 thread",
             },
             BLUE,
         );
@@ -330,9 +330,9 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     let mut world = World::new(&mut scene, &game.library)?;
     checkpoint!("Starting audio");
     let mut audio = crate::audio::Audio::new(&game.library, scene.music);
-    crate::pipeline::run(&mut scene, &mut audio, menu.parallel, |exchange, available| {
-        menu.parallel &= available;
-        checkpoint!("Simulation threads={}", if menu.parallel { 2 } else { 1 });
+    crate::pipeline::run(&mut scene, &mut audio, menu.workers, |exchange, available| {
+        menu.workers = menu.workers.min(available);
+        checkpoint!("Simulation threads={}", menu.workers);
         display(game, menu, pad, ui, &mut world, exchange, available)
     })
 }
@@ -344,7 +344,7 @@ fn display(
     ui: &mut Ui,
     world: &mut World,
     exchange: &Exchange,
-    available: bool,
+    available: usize,
 ) -> Result<bool> {
     checkpoint!("Entering independent display loop");
     let log = BattleLog::start();
@@ -374,7 +374,7 @@ fn display(
             if !paused {
                 crate::diagnostics::request_clocks();
             }
-            exchange.pause(paused, menu.parallel);
+            exchange.pause(paused, menu.workers > 1);
             #[cfg(vita_debugger)]
             if paused {
                 trace.save();
@@ -401,14 +401,14 @@ fn display(
             }
         } else if paused {
             if pad.pressed & TRIANGLE != 0 {
-                menu.parallel = available && !menu.parallel;
-                checkpoint!("Simulation threads={}", if menu.parallel { 2 } else { 1 });
+                menu.workers = if menu.workers == 1 { available } else { 1 };
+                checkpoint!("Simulation threads={}", menu.workers);
             }
             ui.message(
-                if menu.parallel {
-                    "Paused   /   2 threads"
-                } else {
-                    "Paused   /   1 thread"
+                match menu.workers {
+                    3 => "Paused   /   3 threads",
+                    2 => "Paused   /   2 threads",
+                    _ => "Paused   /   1 thread",
                 },
                 "Start   Resume    Triangle   Threads    Circle   Menu",
             );
@@ -452,6 +452,8 @@ fn display(
                 stats_fx.draws,
                 stats_fx.omitted,
                 stats_fx.us as usize,
+                scene.hits,
+                menu.workers,
             ]);
             let elapsed = now.saturating_sub(sample_start);
             if overlay && elapsed >= 1_000_000 {
@@ -708,7 +710,7 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
     let mut menu = Menu {
         choice: game.defaults(),
         row: 0,
-        parallel: true,
+        workers: 2,
     };
     #[cfg(vita_debugger)]
     let mut remote = crate::remote::Remote::default();

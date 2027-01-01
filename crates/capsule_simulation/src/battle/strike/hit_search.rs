@@ -8,7 +8,7 @@ use super::strikable::NEUTRAL_SCALE;
 use super::{FoundHit, Strikable, StrikeSource, Striker, StrikerVolume, StruckPart};
 use crate::angle::Heading;
 use crate::arena::StandingDecor;
-use crate::battle::{BattleRules, BattleUnit, Obstacle, Projectile, TeamState};
+use crate::battle::{BattleRules, BattleUnit, Obstacle, Projectile, TeamState, UnitThreads};
 use crate::unit::{CarrierId, HitReport, HitSide, Struck, UnitId};
 
 /// Angle between the direction of a push and the place it comes from.
@@ -85,7 +85,7 @@ impl<'a> HitSearch<'a> {
     }
 
     /// Every hit of the tick, what guards something being struck before what it guards.
-    pub(in crate::battle) fn find(mut self) -> Vec<FoundHit> {
+    pub(in crate::battle) fn find(mut self, threads: UnitThreads) -> Vec<FoundHit> {
         let mut attempts = self.attempts();
         if attempts.is_empty() {
             return Vec::new();
@@ -118,8 +118,22 @@ impl<'a> HitSearch<'a> {
             }
         }
         let guarded = found.iter().map(|hit| hit.struck).collect();
-        for attempt in &mut attempts {
-            self.strike(attempt, false, &guarded, &mut found);
+        // Guards must be settled first. Independent shots can then search
+        // the same immutable scene. Merge in attack order before applying
+        // damage, so that priorities and the RNG are independent of timing.
+        let search = |batch: &mut [Attempt<'a>], out: &mut Vec<FoundHit>| {
+            for attempt in batch {
+                self.strike(attempt, false, &guarded, out);
+            }
+        };
+        if threads == UnitThreads::Several && attempts.len() >= 12 {
+            let middle = attempts.len() / 2;
+            let (first, second) = attempts.split_at_mut(middle);
+            let mut later = Vec::new();
+            rayon::join(|| search(first, &mut found), || search(second, &mut later));
+            found.append(&mut later);
+        } else {
+            search(&mut attempts, &mut found);
         }
         found
     }

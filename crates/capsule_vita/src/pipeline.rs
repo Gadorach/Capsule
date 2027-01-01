@@ -41,6 +41,8 @@ pub struct Frame {
     pub units: Vec<Fighter>,
     pub obstacles: Vec<(usize, Affine3A, Option<Affine3A>)>,
     pub shots: usize,
+    #[cfg(vita_debugger)]
+    pub hits: usize,
     pub visuals: Visuals,
     pub outcome: Option<BattleOutcome>,
     pub timing: Simulation,
@@ -118,6 +120,10 @@ impl Frame {
             self.obstacles.push((i, o.placement(1.), o.base_placement()));
         }
         self.shots = battle.projectiles().len();
+        #[cfg(vita_debugger)]
+        {
+            self.hits = battle.hits().len();
+        }
         self.visuals
             .capture(battle, self.eye, self.focus, self.timing.ticks, history);
     }
@@ -269,24 +275,25 @@ impl Drop for Stop<'_> {
 pub fn run<T>(
     scene: &mut Match,
     audio: &mut Audio<'_>,
-    parallel: bool,
-    display: impl FnOnce(&Exchange, bool) -> Result<T>,
+    workers: usize,
+    display: impl FnOnce(&Exchange, usize) -> Result<T>,
 ) -> Result<T> {
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(2)
-        .stack_size(3 * 1024 * 1024)
-        .start_handler(|index| crate::diagnostics::simulation_cpu(index != 0))
-        .build()
-        .or_else(|_| {
+    // Three user cores. Keep a second worker available for the pause
+    // menu even when the fight starts in serial mode.
+    let pool = (1..=workers.clamp(2, 3))
+        .rev()
+        .find_map(|count| {
             rayon::ThreadPoolBuilder::new()
-                .num_threads(1)
+                .num_threads(count)
                 .stack_size(3 * 1024 * 1024)
+                .start_handler(crate::diagnostics::simulation_cpu)
                 .build()
+                .ok()
         })
         .context("Could not start simulation")?;
-    let available = pool.current_num_threads() > 1;
+    let available = pool.current_num_threads();
     let exchange = Exchange::default();
-    exchange.pause(false, parallel && available);
+    exchange.pause(false, workers > 1 && available > 1);
     pool.in_place_scope(|scope| {
         scope.spawn(|_| {
             let _stop = Stop(&exchange);
@@ -407,8 +414,8 @@ mod tests {
             .context("G BLACK")?;
         let mut scene = game.start(selection, 274_238_604)?;
         let mut audio = Audio::new(&game.library, scene.music);
-        run(&mut scene, &mut audio, true, |exchange, available| {
-            assert!(available);
+        run(&mut scene, &mut audio, 3, |exchange, available| {
+            assert_eq!(available, 3);
             let mut frame = Frame::default();
             exchange.next(UnitCommand::default(), &mut frame)?;
             let first = frame.timing.ticks;

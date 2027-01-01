@@ -57,7 +57,7 @@ fn climb_angle(rise: FLOAT, run: FLOAT) -> FLOAT {
 }
 
 /// Position of what is left in a curve of `steps` steps that goes from everything left to nothing left.
-fn steps_lost(left: FLOAT, full: FLOAT, steps: INT) -> INT {
+pub(super) fn steps_lost(left: FLOAT, full: FLOAT, steps: INT) -> INT {
     let left = if full > 0.0 {
         (left * steps as FLOAT / full) as INT
     } else {

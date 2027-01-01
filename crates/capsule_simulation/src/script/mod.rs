@@ -8,6 +8,7 @@ mod expression;
 mod field_writer;
 mod functions;
 mod given_number;
+mod hit_updates;
 mod modification_script;
 mod planned;
 mod script_engine;

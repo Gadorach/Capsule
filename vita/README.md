@@ -51,7 +51,8 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Previous / next target | L / R |
 | Target ally | D-pad Up |
 | Pause / resume | Start |
-| Switch between one and two simulation threads | Triangle at selection or while paused |
+| Cycle one, two or three simulation threads | Triangle at selection |
+| Toggle single-threaded simulation and the battle's worker pool | Triangle while paused |
 | Toggle performance display during play | Tap Select alone |
 | Return to selection | Circle while paused |
 | Quit | Circle at selection screen |
@@ -76,15 +77,20 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
 - The Vita mixes banked one-shot effects and the starting ADX track of a
   mission when available. Voices, held sounds and music changes are incomplete.
   The host checker and preview mix into memory silently.
-- The battle runs on its own worker at up to 60 ticks per second. A second
-  worker can share independent AI and unit updates. The display thread polls
+- The battle runs at up to 60 ticks per second. The default pool has two
+  workers. A third is optional; it shares the Vita's three user cores with
+  the display and audio threads. Workers share independent AI decisions,
+  fighter updates and collision searches for volleys of at least 12 attacks.
+  Guards are resolved first, then hits are applied in attack order. The display thread polls
   input, loads models and draws the latest complete snapshot. A slow draw can
   skip intermediate snapshots; each simulation tick still runs in order.
   Heavy simulation can still slow game time. Audio output has its own thread.
   For the stock battle rules, the Vita evaluates common per-unit calculations
   in Rust, including attack ranges, recovery, weapon charges and movement.
   It checks all three update tables against the bundled rules before enabling
-  this path. Attack plan expressions are checked individually. Unchanged
+  this path. Hit processing also checks all eight combat tables before
+  using the typed hit report and damage curves directly. Attack plan
+  expressions are checked individually. Unchanged
   stages reuse their existing copies until a script or transition replaces
   them. Different expressions and unsupported cases use the original scripts.
   The AI still makes a decision every eligible tick.
@@ -129,6 +135,7 @@ hits, audio events and outcomes. `sweep` tries the beginning of a range of
 matches, rotating through all roster entries and mission plans. It does not
 check that every mission can be finished. `bench` runs the first mission with
 scripted input, using the original and optimized rules on one and two workers.
+Set `CAPSULE_WORKERS=3` for a three-worker pool in `bench` or `barrage`.
 It reports microseconds per tick by phase and compares all four final battle
 digests. `CAPSULE_PLAYER` selects the fighter (default `pl062a`), `CAPSULE_SEED`
 sets the battle seed, and `CAPSULE_IDLE_TICKS` keeps the player stationary for
@@ -152,9 +159,13 @@ It compares peak shot count, hits and final simulation state across the
 scripted and native paths, and groups simulation timing by projectile count.
 With the preview feature and `CAPSULE_CAPTURE=1`, it also renders sampled
 frames and saves local `barrage-*.ppm` captures when a new peak is reached.
+`CAPSULE_BEAM=1` defaults to G BLACK, charges and releases its special
+repeatedly, and reports timing for ticks with both a ray and a hit. It
+checks the battle state at every such tick and every 60 ticks.
 
 ```sh
 cargo run --release --locked -p capsule_vita -- barrage /path/to/game.iso battle.cvdata
+CAPSULE_BEAM=1 CAPSULE_WORKERS=3 cargo run --release --locked -p capsule_vita -- barrage /path/to/game.iso battle.cvdata
 SDL_VIDEODRIVER=offscreen CAPSULE_CAPTURE=1 CAPSULE_PLAYER=pl062a \
   cargo run --release --locked -p capsule_vita --features preview -- barrage /path/to/game.iso battle.cvdata
 ```
@@ -236,7 +247,8 @@ Event 0 means a change during input polling, 1 a startup/load/resume check,
 To compare scheduling on the same stage, play with two fighters for at least
 ten seconds, press Start, toggle Triangle, and resume with Start. Keep both
 fighters active for another ten seconds. The setting changes only the simulation
-worker count. If the two-worker pool fails to start, the game tries one worker.
+worker count. Compare two and three workers by starting fresh battles from
+selection. If the pool fails to start, the game retries with fewer workers.
 No debug plugin or network connection is required. For the Linux preview, set
 `CAPSULE_TRACE=1` to emit checkpoints to stderr.
 
@@ -282,6 +294,8 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   and `Omitted FX` distinguish requested graphics, submitted geometry, draw
   calls and over-budget decorations. `FX us` is the CPU portion of `Draw`
   used to prepare and submit effects; GPU execution may finish later.
+  `Hit reports` counts the latest tick's hits and `Simulation workers`
+  records the selected worker count after any pool startup fallback.
   Pause or finish to save `ux0:data/capsule/battle.vptrace`. Copy the file
   before starting another match. Open it with the upstream profiler GUI or
   `python3 "$VITADEBUGGER_DIR/profiler/tools/vitaprofiler_trace.py" view battle.vptrace`.

@@ -75,7 +75,7 @@ impl Trace {
         // The C side copies all nine fields synchronously, even after pause.
         unsafe { capsule_trace_slow(values.as_ptr()) }
     }
-    pub fn graphics(&self, values: [usize; 6]) {
+    pub fn graphics(&self, values: [usize; 8]) {
         let values = values.map(|v| v as u32);
         // Read synchronously by the display thread's trace writer.
         unsafe { capsule_trace_graphics(values.as_ptr()) }

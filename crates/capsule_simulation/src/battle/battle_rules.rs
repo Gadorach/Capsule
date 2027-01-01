@@ -189,8 +189,13 @@ impl BattleRules {
     /// Accelerates common stock unit updates on the Vita. Other rules keep
     /// using the script engine. Call once, before sharing the rules.
     pub fn optimize_unit_updates(&mut self) -> bool {
-        self.engine.native_updates =
-            UnitUpdates::optimize(&self.definition, &mut self.tick, &mut self.follow, &mut self.time);
+        self.engine.native_updates = UnitUpdates::optimize(
+            &self.definition,
+            &mut self.engine,
+            &mut self.tick,
+            &mut self.follow,
+            &mut self.time,
+        );
         self.engine.native_updates
     }
 

@@ -130,8 +130,8 @@ void request_battle_clocks(void) {
 void log_simulation_cpu(int worker) {
     char line[128];
     snprintf(line, sizeof(line),
-             "Simulation %s: core=%d affinity=0x%x CPU=%d MHz bus=%d MHz GPU=%d MHz\n",
-             worker ? "worker" : "main", sceKernelGetCpuId(),
+             "Simulation worker %d: core=%d affinity=0x%x CPU=%d MHz bus=%d MHz GPU=%d MHz\n",
+             worker, sceKernelGetCpuId(),
              (unsigned)sceKernelGetThreadCpuAffinityMask(sceKernelGetThreadId()),
              scePowerGetArmClockFrequency(), scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency());
     startup_message(line);

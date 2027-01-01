@@ -31,7 +31,7 @@ impl Battle {
             (&self.units, &self.projectiles, self.obstacles.all()),
             self.arena.decor(),
         );
-        let found = search.find();
+        let found = search.find(self.threads);
         self.hits.clear();
         let mut gains: BTreeMap<usize, f32> = BTreeMap::new();
         for mut hit in found {

@@ -124,12 +124,13 @@ void capsule_remote_stop(void) {
 // battle, never on the render path. No network or KuBridge needed for this.
 enum { FRAME, WAIT, ASSETS, DRAW, PRESENT, UNITS, PREP, THINK, MOVE, RESOLVE,
        TICKS, STATIONARY, STEERING, FROZEN, CPU_MHZ,
-       SHOTS, PIECES, FX_VERTICES, FX_DRAWS, FX_OMITTED, FX_US, COUNT };
+       SHOTS, PIECES, FX_VERTICES, FX_DRAWS, FX_OMITTED, FX_US, HITS, WORKERS, COUNT };
 static const char *const labels[COUNT] = {
     "Frame", "Frame wait", "Asset loading", "Draw", "Present", "Active units",
     "Prepare us per tick", "AI us per tick", "Move us per tick", "Resolve us per tick",
     "Ticks", "Stationary AI", "Steering AI", "Battle stopped", "CPU MHz",
-    "Projectiles", "Visual pieces", "FX vertices", "FX draws", "Omitted FX", "FX us"
+    "Projectiles", "Visual pieces", "FX vertices", "FX draws", "Omitted FX", "FX us",
+    "Hit reports", "Simulation workers"
 };
 static struct vp_context profiler;
 static struct vp_slot slots[32768];

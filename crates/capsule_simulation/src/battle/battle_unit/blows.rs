@@ -7,6 +7,19 @@ use crate::unit::{ActiveSwing, FallenUnit, HitReport};
 
 /// What the hits do to a unit, and what those it gives bring it.
 impl BattleUnit {
+    fn apply_hit(
+        &mut self,
+        rules: &BattleRules,
+        updates: &AssignmentList,
+    ) -> Result<(), crate::script::ScriptError> {
+        updates.apply_hit(
+            &rules.engine,
+            &mut self.scope,
+            &self.spawn.profile.borg,
+            &rules.definition,
+        )
+    }
+
     /// Lets its swings strike anew when it is time to.
     pub(in crate::battle) fn go_on_striking(&mut self) {
         let borg = Arc::clone(self.profile());
@@ -61,12 +74,12 @@ impl BattleUnit {
         let state = self.scope.unit_mut();
         state.hit = Some(report);
         state.burst.given = 0.0;
-        rules.on_touch.apply(&rules.engine, &mut self.scope)?;
+        self.apply_hit(rules, &rules.on_touch)?;
         if !only_touches {
-            rules.hit_worth.apply(&rules.engine, &mut self.scope)?;
-            rules.hit_damage.apply(&rules.engine, &mut self.scope)?;
-            rules.on_hit.apply(&rules.engine, &mut self.scope)?;
-            rules.reaction.apply(&rules.engine, &mut self.scope)?;
+            self.apply_hit(rules, &rules.hit_worth)?;
+            self.apply_hit(rules, &rules.hit_damage)?;
+            self.apply_hit(rules, &rules.on_hit)?;
+            self.apply_hit(rules, &rules.reaction)?;
             for script in &rules.scripts {
                 script.on_hit(&rules.engine, &mut self.scope)?;
             }
@@ -136,9 +149,7 @@ impl BattleUnit {
         let last = state.hit.replace(report);
         let asked = state.interruption.take();
         let asked_form = state.interruption_form.take();
-        let results = lists
-            .iter()
-            .map(|list| list.apply(&rules.engine, &mut self.scope));
+        let results = lists.iter().map(|list| self.apply_hit(rules, list));
         let result = results.collect::<Result<(), _>>();
         let state = self.scope.unit_mut();
         if state.interruption.is_none() {
@@ -157,7 +168,7 @@ impl BattleUnit {
         report: HitReport,
     ) -> Result<(), BattleError> {
         self.scope.unit_mut().strike = Some(report);
-        rules.on_strike.apply(&rules.engine, &mut self.scope)?;
+        self.apply_hit(rules, &rules.on_strike)?;
         for script in &rules.scripts {
             script.on_strike(&rules.engine, &mut self.scope)?;
         }
