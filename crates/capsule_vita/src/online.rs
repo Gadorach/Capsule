@@ -2,10 +2,10 @@
 use crate::game::Game;
 use anyhow::{Context, Result};
 use capsule_network::{
-    exchange::{InputBook, InputFrame, RunRequest},
+    exchange::{GameExchange, InputBook, InputFrame, RunRequest},
     lockstep::{DigestWatch, InputDelay, Lockstep, PlacePlay},
-    message::{self, GuestUpdate, HostUpdate, PeerUpdate, StateDigest},
-    room::RoomPlace,
+    message::{self, HostUpdate, PeerUpdate, StateDigest},
+    room::{GameNumber, RoomPlace},
 };
 use capsule_simulation::{
     angle::Heading,
@@ -87,61 +87,45 @@ fn read(input: &PlacePlay) -> UnitCommand {
         .unwrap_or_default()
 }
 
-// Exercise the desktop datagrams locally. The host and guest each keep
-// unacknowledged inputs and accept only contiguous, previously unseen ticks.
+// The local relay holds a book per player. Both clients use RunningGame's
+// actual exchange, including the client whose computer hosts the room.
 #[derive(Default)]
-struct Endpoint {
-    outgoing: InputBook,
-    incoming: InputBook,
+struct RelayBook {
+    inputs: InputBook,
     acknowledged: u32,
     sent: u32,
 }
-impl Endpoint {
-    fn packet(&mut self, host: bool) -> Result<Vec<u8>> {
-        let mut request = RunRequest {
+impl RelayBook {
+    fn packet(&mut self, game: GameNumber, from: RoomPlace, heard: u32) -> Result<Vec<u8>> {
+        let run = self.inputs.run(RunRequest {
             heard: self.acknowledged,
-            sent: self.acknowledged,
-            light: PeerUpdate::OWN_ROOM,
-            room: PeerUpdate::OWN_ROOM,
-        };
-        if host {
-            request.sent = self.sent;
-            request.light = PeerUpdate::share(PeerUpdate::LIGHT, 1);
-            request.room = PeerUpdate::share(PeerUpdate::ROOM, 1);
-        }
-        let run = self.outgoing.run(request);
+            sent: self.sent,
+            light: PeerUpdate::share(PeerUpdate::LIGHT, 1),
+            room: PeerUpdate::share(PeerUpdate::ROOM, 1),
+        });
         self.sent = run.end();
-        let update = if host {
-            PeerUpdate::Host(HostUpdate {
-                heard: self.incoming.count(),
-                others: [(RoomPlace::HOST, run)].into(),
-                ..Default::default()
-            })
-        } else {
-            let mut update = GuestUpdate {
-                own: run,
-                ..Default::default()
-            };
-            update.heard[RoomPlace::HOST.index()] = self.incoming.count();
-            PeerUpdate::Guest(update)
+        let update = HostUpdate {
+            game,
+            heard,
+            others: [(from, run)].into(),
+            ..Default::default()
         };
-        Ok(message::written(&update)?)
+        Ok(message::written(&PeerUpdate::Host(update))?)
     }
-    fn receive(&mut self, bytes: &[u8], from: RoomPlace, clock: &mut Lockstep) -> Result<usize> {
-        let (ack, run) = match message::read(bytes)? {
-            PeerUpdate::Guest(update) => (update.heard[RoomPlace::HOST.index()], update.own),
-            PeerUpdate::Host(mut update) => {
-                (update.heard, update.others.remove(&from).context("Missing host")?)
-            }
-        };
-        self.acknowledged = self.acknowledged.max(ack);
-        self.outgoing.forget_before(self.acknowledged);
-        let frames = self.incoming.receive(run.into_ticks());
-        self.incoming.forget_before(self.incoming.count());
-        let count = frames.len();
-        clock.receive(from, frames);
-        Ok(count)
-    }
+}
+
+fn relay(books: &mut [RelayBook; 2], from: usize, game: GameNumber, bytes: &[u8]) -> Result<usize> {
+    let PeerUpdate::Guest(update) = message::read(bytes)? else {
+        anyhow::bail!("Expected guest packet")
+    };
+    assert_eq!(update.game, game);
+    let other = &mut books[1 - from];
+    other.acknowledged = other.acknowledged.max(update.heard[1 - from]);
+    other.inputs.forget_before(other.acknowledged);
+    let own = &mut books[from];
+    let frames = own.inputs.receive(update.own.into_ticks());
+    own.inputs.check_lead(own.acknowledged)?;
+    Ok(frames.len())
 }
 
 #[test]
@@ -195,7 +179,9 @@ fn two_players_wait_and_compare_scripted_and_native_battles() -> Result<()> {
     let mut clocks = [0, 1].map(|i| Lockstep::new(places[i], [places[1 - i]], delay));
     let mut watches = [DigestWatch::default(), DigestWatch::default()];
     let now = Instant::now();
-    let mut peers = [Endpoint::default(), Endpoint::default()];
+    let number = GameNumber::default().next();
+    let mut peers = [GameExchange::default(), GameExchange::default()];
+    let mut books = [RelayBook::default(), RelayBook::default()];
     let mut late = Vec::new();
     for tick in 1..=600 {
         let time = now + Duration::from_secs_f64(f64::from(tick) / 60.);
@@ -211,13 +197,18 @@ fn two_players_wait_and_compare_scripted_and_native_battles() -> Result<()> {
                 };
                 let frame = write(input)?;
                 clocks[i].give_own(frame.clone());
-                peers[i].outgoing.push(frame);
-                peers[i].outgoing.check_lead(peers[i].acknowledged)?;
+                peers[i].play(frame)?;
             }
         }
-        let host = peers[0].packet(true)?;
-        let guest = peers[1].packet(false)?;
-        peers[1].receive(&host, places[0], &mut clocks[1])?;
+        let packet = |peer: &mut GameExchange| -> Result<_> {
+            let update = peer
+                .update(number, time.duration_since(now))
+                .context("Missing client update")?;
+            Ok(message::written(&PeerUpdate::Guest(update))?)
+        };
+        let host = packet(&mut peers[0])?;
+        let guest = packet(&mut peers[1])?;
+        relay(&mut books, 0, number, &host)?;
         // Lose one datagram and deliver the next one late. At tick 120 the
         // host must wait, then recover all three inputs from a single resend.
         match tick {
@@ -228,11 +219,29 @@ fn two_players_wait_and_compare_scripted_and_native_battles() -> Result<()> {
                 assert!(clocks[0].advance(time).is_none());
                 assert_eq!(clocks[0].tick(), before);
                 assert_eq!(clocks[0].awaited().collect::<Vec<_>>(), [places[1]]);
-                assert_eq!(peers[0].receive(&guest, places[1], &mut clocks[0])?, 3);
-                assert_eq!(peers[0].receive(&late, places[1], &mut clocks[0])?, 0);
+                assert_eq!(relay(&mut books, 1, number, &guest)?, 3);
+                assert_eq!(relay(&mut books, 1, number, &late)?, 0);
             }
             _ => {
-                peers[0].receive(&guest, places[1], &mut clocks[0])?;
+                relay(&mut books, 1, number, &guest)?;
+            }
+        }
+        for i in [1, 0] {
+            let heard = books[i].inputs.count();
+            let bytes = books[1 - i].packet(number, places[1 - i], heard)?;
+            let PeerUpdate::Host(update) = message::read(&bytes)? else {
+                anyhow::bail!("Expected host packet")
+            };
+            if i == 1 && tick == 239 {
+                continue;
+            }
+            let received = peers[i].receive(number, update.clone());
+            assert!(peers[i].receive(number, update).is_empty());
+            if i == 1 && tick == 240 {
+                assert_eq!(received[0].1.len(), 2);
+            }
+            for (place, frames) in received {
+                clocks[i].receive(place, frames);
             }
         }
         for i in [1, 0] {
@@ -268,9 +277,9 @@ fn two_players_wait_and_compare_scripted_and_native_battles() -> Result<()> {
         }
     }
     assert!(
-        peers
+        books
             .iter()
-            .all(|peer| peer.incoming.count() == 600 && peer.outgoing.kept() == 1)
+            .all(|book| book.inputs.count() == 600 && book.inputs.kept() == 1)
     );
     assert_eq!(battles[0].digest(), battles[1].digest());
     Ok(())

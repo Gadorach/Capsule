@@ -328,18 +328,24 @@ cargo check --release --locked -Zbuild-std=std,panic_abort \
   --target armv7-sony-vita-newlibeabihf -p capsule_network --no-default-features
 cargo test --locked -p capsule_game --bin capsule online::shared::player_tick
 CAPSULE_DISC=/path/to/game.iso CAPSULE_CACHE=/path/to/battle.cvdata \
+  CAPSULE_PEER_DISC=/path/to/other-edition.iso \
   cargo test --locked --release -p capsule_vita --features preview online:: -- --include-ignored
 ```
 
 The host test runs two local copies of a two-player battle for 600 ticks.
-It uses desktop Capsule's `WrittenTick` encoding and `PeerUpdate` packets,
-drops one packet and delivers another out of order. It checks that the
-host waits for missing input, accepts the resend exactly once and agrees
-with the other battle every 120 ticks. One battle uses the original scripts
-and one uses the optimized rules. The test opens no network connection.
-The Vita executable still has no multiplayer menu
-or transport. Crossplay also needs room setup and synchronization of the
-desktop session clock, screens, scripts and voices around the battle.
+Both clients use desktop Capsule's `GameExchange`, `WrittenTick` encoding
+and `PeerUpdate` packets. A simulated relay drops packets in both directions
+and repeats some out of order. The test checks that play waits for missing
+input, accepts the resend exactly once and agrees on the battle state every
+120 ticks. One battle uses the original scripts and one uses optimized rules.
+
+Another test compares the cached Vita import with the full desktop library.
+It packs the room's voice timings as JSON inside `SharedData` and checks
+that the longest duration of each clip is chosen in both host orders.
+`CAPSULE_PEER_DISC` is optional; omit it to compare the same edition.
+These checks open no network connection. The Vita executable still needs
+a multiplayer menu, transport, room setup and synchronization of desktop
+session clocks, screens, scripts and voice playback during play.
 
 ### Battle checks
 

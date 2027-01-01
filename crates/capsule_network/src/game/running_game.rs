@@ -2,10 +2,9 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::time::Duration;
 
 use super::GameNews;
-use super::game_exchange::GameExchange;
 use super::game_order::GameOrder;
 use super::obeyed_orders::ObeyedOrders;
-use crate::exchange::InputBookError;
+use crate::exchange::{GameExchange, InputBookError};
 use crate::message::{GamePast, GuestMessage, GuestUpdate, HostUpdate, InputLog, InputLogError};
 use crate::room::{GameNumber, RoomPlace};
 
@@ -66,10 +65,8 @@ impl RunningGame {
 
     /// Uses what the others repeat, unless it comes late from another game.
     pub fn receive(&mut self, update: HostUpdate) {
-        if update.game == self.number {
-            for news in self.exchange.receive(update) {
-                self.tell(news);
-            }
+        for (place, frames) in self.exchange.receive(self.number, update) {
+            self.tell(GameNews::Played { place, frames });
         }
     }
 
@@ -84,8 +81,8 @@ impl RunningGame {
 
     /// Uses a part of what somebody has played before the player came.
     pub fn read_log(&mut self, place: RoomPlace, log: &InputLog) -> Result<(), InputLogError> {
-        if let Some(news) = self.exchange.read_log(place, log)? {
-            self.tell(news);
+        if let Some(frames) = self.exchange.read_log(place, log)? {
+            self.tell(GameNews::Played { place, frames });
         }
         Ok(())
     }

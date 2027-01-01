@@ -1,8 +1,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-use super::GameNews;
-use crate::exchange::{InputBook, InputBookError, InputFrame, RunRequest};
+use super::{InputBook, InputBookError, InputFrame, RunRequest};
 use crate::message::{GamePast, GuestUpdate, HostUpdate, InputLog, InputLogError, PeerUpdate};
 use crate::room::{GameNumber, RoomPlace};
 
@@ -28,14 +27,21 @@ pub struct GameExchange {
 
 impl GameExchange {
     /// Adds what is played during the next tick.
+    ///
+    /// # Errors
+    /// Fails when the relay has fallen too far behind.
     pub fn play(&mut self, frame: InputFrame) -> Result<(), InputBookError> {
         self.is_ahead = true;
         self.own.push(frame);
         self.own.check_lead(self.given)
     }
 
-    /// Uses what the computer that keeps the party repeats, and gives what is new.
-    pub fn receive(&mut self, update: HostUpdate) -> Vec<GameNews> {
+    /// Gives newly contiguous inputs by place. Ignore packets from an
+    /// earlier game before using their acknowledgements.
+    pub fn receive(&mut self, game: GameNumber, update: HostUpdate) -> Vec<(RoomPlace, Vec<InputFrame>)> {
+        if update.game != game {
+            return Vec::new();
+        }
         // What was sent before may come after.
         self.given = self.given.max(update.heard);
         self.own.forget_before(self.given);
@@ -44,17 +50,22 @@ impl GameExchange {
             return Vec::new();
         }
         let others = update.others.into_iter();
-        let news = others.filter_map(|(place, run)| self.hear(place, run.into_ticks()));
+        let news = others
+            .filter_map(|(place, run)| self.hear(place, run.into_ticks()).map(|frames| (place, frames)));
         news.collect()
     }
 
     /// Adds what somebody has played, and gives what is new.
-    fn hear(&mut self, place: RoomPlace, ticks: impl Iterator<Item = (u32, InputFrame)>) -> Option<GameNews> {
+    fn hear(
+        &mut self,
+        place: RoomPlace,
+        ticks: impl Iterator<Item = (u32, InputFrame)>,
+    ) -> Option<Vec<InputFrame>> {
         let book = self.others.entry(place).or_default();
         let frames = book.receive(ticks);
         // The game keeps what it has not played yet.
         book.forget_before(book.count());
-        (!frames.is_empty()).then_some(GameNews::Played { place, frames })
+        (!frames.is_empty()).then_some(frames)
     }
 
     /// Goes on from a game that others play already, where somebody has come some times.
@@ -67,7 +78,14 @@ impl GameExchange {
     }
 
     /// Uses a part of what somebody has played since then, and gives what is new.
-    pub fn read_log(&mut self, place: RoomPlace, log: &InputLog) -> Result<Option<GameNews>, InputLogError> {
+    ///
+    /// # Errors
+    /// Fails when the log cannot be unpacked.
+    pub fn read_log(
+        &mut self,
+        place: RoomPlace,
+        log: &InputLog,
+    ) -> Result<Option<Vec<InputFrame>>, InputLogError> {
         Ok(self.hear(place, log.unpack()?))
     }
 
@@ -151,7 +169,7 @@ mod tests {
             exchange.update(game(), later).expect("an update").own,
             expected(&[1, 2])
         );
-        exchange.receive(told(2, 0, &[]));
+        exchange.receive(game(), told(2, 0, &[]));
         assert_eq!(exchange.update(game(), later + REPEAT_TIME), None);
         assert!(
             exchange
@@ -165,11 +183,9 @@ mod tests {
     #[test]
     fn the_ticks_of_the_others_come_once() {
         let mut exchange = GameExchange::default();
-        let news = exchange.receive(told(0, 0, &[5, 6]));
-        assert!(
-            matches!(&news[..], [GameNews::Played { place: RoomPlace::HOST, frames }] if *frames == [frame(5), frame(6)])
-        );
-        assert!(exchange.receive(told(0, 0, &[5, 6])).is_empty());
+        let news = exchange.receive(game(), told(0, 0, &[5, 6]));
+        assert_eq!(news, [(RoomPlace::HOST, vec![frame(5), frame(6)])]);
+        assert!(exchange.receive(game(), told(0, 0, &[5, 6])).is_empty());
         let update = exchange.update(game(), LIVELY_TIME).expect("an update");
         assert_eq!(update.heard[..3], [2, 0, 0]);
     }
@@ -177,15 +193,50 @@ mod tests {
     #[test]
     fn what_was_said_before_somebody_came_is_left() {
         let mut exchange = GameExchange::default();
-        exchange.receive(told(0, 0, &[5]));
+        exchange.receive(game(), told(0, 0, &[5]));
         exchange.enter(RoomPlace::HOST);
-        assert!(exchange.receive(told(0, 0, &[5, 6])).is_empty());
+        assert!(exchange.receive(game(), told(0, 0, &[5, 6])).is_empty());
         let update = HostUpdate {
             entrances: 1,
             ..told(0, 0, &[7])
         };
-        assert_eq!(exchange.receive(update).len(), 1);
+        assert_eq!(exchange.receive(game(), update).len(), 1);
         let update = exchange.update(game(), LIVELY_TIME).expect("an update");
         assert_eq!((update.entrances, update.heard[0]), (1, 1));
+    }
+
+    #[test]
+    fn stale_game_does_not_acknowledge_new_inputs() {
+        let mut exchange = GameExchange::default();
+        exchange.play(frame(9)).expect("some room");
+        let current = game().next();
+        assert!(exchange.receive(current, told(1, 0, &[7])).is_empty());
+        let update = exchange.update(current, Duration::ZERO).expect("still unsent");
+        assert_eq!(update.own, run(0, &[9]));
+        assert_eq!(update.heard[0], 0);
+    }
+
+    #[test]
+    fn late_join_log_and_live_inputs_overlap_once() {
+        let mut exchange = GameExchange::default();
+        let host = RoomPlace::HOST;
+        let past = GamePast {
+            data: Default::default(),
+            tick: 20,
+            seats: 2,
+            places: [(host, crate::room::PlacePast { given: 18, quiet: 0 })].into(),
+        };
+        exchange.take_up(&past, 0);
+        let log = InputLog::pack(17, &[frame(1), frame(2), frame(3)]).expect("short log");
+        assert_eq!(
+            exchange.read_log(host, &log).expect("read log"),
+            Some(vec![frame(2), frame(3)])
+        );
+        assert_eq!(
+            exchange.receive(game(), told(0, 19, &[3, 4])),
+            [(host, vec![frame(4)])]
+        );
+        assert_eq!(exchange.read_log(host, &log).expect("repeat log"), None);
+        assert_eq!(exchange.update(game(), LIVELY_TIME).expect("heard").heard[0], 21);
     }
 }

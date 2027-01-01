@@ -1,6 +1,5 @@
 //! A game that several computers play, as each of them sees it.
 
-mod game_exchange;
 mod game_link;
 mod game_news;
 mod game_order;
