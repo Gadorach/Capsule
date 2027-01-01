@@ -32,6 +32,7 @@ pub(super) fn play(
     ensure!(status == 0, "SceAvPlayer open {status:#x}");
     // Drop before the image and filename on every exit, including Start.
     let _player = Player;
+    checkpoint!("Hardware movie: source accepted");
     let (channel, sound) = LiveSound::new(LiveFormat {
         rate: 48000,
         is_mono: false,
@@ -61,6 +62,9 @@ pub(super) fn play(
             break;
         }
         if status == 2 {
+            if pictures == 0 {
+                checkpoint!("Hardware movie: first picture after {} ms", (now - start) / 1000);
+            }
             first.get_or_insert(now);
             last = now;
             pictures += 1;

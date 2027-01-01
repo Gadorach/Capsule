@@ -845,6 +845,13 @@ fn choose_remote(remote: &mut crate::remote::Remote, ui: &mut Ui, pad: &mut Pad)
     }
 }
 
+const LOGO_TICKS: u32 = 240;
+
+fn logo_fade(tick: u32) -> u8 {
+    let share = tick.min(LOGO_TICKS.saturating_sub(tick)).min(60);
+    255 - (255 * share / 60) as u8
+}
+
 pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
     ensure!(unsafe { open_screen() } != 0, "Could not open display");
     checkpoint!("Creating UI and uploading font");
@@ -868,6 +875,7 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
         );
         let (library, index) = crate::cache::load(paths, cache)?;
         let logos = crate::render::screen::logos(&library)?;
+        let mut credit = crate::render::screen::vitagl_logo()?;
         let mut skip = false;
         // The two independent jobs overlap the splash. No GL handles are
         // created until both have handed their data to the display thread.
@@ -879,7 +887,7 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
                 .stack_size(4 * 1024 * 1024)
                 .spawn_scoped(scope, || menu::prepare(&library))?;
             let mut tick = 0u32;
-            while tick < 240 {
+            while tick < LOGO_TICKS * 2 {
                 pad.read();
                 skip |= pad.pressed & (START | CROSS | CIRCLE | QUIT) != 0;
                 let ready = rules.is_finished() && assets.is_finished();
@@ -887,15 +895,25 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
                     break;
                 }
                 ui.begin();
-                ui.overlay([0, 0, 0, 255]);
-                logos();
-                let share = tick.min(240u32.saturating_sub(tick)).min(60);
-                ui.overlay([0, 0, 0, 255 - (255 * share / 60) as u8]);
-                capture(&ui, "logos", tick == 120)?;
-                ui.finish();
-                if tick != 180 || ready {
-                    tick += 1;
+                let age = tick % LOGO_TICKS;
+                if tick < LOGO_TICKS {
+                    ui.overlay([0, 0, 0, 255]);
+                    logos();
+                } else {
+                    ui.overlay([255; 4]);
+                    credit(255);
                 }
+                ui.overlay([0, 0, 0, logo_fade(age)]);
+                capture(&ui, "logos", tick == 120)?;
+                capture(&ui, "intro-vitagl", tick == LOGO_TICKS + 120)?;
+                #[cfg(all(feature = "preview", not(target_os = "vita")))]
+                if std::env::var_os("CAPSULE_COMPARE").is_some()
+                    && matches!(age, 0 | 30 | 60 | 180 | 210 | 239)
+                {
+                    screenshot(&ui, &format!("logo-{}-{age}.ppm", tick / LOGO_TICKS))?;
+                }
+                ui.finish();
+                tick += 1;
             }
             Ok((
                 rules

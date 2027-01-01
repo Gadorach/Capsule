@@ -170,7 +170,10 @@ int open_screen(void) {
     else
         startup_message("Shader compiler file missing or inaccessible\n");
     startup_message("Starting vitaGL\n");
-    vglInitExtended(0, 960, 544, 16 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE);
+    // Leave physically contiguous memory available for SceAvPlayer. The
+    // other thresholds are those of our previous vglInitExtended call.
+    vglInitWithCustomThreshold(0, 960, 544, 16 * 1024 * 1024, 0,
+        32 * 1024 * 1024, 0x8c6000, SCE_GXM_MULTISAMPLE_NONE);
     sample_clocks(3);
     vglWaitVblankStart(GL_TRUE);
     char line[96];

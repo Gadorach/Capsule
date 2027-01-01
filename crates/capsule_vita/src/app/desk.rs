@@ -453,7 +453,6 @@ impl Desk {
                 } else {
                     None
                 };
-                let mut credit = logos.then(screen::vitagl_logo).transpose()?;
                 let mut tick = 0;
                 while logos && (tick < 180 || loader.as_ref().is_some_and(|w| !w.is_finished())) {
                     pad.read();
@@ -463,21 +462,9 @@ impl Desk {
                         break;
                     }
                     ui.begin();
-                    if tick < 75 {
-                        ui.overlay([255; 4]);
-                        let opacity = tick.min(75 - tick).min(15) * 17;
-                        if let Some(draw) = &mut credit {
-                            draw(opacity as u8);
-                        }
-                        if tick < 30 {
-                            ui.overlay([0, 0, 0, 255 - (tick * 255 / 30) as u8]);
-                        }
-                        capture(ui, "intro-vitagl", tick == 45)?;
-                    } else {
-                        self.maker(0, 0)?;
-                        if tick < 90 {
-                            ui.overlay([255, 255, 255, ((90 - tick) * 17) as u8]);
-                        }
+                    self.maker(0, 0)?;
+                    if tick < 60 {
+                        ui.overlay([0, 0, 0, logo_fade(tick)]);
                     }
                     capture(ui, "intro-0", tick == 90)?;
                     ui.finish();
