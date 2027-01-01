@@ -39,6 +39,9 @@ pub(super) struct Profiles {
     loaded: BTreeMap<DefinitionId, Arc<UnitProfile>>,
     // A separate copy for each arrival: Rhai may lock it during parallel ticks.
     ready: Vec<(Arc<UnitProfile>, Dynamic, Dynamic)>,
+    // Only one member of a squad acts at once. Keep the read-only borg
+    // maps private to that slot so two CPUs never contend for a Rhai lock.
+    reserves: BTreeMap<UnitId, Vec<(Arc<UnitProfile>, Dynamic)>>,
     // Keep the replaced constants until teardown. Releasing thousands of
     // strings and nested maps on the arrival tick also blocks the next frame.
     retired: Vec<(Dynamic, Dynamic)>,
@@ -216,6 +219,7 @@ impl Battle {
     pub fn prepare_wave_units(&mut self, limit: usize) -> usize {
         self.profiles.ready.clear();
         self.profiles.retired.clear();
+        self.profiles.reserves.clear();
         for id in self.tracks.iter().flat_map(WaveTrack::upcoming).take(limit) {
             if let Some(profile) = self.profiles.loaded.get(id) {
                 self.profiles.ready.push((
@@ -231,7 +235,14 @@ impl Battle {
     /// Interleave the benches for preloading: first reserve of each squad,
     /// then second, etc. The actual arrival order depends on the battle.
     pub fn reserves_in_order(&self) -> impl Iterator<Item = &UnitSpawn> {
-        let mut waiting: Vec<_> = self.units().map(|(id, _)| self.waiting(id)).collect();
+        self.queued_reserves().map(|(_, member)| member)
+    }
+
+    fn queued_reserves(&self) -> impl Iterator<Item = (UnitId, &UnitSpawn)> {
+        let mut waiting: Vec<_> = self
+            .units()
+            .map(|(id, _)| self.waiting(id).map(move |s| (id, s)))
+            .collect();
         let mut index = 0;
         std::iter::from_fn(move || {
             for _ in 0..waiting.len() {
@@ -245,21 +256,29 @@ impl Battle {
         })
     }
 
-    /// Each replacement gets private script constants, even when two
-    /// commanders bring the same borg. No random numbers are drawn here.
+    /// Prepare up to `limit` distinct additional borg maps. Repeated members
+    /// of the same squad can reuse a map, including the opening fighter's.
+    /// Returns the number of reserve appearances covered by these maps.
     pub fn prepare_reserves(&mut self, limit: usize) -> usize {
-        let profiles: Vec<_> = self
-            .reserves_in_order()
-            .take(limit)
-            .map(|s| s.profile.clone())
-            .collect();
-        let count = profiles.len();
-        for profile in profiles {
-            let borg = profile.own_script_value();
-            self.profiles
-                .ready
-                .push((profile, borg, self.rules.own_script_value()));
+        let mut reserves = BTreeMap::new();
+        let mut added = 0;
+        let mut count = 0;
+        for (id, spawn) in self.queued_reserves() {
+            let maps = reserves.entry(id).or_insert_with(|| {
+                let unit = &self.units[id.0];
+                vec![(unit.profile().clone(), unit.borg_value())]
+            });
+            let profile = &spawn.profile;
+            if !maps.iter().any(|(p, _)| Arc::ptr_eq(p, profile)) {
+                if added == limit {
+                    continue;
+                }
+                maps.push((profile.clone(), profile.own_script_value()));
+                added += 1;
+            }
+            count += 1;
         }
+        self.profiles.reserves = reserves;
         count
     }
 

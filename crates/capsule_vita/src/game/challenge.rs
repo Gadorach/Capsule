@@ -260,6 +260,69 @@ mod tests {
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn repeated_reserves_reuse_only_their_commanders_constants() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let mut choice = game.defaults();
+        choice.player = game
+            .roster
+            .iter()
+            .position(|id| id.as_str() == "pl062a")
+            .context("G BLACK")?;
+        for (round, seed) in [(0, 61_294_269), (1, 170_903_757)] {
+            choice.challenge = Some((0, round));
+            let mut native = game.start(choice, seed)?;
+            let mut reference = game.start_with_updates(choice, seed, false)?;
+            let total = native.battle.reserves_in_order().count();
+            let distinct = native
+                .battle
+                .units()
+                .map(|(id, unit)| {
+                    let opening = &unit.profile().id;
+                    native
+                        .battle
+                        .waiting(id)
+                        .map(|s| &s.profile.id)
+                        .filter(|p| *p != opening)
+                        .collect::<BTreeSet<_>>()
+                        .len()
+                })
+                .sum::<usize>();
+            assert!(distinct < total);
+            assert!(native.battle.prepare_reserves(distinct - 1) < total);
+            assert_eq!(native.battle.prepare_reserves(distinct), total);
+            let mut arrivals = 0;
+            for tick in 0..8000 {
+                let command = crate::barrage_command(tick);
+                reference.tick(command)?;
+                native.tick(command)?;
+                let arrived = native
+                    .battle
+                    .events()
+                    .iter()
+                    .filter(|e| matches!(e, capsule_simulation::battle::BattleEvent::Arrived { .. }))
+                    .count();
+                arrivals += arrived;
+                if arrived > 0 || tick % 60 == 59 || native.battle.outcome().is_some() {
+                    assert_eq!(
+                        native.battle.digest(),
+                        reference.battle.digest(),
+                        "seed {seed} tick {}",
+                        tick + 1
+                    );
+                }
+                if native.battle.outcome().is_some() {
+                    break;
+                }
+            }
+            assert!(arrivals > 9, "seed {seed} reached {arrivals} replacements");
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn replacement_fighters_are_ready_before_play() -> Result<()> {
         let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
         let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;

@@ -136,9 +136,18 @@ impl Battle {
                     is_first: false,
                     ..self.arriving(spawn, place, NEXT_ARRIVAL)
                 };
-                let prepared = self
-                    .profiles
-                    .take_values(&spawn.profile, Some(&self.units[index]));
+                // A replacement takes over its slot's immutable rules, never
+                // the previous member's memory, AI state or random stream.
+                let prepared = if let Some(maps) = self.profiles.reserves.get(&UnitId(index)) {
+                    let borg = maps
+                        .iter()
+                        .find(|(p, _)| std::sync::Arc::ptr_eq(p, &spawn.profile))
+                        .map_or_else(|| spawn.profile.own_script_value(), |(_, data)| data.clone());
+                    Some((borg, self.units[index].scope_rules()))
+                } else {
+                    self.profiles
+                        .take_values(&spawn.profile, Some(&self.units[index]))
+                };
                 let mut unit = BattleUnit::new(&self.rules, spawn, self.chance.u64(..), prepared)?;
                 if let Some(health) = health {
                     unit.start_with(health);

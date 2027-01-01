@@ -440,8 +440,8 @@ impl Game {
         if native && room_to_prepare() {
             let ready = battle.prepare_wave_units(6);
             checkpoint!("Prepared private script values for {ready} wave arrivals");
-            if squads && !demo {
-                let count = battle.prepare_reserves(12);
+            if squads {
+                let count = battle.prepare_reserves(if demo { 4 } else { 16 });
                 checkpoint!("Prepared private script values for {count} replacements");
             }
             let minds = battle.prepare_opening_minds();

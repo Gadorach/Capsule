@@ -286,6 +286,10 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   The limits are 16 additional appearances and 40 MiB of reserve textures.
   The loader also checks heap and
   graphics memory; an unprepared fighter still loads on arrival.
+  With at least 80 MiB of heap available, Challenge prepares up to 16
+  distinct reserve script maps and demos prepare four. A squad reuses
+  its own read-only rules and fighter maps across replacements, including
+  repeated fighters. Each arrival still starts with fresh AI and memory.
 - Shots use disc models, scene pieces,
   beams, links and trails. The renderer groups repeated pieces by texture and
   blend mode, including jet flames, muzzle flashes and impacts. Cached effect

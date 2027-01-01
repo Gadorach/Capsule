@@ -232,6 +232,10 @@ impl BattleUnit {
         (self.scope.borg(), self.scope.rules())
     }
 
+    pub(super) fn scope_rules(&self) -> Dynamic {
+        self.scope.rules()
+    }
+
     /// A value the scripts of the rules keep for the unit.
     #[must_use]
     pub fn memory(&self, name: &str) -> Option<&Dynamic> {
