@@ -16,6 +16,8 @@ pub(super) enum Stock {
     Swelling,
     HeldFlame,
     FloatingBomb,
+    FallingBomb,
+    WaitingRings,
 }
 
 impl Stock {
@@ -49,6 +51,14 @@ impl Stock {
             ("floating_bomb", "waits") => (
                 Self::FloatingBomb,
                 include_str!("../../../../../../content/definitions/behaviours/floating_bomb.toml"),
+            ),
+            ("falling_bomb", "falls") => (
+                Self::FallingBomb,
+                include_str!("../../../../../../content/definitions/behaviours/falling_bomb.toml"),
+            ),
+            ("lifting_rings", "waits") => (
+                Self::WaitingRings,
+                include_str!("../../../../../../content/definitions/behaviours/lifting_rings.toml"),
             ),
             ("scattered_piece", "flies" | "shrinks") => (
                 if name == "flies" {

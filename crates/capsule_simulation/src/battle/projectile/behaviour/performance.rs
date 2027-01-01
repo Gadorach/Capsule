@@ -40,6 +40,7 @@ impl Performance<'_> {
         mut projectile: Projectile,
         fly: impl FnOnce(&mut Projectile),
         pulls: &[Pull],
+        has_surroundings: bool,
     ) -> Result<Projectile, ScriptError> {
         if projectile.conduct.behaviour.is_none() {
             fly(&mut projectile);
@@ -47,14 +48,22 @@ impl Performance<'_> {
             return Ok(projectile);
         }
         projectile.conduct.ticks += 1;
+        // The pre-movement roster already ruled out opening these rings.
+        // When any shot needs a snapshot, use the original owner and
+        // passenger checks on both sides of flight.
+        let waiting = !has_surroundings && projectile.sees_units() && projectile.waits_for_ally();
         let mut projectile = self.perform(projectile, |stage, behaviour| {
-            stage.follow_transitions(behaviour)?;
+            if !waiting {
+                stage.follow_transitions(behaviour)?;
+            }
             fly(stage.scope.projectile_mut());
-            stage.follow_transitions(behaviour)?;
-            if let Some(phase) = stage.phase(behaviour)
-                && !(stage.engine.native_updates && stage.tick_stock(phase).is_some())
-            {
-                phase.tick.apply(stage.engine, stage.scope)?;
+            if !waiting {
+                stage.follow_transitions(behaviour)?;
+                if let Some(phase) = stage.phase(behaviour)
+                    && !(stage.engine.native_updates && stage.tick_stock(phase).is_some())
+                {
+                    phase.tick.apply(stage.engine, stage.scope)?;
+                }
             }
             let projectile = stage.scope.projectile_mut();
             projectile.forget_strikes();
@@ -132,7 +141,8 @@ impl Performance<'_> {
         let shot = self.scope.projectile();
         Some(match phase.stock? {
             Stock::Wire => !shot.is_called,
-            Stock::Swelling | Stock::FloatingBomb => true,
+            Stock::WaitingRings => false,
+            Stock::Swelling | Stock::FloatingBomb | Stock::FallingBomb => true,
             Stock::GroundBlast => {
                 let next = self.blast_time()?;
                 let extra = shot.extra.as_map_ref().ok()?;
@@ -257,7 +267,8 @@ impl Performance<'_> {
                 Some(())
             }
             Stock::FloatingBomb => waiting_bomb(self.scope),
-            Stock::Keeper => None,
+            Stock::FallingBomb => falling_bomb(self.scope),
+            Stock::Keeper | Stock::WaitingRings => None,
         }
     }
 
@@ -272,6 +283,66 @@ impl Performance<'_> {
         projectile.conduct.ticks = 0;
         phase.enter.apply(self.engine, self.scope)
     }
+}
+
+// A falling bomb drops twice per tick except when steering. Commit only
+// an unobstructed step. The full script handles impact, fuses, remaining
+// pieces and sounds, starting from the untouched state.
+fn falling_bomb(scope: &mut UnitScope) -> Option<()> {
+    use crate::script::difference;
+    let shot = scope.projectile();
+    if shot.has_struck || shot.is_outside || shot.is_swallowed || shot.health()? < 1. {
+        return None;
+    }
+    let extra = shot.extra.as_map_ref().ok()?;
+    if i64::from(shot.conduct.ticks) > extra.get("ticks")?.as_int().ok()? {
+        return None;
+    }
+    let tilt = (shot.look.turn.x + extra.get("tilt")?.as_float().ok()?).min(90.);
+    let own = scope.own();
+    let gap = shot.goal.map_or(shot.position, |target| target.centre) - shot.position;
+    let follows = own.get("follows")?.as_bool().ok()?
+        && shot.goal.is_some()
+        && difference(
+            gap.length() - shot.goal?.radius,
+            extra.get("release")?.as_float().ok()?,
+        ) > f32::EPSILON;
+    let count = own.get("count")?.as_int().ok()?;
+    let turns = follows && count <= 1;
+    let mut level = own.get("level")?.clone().try_cast::<Vec3>()?;
+    let count = if turns {
+        level = crate::angle::turned_to(
+            level.normalize_or_zero(),
+            gap.with_y(0.),
+            extra.get("turn")?.as_float().ok()?,
+        ) * level.length();
+        extra.get("period")?.as_int().ok()?
+    } else {
+        count.checked_sub(i64::from(follows))?
+    };
+    let drop_speed = own.get("drop")?.as_float().ok()?;
+    let next = shot.position + level + Vec3::new(0., if turns { drop_speed } else { drop_speed * 2. }, 0.);
+    let drop_speed = drop_speed + extra.get("gravity")?.as_float().ok()?;
+    if !scope.stage().crossing(shot.position, next).is_unit() {
+        return None;
+    }
+    drop(extra);
+    let own = scope.own_mut();
+    own.insert("is_lost".into(), Dynamic::FALSE);
+    own.insert("is_late".into(), Dynamic::FALSE);
+    own.insert("goes_on".into(), Dynamic::TRUE);
+    own.insert("gap".into(), Dynamic::from(gap));
+    own.insert("follows".into(), follows.into());
+    own.insert("turns".into(), turns.into());
+    own.insert("count".into(), count.into());
+    own.insert("level".into(), Dynamic::from(level));
+    own.insert("next".into(), Dynamic::from(next));
+    own.insert("drop".into(), drop_speed.into());
+    own.insert("obstacle".into(), Dynamic::UNIT);
+    let shot = scope.projectile_mut();
+    shot.look.turn = Vec3::new(tilt, 0., 0.);
+    shot.position = next;
+    Some(())
 }
 
 // Once struck or lit, the original script owns the fuse and explosion.

@@ -168,7 +168,7 @@ impl Battle {
         let arena = &self.arena;
         let performance = owner.performance(&self.rules, arena);
         let movement = |shot: &mut Projectile| shot.advance(arena, target, &scene.pulls);
-        let mut shot = performance.advance(shot, movement, &scene.pulls)?;
+        let mut shot = performance.advance(shot, movement, &scene.pulls, scene.around.is_some())?;
         shot.follow_trails();
         Ok(shot)
     }
@@ -194,9 +194,17 @@ impl Battle {
             if !shot.sees_units() {
                 return false;
             }
-            !self.rules.engine.native_updates
-                || !shot.waits_for_call()
-                || !self.units[shot.owner.0].state().calls.is_empty()
+            if !self.rules.engine.native_updates {
+                return true;
+            }
+            let owner = &self.units[shot.owner.0];
+            if shot.waits_for_ally() {
+                // The sole transition reads the owner from this snapshot.
+                // When closed, neither pass inspects the other fighters.
+                return owner.is_fighting() && owner.state().known_target().is_some_and(|t| t.is_ally);
+            }
+            !shot.waits_for_call()
+                || !owner.state().calls.is_empty()
                 || self.projectiles[..i]
                     .iter()
                     .any(|earlier| earlier.owner == shot.owner)

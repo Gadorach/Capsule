@@ -39,6 +39,11 @@ impl Conduct {
             .is_some_and(|p| p.stock == Some(super::compiled_phase::Stock::Wire))
     }
 
+    pub(in crate::battle::projectile) fn waits_for_ally(&self) -> bool {
+        self.current()
+            .is_some_and(|p| p.stock == Some(super::compiled_phase::Stock::WaitingRings))
+    }
+
     /// The start of a behaviour.
     pub(in crate::battle::projectile) fn new(behaviour: Option<Arc<CompiledBehaviour>>) -> Self {
         Self {

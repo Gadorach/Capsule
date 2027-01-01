@@ -2,7 +2,7 @@
 
 use capsule_content::definition::common::DefinitionId;
 use capsule_content::library::ContentLibrary;
-use capsule_simulation::battle::UnitSpawn;
+use capsule_simulation::battle::{Battle, BattleRules, UnitSpawn};
 use capsule_simulation::input::UnitCommand;
 use capsule_simulation::unit::UnitId;
 use glam::{Vec2, Vec3};
@@ -103,18 +103,65 @@ fn a_flying_bomb_is_lost_with_what_it_touches() {
 }
 
 #[test]
+fn falling_bombs_keep_their_flight_and_impact_ticks() {
+    for library in libraries() {
+        for (fighter, special) in [("pl0d01", false), ("pl0d04", true), ("pl0620", true)] {
+            let [mut reference, mut native] = Duel::scripted_and_native(library, &id(fighter), 1200.);
+            let mut flight = 0;
+            let mut blast = false;
+            for tick in 0..300 {
+                let command = |_| UnitCommand {
+                    attack: !special && tick == 0,
+                    special: special && tick == 0,
+                    ..Default::default()
+                };
+                reference.run(1, command);
+                native.run(1, command);
+                assert_eq!(
+                    reference.battle.digest(),
+                    native.battle.digest(),
+                    "{fighter} tick {tick}"
+                );
+                for (a, b) in reference
+                    .battle
+                    .projectiles()
+                    .iter()
+                    .zip(native.battle.projectiles())
+                {
+                    assert_eq!(a.placement_between(0.5), b.placement_between(0.5));
+                    flight += usize::from(matches!(a.name.as_str(), "bombs" | "drones"));
+                    blast |= a.name.starts_with("ground_blast");
+                }
+            }
+            assert!(
+                flight > 1 && blast,
+                "{fighter}: {flight} bomb steps, blast={blast}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_fighter_lifts_the_ally_it_aims_at_onto_it() {
     for library in libraries() {
+        let mut rules = BattleRules::compile(library, library.rules.keys().next().unwrap()).unwrap();
+        assert!(rules.optimize_unit_updates());
+        let rules = std::sync::Arc::new(rules);
         for fighter in ["pl0d00", "pl0d01", "pl0d04", "pl0d05"] {
             let mut battle = battle(library);
+            let mut native = Battle::new(rules.clone(), battle.arena().clone());
             let mut spawner = Spawner::new(library);
-            let carrier = spawner.spawn(&mut battle, &id(fighter));
-            let ally = spawner.spawn(&mut battle, &id(TARGET));
-            let ally = UnitSpawn {
-                position: ally.position + Vec3::Z * 250.0,
-                ..ally
+            let mut deploy = |battle: &mut Battle| {
+                let carrier = spawner.spawn(battle, &id(fighter));
+                let ally = spawner.spawn(battle, &id(TARGET));
+                let ally = UnitSpawn {
+                    position: ally.position + Vec3::Z * 250.0,
+                    ..ally
+                };
+                [carrier, ally].map(|unit| battle.spawn(unit).expect("a borg that starts"))
             };
-            let [carrier, ally] = [carrier, ally].map(|unit| battle.spawn(unit).expect("a borg that starts"));
+            let [carrier, ally] = deploy(&mut battle);
+            assert_eq!(deploy(&mut native), [carrier, ally]);
             let command = |unit: UnitId| UnitCommand {
                 ally_target: unit == carrier,
                 // It walks under the rings.
@@ -126,8 +173,10 @@ fn a_fighter_lifts_the_ally_it_aims_at_onto_it() {
                 ..UnitCommand::default()
             };
             let mut highest = f32::MIN;
-            for _ in 0..LIFT_TICKS {
+            for tick in 0..LIFT_TICKS {
                 battle.advance(command).expect("no script fails");
+                native.advance(command).unwrap();
+                assert_eq!(battle.digest(), native.digest(), "{fighter} lift tick {tick}");
                 let [below, above] =
                     [carrier, ally].map(|unit| battle.unit(unit).expect("a unit").state().position.y);
                 highest = highest.max(above - below);

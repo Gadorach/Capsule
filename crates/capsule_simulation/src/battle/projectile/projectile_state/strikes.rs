@@ -129,6 +129,10 @@ impl Projectile {
         self.conduct.waits_for_call()
     }
 
+    pub(in crate::battle) fn waits_for_ally(&self) -> bool {
+        self.conduct.waits_for_ally()
+    }
+
     /// Lets it see the units as long as it acts.
     pub(in crate::battle) fn look_around(&mut self, around: Arc<Surroundings>) {
         self.dealings.look_around(around);
