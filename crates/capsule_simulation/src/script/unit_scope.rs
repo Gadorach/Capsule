@@ -158,6 +158,11 @@ impl UnitScope {
     }
 
     /// The values that what has been lent keeps.
+    pub(crate) fn own(&self) -> &Map {
+        self.scope.get_value_ref(OWN).expect("something has been lent")
+    }
+
+    /// The values that what has been lent keeps.
     pub(crate) fn own_mut(&mut self) -> &mut Map {
         self.scope.get_value_mut(OWN).expect("something has been lent")
     }

@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use glam::Vec3;
 use rhai::ImmutableString;
 
 use super::compiled_phase::Stock;
@@ -131,6 +132,14 @@ impl Performance<'_> {
         let shot = self.scope.projectile();
         Some(match phase.stock? {
             Stock::Wire => !shot.is_called,
+            Stock::Swelling => true,
+            Stock::GroundBlast => {
+                let next = self.blast_time()?;
+                let extra = shot.extra.as_map_ref().ok()?;
+                let end = capsule_script::convert::number(extra.get("ticks")?).ok()?;
+                // The transition still runs in Rhai at the end of the track.
+                crate::script::difference(next, end) < -f32::EPSILON
+            }
             Stock::ScatterFlight => {
                 !(shot.has_struck
                     || shot.has_met_wall
@@ -139,7 +148,7 @@ impl Performance<'_> {
                     || shot.is_over())
             }
             Stock::ScatterShrink => shot.size() >= 0.001,
-            Stock::Shown => {
+            Stock::Shown | Stock::HeldFlame => {
                 let extra = shot.extra.as_map_ref().ok()?;
                 rhai::INT::from(shot.conduct.ticks) <= extra.get("ticks")?.as_int().ok()?
             }
@@ -151,13 +160,70 @@ impl Performance<'_> {
         })
     }
 
+    fn blast_time(&self) -> Option<f32> {
+        let time = self.scope.own().get("time")?.as_float().ok()?;
+        let extra = self.scope.projectile().extra.as_map_ref().ok()?;
+        Some(
+            time + if extra.contains_key("keeps_unit_time") {
+                self.scope.unit().tempo
+            } else {
+                1.
+            },
+        )
+    }
+
     // Entry still samples the piece's private RNG. Keep both transition
     // passes, including collisions on the very tick the piece starts fading.
     fn tick_stock(&mut self, phase: &CompiledPhase) -> Option<()> {
         match phase.stock? {
-            Stock::Shown => shown(self.scope.projectile_mut()),
+            Stock::Shown => {
+                let shot = self.scope.projectile_mut();
+                let (stretch, opacity) = tracks(shot, shot.conduct.ticks as f32)?;
+                shot.look.stretch = stretch;
+                shot.look.opacity = opacity;
+                Some(())
+            }
+            Stock::GroundBlast => {
+                let shot = self.scope.projectile();
+                let time = if shot.conduct.ticks == 0 {
+                    self.scope.own().get("time")?.as_float().ok()?
+                } else {
+                    self.blast_time()?
+                };
+                let size = self.scope.own().get("size")?.clone().try_cast::<Vec3>()?;
+                let (stretch, opacity) = tracks(shot, time)?;
+                *self.scope.own_mut().get_mut("time")? = time.into();
+                let shot = self.scope.projectile_mut();
+                shot.look.stretch = stretch * size;
+                shot.look.opacity = opacity;
+                Some(())
+            }
+            Stock::Swelling => {
+                let initial = self.scope.own().get("size")?.as_float().ok()?;
+                let shot = self.scope.projectile_mut();
+                let size = swelling(&shot.extra, initial, shot.ticks)?;
+                shot.resize(size);
+                shot.look.shift = Vec3::ZERO;
+                Some(())
+            }
+            Stock::HeldFlame => {
+                // The random turn is picked by the entry script. Follow the
+                // live joint in the same order as the field writers: a
+                // degenerate height axis falls back to the new direction.
+                let shot = self.scope.projectile_mut();
+                let stretch = scale_track(shot, shot.conduct.ticks as f32)?;
+                let definition = shot.definition()?;
+                let offset = Vec3::from(definition.offset);
+                let axis = definition.axis.map_or(Vec3::Z, Vec3::from);
+                let height = definition.height_axis.map_or(Vec3::Y, Vec3::from);
+                shot.position = shot.at_home(offset);
+                shot.direction = shot.along_home(axis).normalize_or(shot.direction);
+                shot.look.height = shot.along_home(height).normalize_or(shot.look.height);
+                shot.look.stretch = stretch;
+                Some(())
+            }
             Stock::ScatterFlight => {
-                let share = self.scope.own_mut().get("share")?.as_float().ok()?;
+                let share = self.scope.own().get("share")?.as_float().ok()?;
                 let shot = self.scope.projectile_mut();
                 let speeding = shot.extra.as_map_ref().ok()?.get("speeding")?.as_float().ok()?;
                 let next = shot.speed + speeding * share;
@@ -189,17 +255,46 @@ impl Performance<'_> {
     }
 }
 
-// Read the two presentation tracks by reference. Leave malformed tracks
+// Read the presentation tracks by reference. Leave malformed tracks
 // to the original assignments, including their errors and write order.
-fn shown(shot: &mut Projectile) -> Option<()> {
+fn scale_track(shot: &Projectile, time: f32) -> Option<Vec3> {
     let extra = shot.extra.as_map_ref().ok()?;
-    let sample = |key: &str| {
-        let keys = extra.get(key)?.as_array_ref().ok()?;
-        crate::script::track(&keys, shot.conduct.ticks as f32).ok()
-    };
-    let stretch = crate::script::given_vector(sample("sizes")?).ok()?;
-    let opacity = capsule_script::convert::number(&sample("opacities")?).ok()?;
-    shot.look.stretch = stretch;
-    shot.look.opacity = opacity.clamp(0., 1.);
-    Some(())
+    let keys = extra.get("sizes")?.as_array_ref().ok()?;
+    crate::script::given_vector(crate::script::track(&keys, time).ok()?).ok()
+}
+
+fn tracks(shot: &Projectile, time: f32) -> Option<(Vec3, f32)> {
+    let stretch = scale_track(shot, time)?;
+    let extra = shot.extra.as_map_ref().ok()?;
+    let keys = extra.get("opacities")?.as_array_ref().ok()?;
+    let opacity = capsule_script::convert::number(&crate::script::track(&keys, time).ok()?).ok()?;
+    Some((stretch, opacity.clamp(0., 1.)))
+}
+
+fn swelling(extra: &rhai::Dynamic, initial: f32, ticks: u32) -> Option<f32> {
+    let extra = extra.as_map_ref().ok()?;
+    let duration = extra.get("ticks")?.as_int().ok()?;
+    if extra.contains_key("sway") || duration <= 0 {
+        return None;
+    }
+    let share = (ticks as f32 / duration as f32).min(1.);
+    let first = extra.get("first")?.as_float().ok()?;
+    let last = extra.get("last")?.as_float().ok()?;
+    Some(initial * (first + (last - first) * share))
+}
+
+#[cfg(test)]
+#[test]
+fn swelling_caps_the_size_and_leaves_sway_to_the_script() {
+    let mut extra = rhai::Map::from([
+        ("ticks".into(), 30_i64.into()),
+        ("first".into(), 0.2_f32.into()),
+        ("last".into(), 2_f32.into()),
+    ]);
+    let value = rhai::Dynamic::from_map(extra.clone());
+    assert_eq!(swelling(&value, 3., 0), Some(0.6));
+    assert_eq!(swelling(&value, 3., 30), Some(6.));
+    assert_eq!(swelling(&value, 3., 90), Some(6.));
+    extra.insert("sway".into(), rhai::Dynamic::UNIT);
+    assert_eq!(swelling(&extra.into(), 3., 5), None);
 }

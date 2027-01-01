@@ -12,6 +12,9 @@ pub(super) enum Stock {
     Wire,
     ScatterFlight,
     ScatterShrink,
+    GroundBlast,
+    Swelling,
+    HeldFlame,
 }
 
 impl Stock {
@@ -29,6 +32,18 @@ impl Stock {
             ("laid_wire", "laid") => (
                 Self::Wire,
                 include_str!("../../../../../../content/definitions/behaviours/laid_wire.toml"),
+            ),
+            ("ground_blast", "rises") => (
+                Self::GroundBlast,
+                include_str!("../../../../../../content/definitions/behaviours/ground_blast.toml"),
+            ),
+            ("swelling", "swells") => (
+                Self::Swelling,
+                include_str!("../../../../../../content/definitions/behaviours/swelling.toml"),
+            ),
+            ("held_flame", "burns") => (
+                Self::HeldFlame,
+                include_str!("../../../../../../content/definitions/behaviours/held_flame.toml"),
             ),
             ("scattered_piece", "flies" | "shrinks") => (
                 if name == "flies" {

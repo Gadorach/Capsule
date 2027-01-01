@@ -91,6 +91,46 @@ fn each_of_its_kind_strikes_three_times_in_its_own_way() {
 }
 
 #[test]
+fn ground_blasts_match_the_script_through_the_entire_wave() {
+    use capsule_simulation::battle::{Battle, BattleRules};
+    use std::sync::Arc;
+    for library in libraries() {
+        let mut rules = BattleRules::compile(library, library.rules.keys().next().unwrap()).unwrap();
+        assert!(rules.optimize_unit_updates());
+        let reference = battle(library);
+        let native = Battle::new(Arc::new(rules), reference.arena().clone());
+        let [mut reference, mut native] = [reference, native].map(|mut battle| {
+            let fighter = spawn(library, &mut battle, &"pl062a".parse().unwrap());
+            Duel::between(battle, fighter, NEAR)
+        });
+        let mut peak = 0;
+        for tick in 0..240 {
+            let command = |_| UnitCommand {
+                attack: tick < 120 && tick % 2 == 0,
+                ..Default::default()
+            };
+            reference.run(1, command);
+            native.run(1, command);
+            let shots = reference.battle.projectiles();
+            let blasts = shots
+                .iter()
+                .filter(|p| p.name.starts_with("ground_blast"))
+                .count();
+            peak = peak.max(blasts);
+            assert_eq!(
+                reference.battle.digest(),
+                native.battle.digest(),
+                "wave tick {tick}"
+            );
+            for (a, b) in shots.iter().zip(native.battle.projectiles()) {
+                assert_eq!(a.placement_between(1.), b.placement_between(1.));
+            }
+        }
+        assert!(peak > 1, "Expected overlapping ground blasts, saw {peak}");
+    }
+}
+
+#[test]
 fn a_jump_out_of_a_strike_opens_a_chain_in_the_air() {
     // Among the strikes of the second one, only the one of its quick step lets a jump cut it short.
     // The first strike of the first and of the third one in the air falls short of a target that has just been thrown away,

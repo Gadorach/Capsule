@@ -632,6 +632,15 @@ fn wrong_sign(m: &Map, exit: &Map) -> Option<bool> {
             continue;
         }
         let signs = m.get("signs")?.as_map_ref().ok()?;
+        if let Ok(mark) = value.as_int() {
+            // The script checks only the keys present in the current signs.
+            signs.get(key)?;
+            let numbers = m.get("numbers")?.as_map_ref().ok()?;
+            if numbers.get(key)?.as_int().ok()? != mark {
+                return Some(true);
+            }
+            continue;
+        }
         let actual = signs.get(key)?.as_immutable_string_ref().ok()?;
         let wanted = value.as_immutable_string_ref().ok()?;
         if actual.as_str() != wanted.as_str() && (wanted.as_str() != "any" || actual.as_str() == "none") {
@@ -756,6 +765,30 @@ mod tests {
         assert_eq!(legs(&s), "standing");
         s.unit_mut().body.stance = "jumping".into();
         assert_eq!(legs(&s), "airborne");
+    }
+
+    #[test]
+    fn a_number_requires_the_exact_mark_even_when_the_sign_matches() {
+        let mut memory = Map::from([
+            (
+                "signs".into(),
+                Map::from([("mark".into(), "positive".into())]).into(),
+            ),
+            (
+                "numbers".into(),
+                Map::from([("mark".into(), 2_i64.into())]).into(),
+            ),
+        ]);
+        let mut exit = Map::from([
+            ("mark".into(), 1_i64.into()),
+            ("link".into(), Dynamic::UNIT),
+            ("body_mark".into(), Dynamic::UNIT),
+        ]);
+        assert_eq!(wrong_sign(&memory, &exit), Some(true));
+        exit.insert("mark".into(), 2_i64.into());
+        assert_eq!(wrong_sign(&memory, &exit), Some(false));
+        memory.remove("numbers");
+        assert_eq!(wrong_sign(&memory, &exit), None);
     }
 
     #[test]

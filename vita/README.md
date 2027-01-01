@@ -405,8 +405,11 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   turning and gliding attachments have native updates when their routines
   match the originals. The blade ring uses the original script during
   reload. Scatter fragments keep the original random speed draw and
-  both collision checks. Stationary and wall-piercing projectiles test
-  the arena bounds directly.
+  both collision checks. Ground blasts sample their size and opacity tracks
+  directly, including blasts timed to the fighter. Dragon flames follow
+  their joint each tick after the script picks their initial turn. Growing
+  projectiles with authored sway still use the script. Stationary and
+  wall-piercing projectiles test the arena bounds directly.
   The AI still makes a decision every eligible tick. When the fighter mind
   and its helpers match the stock scripts, each AI unit copies only the
   decision timer rows for its commander and skill. Opening fighters prepare
@@ -510,8 +513,10 @@ screen shows the session digest and time spent processing inputs, the
 battle and the screen scripts. These timings exclude mixing, drawing and
 display waits. Cross or Circle returns to the desk.
 
-Both controllers go through the regular packet codec and lockstep clocks
-on the handheld. Each view has its own camera, gauges, spatial sound and
+Both controllers go through desktop Capsule's `HostRoom`, packet codec
+and lockstep clocks on the handheld. The host assigns places, receives
+synthetic offers with no save fields and starts once both have arrived.
+Each view has its own camera, gauges, spatial sound and
 scenery visibility. The original `online_battle` script drives
 the battle clock and pause state. The opening music, effects and combat
 voices use the saved audio settings. The room clock chooses the recording
@@ -525,10 +530,10 @@ compressed input histories and end marker use desktop `PeerMessage`
 frames (`Past`, `Log`, `PastTold`). The viewer uses the host's trip time
 and entrance count, waits for the end marker, and ignores datagrams from
 older games or rosters. It replays 280 ticks without drawing the battle
-or playing old sounds. The
-first displayed frame is during the pause, with Quit selected. The next
-320 ticks use the same input counters as the replay, including a resend
-of the last historical input. Circle also cancels during catch-up.
+or playing old sounds. The host then announces the viewer's entrance tick
+to all three clients. The viewer sends neutral input for its own place and
+verifies both fighters' inputs for the next 320 ticks. The first displayed
+frame is during the pause, with Quit selected. Circle cancels during catch-up.
 The timing summary excludes catch-up, which has a separate log entry.
 
 The handheld logs the full display rate separately and writes the first
@@ -570,8 +575,8 @@ threat warnings. They share the desktop follow camera for both seats. Both
 use `GameExchange`, `WrittenTick` and `PeerUpdate`. The relay drops packets
 in both directions and duplicates and reorders others. The test checks the
 wait, recovery and pause inputs, compares every tick, and exchanges session
-digests every 120 ticks. One battle uses the original scripts and one uses
-optimized rules.
+digests through the host every 120 ticks. One battle uses the original
+scripts and one uses optimized rules.
 
 To check those ticks independently with the full desktop `GameSession`
 and mixer, export a **new private file** and replay it. The trace includes
