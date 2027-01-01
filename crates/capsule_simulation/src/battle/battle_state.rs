@@ -151,6 +151,16 @@ pub enum BattlePhase {
     Move,
     /// Projectiles, combat resolution, events and sound requests.
     Resolve,
+    /// New shot orders, launches, immediate movement and other unit requests.
+    Launch,
+    /// Unit separation, carrier movement and fusion.
+    Separate,
+    /// Movement and separation of existing projectiles.
+    Projectiles,
+    /// Stage limits, remains, effects and attack counters.
+    Stage,
+    /// Hit search, damage scripts and explosions.
+    Strikes,
 }
 
 /// The time a battle can last.
@@ -388,6 +398,35 @@ impl Battle {
         mark: impl Fn() -> Mark + Sync,
         moved: impl Fn(Mark, UnitId, &BattleUnit) + Sync,
     ) -> Result<(), BattleError> {
+        self.advance_detailed(
+            command,
+            |phase| {
+                if matches!(
+                    phase,
+                    BattlePhase::Prepare | BattlePhase::Think | BattlePhase::Move | BattlePhase::Resolve
+                ) {
+                    completed(phase);
+                }
+            },
+            decision,
+            mark,
+            moved,
+        )
+    }
+
+    /// Like [`Self::advance_with_jobs`], with additional boundaries inside
+    /// resolution. `Resolve` still marks the end of the entire tick.
+    ///
+    /// # Errors
+    /// Fails when a script fails.
+    pub fn advance_detailed<Mark>(
+        &mut self,
+        command: impl Fn(UnitId) -> UnitCommand,
+        mut completed: impl FnMut(BattlePhase),
+        decision: impl Fn(bool) + Sync,
+        mark: impl Fn() -> Mark + Sync,
+        moved: impl Fn(Mark, UnitId, &BattleUnit) + Sync,
+    ) -> Result<(), BattleError> {
         let is_over = self.outcome.is_some();
         let is_running = self.begin_tick()?;
         for unit in &mut self.units {
@@ -409,6 +448,7 @@ impl Battle {
         let orders = self.move_units(commands, mark, moved);
         completed(BattlePhase::Move);
         let shots = self.follow_units(orders)?;
+        completed(BattlePhase::Launch);
         let crowd = Crowd {
             arena: &self.arena,
             immovable_weight: self.rules.definition.immovable_weight,
@@ -418,8 +458,10 @@ impl Battle {
         follow_carriers(&mut self.units);
         self.follow_fusions()?;
         self.show_units()?;
+        completed(BattlePhase::Separate);
         let pulled = self.move_projectiles()?;
         self.separate_shots();
+        completed(BattlePhase::Projectiles);
         self.keep_units(&pulled);
         for shot in shots {
             self.make_room(&shot);
@@ -428,8 +470,10 @@ impl Battle {
         self.release_remains()?;
         self.follow_effects();
         self.count_attacks();
+        completed(BattlePhase::Stage);
         self.strike()?;
         self.explode()?;
+        completed(BattlePhase::Strikes);
         self.follow_bursts(self.is_played && !self.stands_still());
         self.count_defeats();
         self.count_exchanges();

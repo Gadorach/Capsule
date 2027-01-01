@@ -155,9 +155,10 @@ static int capturing, in_zone;
 // holds 32,400 events at 60 Hz. Only the display thread touches this table.
 // Columns: decisions, workers, busiest worker us, time before/after jobs
 // in the AI phase, display thread preemptions during Draw (or UINT32_MAX),
-// fighter draw us, rigid mesh draws, CPU vertices, HUD draw us and arrivals.
+// fighter draw us, rigid mesh draws, CPU vertices, HUD draw us, arrivals,
+// then five subintervals of Resolve (launch, units, shots, stage, hits).
 enum { JOB_FRAMES = 1216 };
-enum { JOB_COLUMNS = 11 };
+enum { JOB_COLUMNS = 16 };
 static volatile uint32_t job_stats[JOB_FRAMES][JOB_COLUMNS];
 static uint32_t job_frame, draw_preemptions;
 
@@ -257,6 +258,10 @@ void capsule_trace_step(int section, int active) {
 void capsule_trace_sample(const uint64_t *phases, uint64_t ticks, int stationary, int steering, int frozen) {
     if (capturing != 1 || !ticks) return;
     for (int i = 0; i < 4; i++) vp_counter(&profiler, ids[PREP+i], phases[i]/ticks);
+    if (job_frame < JOB_FRAMES) {
+        for (unsigned i = 0; i < 5; ++i)
+            job_stats[job_frame][11+i] = (uint32_t)(phases[4+i]/ticks);
+    }
     vp_counter(&profiler, ids[TICKS], ticks);
     vp_counter(&profiler, ids[STATIONARY], stationary);
     vp_counter(&profiler, ids[STEERING], steering);
@@ -267,7 +272,7 @@ void capsule_trace_sample(const uint64_t *phases, uint64_t ticks, int stationary
 void capsule_trace_graphics(const uint32_t *values) {
     if (capturing != 1) return;
     if (job_frame < JOB_FRAMES) {
-        for (unsigned i = 0; i < JOB_COLUMNS - 6; ++i)
+        for (unsigned i = 0; i < 5; ++i)
             job_stats[job_frame][6 + i] = values[COUNT - SHOTS + i];
     }
     for (int i = SHOTS; i < COUNT; i++)

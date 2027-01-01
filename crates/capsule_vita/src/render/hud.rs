@@ -68,7 +68,6 @@ pub(super) struct Hud {
     light: Vec3,
     ambient: Vec3,
     used: usize,
-    intro: u32,
 }
 
 fn at(x: f32, y: f32) -> Vec3 {
@@ -522,7 +521,6 @@ impl Hud {
             arrow_sizes,
             batches: Vec::new(),
             used: 0,
-            intro: 0,
         })
     }
 
@@ -610,14 +608,9 @@ impl Hud {
         use capsule_simulation::battle::BattleOutcome;
         let p = &scene.panel;
         self.used = 0;
-        let age = if scene.timing.ticks == 0 {
-            self.intro = p.ticks;
-            p.ticks
-        } else {
-            self.intro.saturating_add(p.ticks)
-        };
-        let slide = 1. - age.min(20) as f32 / 20.;
-        if let Some(point) = self.reticles(p, camera)
+        let slide = 1. - p.ticks.min(20) as f32 / 20.;
+        if scene.opening.playing()
+            && let Some(point) = self.reticles(p, camera)
             && let Some(name) = scene.target_commander.as_ref().and_then(|id| self.names.get(id))
         {
             self.submit();
@@ -685,28 +678,25 @@ impl Hud {
             };
             self.piece(58, wheel, fill);
         }
-        let banner = match (scene.outcome, scene.timing.ticks) {
-            (Some(BattleOutcome::Draw), _) if p.finish_ticks >= 90 => Some((42, 1.)),
-            (Some(_), _) => Some((41, 1.)),
-            (None, 0) => Some((
-                40,
-                match age {
-                    1..=10 => age as f32 * 0.1,
-                    11 => 0.8,
-                    _ => 1.,
-                },
-            )),
-            (None, tick @ 1..=30) => Some((
-                47,
-                match tick {
-                    1..=10 => tick as f32 * 0.1,
-                    11 => 0.8,
-                    _ => 1.,
-                },
-            )),
+        use crate::game::Opening;
+        let banner = match (scene.outcome, scene.opening) {
+            (Some(_), _) if p.finish_ticks < 90 => Some((41, p.finish_ticks + 1)),
+            (Some(BattleOutcome::Draw), _) if p.timer.is_some_and(|(left, _)| left == 0) => {
+                Some((42, p.finish_ticks - 89))
+            }
+            (None, Opening::Ready(age)) => Some((40, age)),
+            (None, Opening::Playing(start)) => {
+                let age = scene.timing.ticks.saturating_sub(start);
+                (1..=30).contains(&age).then_some((47, age as u32))
+            }
             _ => None,
         };
-        if let Some((piece, size)) = banner {
+        if let Some((piece, tick)) = banner {
+            let size = match tick {
+                1..=10 => tick as f32 * 0.1,
+                11 => 0.8,
+                _ => 1.,
+            };
             self.put(
                 piece,
                 Vec3::new(0., 0., -320.),

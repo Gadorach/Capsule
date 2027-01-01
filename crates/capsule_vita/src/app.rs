@@ -14,6 +14,7 @@ mod ending;
 mod film;
 mod lesson;
 mod menu;
+mod objective;
 mod pause;
 #[cfg(any(vita_debugger, feature = "preview"))]
 mod room_check;
@@ -322,6 +323,12 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             .transpose()?;
         #[cfg(target_os = "vita")]
         let preview = None;
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        let preview = if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("stairs") {
+            Some(game.start(choice, 5_826_778)?)
+        } else {
+            preview
+        };
         match preview {
             Some(scene) => scene,
             None => game.start(choice, micros())?,
@@ -419,32 +426,31 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             audio.music(lib, n, 1.);
         }
     }
-    // The opening never waits on disc I/O or advances the battle clock.
-    checkpoint!("Starting ready animation");
-    {
-        let mut opening = Frame::default();
-        opening.capture(&scene, &mut Default::default());
-        world.load_visible(&opening, &game.library)?;
-        let eye = opening.eye;
-        for tick in 1..=20 {
-            opening.panel.ticks = tick;
-            let remaining = 1. - tick as f32 / 20.;
-            opening.eye = eye + (eye - opening.focus) * (0.12 * remaining * remaining);
-            ui.begin();
-            world.draw(&opening);
-            ui.finish();
-        }
-    }
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     if let Some(paired) = burst {
         return burst_preview::capture(game, &mut scene, audio, &mut world, ui, paired);
     }
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
-    if matches!(std::env::var("CAPSULE_CAPTURE").as_deref(), Ok("finish" | "loss")) {
-        ending::preview(&mut scene)?;
-        ending::show(game, &mut scene, speakers, &mut world, &mut audio, pad, ui)?;
+    if matches!(
+        std::env::var("CAPSULE_CAPTURE").as_deref(),
+        Ok("finish" | "loss" | "stairs")
+    ) {
+        let last = ending::preview(&mut scene)?;
+        world.load_visible(&last, lib)?;
+        ending::show(game, &mut scene, speakers, &mut world, &mut audio, pad, ui, last)?;
         return Ok(false);
     }
+    let objective = mission.and_then(|m| m.objective).and_then(|id| {
+        objective::Objective::load(lib, id)
+            .map_err(|e| checkpoint!("Objective {id}: {e:#}"))
+            .ok()
+    });
+    scene.begin_opening(objective.is_some());
+    // Finish writing the trace when leaving the results. Draining the whole
+    // profiler to the memory card on the last hit can stall the handoff.
+    #[cfg(vita_debugger)]
+    let trace = crate::remote::Trace::start();
+    let mut last = Frame::default();
     let (mut audio, keep) = crate::pipeline::play(
         &mut scene,
         audio,
@@ -453,7 +459,20 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         |exchange, available| {
             menu.options.workers = menu.options.workers.min(available);
             checkpoint!("Simulation threads={}", menu.options.workers);
-            display(game, menu, pad, ui, &mut world, exchange, available, tutorial)
+            display(
+                game,
+                menu,
+                pad,
+                ui,
+                &mut world,
+                exchange,
+                available,
+                tutorial,
+                objective,
+                &mut last,
+                #[cfg(vita_debugger)]
+                &trace,
+            )
         },
     )?;
     if keep && scene.battle.outcome().is_some() {
@@ -464,7 +483,7 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
                 .unwrap()
                 .finish(game, index, &scene, menu.won)?;
         }
-        ending::show(game, &mut scene, speakers, &mut world, &mut audio, pad, ui)
+        ending::show(game, &mut scene, speakers, &mut world, &mut audio, pad, ui, last)
     } else {
         Ok(keep)
     }
@@ -479,6 +498,9 @@ fn display(
     exchange: &Exchange,
     available: usize,
     mut tutorial: Option<lesson::Lesson>,
+    mut objective: Option<objective::Objective>,
+    last: &mut Frame,
+    #[cfg(vita_debugger)] trace: &crate::remote::Trace,
 ) -> Result<bool> {
     checkpoint!("Entering independent display loop");
     let log = BattleLog::start();
@@ -491,8 +513,6 @@ fn display(
     let mut first_frame = true;
     let mut overlay = false;
     let mut stats = String::new();
-    #[cfg(vita_debugger)]
-    let trace = crate::remote::Trace::start();
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     let mut frame = 0;
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
@@ -515,7 +535,7 @@ fn display(
         if pad.pressed & QUIT != 0 {
             return Ok(false);
         }
-        if !first_frame && pad.pressed & START != 0 {
+        if !first_frame && scene.opening.playing() && pad.pressed & START != 0 {
             let changed = micros();
             exchange.pause(true, menu.options.workers > 1);
             #[cfg(vita_debugger)]
@@ -597,6 +617,15 @@ fn display(
             trace.step(3, 0);
             ui.begin();
             world.draw(&scene);
+            match scene.opening {
+                crate::game::Opening::Objective(tick) => {
+                    if let Some(goal) = &objective {
+                        goal.draw(tick);
+                    }
+                }
+                crate::game::Opening::Ready(_) => objective = None,
+                _ => {}
+            }
             times.graphics(&scene, world);
             let stats_fx = world.stats;
             #[cfg(vita_debugger)]
@@ -637,7 +666,20 @@ fn display(
             }
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             if std::env::var_os("CAPSULE_CAPTURE").is_some() {
-                frame += 1;
+                if scene.opening.playing() {
+                    frame += 1;
+                }
+                if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("ready") {
+                    use crate::game::Opening;
+                    match scene.opening {
+                        Opening::Objective(t @ (15 | 50 | 104)) => screenshot(ui, &format!("goal-{t}.ppm"))?,
+                        Opening::Ready(t @ (5 | 45 | 89)) => screenshot(ui, &format!("ready-{t}.ppm"))?,
+                        Opening::Playing(_) if matches!(frame, 15 | 35) => {
+                            screenshot(ui, &format!("fight-{frame}.ppm"))?
+                        }
+                        _ => {}
+                    }
+                }
                 if matches!(
                     std::env::var("CAPSULE_CAPTURE").as_deref(),
                     Ok("wave" | "chatter")
@@ -704,11 +746,8 @@ fn display(
                 log_start = done;
                 times = FrameTimes::reset(&scene);
             }
-            #[cfg(vita_debugger)]
             if scene.outcome.is_some() {
-                trace.save();
-            }
-            if scene.outcome.is_some() {
+                *last = scene;
                 return Ok(true);
             }
             if first_frame {

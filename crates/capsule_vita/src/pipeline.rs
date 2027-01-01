@@ -51,6 +51,8 @@ impl Fighter {
 #[derive(Default)]
 pub struct Frame {
     #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub opening: crate::game::Opening,
+    #[cfg(any(target_os = "vita", feature = "preview"))]
     pub faces: [Option<crate::audio::waves::Face>; 2],
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub portraits: [Option<crate::burst::Portrait>; 2],
@@ -88,7 +90,22 @@ pub struct Sight {
 }
 
 impl Frame {
+    /// A replay camera has its own subject, independent of the last lock.
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub fn follow_focus(&mut self, battle: &capsule_simulation::battle::Battle) {
+        self.under_floor = battle.arena().is_under(self.eye);
+        self.sight = Some(Sight {
+            player: self.focus,
+            enemy: None,
+            reach: 0.,
+        });
+    }
+
     pub(crate) fn capture(&mut self, scene: &Match, history: &mut History) {
+        #[cfg(any(target_os = "vita", feature = "preview"))]
+        {
+            self.opening = scene.opening;
+        }
         let battle = &scene.battle;
         self.focus = scene.camera.focus;
         self.eye = scene.camera.eye;

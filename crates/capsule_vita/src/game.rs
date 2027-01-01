@@ -24,6 +24,10 @@ use std::{
 mod camera;
 mod challenge;
 #[cfg(any(target_os = "vita", feature = "preview"))]
+mod opening;
+#[cfg(any(target_os = "vita", feature = "preview"))]
+pub use opening::Opening;
+#[cfg(any(target_os = "vita", feature = "preview"))]
 pub(crate) mod demonstration;
 #[cfg(any(target_os = "vita", feature = "preview"))]
 pub(crate) mod versus;
@@ -93,6 +97,8 @@ pub struct Match {
     pub commanders_speak: bool,
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub audience: Option<Box<demonstration::Audience>>,
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub opening: Opening,
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub seen: BTreeSet<(Id, String)>,
     // Slots can be reused by later waves. Remember every commander who entered.
@@ -466,6 +472,8 @@ impl Game {
             #[cfg(any(target_os = "vita", feature = "preview"))]
             audience: None,
             #[cfg(any(target_os = "vita", feature = "preview"))]
+            opening: Opening::Playing(0),
+            #[cfg(any(target_os = "vita", feature = "preview"))]
             commanders: battle
                 .units()
                 .filter_map(|(_, u)| Some((u.spawn().team, u.spawn().commander.clone()?)))
@@ -723,7 +731,7 @@ impl Match {
         let jobs = crate::diagnostics::Decisions::default();
         #[cfg(vita_debugger)]
         let tick = self.timing.ticks + 1;
-        self.battle.advance_with_jobs(
+        self.battle.advance_detailed(
             commands,
             |phase| {
                 let now = crate::diagnostics::micros();
@@ -752,6 +760,8 @@ impl Match {
     }
 
     pub fn tick(&mut self, mut command: UnitCommand) -> Result<()> {
+        #[cfg(any(target_os = "vita", feature = "preview"))]
+        self.opening.release(&mut self.battle, self.timing.ticks);
         command.view = self.view;
         let player = self.player();
         self.advance_units(|id| {
@@ -761,6 +771,8 @@ impl Match {
                 UnitCommand::default()
             }
         })?;
+        #[cfg(any(target_os = "vita", feature = "preview"))]
+        self.opening.advance(&self.battle);
         #[cfg(any(target_os = "vita", feature = "preview"))]
         for event in self.battle.events() {
             use capsule_simulation::battle::BattleEvent;

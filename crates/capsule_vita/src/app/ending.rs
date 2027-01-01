@@ -23,7 +23,7 @@ fn shot(battle: &Battle, victim: UnitId, striker: Option<UnitId>) -> Result<(Vec
     let direction = striker
         .and_then(|id| battle.unit(id))
         .map(|u| (u.state().position - state.position).xz())
-        .filter(|d| d.length_squared() > 0.001)
+        .filter(|d| d.length() > 0.001)
         .map(Heading::of)
         .unwrap_or(state.facing);
     Ok((
@@ -53,6 +53,7 @@ pub(super) fn show(
     audio: &mut Audio<'_>,
     pad: &mut Pad,
     ui: &mut Ui,
+    mut frame: Frame,
 ) -> Result<bool> {
     let battle = &mut scene.battle;
     let outcome = battle.outcome().context("Unfinished battle")?;
@@ -69,22 +70,24 @@ pub(super) fn show(
     let striker = blow
         .and_then(|b| b.striker)
         .filter(|&id| id != victim && battle.unit(id).is_some_and(|u| u.is_fighting()));
-    let (mut eye, mut focus) = shot(battle, victim, striker)?;
+    let (mut eye, mut focus) = shot(battle, victim, blow.and_then(|b| b.striker))?;
+    let mut destination = None;
     let mut end = STRIKER + if striker.is_some() { 120 } else { 0 };
     battle.set_played(false);
     battle.set_threads(UnitThreads::One);
     audio.send(crate::audio::Cue::Finish);
     audio.sound(0x76);
     let mut dialogue = Dialogue::last_words(&game.library, won && speakers.is_some(), battle);
-    let mut frame = Frame::default();
     let mut history = Default::default();
-    frame.capture(scene, &mut history);
     let mut board = None;
     let mut leave = None;
     let mut fade = None;
     let mut last_press = 0;
     checkpoint!("Battle result: {outcome:?}");
-    let mut tick = 0;
+    // The display loop already presented the collision frame. Keep its
+    // damage gauges, trails and camera through the hold instead of rebuilding
+    // them from empty histories on the very next refresh.
+    let mut tick = 1;
     loop {
         pad.read();
         if pad.pressed & QUIT != 0 {
@@ -130,12 +133,14 @@ pub(super) fn show(
                 player
             };
             orbit(&mut frame, &scene.battle, orbit_id, age);
-            frame.sight = None;
+            frame.follow_focus(&scene.battle);
             world.draw_view(&frame, false);
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             let accept = accept
-                || matches!(std::env::var("CAPSULE_CAPTURE").as_deref(), Ok("finish" | "loss"))
-                    && (age == 95 || age == 122 && leave.is_none());
+                || matches!(
+                    std::env::var("CAPSULE_CAPTURE").as_deref(),
+                    Ok("finish" | "loss" | "stairs")
+                ) && (age == 95 || age == 122 && leave.is_none());
             if age >= 74 && accept && fade.is_none() {
                 last_press = age;
                 audio.sound(122);
@@ -162,22 +167,47 @@ pub(super) fn show(
                 }
             }
         } else if tick < BLOW {
-            frame.panel.finish_ticks = tick;
+            frame
+                .panel
+                .finish(&scene.battle, scene.player(), scene.view, tick);
             world.draw(&frame);
         } else {
             if tick < STRIKER {
                 focus = focus.lerp(shot(&scene.battle, victim, striker)?.1, 0.2);
             } else if let Some(unit) = striker.and_then(|id| scene.battle.unit(id)) {
                 let target = unit.state().position + Vec3::Y * unit.profile().borg.camera.height * 0.7;
-                let share = (1. / (40. - (tick - STRIKER) as f32).max(1.)).min(0.2);
-                let to = (eye - target).normalize_or(Vec3::Z)
-                    * unit.profile().borg.camera.minimum_distance.max(100.);
-                eye = eye.lerp(target + to, share);
-                focus = focus.lerp(target, share);
+                // Desktop BlowCamera travels to the old focus over 40 frames,
+                // then eases toward the striker. Keep the endpoint fixed.
+                let borg = &unit.profile().borg;
+                let nearest = borg.camera.minimum_distance;
+                let age = tick - STRIKER;
+                if age < 40 {
+                    let end = destination.get_or_insert_with(|| {
+                        let way = focus - target;
+                        if way.length() < nearest {
+                            target + way.normalize_or_zero() * nearest
+                        } else {
+                            focus
+                        }
+                    });
+                    let share = 1. / (40 - age) as f32;
+                    eye = eye.lerp(*end, share);
+                    focus = focus.lerp(target, share);
+                } else {
+                    focus = target;
+                    let to = (eye - focus).normalize_or_zero() * nearest;
+                    eye = eye.lerp(focus + to, 0.2);
+                }
+                let floor =
+                    scene
+                        .battle
+                        .arena()
+                        .floor_at(eye.x, eye.z, eye.y + borg.body.height * borg.body.scale);
+                eye.y = eye.y.max(floor.height + 20.);
             }
             frame.eye = eye;
             frame.focus = focus;
-            frame.sight = None;
+            frame.follow_focus(&scene.battle);
             world.draw_view(&frame, false);
             let height = 60. * ((tick - BLOW) as f32 / 8.).min(1.);
             for y in [0., 544. - height] {
@@ -185,7 +215,10 @@ pub(super) fn show(
             }
         }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
-        if matches!(std::env::var("CAPSULE_CAPTURE").as_deref(), Ok("finish" | "loss")) {
+        if matches!(
+            std::env::var("CAPSULE_CAPTURE").as_deref(),
+            Ok("finish" | "loss" | "stairs")
+        ) {
             if matches!(tick, 15 | 125 | 212 | 285 | 371) || matches!(age, 42 | 86 | 115 | 158) {
                 screenshot(ui, &format!("end-{tick}.ppm"))?;
             }
@@ -201,8 +234,14 @@ pub(super) fn show(
 }
 
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
-pub(super) fn preview(scene: &mut Match) -> Result<()> {
+pub(super) fn preview(scene: &mut Match) -> Result<Frame> {
     let idle = std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("loss");
+    let mut frame = Frame::default();
+    let mut history = Default::default();
+    // Reproduce the low, side-on stair view from the original regression.
+    if std::env::var("CAPSULE_CAPTURE").as_deref() != Ok("stairs") {
+        scene.begin_opening(false);
+    }
     for i in 0..5400 {
         scene.tick(if idle {
             UnitCommand::default()
@@ -215,8 +254,9 @@ pub(super) fn preview(scene: &mut Match) -> Result<()> {
                 ..Default::default()
             }
         })?;
+        frame.capture(scene, &mut history);
         if scene.battle.outcome().is_some() {
-            return Ok(());
+            return Ok(frame);
         }
     }
     anyhow::bail!("Preview did not finish")

@@ -255,14 +255,14 @@ pub use jobs::Decisions;
 #[derive(Default, Clone, Copy)]
 pub struct Simulation {
     pub ticks: u64,
-    phases: [u64; 4],
+    phases: [u64; 9],
 }
 
 impl Simulation {
     #[cfg(not(target_os = "vita"))]
     pub fn add_tick(&mut self, current: Self, previous: Self) {
         self.ticks += current.ticks - previous.ticks;
-        for i in 0..4 {
+        for i in 0..self.phases.len() {
             self.phases[i] += current.phases[i] - previous.phases[i];
         }
     }
@@ -275,24 +275,51 @@ impl Simulation {
     }
 
     #[cfg(vita_debugger)]
-    pub fn phases(&self) -> [u64; 4] {
+    pub fn phases(&self) -> [u64; 9] {
         self.phases
     }
 
     pub fn record(&mut self, phase: capsule_simulation::battle::BattlePhase, duration: u64) {
         self.phases[phase as usize] += duration;
+        let resolve = capsule_simulation::battle::BattlePhase::Resolve as usize;
+        if phase as usize > resolve {
+            self.phases[resolve] += duration;
+        }
     }
 }
 
 impl std::fmt::Display for Simulation {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let n = self.ticks.max(1);
-        let [prep, ai, movement, resolve] = self.phases.map(|t| t / n);
-        let total = self.phases.iter().sum::<u64>() / n;
+        let [prep, ai, movement, resolve, launch, separate, shots, stage, hits] = self.phases.map(|t| t / n);
+        let total = self.phases[..4].iter().sum::<u64>() / n;
         write!(
             f,
-            "{} ticks us/tick: total={total} prep={prep} ai={ai} move={movement} resolve={resolve}",
+            "{} ticks us/tick: total={total} prep={prep} ai={ai} move={movement} resolve={resolve} (launch={launch} separate={separate} projectiles={shots} stage={stage} strikes={hits})",
             self.ticks
         )
     }
+}
+
+#[cfg(test)]
+#[test]
+fn resolution_breakdown_is_only_counted_once() {
+    use capsule_simulation::battle::BattlePhase::*;
+    let mut sim = Simulation::default();
+    for phase in [
+        Prepare,
+        Think,
+        Move,
+        Launch,
+        Separate,
+        Projectiles,
+        Stage,
+        Strikes,
+        Resolve,
+    ] {
+        sim.record(phase, 10);
+    }
+    sim.ticks = 1;
+    assert_eq!(sim.phases, [10, 10, 10, 60, 10, 10, 10, 10, 10]);
+    assert!(sim.to_string().contains("total=90 "));
 }

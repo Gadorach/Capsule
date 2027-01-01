@@ -144,7 +144,7 @@ impl Trace {
     pub fn sample(&self, frame: &crate::pipeline::Frame, previous: crate::diagnostics::Simulation) {
         let delta = frame.timing.since(previous);
         let phases = delta.phases();
-        // The profiler immediately reads all four phase totals.
+        // Four totals, then five intervals within Resolve.
         unsafe {
             capsule_trace_jobs(frame.decisions.as_ptr());
             capsule_trace_sample(

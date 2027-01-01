@@ -164,6 +164,13 @@ pub struct Reserve {
 }
 
 impl Panel {
+    // The last hit stays in Battle until the replay advances. Keep animating
+    // the gauges without counting the same hit or sound request a second time.
+    pub fn finish(&mut self, battle: &Battle, player: Option<UnitId>, view: Heading, tick: u32) {
+        self.finish_ticks = tick;
+        self.advance(battle, player, view);
+    }
+
     pub(super) fn advance(&mut self, battle: &Battle, player: Option<UnitId>, view: Heading) {
         self.ticks = self.ticks.saturating_add(1);
         self.marks.clear();
@@ -229,13 +236,15 @@ impl Panel {
         for ticks in &mut self.alerts {
             *ticks = ticks.saturating_sub(1);
         }
-        for event in battle.events() {
-            if let BattleEvent::OutOfAmmunition { unit, ammunition } = event
-                && *unit == id
-                && let Some(i) = ["shot", "special"].iter().position(|&a| a == ammunition)
-                && self.alerts[i] == 0
-            {
-                self.alerts[i] = 60;
+        if self.finish_ticks == 0 {
+            for event in battle.events() {
+                if let BattleEvent::OutOfAmmunition { unit, ammunition } = event
+                    && *unit == id
+                    && let Some(i) = ["shot", "special"].iter().position(|&a| a == ammunition)
+                    && self.alerts[i] == 0
+                {
+                    self.alerts[i] = 60;
+                }
             }
         }
         for (count, wait) in &mut self.combos {
@@ -245,9 +254,11 @@ impl Panel {
                 *wait -= 1;
             }
         }
-        for hit in battle.hits().iter().filter(|h| h.attacker == id && h.counts()) {
-            let row = &mut self.combos[usize::from(hit.is_ally)];
-            *row = ((row.0 + 1).min(999), 60);
+        if self.finish_ticks == 0 {
+            for hit in battle.hits().iter().filter(|h| h.attacker == id && h.counts()) {
+                let row = &mut self.combos[usize::from(hit.is_ally)];
+                *row = ((row.0 + 1).min(999), 60);
+            }
         }
         self.warnings(battle, id, unit, view);
         self.aim(battle, id, unit, true);
