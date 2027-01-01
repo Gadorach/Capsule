@@ -33,7 +33,7 @@ pub(crate) enum Playback {
 pub(super) struct Timeline {
     lib: Arc<ContentLibrary>,
     lengths: HashMap<AssetName, u32>,
-    agreed: VoiceLengths,
+    pub(super) agreed: VoiceLengths,
     speakers: BattleSpeakers,
     choices: BattleVoices,
     talks: Talks,

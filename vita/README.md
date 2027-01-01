@@ -61,7 +61,7 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Briefing | L / R to change force, Cross to accept, Circle to go back |
 | Choose a partner when offered | Left / Right to preview their squad, Cross to accept, Circle to return to the briefing |
 | Choose a force | Left / Right or L / R to browse, Triangle to edit, Cross to open the battle confirmation, Circle to go back |
-| Confirm battle | Left / Right for Yes or No, Cross to accept, Circle to return to the force selector |
+| Confirm battle | D-pad or left stick Left / Right for Yes or No, Cross to accept, Circle to return to the force selector |
 | Collection | Up / Down to browse, Left / Right or L / R to page, Square to sort, Cross to inspect, tap Select to use as leader |
 | Borg details | Left / Right for pages, right stick to rotate, Cross to pose, Square to reset, Circle to return |
 | Open Force Edit from Story once unlocked | Triangle on the map or briefing |
@@ -97,6 +97,7 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Online | From Story, press Left twice or tap the globe. Cross or Start opens it. Circle returns to the globe. |
 | Offline room check (Capsule Debug) | In Online, choose Host view, Guest view or Join in progress. Circle exits a scripted check. |
 | Multiplayer controller test (Capsule Debug) | On Host view or Guest view, press Square to play that seat. Start pauses and tapping Select exits. |
+| Local server test (Capsule Debug) | With `test-server.txt` configured, open Online and press Triangle. Cross checks connectivity. L hosts a test battle and R joins one. |
 | Cycle one, two or three simulation threads | Triangle at selection |
 | Option | D-pad to change rows and values, L / R for 1% volume steps, tap Select for defaults, Circle to save and return |
 | Staff roll | Choose Credits in Option; Circle or Start to return early |
@@ -231,8 +232,9 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   or rarity keeps the selection on the same borg.
 - The destination screens are Vita adaptations. Some transitions, lighting,
   map colour animations and effects are simplified. The Options staff roll
-  uses the title room and disc artwork. Story, Force Edit, Trade and battle
-  loads use regional `eyecatch` pictures from the disc. The Vita chooses
+  uses the title room and disc artwork. Story, Force Edit, Collection, Trade
+  and battle loads use regional `eyecatch` pictures from the disc. Opening
+  a borg sheet keeps the board visible until the model is ready. The Vita chooses
   the picture by destination, mission or round, without consuming game RNG.
 - Quick Versus lets you choose a fighter, opponent, stage and CPU level.
   Square inside Versus opens Force Battle. It uses the nonempty lineups
@@ -607,13 +609,54 @@ player file, game image, friend list or password is sent.
 3. Open Online, press Triangle, and confirm with Cross. Circle cancels.
    The test only appears when the file exists. Use disposable servers only:
    every confirmed run registers a new identity and discards its credentials.
-   The host preview can run the same check with
+   The host preview can run the same connection check with
    `capsule_vita server-test PATH_TO_TEST_SERVER_TXT`.
+
+### Two players through the server
+
+On the Triangle page, press **L** to host or **R** to join. Both clients
+need the same disposable server. The host lists a test party on that
+server until the second player joins. The guest looks for a single
+compatible test party for up to one minute. Circle cancels during setup.
+The Vita controller is enabled by default; press Square before choosing a
+side to use scripted inputs instead. During play tap Select to exit, or
+Circle if using scripted inputs.
+
+For a PC opponent, use the host preview executable with the other role:
+
+```
+capsule_vita room-guest DISC CACHE PATH_TO_TEST_SERVER_TXT
+capsule_vita room-host DISC CACHE PATH_TO_TEST_SERVER_TXT
+```
+
+These commands use scripted inputs. Both sides exchange the disc edition
+and voice durations, with empty save offers. The server routes input
+updates for 600 ticks of NEO G RED versus G BLACK. Each side waits for
+both inputs and compares its session digest every 120 ticks. Network
+waits count toward the reported time per tick. A successful test requires
+all five comparisons and a return to the party. The fixed battle has its
+own test fingerprint. Regular desktop lobbies, player saves and ranked
+matches are outside this test.
+
+From the repository root, a two-process regression test can use different
+editions. Use your Cargo target directory in place of `target` if set.
+
+```
+cargo build --locked --release -p capsule_server --example loopback
+cargo build --locked --release -p capsule_vita --features preview
+python3 vita/test_room.py target/release/examples/loopback target/release/capsule_vita DISC1 CACHE1 DISC2 CACHE2
+```
 
 The client uses `noq-proto` with rustls and the same pinned Ed25519 raw
 public keys as Iroh. The Vita supplies its own nonblocking UDP socket.
 There is no directory lookup, relay discovery or persistent login in this
 test. `debug-pc.txt` and the debugger's access controls are independent.
+
+Use `vita/build.sh` for the ARM test. It sets `opt-level=1` for
+`noq-proto` only. With the 2026-12-30 nightly at level 3, the Vita3K
+client completed sign-in but counted the wrong packets as acknowledged
+and stalled during the battle. After a compiler or transport update,
+verify both seats all the way through the final comparison.
 
 ## Host verification
 

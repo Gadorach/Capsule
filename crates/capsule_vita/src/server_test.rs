@@ -1,5 +1,6 @@
 //! Explicitly requested, disposable account on a local test server.
-//! The player profile and game image are never opened by this check.
+//! The connection check needs no disc. The two-seat test uses the local
+//! game for the simulation and recording lengths, never a player profile.
 use anyhow::{Context, Result, ensure};
 use capsule_network::{
     account::{AccountKey, PlayerName, PublicKey},
@@ -9,6 +10,10 @@ use capsule_network::{
     service::{PlayerRequest, SERVER_CALL_TIME, ServerMessage, ServerSignIn},
 };
 use std::{net::SocketAddrV4, path::Path, time::Instant};
+pub mod duel;
+
+#[cfg(vita_debugger)]
+pub const TEST_ADDRESS: &str = "ux0:data/capsule/test-server.txt";
 
 #[cfg(target_os = "vita")]
 mod socket;
@@ -72,6 +77,11 @@ struct Line {
     output: Vec<u8>,
 }
 impl Line {
+    fn tell(&mut self, message: PeerMessage) -> Result<()> {
+        self.direct.tell(&message)?;
+        self.flush()
+    }
+
     fn open(server: Server, key: &AccountKey, channel: Channel) -> Result<Self> {
         let socket = Socket::open(server.addr)?;
         let direct = Direct::connect(Instant::now(), server.addr.into(), server.key, key, channel)?;
@@ -129,9 +139,21 @@ pub struct Check {
     party: Option<Line>,
     since: Instant,
     phase: Phase,
+    fingerprint: Fingerprint,
 }
 impl Check {
     pub fn start(server: Server) -> Result<Self> {
+        Self::connect(
+            server,
+            Fingerprint {
+                version: "vita-test".parse()?,
+                sources: 0,
+                disc: "none".parse()?,
+                content: 0,
+            },
+        )
+    }
+    fn connect(server: Server, fingerprint: Fingerprint) -> Result<Self> {
         let key = AccountKey::temporary()?;
         let name = format!("Vita{}", &key.public().to_string()[..10]).parse()?;
         let service = Line::open(server, &key, Channel::Service)?;
@@ -143,6 +165,7 @@ impl Check {
             party: None,
             since: Instant::now(),
             phase: Phase::Connect,
+            fingerprint,
         })
     }
     pub fn status(&self) -> &'static str {
@@ -158,6 +181,40 @@ impl Check {
     /// Run a bounded amount of work so Circle remains available throughout.
     pub fn step(&mut self) -> Result<bool> {
         ensure!(self.since.elapsed() < SERVER_CALL_TIME, "Test server timed out");
+        self.pump()?;
+        if let Some(line) = &mut self.party {
+            if self.phase == Phase::Party && line.direct.ready() {
+                line.tell(PeerMessage::Guest(GuestMessage::Gather {
+                    fingerprint: Box::new(self.fingerprint.clone()),
+                    is_ready: false,
+                    note: Default::default(),
+                }))?;
+                self.phase = Phase::Gather;
+            }
+            for _ in 0..8 {
+                let Some(message) = line.direct.hear()? else { break };
+                match message {
+                    PeerMessage::Host(HostMessage::Here) => (),
+                    PeerMessage::Host(HostMessage::Party(state)) if self.phase == Phase::Gather => {
+                        ensure!(
+                            state.members.len() == 1
+                                && state.own == 0
+                                && !state.is_public()
+                                && state.members[0].key == self.key.public()
+                                && state.members[0].name == self.name,
+                            "Unexpected party assignment"
+                        );
+                        self.phase = Phase::Done;
+                        return Ok(true);
+                    }
+                    _ => anyhow::bail!("Unexpected party message"),
+                }
+            }
+        }
+        Ok(false)
+    }
+
+    fn pump(&mut self) -> Result<()> {
         self.service.pump()?;
         if self.phase == Phase::Connect && self.service.direct.ready() {
             self.service
@@ -191,40 +248,12 @@ impl Check {
         }
         if let Some(line) = &mut self.party {
             line.pump()?;
-            if self.phase == Phase::Party && line.direct.ready() {
-                line.direct.tell(&PeerMessage::Guest(GuestMessage::Gather {
-                    fingerprint: Box::new(Fingerprint {
-                        version: "vita-test".parse()?,
-                        sources: 0,
-                        disc: "none".parse()?,
-                        content: 0,
-                    }),
-                    is_ready: false,
-                    note: Default::default(),
-                }))?;
-                self.phase = Phase::Gather;
-            }
-            for _ in 0..8 {
-                let Some(message) = line.direct.hear()? else { break };
-                match message {
-                    PeerMessage::Host(HostMessage::Here) => (),
-                    PeerMessage::Host(HostMessage::Party(state)) if self.phase == Phase::Gather => {
-                        ensure!(
-                            state.members.len() == 1
-                                && state.own == 0
-                                && !state.is_public()
-                                && state.members[0].key == self.key.public()
-                                && state.members[0].name == self.name,
-                            "Unexpected party assignment"
-                        );
-                        self.phase = Phase::Done;
-                        return Ok(true);
-                    }
-                    _ => anyhow::bail!("Unexpected party message"),
-                }
-            }
         }
-        Ok(false)
+        Ok(())
+    }
+
+    fn party(&mut self) -> Result<&mut Line> {
+        self.party.as_mut().context("Missing party connection")
     }
 }
 

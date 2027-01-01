@@ -27,7 +27,12 @@ if [[ -n "${VITADEBUGGER_DIR:-}" ]]; then
 else
   unset VITADEBUGGER_DIR
 fi
+# With nightly 2026-12-30 at opt-level 3, ARM code for noq-proto 1.7's
+# PacketMap::iter_range selected packet 4 for an ACK of 2..4 in Vita3K.
+# Keep only the transport at level 1; verify with a full two-player run
+# before removing this setting. A handshake alone won't catch the stall.
 cargo build --locked --release -Zbuild-std=std,panic_abort --target "$target" -p capsule_vita "${features[@]}" \
+  --config 'profile.release.package.noq-proto.opt-level=1' \
   --config 'profile.release.package.capsule_vita.debug=1'
 elf="${CARGO_TARGET_DIR:-target}/$target/release/capsule_vita.elf"
 if [[ "${CAPSULE_PASSIVE_CLOCKS:-0}" == 1 ]]; then

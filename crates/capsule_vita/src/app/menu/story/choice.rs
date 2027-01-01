@@ -114,6 +114,7 @@ fn select(
         let mut repeat = Repeat::default();
         let mut frame = 0u32;
         let mut chosen = None;
+        let mut question_age = 0;
         loop {
             pad.read();
             let b = pad.pressed | repeat.read(pad);
@@ -145,13 +146,14 @@ fn select(
                         .current()
                         .map_or(selection.alternative, |n| !s.stock.paid_at(n, limit).is_empty());
                     if valid {
+                        let opened = frame;
                         match panel.confirm(pad, ui, audio, &s.stock, &selection, limit, &mut frame) {
                             None => return Ok(Next::Quit),
                             Some(false) => {
                                 repeat = Repeat::default();
                                 continue;
                             }
-                            Some(true) => (),
+                            Some(true) => question_age = frame - opened,
                         }
                         if alternative.is_none()
                             && let Some(i) = selection.current()
@@ -169,6 +171,15 @@ fn select(
             }
             ui.begin();
             panel.draw(ui, &s.stock, &selection, limit, frame, chosen);
+            if let Some(start) = chosen
+                && frame - start < 24
+            {
+                // menu_question.rhai blinks the accepted answer for 24
+                // ticks. Use the existing hold before the stage fade.
+                panel
+                    .question
+                    .draw(ui, question_age + frame - start, true, frame / 4 % 2 == 1);
+            }
             ui.finish();
         }
         // The garage has its own copy of the miniature scene.
@@ -307,7 +318,7 @@ impl Question {
         art.upload();
         Ok(Self { parts, art })
     }
-    fn draw(&self, ui: &mut Ui, age: u32, yes: bool) {
+    fn draw(&self, ui: &mut Ui, age: u32, yes: bool, lit: bool) {
         ui.overlay([0, 0, 0, 110]);
         let scale = (age.saturating_sub(7) as f32 * 0.15).min(1.);
         for i in [0, 2, 1, 4, 5] {
@@ -323,6 +334,8 @@ impl Question {
                 age.min(42) as usize
             } else if i >= 4 && (i == 4) != yes {
                 2
+            } else if i >= 4 && lit {
+                1
             } else {
                 0
             };
@@ -359,12 +372,13 @@ impl Panel {
         frame: &mut u32,
     ) -> Option<bool> {
         let mut yes = true;
+        let mut stick_ready = (60..=196).contains(&pad.axes[0]);
         audio.sound(122);
         for age in 1u32.. {
             *frame = frame.saturating_add(1);
             ui.begin();
             self.draw(ui, stock, selection, limit, *frame, None);
-            self.question.draw(ui, age, yes);
+            self.question.draw(ui, age, yes, false);
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             if age == 16 && preview_capture() {
                 let _ = screenshot(ui, "force-confirm.ppm");
@@ -378,10 +392,12 @@ impl Panel {
                 audio.sound(123);
                 return Some(false);
             }
-            if pad.pressed & (LEFT | RIGHT | UP | DOWN) != 0 {
+            let neutral = (60..=196).contains(&pad.axes[0]);
+            if pad.pressed & (LEFT | RIGHT | UP | DOWN) != 0 || stick_ready && !neutral {
                 yes = !yes;
                 audio.sound(119);
             }
+            stick_ready = neutral;
             if age >= 10 && pad.pressed & (CROSS | START) != 0 {
                 if !yes {
                     audio.sound(123);

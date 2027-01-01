@@ -1,5 +1,4 @@
-//! A short offline run for measuring the multiplayer screen on hardware.
-//! The handset renders one seat; both input streams use Capsule packets.
+//! Short multiplayer runs with either a simulated relay or a pinned server.
 use super::*;
 use crate::room::local::JOIN_TICK;
 use crate::room::{self, Duel, SEED, TICKS};
@@ -12,6 +11,27 @@ pub(super) enum Mode {
     Join,
     PlayFirst,
     PlaySecond,
+    #[cfg(all(vita_debugger, feature = "server-test"))]
+    Server {
+        guest: bool,
+        controller: bool,
+    },
+}
+
+enum Source {
+    Local(Box<room::local::Pair>),
+    #[cfg(all(vita_debugger, feature = "server-test"))]
+    Server(Box<crate::server_test::duel::Client>),
+}
+
+#[cfg(all(vita_debugger, feature = "server-test"))]
+fn waiting(ui: &mut Ui, status: &str, cancel: &str) {
+    ui.begin();
+    ui.overlay([5, 23, 46, 255]);
+    ui.centred(480., 135., 42., "CAPSULE SERVER TEST", GOLD);
+    ui.centred(480., 231., 30., status, WHITE);
+    ui.centred(480., 341., 25., cancel, BLUE);
+    ui.finish();
 }
 
 fn screen_buttons(pad: &Pad) -> ScreenButtons {
@@ -55,30 +75,35 @@ pub(super) fn run(
     levels: crate::audio::Cue,
     mode: Mode,
 ) -> Result<bool> {
-    let local = usize::from(matches!(mode, Mode::Second | Mode::Join | Mode::PlaySecond));
-    let playing = matches!(mode, Mode::PlayFirst | Mode::PlaySecond);
+    let (local, playing, online) = match mode {
+        #[cfg(all(vita_debugger, feature = "server-test"))]
+        Mode::Server { guest, controller } => (usize::from(guest), controller, true),
+        _ => (
+            usize::from(matches!(mode, Mode::Second | Mode::Join | Mode::PlaySecond)),
+            matches!(mode, Mode::PlayFirst | Mode::PlaySecond),
+            false,
+        ),
+    };
     let player = local + 1;
-    ui.message(
-        "Local room check",
-        if playing {
-            "Loading the controller test against a simulated opponent..."
-        } else {
-            "Loading the multiplayer screen and two simulated controllers..."
-        },
-    );
+    let kind = if online { "Server room" } else { "Local room" };
+    loading_card(game, ui, player);
     checkpoint!(
-        "Local room: opening {} player={player} controller={playing}",
+        "{kind}: opening {} player={player} controller={playing}",
         game.library.assets.disc().image.game_id()
     );
     let (plan, deployment) = room::plan(game)?;
     let mut scene = game.deploy(plan.clone(), deployment, true)?;
     let mut world = World::spectator(&mut scene, &game.library)?;
     let shelf = room::shelf(game, |panel| world.bake_panel(panel))?;
-    let mut pair = room::local::Pair::new(game)?;
+    let mut pair = if online {
+        None
+    } else {
+        Some(Box::new(room::local::Pair::new(game)?))
+    };
     let mut frame = Frame::default();
     let mut history = Default::default();
     let mut checks = Vec::new();
-    let (mut duel, music) = if mode == Mode::Join {
+    let (mut duel, music) = if let (Mode::Join, Some(pair)) = (mode, &mut pair) {
         ui.message(
             "Local room check",
             "Restoring the battle and replaying missed inputs...",
@@ -137,6 +162,34 @@ pub(super) fn run(
     let mut display_us = 0;
     crate::game::check_memory()?;
     let prepared = crate::audio::Prepared::load(&game.library, music).with_cue(levels);
+    // The test plan is fixed. Finish the expensive disc and shader work
+    // before announcing readiness so the opening inputs can be acknowledged.
+    let mut source = match mode {
+        #[cfg(all(vita_debugger, feature = "server-test"))]
+        Mode::Server { guest, .. } => {
+            use crate::server_test::{Server, TEST_ADDRESS, duel::Client};
+            let server = Server::read(Path::new(TEST_ADDRESS))?;
+            let mut client = Box::new(Client::new(game, server, guest)?);
+            let mut last = "";
+            loop {
+                pad.read();
+                if pad.pressed & (CIRCLE | QUIT) != 0 {
+                    return Ok(pad.pressed & QUIT == 0);
+                }
+                if let Some(voices) = client.gather()? {
+                    duel.agree_voices(voices)?;
+                    break;
+                }
+                if last != client.status() {
+                    last = client.status();
+                    checkpoint!("Server room: {last}");
+                }
+                waiting(ui, last, "Circle   Cancel");
+            }
+            Source::Server(client)
+        }
+        _ => Source::Local(pair.context("Missing local pair")?),
+    };
     let completed = std::thread::scope(|scope| -> Result<bool> {
         let mut audio = prepared.start(&game.library);
         audio.enable_voices(scope, &game.library);
@@ -154,38 +207,65 @@ pub(super) fn run(
             pad.read();
             let exit = if playing { SELECT } else { CIRCLE };
             if pad.pressed & (exit | QUIT) != 0 {
-                checkpoint!("Local room: cancelled at {tick}");
+                checkpoint!("{kind}: cancelled at {tick}");
                 return Ok(false);
             }
             #[cfg(vita_debugger)]
             trace.step(1, frame.units.len());
             let start = micros();
-            let [input, _] = if playing {
+            let sample = if playing {
                 held_at_entry &= pad.held;
                 let controller = Pad {
                     held: pad.held & !held_at_entry,
                     axes: pad.axes,
                     ..Default::default()
                 };
-                let samples = std::array::from_fn(|port| {
-                    if port == local {
-                        duel.local_input(controller.command(), screen_buttons(&controller))
-                    } else {
-                        // Leave the test's pause menu under the player's control.
-                        let mut partner = room::input(port, tick);
-                        partner.buttons = 0;
-                        partner
-                    }
-                });
-                pair.next_with(tick, samples)?
+                Some(duel.local_input(controller.command(), screen_buttons(&controller)))
             } else {
-                pair.next(tick)?
+                None
+            };
+            let input = match &mut source {
+                Source::Local(pair) => {
+                    let [input, _] = if let Some(sample) = sample {
+                        let mut partner = room::input(1 - local, tick);
+                        partner.buttons = 0;
+                        let mut samples = [sample, partner];
+                        samples.swap(0, local);
+                        pair.next_with(tick, samples)?
+                    } else {
+                        pair.next(tick)?
+                    };
+                    input
+                }
+                #[cfg(all(vita_debugger, feature = "server-test"))]
+                Source::Server(client) => loop {
+                    if let Some(input) = client.next(sample.as_ref())? {
+                        break input;
+                    }
+                    if micros() - start > 250_000 {
+                        waiting(
+                            ui,
+                            client.status(),
+                            if playing { "Select   Exit" } else { "Circle   Exit" },
+                        );
+                    } else {
+                        std::thread::sleep(std::time::Duration::from_millis(2));
+                    }
+                    pad.read();
+                    if pad.pressed & (exit | QUIT) != 0 {
+                        return Ok(false);
+                    }
+                },
             };
             let previous = duel.advances;
             if duel.advance(input)?.is_some() {
-                ensure!(playing, "Unexpected screen change at tick {tick}");
-                checkpoint!("Local room: controller test ended at {tick}");
+                ensure!(playing || online, "Unexpected screen change at tick {tick}");
+                checkpoint!("{kind}: controller test ended at {tick}");
                 return Ok(false);
+            }
+            #[cfg(all(vita_debugger, feature = "server-test"))]
+            if let Source::Server(client) = &mut source {
+                client.compare(&duel)?;
             }
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             if playing && std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("online") && tick == 280 {
@@ -233,7 +313,10 @@ pub(super) fn run(
                 world.pause(age, port, row, None);
             }
             if tick == skipped + 1 || tick % 15 == 0 {
-                status = if playing {
+                status = if online {
+                    let exit = if playing { "Select" } else { "Circle" };
+                    format!("Server test   {player}P   {tick}/{TICKS}    {exit}: Exit")
+                } else if playing {
                     format!("Offline test   {player}P   {tick}/{TICKS}    Start: Pause   Select: Exit")
                 } else {
                     format!(
@@ -277,25 +360,39 @@ pub(super) fn run(
     if !completed {
         return Ok(pad.pressed & QUIT == 0);
     }
+    #[cfg(all(vita_debugger, feature = "server-test"))]
+    if let Source::Server(client) = &mut source {
+        while !client.finish()? {
+            waiting(ui, client.status(), "Select   Exit");
+            pad.read();
+            if pad.pressed & (SELECT | QUIT) != 0 {
+                return Ok(pad.pressed & QUIT == 0);
+            }
+        }
+        checkpoint!("Server room: {}", client.status());
+    }
+    drop(source);
     for (tick, session, battle) in checks {
-        checkpoint!("Local room: tick={tick} session={session:016x} battle={battle:016x}");
+        checkpoint!("{kind}: tick={tick} session={session:016x} battle={battle:016x}");
     }
     let avg = total / u64::from(frames);
     #[cfg(vita_debugger)]
     checkpoint!(
-        "Local room: player={player} frames={frames} elapsed_us={display_us} fps={:.2}",
+        "{kind}: player={player} frames={frames} elapsed_us={display_us} fps={:.2}",
         f64::from(frames) * 1_000_000. / display_us.max(1) as f64
     );
-    checkpoint!("Local room: slowest tick us [input, battle, screen, voices]={peak_times:?}");
+    checkpoint!("{kind}: slowest tick us [input, battle, screen, voices]={peak_times:?}");
     checkpoint!(
-        "Local room: ticks={} advances={} paused={} speaking={} mean_us={avg} peak_us={peak} peak_tick={peak_tick} over_budget={over_budget}",
+        "{kind}: ticks={} advances={} paused={} speaking={} mean_us={avg} peak_us={peak} peak_tick={peak_tick} over_budget={over_budget}",
         duel.ticks(),
         duel.advances,
         duel.pauses,
         duel.speaking
     );
     ensure!(
-        duel.ticks() == TICKS && duel.pauses + duel.advances == TICKS && (playing || duel.pauses == 45),
+        duel.ticks() == TICKS
+            && duel.pauses + duel.advances == TICKS
+            && (playing || online || duel.pauses == 45),
         "Unexpected room clock"
     );
     let summary = format!(
@@ -306,7 +403,17 @@ pub(super) fn run(
     );
     loop {
         ui.begin();
-        ui.centred(480., 101., 44., "Local room check", BLUE);
+        ui.centred(
+            480.,
+            101.,
+            44.,
+            if online {
+                "Server battle test"
+            } else {
+                "Local room check"
+            },
+            BLUE,
+        );
         for (i, line) in summary.lines().enumerate() {
             ui.centred(480., 196. + 42. * i as f32, 26., line, WHITE);
         }
@@ -314,7 +421,11 @@ pub(super) fn run(
             480.,
             426.,
             24.,
-            "Offline test complete    /    Cross or Circle to return",
+            if online {
+                "Five checkpoints matched    /    Cross or Circle to return"
+            } else {
+                "Offline test complete    /    Cross or Circle to return"
+            },
             GOLD,
         );
         #[cfg(all(feature = "preview", not(target_os = "vita")))]

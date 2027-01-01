@@ -83,6 +83,12 @@ fn main() -> anyhow::Result<()> {
     if args.len() == 3 && args[1] == "server-test" {
         return server_test::host(Path::new(&args[2]));
     }
+    #[cfg(feature = "server-test")]
+    if args.len() == 5 && (args[1] == "room-host" || args[1] == "room-guest") {
+        let server = server_test::Server::read(Path::new(&args[4]))?;
+        let game = game::Game::load(paths(PathBuf::from(&args[2]), "content"), Path::new(&args[3]))?;
+        return server_test::duel::run(game, server, args[1] == "room-guest");
+    }
     anyhow::ensure!(
         args.len() == 4,
         "Usage: capsule_vita prepare|movies|check|sweep|bench|barrage|room|room_join DISC CACHE"

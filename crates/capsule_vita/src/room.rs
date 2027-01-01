@@ -241,6 +241,13 @@ impl Views {
 }
 
 impl Duel {
+    #[cfg(feature = "server-test")]
+    pub fn agree_voices(&mut self, lengths: capsule_content::library::VoiceLengths) -> Result<()> {
+        ensure!(self.ticks() == 0, "Battle already started");
+        self.voices.agreed = lengths;
+        Ok(())
+    }
+
     pub fn open(shelf: &SceneShelf, scene: Match, local: usize, seed: u64, arguments: Map) -> Result<Self> {
         let mut opening = ScreenOpening::new(SCREEN.parse()?, seed);
         opening.arguments = arguments;
