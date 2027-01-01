@@ -3,7 +3,7 @@ use anyhow::{Context, Result, ensure};
 use std::{ffi::CString, net::Ipv4Addr};
 
 unsafe extern "C" {
-    fn capsule_network(peer: *const std::ffi::c_char, ip: *mut u8) -> i32;
+    fn capsule_network(peer: *const std::ffi::c_char, ip: *mut u8, wait: i32) -> i32;
     fn capsule_remote_start(peer: *const std::ffi::c_char, debug: i32) -> i32;
     fn capsule_remote_stop();
     fn capsule_trace_start();
@@ -15,7 +15,7 @@ unsafe extern "C" {
     fn capsule_trace_save(source: i32) -> i32;
 }
 
-/// Lifetime of the menu and all its battles. Networking is off until selected.
+/// Lifetime of the menu and all its battles.
 #[derive(Default)]
 pub struct Remote {
     pub status: Option<String>,
@@ -30,7 +30,13 @@ impl Remote {
         Ok(peer)
     }
 
-    pub fn start(&mut self, peer: Ipv4Addr, gdb: bool) -> Result<()> {
+    pub fn automatic(&mut self) {
+        if let Err(error) = Self::peer().and_then(|peer| self.start(peer, true, false)) {
+            checkpoint!("VitaDebugger offline: {error:#}");
+        }
+    }
+
+    pub fn start(&mut self, peer: Ipv4Addr, gdb: bool, wait: bool) -> Result<()> {
         ensure!(
             self.status.is_none() && peer.is_private(),
             "Invalid debug session"
@@ -38,7 +44,7 @@ impl Remote {
         let host = CString::new(peer.to_string())?;
         let mut ip = [0u8; 16];
         // The bridge accepts one IPv4 string and writes at most 16 bytes.
-        let rc = unsafe { capsule_network(host.as_ptr(), ip.as_mut_ptr()) };
+        let rc = unsafe { capsule_network(host.as_ptr(), ip.as_mut_ptr(), i32::from(wait)) };
         ensure!(rc == 0, "Wi-Fi unavailable (0x{rc:08x}). Connect and retry.");
         let end = ip.iter().position(|b| *b == 0).context("Invalid address")?;
         let local: Ipv4Addr = std::str::from_utf8(&ip[..end])?.parse()?;

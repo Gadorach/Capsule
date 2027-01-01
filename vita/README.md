@@ -813,9 +813,12 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   before starting another match. Open it with the upstream profiler GUI or
   `python3 "$VITADEBUGGER_DIR/profiler/tools/vitaprofiler_trace.py" view battle.vptrace`.
 - **Remote:** Write the PC's private IPv4 address as plain text in
-  `ux0:data/capsule/debug-pc.txt`. At the desk or in setup press Square, then
-  Cross to send live logs to that PC (UDP 18194), or Triangle for GDB
-  (TCP 1234). Connection status appears under Option. Quit before switching modes.
+  `ux0:data/capsule/debug-pc.txt`. Capsule Debug automatically starts GDB
+  (TCP 1234) after the startup logos if Wi-Fi is connected and the PC is
+  configured. Hold Square through the logos to skip it for this launch.
+  Without a session, press Square at the desk, then Cross for live logs
+  (UDP 18194) or Triangle to retry GDB. Connection status appears under
+  Option. Quit before switching modes. Remove the PC file to stay offline.
   The GDB accept filter permits the configured PC address only. Neither
   transport is authenticated or encrypted. Use a trusted private LAN only,
   never forward these ports, and close Capsule Debug after use.

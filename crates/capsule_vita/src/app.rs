@@ -996,7 +996,7 @@ fn choose_remote(remote: &mut crate::remote::Remote, ui: &mut Ui, pad: &mut Pad)
         }
         if pad.pressed & (CROSS | TRIANGLE) != 0 {
             ui.message("VitaDebugger", "Starting Wi-Fi session...");
-            return remote.start(peer, pad.pressed & TRIANGLE != 0);
+            return remote.start(peer, pad.pressed & TRIANGLE != 0, true);
         }
     }
 }
@@ -1092,6 +1092,10 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
     #[cfg(any(vita_debugger, feature = "preview"))]
     let mut game = game;
     let mut menu = Menu::new(&game);
+    #[cfg(vita_debugger)]
+    if pad.held & SQUARE == 0 {
+        menu.remote.automatic();
+    }
     loop {
         // Leaving choose releases the room, figures and menu mixer before
         // the battle allocates its stage and takes the audio port.

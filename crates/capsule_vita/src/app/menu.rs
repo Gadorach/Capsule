@@ -63,7 +63,7 @@ pub(super) struct Menu {
     mission: usize,
     course: usize,
     #[cfg(vita_debugger)]
-    remote: crate::remote::Remote,
+    pub(super) remote: crate::remote::Remote,
 }
 
 pub(super) type PreparedMenu = (desk::Desk, Prepared);

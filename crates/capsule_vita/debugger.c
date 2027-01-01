@@ -1,4 +1,4 @@
-// Development builds only. Remote access is enabled explicitly from the menu.
+// Development builds only. The local debug-pc.txt selects the permitted PC.
 #include <psp2/net/net.h>
 #include <psp2/net/net_syscalls.h>
 #include <psp2/net/netctl.h>
@@ -44,7 +44,7 @@ void capsule_live_log(const char *data, size_t length) {
 }
 
 // May be retried while waiting for Wi-Fi. host is a validated private IPv4.
-int capsule_network(const char *host, char *ip) {
+int capsule_network(const char *host, char *ip, int wait) {
     if (gdb_started || atomic_load(&logging)) return -1;
     if (!module_up) {
         int rc = sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
@@ -66,6 +66,7 @@ int capsule_network(const char *host, char *ip) {
     SceNetCtlInfo info = {0};
     for (int i = 0; i < 50; i++) {
         if (sceNetCtlInetGetState(&state) == 0 && state == SCE_NETCTL_STATE_CONNECTED) break;
+        if (!wait) return 1;
         sceKernelDelayThread(100000);
     }
     if (state != SCE_NETCTL_STATE_CONNECTED ||
@@ -81,14 +82,22 @@ int capsule_remote_start(const char *host, int debug) {
         struct uvdb_config config = {.port=1234, .max_packet_buffer=256*1024};
         if (uvdb_configure(&config) != 0 || uvdb_register_thread("Capsule game") != 0)
             return -1;
-        if (uvdb_start_server() != 0) return -2;
+        if (uvdb_start_server() != 0) {
+            uvdb_unregister_thread();
+            uvdb_shutdown();
+            return -2;
+        }
         gdb_started = 1;
         // Wait only for local initialization, never for a network client.
         for (int i = 0; i < 100; ++i) {
             enum uvdb_state state = uvdb_get_state();
             if (state == UVDB_STATE_CONNECTED || state == UVDB_STATE_LISTENING) break;
             if (state == UVDB_STATE_ERROR || i == 99) {
-                uvdb_stop_server();
+                if (uvdb_stop_server() == 0) {
+                    uvdb_unregister_thread();
+                    uvdb_shutdown();
+                    gdb_started = 0;
+                }
                 return -3;
             }
             sceKernelDelayThread(10000);
