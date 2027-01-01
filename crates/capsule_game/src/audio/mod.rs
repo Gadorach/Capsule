@@ -14,7 +14,7 @@ mod sound_request;
 mod sounds_past;
 mod speaker_output;
 
-pub use battle::{Listener, SoundPlace, SpeechRequest, UnitRequest, UnitSpeaker};
+pub use battle::{Listener, SoundPlace, SpeechRequest, UnitRequest};
 pub use game_sounds::GameSounds;
 pub use heard_voice::HeardVoice;
 pub use recording_lengths::recording_time;

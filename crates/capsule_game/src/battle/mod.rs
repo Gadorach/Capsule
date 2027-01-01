@@ -6,7 +6,6 @@ mod battle_lights;
 mod battle_order;
 mod battle_pace;
 mod battle_setup;
-mod battle_speakers;
 mod battle_view;
 mod camera;
 mod effect;

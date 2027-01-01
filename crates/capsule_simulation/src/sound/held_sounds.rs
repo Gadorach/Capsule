@@ -14,18 +14,18 @@ const MILLISECONDS: u64 = 1000;
 
 /// A short sound to play for what a unit holds.
 #[derive(Debug, Clone, PartialEq)]
-pub(in crate::audio) struct HeldChange {
+pub struct HeldChange {
     /// Who holds it.
-    pub(in crate::audio) owner: usize,
+    pub owner: usize,
     /// How it is heard.
-    pub(in crate::audio) place: SoundPlace,
+    pub place: SoundPlace,
     /// The sound.
-    pub(in crate::audio) sound: SoundName,
+    pub sound: SoundName,
 }
 
 /// The sounds that go on, for each unit.
 #[derive(Debug)]
-pub(in crate::audio) struct HeldSounds {
+pub struct HeldSounds {
     known: BTreeMap<String, HeldSound>,
     /// What goes on, by its owner and its place among what the owner holds.
     holds: BTreeMap<(usize, u32), Hold>,
@@ -45,7 +45,7 @@ struct Hold {
 
 impl HeldSounds {
     /// Reads the sounds a unit can hold.
-    pub(in crate::audio) fn new(library: &ContentLibrary) -> Self {
+    pub fn new(library: &ContentLibrary) -> Self {
         let known = table_rows::<HeldSound>(library, HELD_SOUNDS).into_iter();
         Self {
             known: known.map(|held| (held.name.clone(), held)).collect(),
@@ -54,17 +54,12 @@ impl HeldSounds {
     }
 
     /// The sound a name stands for.
-    pub(in crate::audio) fn find(&self, name: &str) -> Option<&HeldSound> {
+    pub fn find(&self, name: &str) -> Option<&HeldSound> {
         self.known.get(name)
     }
 
     /// Starts a sound that goes on again, and gives what starts for it.
-    pub(in crate::audio) fn restart(
-        &mut self,
-        owner: usize,
-        name: &str,
-        place: SoundPlace,
-    ) -> Option<HeldChange> {
+    pub fn restart(&mut self, owner: usize, name: &str, place: SoundPlace) -> Option<HeldChange> {
         let held = self.known.get(name)?;
         let hold = self.holds.get_mut(&(owner, held.place));
         let hold = hold.filter(|hold| hold.name == name)?;
@@ -78,13 +73,7 @@ impl HeldSounds {
     }
 
     /// Goes on with a sound, and gives what starts or ends for it.
-    pub(in crate::audio) fn hold(
-        &mut self,
-        owner: usize,
-        name: &str,
-        place: SoundPlace,
-        tick_rate: u32,
-    ) -> Vec<HeldChange> {
+    pub fn hold(&mut self, owner: usize, name: &str, place: SoundPlace, tick_rate: u32) -> Vec<HeldChange> {
         let Some(held) = self.known.get(name) else {
             return Vec::new();
         };
@@ -117,7 +106,7 @@ impl HeldSounds {
     }
 
     /// Lets a tick pass, and gives the ends of what nobody asks for any more.
-    pub(in crate::audio) fn advance(&mut self) -> Vec<HeldChange> {
+    pub fn advance(&mut self) -> Vec<HeldChange> {
         for hold in self.holds.values_mut() {
             hold.ticks += 1;
             hold.left = hold.left.saturating_sub(1);
@@ -127,7 +116,7 @@ impl HeldSounds {
     }
 
     /// Forgets everything, without any end to hear.
-    pub(in crate::audio) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.holds.clear();
     }
 }

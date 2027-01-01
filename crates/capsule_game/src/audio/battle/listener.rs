@@ -3,24 +3,7 @@ use capsule_model::scene::Framing;
 use capsule_render::scene::CameraView;
 use glam::Vec3;
 
-/// How a sound is heard.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub struct SoundPlace {
-    /// How loud it is, from 0 to 1.
-    pub volume: f32,
-    /// Its place from the left, -1, to the right, 1.
-    pub pan: f32,
-}
-
-impl SoundPlace {
-    /// How a sound that comes from nowhere is heard.
-    pub const fn everywhere() -> Self {
-        Self {
-            volume: 1.0,
-            pan: 0.0,
-        }
-    }
-}
+use super::SoundPlace;
 
 /// Where a battle is heard from: the cameras of the players.
 #[derive(Debug, Clone, PartialEq)]
@@ -40,22 +23,11 @@ impl Listener {
     pub fn place(&self, position: Vec3) -> SoundPlace {
         let distances = self.cameras.iter().map(|camera| camera.eye.distance(position));
         let distance = distances.min_by(f32::total_cmp);
-        let SoundPlacement {
-            steps,
-            step_distance,
-            most_lost_steps,
-            ..
-        } = self.placement;
-        let lost = distance.map_or(most_lost_steps, |distance| {
-            (distance / step_distance).min(most_lost_steps).trunc()
-        });
-        SoundPlace {
-            volume: (steps - lost) / steps,
-            pan: match self.cameras.as_slice() {
-                [camera] => side(camera, self.framing, position),
-                _ => 0.0,
-            },
-        }
+        let pan = match self.cameras.as_slice() {
+            [camera] => side(camera, self.framing, position),
+            _ => 0.0,
+        };
+        SoundPlace::at(self.placement, distance, pan)
     }
 
     /// How a near sound is heard by the player who is the unit that makes it.

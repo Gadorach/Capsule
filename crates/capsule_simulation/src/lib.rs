@@ -11,4 +11,5 @@ pub mod input;
 mod luck;
 pub mod roving;
 pub mod script;
+pub mod sound;
 pub mod unit;

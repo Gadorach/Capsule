@@ -19,7 +19,6 @@ use tracing::info;
 
 use super::battle_lights::BattleLights;
 use super::battle_pace::BattlePace;
-use super::battle_speakers::BattleSpeakers;
 use super::camera::{BattleStaging, PathCamera, StagedBattle};
 use super::effect::{BattlePictures, EffectPainter};
 use super::force_loader::ForceLoader;
@@ -37,6 +36,7 @@ use super::unit_glows::UnitGlows;
 use super::{BattleCast, BattleOrder, BattleViewError, ModelLoader};
 use crate::audio::{Listener, SoundPlace, SpeechRequest, UnitRequest};
 use crate::input::ControlPorts;
+use capsule_simulation::sound::BattleSpeakers;
 
 /// What a camera that has not moved yet sees through.
 static NO_VEIL: Veil = Veil::nothing();

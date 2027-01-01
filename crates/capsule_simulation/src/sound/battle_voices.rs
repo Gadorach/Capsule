@@ -15,7 +15,7 @@ const CHANCES: u32 = 256;
 
 /// Chooses what the units say.
 #[derive(Debug)]
-pub(in crate::audio) struct BattleVoices {
+pub struct BattleVoices {
     occasions: BTreeMap<String, VoiceOccasion>,
     /// Lines of each voice, by number.
     lines: HashMap<i64, Vec<BTreeMap<String, Vec<String>>>>,
@@ -24,20 +24,20 @@ pub(in crate::audio) struct BattleVoices {
 
 /// Something a unit says.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(in crate::audio) struct ChosenLine {
+pub struct ChosenLine {
     /// Number of the voice.
-    pub(in crate::audio) speaker: i64,
+    pub speaker: i64,
     /// The clip.
-    pub(in crate::audio) clip: String,
+    pub clip: String,
     /// Priority over what is being said.
-    pub(in crate::audio) priority: u32,
+    pub priority: u32,
     /// Whether the face of the speaker appears.
-    pub(in crate::audio) shows_face: bool,
+    pub shows_face: bool,
 }
 
 impl BattleVoices {
     /// Reads what can be said, `chance` deciding what is.
-    pub(in crate::audio) fn new(library: &ContentLibrary, chance: Rng) -> Self {
+    pub fn new(library: &ContentLibrary, chance: Rng) -> Self {
         let occasions = table_rows::<VoiceOccasion>(library, OCCASIONS).into_iter();
         let lines = library.voices.values().filter_map(|voice| {
             let VoiceDefinition { number, lines, .. } = voice;
@@ -53,17 +53,17 @@ impl BattleVoices {
     }
 
     /// What the next choices come from.
-    pub(in crate::audio) fn chance(&self) -> u64 {
+    pub fn chance(&self) -> u64 {
         self.chance.get_seed()
     }
 
     /// Chooses as others do whose next choices come from a number.
-    pub(in crate::audio) fn take_chance(&mut self, chance: u64) {
+    pub fn take_chance(&mut self, chance: u64) {
         self.chance = Rng::with_seed(chance);
     }
 
     /// What a unit says, if it says something.
-    pub(in crate::audio) fn choose(&mut self, request: &SpeechRequest) -> Option<ChosenLine> {
+    pub fn choose(&mut self, request: &SpeechRequest) -> Option<ChosenLine> {
         let Some(occasion) = self.occasions.get(&request.occasion) else {
             warn!(occasion = %request.occasion, "no occasion to speak has this name");
             return None;
@@ -88,7 +88,7 @@ impl BattleVoices {
     }
 
     /// One of some clips.
-    pub(in crate::audio) fn pick(&mut self, clips: &[i64]) -> Option<i64> {
+    pub fn pick(&mut self, clips: &[i64]) -> Option<i64> {
         self.chance.choice(clips).copied()
     }
 }

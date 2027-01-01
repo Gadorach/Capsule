@@ -1,6 +1,6 @@
 use std::collections::VecDeque;
 
-use capsule_simulation::unit::UnitWords;
+use crate::unit::UnitWords;
 use serde::{Deserialize, Serialize};
 
 /// Several clips that one voice says one after the other.
@@ -17,7 +17,7 @@ struct Talk {
 /// The talks of a battle.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(in crate::audio) struct Talks {
+pub struct Talks {
     talks: Vec<Talk>,
     /// Whether the battle stands still.
     is_paused: bool,
@@ -25,7 +25,7 @@ pub(in crate::audio) struct Talks {
 
 impl Talks {
     /// Starts a talk, unless its speaker has not finished another one.
-    pub(in crate::audio) fn start(&mut self, words: &UnitWords) {
+    pub fn start(&mut self, words: &UnitWords) {
         if !self.keep(words.speaker) && !words.clips.is_empty() {
             self.talks.push(Talk {
                 speaker: words.speaker,
@@ -36,12 +36,12 @@ impl Talks {
     }
 
     /// Whether a talk keeps a voice from saying anything else, which lasts until its last clip starts.
-    pub(in crate::audio) fn keep(&self, speaker: i64) -> bool {
+    pub fn keep(&self, speaker: i64) -> bool {
         self.talks.iter().any(|talk| talk.speaker == speaker)
     }
 
     /// Lets a tick pass, and gives the clip each voice wants to say.
-    pub(in crate::audio) fn advance(&mut self) -> Vec<(i64, i64)> {
+    pub fn advance(&mut self) -> Vec<(i64, i64)> {
         if self.is_paused {
             return Vec::new();
         }
@@ -55,7 +55,7 @@ impl Talks {
     }
 
     /// Goes on to the next clip of a voice, whose current one has started.
-    pub(in crate::audio) fn go_on(&mut self, speaker: i64) {
+    pub fn go_on(&mut self, speaker: i64) {
         for talk in self.talks.iter_mut().filter(|talk| talk.speaker == speaker) {
             talk.clips.pop_front();
         }
@@ -63,12 +63,12 @@ impl Talks {
     }
 
     /// Stops the talks for a while, or lets them go on.
-    pub(in crate::audio) const fn pause(&mut self, is_paused: bool) {
+    pub const fn pause(&mut self, is_paused: bool) {
         self.is_paused = is_paused;
     }
 
     /// Ends the talks.
-    pub(in crate::audio) fn clear(&mut self) {
+    pub fn clear(&mut self) {
         self.talks.clear();
     }
 }

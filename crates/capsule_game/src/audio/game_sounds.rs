@@ -11,6 +11,7 @@ use capsule_audio::voices::{VoiceOrder, VoiceRegister};
 use capsule_content::definition::audio::{SoundDefinition, SoundName};
 use capsule_content::library::ContentLibrary;
 use capsule_screen::board::{SoundMix, SoundOrder};
+use capsule_simulation::sound::WORDS_PRIORITY;
 use capsule_simulation::unit::{UnitSound, UnitWords};
 use fastrand::Rng;
 use tracing::{debug, trace, warn};
@@ -45,8 +46,6 @@ const INTERFACE: usize = 0;
 const FIRST_UNIT: usize = 1;
 /// Priority of what the screens make someone say, over everything the units say.
 const ORDERED_PRIORITY: u32 = 255;
-/// Priority of what a unit says with a voice of its own, over everything else that the units say.
-const WORDS_PRIORITY: u32 = 254;
 
 /// Plays what the game orders.
 #[derive(Debug)]
