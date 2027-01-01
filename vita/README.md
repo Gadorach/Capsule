@@ -48,6 +48,8 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Open a choice | Cross, Start or release a touch on a gear |
 | Leave the title demonstration | Start during loading, the VS screen or the battle |
 | Player files at the desk | Select, then Up / Down and Cross. Triangle renames an existing player. Start accepts the name; Circle cancels. |
+| Trade | Choose two different saved players. Square switches sides. L / R change lists, Up / Down move and Left / Right page. Cross adds or removes an item. Triangle switches level and rarity. Select toggles crystal codes. |
+| Review a trade | Start shows both offers. Each player chooses Left for Yes and presses Cross in turn. Both answers start at No. Circle returns to editing and clears both approvals. |
 | Story menu | Up / Down to choose, Cross to accept, Circle to go back, tap Select for Mission Test |
 | Story movie and prologue | Press Start separately to skip each part |
 | Story map | D-pad or left stick to travel, Cross to enter, Circle to save and leave |
@@ -236,12 +238,22 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   current campaign's plays and previous victories. Losses from a campaign
   restarted before this update are unavailable. Versus choices do not
   change the active Story force or save battle results.
+- Trade uses the Vita controls in turn. Each side can give up to seven
+  fighters or Data Crystals, including a one-way gift. Leaders and copies
+  assigned to any force stay with their owner. Received fighters keep their
+  colour, level and experience. Complete crystal sets combine automatically
+  when there is room. Finish pending Story results before trading.
+  After both players approve, Capsule verifies a temporary copy of the two
+  results before publishing `trade.pending` in the save directory.
+  If interrupted, reopening Player Files finishes any missing write.
+  Keep the pending file together with both players' saves. An unreadable
+  record or a conflict with a changed save stops recovery.
 - Challenge draws squads for the three single-player courses.
   Option changes audio levels, stereo/mono output and simulation workers,
   and can replay the opening. Leaving Option saves these settings separately
   from Story in alternating `options-0.toml` and `options-1.toml` files
   under `ux0:data/capsule/`. Worker shortcuts outside Option are temporary.
-  Trade, multiplayer, mods, the launcher and desktop editor are unavailable.
+  Live multiplayer, mods, the launcher and desktop editor are unavailable.
 - The battle ending shows Finish, the last blow at reduced then normal speed, the
   attacker when available and the results over the fighters. The single-player
   board uses the local commander's tally, including reserves, the disc's two
@@ -694,6 +706,8 @@ pages, idle and victory poses for owned and encountered borgs.
 exercises copying, renaming, disbanding, sorted pickup, warehouse moves
 and crystal discard with an in-memory inventory.
 `CAPSULE_CAPTURE=players` also captures every regional keyboard page.
+`CAPSULE_CAPTURE=trade` checks both sides of an in-memory exchange, including
+the warehouse, crystal codes, declining the second approval and completing a set.
 `CAPSULE_CAPTURE=parts` samples the tilted desk and both Death Eye models,
 with and without the repeated legs. `CAPSULE_CAPTURE=chrono` charges
 Chrono Samurai's special and compares the same pose with and without

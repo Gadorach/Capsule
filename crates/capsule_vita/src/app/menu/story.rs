@@ -35,6 +35,16 @@ pub(crate) struct Session {
     after: Option<(usize, bool, Awards)>,
 }
 impl Session {
+    pub(super) fn saved(game: &Game, player: usize) -> Result<Self> {
+        let (store, saved) = Store::player(game, player)?;
+        Ok(Self {
+            store,
+            campaign: saved.context("Missing player file")?,
+            battle: None,
+            resume: false,
+            after: None,
+        })
+    }
     pub(super) fn open(game: &Game) -> Result<Self> {
         let (store, saved) = Store::open(game)?;
         let campaign = match saved {

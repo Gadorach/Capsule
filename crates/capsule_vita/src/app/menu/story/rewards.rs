@@ -225,7 +225,7 @@ fn next(frame: u32, start: bool, end: u32) -> u32 {
     }
     if n >= end { STILL } else { n }
 }
-pub(super) fn show(
+pub(in crate::app::menu) fn show(
     game: &Game,
     items: &[Reward],
     pad: &mut Pad,

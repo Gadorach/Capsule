@@ -347,6 +347,11 @@ void begin_frame(void) {
     glAlphaFunc(GL_GREATER, 0.08f);
 }
 
+void trade_view(int side) {
+    if (side < 0) glViewport(0, 0, 960, 544);
+    else glViewport(480 * side, 0, 480, 544);
+}
+
 void transform(const float *matrix, int depth) {
     glMatrixMode(GL_PROJECTION);
     glLoadMatrixf(matrix);

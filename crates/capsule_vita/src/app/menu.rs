@@ -15,6 +15,7 @@ mod garage;
 mod keyboard;
 mod options;
 mod story;
+mod trade;
 
 fn preview_capture() -> bool {
     #[cfg(target_os = "vita")]
@@ -165,6 +166,11 @@ impl Menu {
         let mut repeat = Repeat::default();
         let mut age = 0u32;
         let mut idle = 0u32;
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("trade") {
+            trade::exercise(game, pad, ui, &mut audio)?;
+            return Ok(false);
+        }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("players") {
             pad.script = Some([0, DOWN, 0, CROSS, 0, START].into());
@@ -534,12 +540,16 @@ impl Menu {
                     collection::capture_page(game, ui)?;
                     continue;
                 }
+                if page == Page::Trade {
+                    trade::capture_page(game, ui)?;
+                    continue;
+                }
                 let page = if page == Page::Story { Page::Replay } else { page };
                 for tick in 0..600 {
                     ui.begin();
                     desk.show(if page == Page::Options { 589. } else { 449. }, None)?;
                     self.draw(game, page, &mut preview, ui)?;
-                    if tick >= 11 && (preview.ready() || matches!(page, Page::Trade | Page::Options)) {
+                    if tick >= 11 && (preview.ready() || page == Page::Options) {
                         screenshot(ui, &format!("page-{i}.ppm"))?;
                         ui.finish();
                         break;
@@ -556,6 +566,19 @@ impl Menu {
             game.missions.len()
         );
         loop {
+            if self.page == Some(Page::Trade) && camera == 449. {
+                preview.hide();
+                self.page = None;
+                match trade::run(self, game, pad, ui, &mut audio) {
+                    Ok(false) => return Ok(false),
+                    Ok(true) => (),
+                    Err(error) => report(&error, pad, ui),
+                }
+                audio.music(&game.library, 29, 1.);
+                idle = 0;
+                repeat = Repeat::default();
+                continue;
+            }
             if self.story.is_none()
                 && matches!(self.page, Some(Page::Story | Page::Force | Page::Collection))
                 && camera == 449.
@@ -888,7 +911,7 @@ impl Menu {
                     } else {
                         GEARS[self.selected]
                     };
-                    audio.sound(if page == Page::Trade { 125 } else { 122 });
+                    audio.sound(122);
                     self.page = Some(page);
                     self.quick_force = None;
                     self.row = 0;
@@ -922,7 +945,7 @@ impl Menu {
                 capture(ui, "menu", true)?;
             }
             if let Some(page) = self.page
-                && !matches!(page, Page::Story | Page::Force | Page::Collection)
+                && !matches!(page, Page::Story | Page::Force | Page::Collection | Page::Trade)
                 && (page != Page::Options || camera == 589.)
             {
                 self.draw(game, page, &mut preview, ui)?;
@@ -1012,26 +1035,17 @@ impl Menu {
         };
         let title = match page {
             Page::Replay => "MISSION TEST",
-            Page::Story | Page::Force | Page::Collection => unreachable!(),
+            Page::Story | Page::Force | Page::Collection | Page::Trade => unreachable!(),
             Page::Challenge => "CHALLENGE",
             Page::Versus => "VERSUS",
-            Page::Trade => "TRADE",
             Page::Options => "OPTION",
             Page::Quit => "QUIT GAME?",
         };
         ui.overlay([5, 12, 30, 170]);
-        if matches!(page, Page::Trade | Page::Quit) {
+        if page == Page::Quit {
             ui.rect([146., 163., 668., 218.], DARK);
             ui.centred(480., 187., 48., title, GOLD);
-            let message = if page == Page::Trade {
-                "Trading between save files is unavailable on Vita."
-            } else {
-                "Cross   Quit     /     Circle   Back"
-            };
-            ui.centred(480., 269., 30., message, WHITE);
-            if page == Page::Trade {
-                ui.centred(480., 326., 24., "Circle   Back", BLUE);
-            }
+            ui.centred(480., 269., 30., "Cross   Quit     /     Circle   Back", WHITE);
             return Ok(());
         }
         let mut rows = Vec::new();
