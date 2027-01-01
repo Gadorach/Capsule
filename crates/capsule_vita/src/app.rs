@@ -8,6 +8,7 @@ use capsule_simulation::{battle::BattleOutcome, input::UnitCommand};
 use std::path::Path;
 mod desk;
 mod ending;
+mod film;
 mod lesson;
 mod menu;
 mod versus;

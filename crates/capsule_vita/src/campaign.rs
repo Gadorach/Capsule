@@ -10,6 +10,7 @@ use capsule_content::definition::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod records;
 mod save;
 mod stock;
 pub use save::Store;
@@ -60,10 +61,16 @@ pub struct Campaign {
     pub stock: Stock,
     pub begun: bool,
     pub over: bool,
+    /// The last victory is already saved; resume its presentation without
+    /// awarding the battle or its inventory receipts again.
+    #[serde(default)]
+    pub pending_ending: Option<Id>,
     pub name: String,
     pub level: u32,
     pub battles: u32,
     pub losses: u32,
+    #[serde(default)]
+    pub records: records::Records,
     pub score: u32,
     pub energy: u32,
     limit: u32,
@@ -97,10 +104,12 @@ impl Campaign {
             stock: Stock::new(game)?,
             begun: false,
             over: false,
+            pending_ending: None,
             name: "Kou".into(),
             level: 0,
             battles: 0,
             losses: 0,
+            records: Default::default(),
             score: 0,
             energy: 300,
             limit: 300,
@@ -348,6 +357,9 @@ impl Campaign {
                 _ => {}
             }
         }
+        for rewards in gifts.values() {
+            self.records.gain(rewards);
+        }
         Ok(gifts)
     }
     pub fn finish(
@@ -383,7 +395,11 @@ impl Campaign {
         } else {
             vec![]
         };
+        self.records.gain(&drops);
         let gifts = self.steps(game, steps)?;
+        if self.over {
+            self.pending_ending = Some(id.clone());
+        }
         self.time = (self.time + 1) % 3;
         Ok(Awards { drops, gifts })
     }
@@ -641,6 +657,15 @@ mod tests {
         let mut story = Campaign::new(&game, 10)?;
         for _ in 0..600 {
             if story.over {
+                let last = story.pending_ending.as_ref().expect("Ending mission");
+                assert!(
+                    game.library.missions[last]
+                        .after_win
+                        .iter()
+                        .any(|step| step.act == "ending")
+                );
+                assert!(story.records.borgs > 0);
+                assert_eq!(story.next_round(&game)?.records, records::Records::default());
                 return Ok(());
             }
             if let Some(id) = story.immediate(&game) {

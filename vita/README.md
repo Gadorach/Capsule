@@ -82,6 +82,7 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Cycle one, two or three simulation threads | Triangle at selection |
 | Option | D-pad to change rows and values, L / R for 1% volume steps, tap Select for defaults, Circle to save and return |
 | Staff roll | Choose Credits in Option; Circle or Start to return early |
+| Story ending | Start skips the movie. Cross or Start advances the records, Up / Down scrolls the commanders and Circle returns to totals. |
 | Toggle single-threaded simulation and the battle's worker pool | Triangle while paused |
 | Toggle performance display during play | Tap Select alone |
 | Return to selection | Circle while paused |
@@ -111,6 +112,15 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   mission's win or loss steps. Wins can award borgs or Data Crystals;
   complete sets combine automatically. The story unlocks custom forces
   after Mission 9. Mission Test never changes campaign progress.
+- The last victory saves before the ending. If interrupted, choose
+  **Continue ending** to return to the final conversation without earning
+  the rewards again. Capsule streams the ending movie and its sound from
+  the disc, then shows the campaign totals, commander results and final
+  illustration. Completing the records returns to the opening. The next
+  playthrough retains your inventory and starts a fresh set of records.
+  Play time counts Story menu frames and battle ticks. Earlier saves keep
+  their win and loss totals; elapsed time, reward and commander counts
+  begin when you first use a build that tracks them.
 - Force Edit shares Story's box, warehouse, crystals and 20 named forces.
   Each force has up to 30 slots. Two copies of a borg have independent
   experience. The affordable prefix of the selected force fights, in order.
@@ -160,7 +170,7 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   or rarity keeps the selection on the same borg.
 - The destination screens are Vita adaptations. Some transitions, lighting,
   map colour animations and effects are simplified. The Options staff roll
-  uses the title room and disc artwork. Story still has a summary ending.
+  uses the title room and disc artwork.
   Versus lets you choose a fighter, opponent, stage and CPU level.
   Challenge draws squads for the three single-player courses.
   Option changes audio levels, stereo/mono output and simulation workers,
@@ -168,7 +178,7 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   from Story in alternating `options-0.toml` and `options-1.toml` files
   under `ux0:data/capsule/`. Worker shortcuts outside Option are temporary.
   Trade, multiplayer, mods, the launcher and desktop editor are unavailable.
-- The ending shows Finish, the last blow at reduced then normal speed, the
+- The battle ending shows Finish, the last blow at reduced then normal speed, the
   attacker when available and the results over the fighters. The single-player
   board uses the local commander's tally, including reserves, the disc's two
   energy score tables and a first-hit bonus. Story adds the animated victory
@@ -406,6 +416,11 @@ exercises copying, renaming, disbanding, sorted pickup, warehouse moves
 and crystal discard with an in-memory inventory.
 `CAPSULE_CAPTURE=options` checks volume steps and mono output, runs the
 staff roll to its end and tests cancelling back to Option.
+`CAPSULE_CAPTURE=film` plays all 1,400 pictures of the disc ending with
+decoded audio, then tries Start to skip it. `CAPSULE_CAPTURE=records`
+exercises both pages, scrolling, cancellation and the last illustration.
+`CAPSULE_CAPTURE=ending` simulates an interrupted final victory, resumes
+through the records and checks the handoff to the next playthrough.
 `CAPSULE_CAPTURE=story` renders the opening conversation, early map,
 illustrations, briefing, a reordered force and its lesson. It also plays
 Mission 1 through the simulation, returns to the map, uses the pause menu

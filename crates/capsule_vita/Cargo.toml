@@ -16,6 +16,7 @@ anyhow.workspace = true
 capsule_audio = { path = "../capsule_audio", default-features = false }
 capsule_disc.workspace = true
 capsule_content.workspace = true
+capsule_film.workspace = true
 capsule_model.workspace = true
 capsule_simulation.workspace = true
 glam.workspace = true

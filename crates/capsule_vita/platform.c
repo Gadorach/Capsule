@@ -250,6 +250,11 @@ GLuint upload(int width, int height, const uint8_t *pixels) {
 
 void release_texture(GLuint texture) { glDeleteTextures(1, &texture); }
 
+void movie_frame(GLuint texture, int width, int height, const uint8_t *pixels) {
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+}
+
 void terrain_wrap(GLuint texture, int u, int v) {
     const GLint modes[] = {GL_REPEAT, GL_CLAMP_TO_EDGE, GL_MIRRORED_REPEAT};
     glBindTexture(GL_TEXTURE_2D, texture);

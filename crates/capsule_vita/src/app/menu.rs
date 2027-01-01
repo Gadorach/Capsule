@@ -136,6 +136,29 @@ impl Menu {
         let mut age = 0u32;
         let mut idle = 0u32;
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("ending") {
+            story::exercise_ending(game, ui, &mut audio)?;
+            let mut input = Pad {
+                script: Some([0; 24].into_iter().chain([START]).collect()),
+                ..Default::default()
+            };
+            ensure!(
+                desk.opening_after_story(game, ui, &mut input, &mut audio)?,
+                "Opening after records"
+            );
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("film") {
+            film::exercise(game, ui, &mut audio)?;
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("records") {
+            story::records::exercise(game, ui, &mut audio)?;
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("options") {
             self.story = Some(story::Session::open(game)?);
             self.use_force = true;
@@ -302,6 +325,17 @@ impl Menu {
                         return Ok(true);
                     }
                     Ok(story::Action::Replay) => self.page = Some(Page::Replay),
+                    Ok(story::Action::Opening) => {
+                        self.selected = 0;
+                        if !desk.opening_after_story(game, ui, pad, &mut audio)? {
+                            return Ok(false);
+                        }
+                        camera = 400.;
+                        speed = 0.;
+                        idle = 0;
+                        repeat = Repeat::default();
+                        continue;
+                    }
                     Ok(story::Action::Quit) => return Ok(false),
                     Ok(story::Action::Back) => {}
                     Err(e) => report(&e, pad, ui),

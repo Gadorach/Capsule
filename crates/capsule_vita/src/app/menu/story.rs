@@ -10,12 +10,14 @@ mod briefing;
 mod choice;
 mod conversation;
 mod map;
+pub(super) mod records;
 use briefing::Briefing;
 use map::{Flight, Layout, eased};
 pub(super) mod rewards;
 use conversation::{Line, Settings, WIDTHS};
 
 pub(super) enum Action {
+    Opening,
     Back,
     Replay,
     Fight(usize),
@@ -64,6 +66,7 @@ impl Session {
             .filter_map(|i| squad.get(i).copied())
             .collect();
         let mut next = self.campaign.clone();
+        next.records.battle(game, scene, won);
         next.stock.seen.extend(scene.seen.iter().cloned());
         let awards = next.finish(game, id, won, &fought, &scene.defeated)?;
         self.after = Some((index, won, awards));
@@ -117,6 +120,21 @@ impl Session {
                     } else {
                         if row == 1 && self.campaign.begun {
                             self.campaign = Campaign::new(game, micros() as u32)?;
+                            self.after = None;
+                        } else if let Some(id) = &self.campaign.pending_ending {
+                            let index = game
+                                .missions
+                                .iter()
+                                .position(|m| m == id)
+                                .context("Ending mission")?;
+                            self.after = Some((
+                                index,
+                                true,
+                                Awards {
+                                    drops: vec![],
+                                    gifts: Default::default(),
+                                },
+                            ));
                         } else if self.campaign.over {
                             self.campaign = self.campaign.next_round(game)?;
                         }
@@ -131,7 +149,9 @@ impl Session {
                 ui.overlay([21, 55, 100, 255]);
                 ui.centred(480., 52., 56., "STORY", GOLD);
                 for (i, label) in [
-                    if self.campaign.over {
+                    if self.campaign.pending_ending.is_some() {
+                        "Continue ending"
+                    } else if self.campaign.over {
                         "Next playthrough"
                     } else {
                         "Continue"
@@ -179,6 +199,14 @@ impl Session {
         ui.message("Story", "Loading the town and characters...");
         let mut map = Map::load(game)?;
         let s = &mut self.campaign;
+        // Count presented Story frames and simulation ticks separately, so
+        // loading, the title desk and time away from the game are excluded.
+        let mut since = ui.frames;
+        let mut save = |store: &mut Store, s: &mut Campaign, ui: &Ui| {
+            s.records.ticks = s.records.ticks.saturating_add(ui.frames.wrapping_sub(since));
+            since = ui.frames;
+            store.write(game, s)
+        };
         let mut input = Repeat::default();
         let mut selected = first.then_some(map::List::default());
         let initial = self.after.as_ref().map(|a| a.0).or_else(|| first.then_some(0));
@@ -203,47 +231,38 @@ impl Session {
             )? {
                 return Ok(Action::Quit);
             }
-            self.store.write(game, s)?;
+            save(&mut self.store, s, ui)?;
             if s.over {
-                loop {
+                let fade = map.pictures.ending;
+                audio.fade_ticks(fade);
+                for t in 1..=fade {
                     pad.read();
                     if pad.pressed & QUIT != 0 {
                         return Ok(Action::Quit);
                     }
-                    if pad.pressed & (CROSS | START | CIRCLE) != 0 {
-                        break;
-                    }
                     ui.begin();
-                    ui.centred(480., 60., 52., "Story complete!", GOLD);
-                    ui.centred(
-                        480.,
-                        196.,
-                        38.,
-                        &format!("{} victories     {} defeats", s.battles - s.losses, s.losses),
-                        WHITE,
-                    );
-                    ui.centred(
-                        480.,
-                        268.,
-                        38.,
-                        &format!("{} borgs     {} points", s.stock.units.len(), s.score),
-                        WHITE,
-                    );
-                    ui.centred(
-                        480.,
-                        433.,
-                        28.,
-                        &format!(
-                            "{} Data Crystals     /     {} GF energy",
-                            s.stock.crystals.len(),
-                            s.energy
-                        ),
-                        BLUE,
-                    );
-                    ui.centred(480., 488., 25., "Cross   Continue", WHITE);
+                    map.land(game, s, map.flight.count, ui, true);
+                    ui.overlay([0, 0, 0, (255 * t / fade) as u8]);
                     ui.finish();
                 }
-                return Ok(Action::Back);
+                drop(map);
+                match film::ending(game, pad, ui, audio) {
+                    Ok(false) => return Ok(Action::Quit),
+                    Ok(true) => (),
+                    Err(e) => {
+                        checkpoint!("Ending movie skipped: {e:#}");
+                        audio.fade();
+                    }
+                }
+                let result = records::show(game, s, pad, ui, audio)?;
+                if matches!(result, Action::Opening) {
+                    let pending = s.pending_ending.take();
+                    if let Err(e) = self.store.write(game, s) {
+                        s.pending_ending = pending;
+                        return Err(e);
+                    }
+                }
+                return Ok(result);
             }
             if !map.travel(game, s, false, None, pad, ui) {
                 return Ok(Action::Quit);
@@ -256,7 +275,7 @@ impl Session {
                 if !map.dialogue(game, s, &game.library.events[&id].steps, &gifts, pad, ui, audio)? {
                     return Ok(Action::Quit);
                 }
-                self.store.write(game, s)?;
+                save(&mut self.store, s, ui)?;
                 heard = None;
                 continue;
             }
@@ -272,7 +291,7 @@ impl Session {
             }
             if b & CIRCLE != 0 {
                 if selected.take().is_none() {
-                    self.store.write(game, s)?;
+                    save(&mut self.store, s, ui)?;
                     return Ok(Action::Back);
                 }
                 first = false;
@@ -284,7 +303,7 @@ impl Session {
                 if !garage::edit(game, pad, ui, audio, s)? {
                     return Ok(Action::Quit);
                 }
-                self.store.write(game, s)?;
+                save(&mut self.store, s, ui)?;
                 heard = None;
             } else if let Some(mut list) = selected {
                 if b & (UP | DOWN | LEFT | RIGHT) != 0 && !missions.is_empty() {
@@ -344,7 +363,7 @@ impl Session {
                                 if !garage::edit_with_limit(game, pad, ui, audio, s, s.budget(m))? {
                                     return Ok(Action::Quit);
                                 }
-                                self.store.write(game, s)?;
+                                save(&mut self.store, s, ui)?;
                                 audio.music(&game.library, s.music, 1.);
                             }
                             if b & (L | R) != 0 {
@@ -399,7 +418,7 @@ impl Session {
                                         choice::Next::Fight => (),
                                     }
                                 }
-                                self.store.write(game, s)?;
+                                save(&mut self.store, s, ui)?;
                                 self.battle = Some(index);
                                 self.resume = true;
                                 audio.sound(124);
@@ -417,7 +436,7 @@ impl Session {
                     map::Answer::Quit => return Ok(Action::Quit),
                     map::Answer::Back => (),
                     answer => {
-                        self.store.write(game, s)?;
+                        save(&mut self.store, s, ui)?;
                         if answer == map::Answer::Leave {
                             return Ok(Action::Back);
                         }
@@ -436,7 +455,7 @@ impl Session {
                     if !map.dialogue(game, s, &game.library.events[&id].steps, &gifts, pad, ui, audio)? {
                         return Ok(Action::Quit);
                     }
-                    self.store.write(game, s)?;
+                    save(&mut self.store, s, ui)?;
                     if !map.travel(game, s, false, None, pad, ui) {
                         return Ok(Action::Quit);
                     }
@@ -477,6 +496,7 @@ fn arena(game: &Game, index: usize) -> i64 {
 }
 #[derive(Deserialize)]
 struct Pictures {
+    ending: u32,
     darken: u32,
     stay: u32,
     wait: u32,
@@ -1345,6 +1365,75 @@ pub(super) fn capture_pages(game: &Game, ui: &mut Ui) -> Result<()> {
     garage::capture_page(game, ui, "garage")
 }
 
+// Exercise a saved final victory through the dialogue, movie, records and
+// title handoff. Quitting on the first page must leave the ending available.
+#[cfg(all(feature = "preview", not(target_os = "vita")))]
+pub(super) fn exercise_ending(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result<()> {
+    let mut session = Session::open(game)?;
+    let s = &mut session.campaign;
+    s.begun = true;
+    s.battles = 137;
+    s.losses = 12;
+    s.place = 7;
+    s.places.insert(7);
+    let id = "mission_022".parse()?;
+    let index = game
+        .missions
+        .iter()
+        .position(|m| m == &id)
+        .context("Final battle")?;
+    let gifts = s.steps(game, &game.library.missions[&id].after_win)?;
+    ensure!(s.over, "Ending trigger");
+    s.pending_ending = Some(id);
+    session.after = Some((index, true, Awards { drops: vec![], gifts }));
+    session.resume = true;
+    let stock = s.stock.clone();
+    for resume in [false, true] {
+        let mut buttons = std::collections::VecDeque::new();
+        if resume {
+            buttons.extend([0, CROSS]);
+        }
+        buttons.extend([0; 28]);
+        buttons.push_back(START);
+        buttons.extend([0; 150]);
+        buttons.push_back(START);
+        buttons.extend([0; 140]);
+        if resume {
+            for wait in [120, 5, 80, 90] {
+                buttons.push_back(CROSS);
+                buttons.extend(std::iter::repeat_n(0, wait));
+            }
+        }
+        let mut pad = Pad {
+            script: Some(buttons),
+            ..Default::default()
+        };
+        let result = session.run(game, &mut pad, ui, audio, false)?;
+        ensure!(
+            if resume {
+                matches!(result, Action::Opening)
+            } else {
+                matches!(result, Action::Quit)
+            },
+            "Ending navigation"
+        );
+        let s = &session.campaign;
+        ensure!(
+            s.pending_ending.is_some() != resume && s.over && s.battles == 137 && s.stock == stock,
+            "Ending awarded twice"
+        );
+    }
+    let next = session.campaign.next_round(game)?;
+    ensure!(
+        next.level == 1 && next.stock == stock && next.battles == 0 && next.pending_ending.is_none(),
+        "Next campaign"
+    );
+    checkpoint!(
+        "Story ending: final dialogue, movie skip, interruption, Continue ending and next playthrough passed"
+    );
+    Ok(())
+}
+
 // Send actual button edges through both destination screens, then take
 // the resulting mission through the simulation and back to the map.
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
@@ -1373,7 +1462,32 @@ pub(super) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Resul
     let mut scene = game.deploy(session.campaign.plan(game, &game.missions[0])?, 284857219, true)?;
     ending::preview(&mut scene)?;
     let won = scene.battle.outcome() == Some(BattleOutcome::Won(0));
+    let before = session.campaign.records.ticks;
     session.finish(game, 0, &scene, won)?;
+    let records = &session.campaign.records;
+    ensure!(
+        before > 0 && records.ticks == before + scene.timing.ticks,
+        "Story time"
+    );
+    if let Some(partner @ 1..=13) = scene.partner {
+        ensure!(
+            records.commanders[partner - 1].beside == 1,
+            "Partner counted incorrectly"
+        );
+    }
+    for (side, commander) in &scene.commanders {
+        if let Some(n @ 1..=13) = game.library.commanders.get(commander).and_then(|c| c.number) {
+            let row = records.commanders[n as usize - 1];
+            let count = if *side == 0 {
+                row.beside
+            } else if won {
+                row.won
+            } else {
+                row.lost
+            };
+            ensure!(count == 1, "Commander {n} counted incorrectly");
+        }
+    }
     ensure!(
         scene.seen.len() >= 2 && scene.seen.is_subset(&session.campaign.stock.seen),
         "Story encounters missing from Collection"

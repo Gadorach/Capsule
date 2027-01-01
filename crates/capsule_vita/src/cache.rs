@@ -139,7 +139,7 @@ macro_rules! battle_data {
                 letterings: Default::default(), texts: Default::default(), screens: Default::default(),
                 events: campaign.events, commanders: campaign.commanders, palettes: campaign.palettes,
                 soundtracks: Default::default(), jingles: campaign.jingles,
-                voices: campaign.voices, films: Default::default(), presences: Default::default(),
+                voices: campaign.voices, films: campaign.films, presences: Default::default(),
                 services: Default::default(), forms: Default::default(),
             };
             for (name, source) in RECOVERY_ACTIONS {
@@ -196,6 +196,11 @@ mod tests {
         let (lib, index) = load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
         assert_eq!(lib.commanders.len(), 18);
         assert_eq!(lib.voices.len(), 27);
+        assert_eq!(lib.films.len(), 2);
+        for name in ["opening", "ending"] {
+            let film = &lib.films[&name.parse::<DefinitionId>()?];
+            lib.assets.open(&film.file)?;
+        }
         #[cfg(feature = "preview")]
         for (id, &(tribe, rarity)) in &index.collection {
             if !index.entries.contains_key(id) {

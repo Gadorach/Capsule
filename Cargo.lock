@@ -873,6 +873,7 @@ dependencies = [
  "capsule_audio",
  "capsule_content",
  "capsule_disc",
+ "capsule_film",
  "capsule_model",
  "capsule_network",
  "capsule_simulation",

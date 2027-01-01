@@ -75,6 +75,9 @@ pub struct Selection {
 pub struct Match {
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub seen: BTreeSet<(Id, String)>,
+    // Slots can be reused by later waves. Remember every commander who entered.
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub commanders: BTreeSet<(usize, Id)>,
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub defeated: Vec<(Id, String)>,
     #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -319,6 +322,11 @@ impl Game {
             .retain(|mesh| stage.pieces.is_empty() || stage.pieces.contains(&mesh.part));
         let mut game = Match {
             #[cfg(any(target_os = "vita", feature = "preview"))]
+            commanders: battle
+                .units()
+                .filter_map(|(_, u)| Some((u.spawn().team, u.spawn().commander.clone()?)))
+                .collect(),
+            #[cfg(any(target_os = "vita", feature = "preview"))]
             seen: battle
                 .units()
                 .map(|(_, u)| (u.profile().base_id().clone(), u.spawn().colour.clone()))
@@ -483,6 +491,9 @@ impl Match {
             {
                 self.seen
                     .insert((u.profile().base_id().clone(), u.spawn().colour.clone()));
+                if let Some(commander) = &u.spawn().commander {
+                    self.commanders.insert((u.spawn().team, commander.clone()));
+                }
             }
             if let BattleEvent::Defeated {
                 unit, by: Some(by), ..

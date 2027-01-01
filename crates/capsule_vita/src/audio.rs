@@ -27,7 +27,7 @@ pub(crate) enum Cue {
     #[cfg(any(target_os = "vita", feature = "preview"))]
     Levels(capsule_audio::mixer::Levels, bool),
     #[cfg(any(target_os = "vita", feature = "preview"))]
-    Fade,
+    Fade(Duration),
 }
 
 impl Cue {
@@ -45,12 +45,12 @@ impl Cue {
                 mixer.set_mono(mono);
             }
             #[cfg(any(target_os = "vita", feature = "preview"))]
-            Self::Fade => {
+            Self::Fade(length) => {
                 mixer.end_effects();
                 mixer.silence_voices(Duration::from_millis(100));
                 mixer.fade_music(capsule_audio::mixer::MusicFade {
                     share: 0.,
-                    length: Duration::from_millis(533),
+                    length,
                     ends: true,
                 });
             }
@@ -215,7 +215,12 @@ impl<'a> Audio<'a> {
 
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub fn fade(&mut self) {
-        self.send(Cue::Fade);
+        self.fade_ticks(32);
+    }
+
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub fn fade_ticks(&mut self, ticks: u32) {
+        self.send(Cue::Fade(Duration::from_secs_f64(f64::from(ticks) / 60.)));
     }
 
     #[cfg(all(feature = "preview", not(target_os = "vita")))]

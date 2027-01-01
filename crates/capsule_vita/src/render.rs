@@ -71,6 +71,7 @@ fn compact_vertices<K: Eq + std::hash::Hash>(
 unsafe extern "C" {
     fn upload(w: i32, h: i32, data: *const u8) -> u32;
     fn release_texture(id: u32);
+    fn movie_frame(id: u32, w: i32, h: i32, pixels: *const u8);
     fn begin_frame();
     fn transform(matrix: *const f32, depth: i32);
     fn silhouette(opacity: f32, cull: i32);
@@ -95,6 +96,49 @@ impl Texture {
 impl Drop for Texture {
     fn drop(&mut self) {
         unsafe { release_texture(self.0) }
+    }
+}
+
+#[derive(Default)]
+pub struct Movie {
+    texture: Option<Texture>,
+    size: [u32; 2],
+    quad: Batch,
+}
+impl Movie {
+    pub fn update(&mut self, picture: &capsule_film::picture::FilmPicture) -> anyhow::Result<()> {
+        use capsule_model::scene::{Framing, ScreenPart};
+        let [w, h] = picture.size;
+        anyhow::ensure!(
+            (1..=1024).contains(&w)
+                && (1..=1024).contains(&h)
+                && picture.pixels.len() == (w * h * 4) as usize,
+            "Invalid movie frame"
+        );
+        if let Some(texture) = &self.texture
+            && self.size == picture.size
+        {
+            // The allocation and this upload have identical RGBA dimensions.
+            unsafe { movie_frame(texture.0, w as i32, h as i32, picture.pixels.as_ptr()) }
+        } else {
+            let tex = Texture::new(w, h, &picture.pixels);
+            unsafe { terrain_wrap(tex.0, 1, 1) }
+            self.quad = Batch {
+                texture: tex.0,
+                ..Default::default()
+            };
+            let [a, b] = Framing::new(ScreenPart::WHOLE, screen::ASPECT).seen_of_cover();
+            self.quad
+                .quad([0., 0., 960., 544.], [a.x, a.y, b.x - a.x, b.y - a.y], [255; 4]);
+            self.texture = Some(tex);
+            self.size = picture.size;
+        }
+        Ok(())
+    }
+    pub fn draw(&self) {
+        let projection = opengl::orthographic(0., 960., 544., 0., -1., 1.);
+        unsafe { transform(projection.to_cols_array().as_ptr(), 0) }
+        self.quad.draw();
     }
 }
 
@@ -598,6 +642,7 @@ impl World {
 }
 
 pub struct Ui {
+    pub frames: u64,
     atlas: Texture,
     advances: [f32; 128],
     batch: Batch,
@@ -627,12 +672,14 @@ impl Ui {
         // The first cell is a solid white texel for untextured UI rectangles.
         pixels[3] = 255;
         Self {
+            frames: 0,
             atlas: Texture::new(1024, 512, &pixels),
             advances,
             batch: Batch::default(),
         }
     }
     pub fn begin(&mut self) {
+        self.frames = self.frames.wrapping_add(1);
         unsafe { begin_frame() }
         self.batch.vertices.clear();
         self.batch.indices.clear();

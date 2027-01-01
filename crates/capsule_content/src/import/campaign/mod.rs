@@ -44,6 +44,8 @@ pub struct CampaignData {
     pub palettes: BTreeMap<DefinitionId, PaletteDefinition>,
     /// Short recordings played during reward reveals.
     pub jingles: BTreeMap<DefinitionId, RecordingDefinition>,
+    /// Movie entries in the region's recording archive.
+    pub films: BTreeMap<DefinitionId, crate::definition::FilmDefinition>,
     /// Indices into the shared miniature scene, for the partner chooser.
     pub icons: BTreeMap<DefinitionId, usize>,
     /// Tribe and rarity of each colour, in disc order, for inventory sorting.
@@ -112,6 +114,14 @@ impl CampaignData {
             voices: sounds.voices()?.into_iter().collect(),
             palettes: reader.palette()?.into_iter().collect(),
             jingles: sounds.jingles()?.into_iter().collect(),
+            films: super::film_table::read_films(
+                &executable,
+                profile.audio.films,
+                &profile.audio.archive,
+                &audio.films,
+            )?
+            .into_iter()
+            .collect(),
         })
     }
 }

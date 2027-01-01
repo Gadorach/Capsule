@@ -125,8 +125,21 @@ impl Store {
 impl Campaign {
     fn validate(&self, game: &Game) -> Result<()> {
         ensure!(self.stock.valid(game), "Invalid Story inventory");
+        if let Some(id) = &self.pending_ending {
+            ensure!(
+                self.over
+                    && self.begun
+                    && game.missions.contains(id)
+                    && game.library.missions[id]
+                        .after_win
+                        .iter()
+                        .any(|step| step.act == "ending"),
+                "Invalid pending ending"
+            );
+        }
         ensure!(
             self.level <= 7
+                && self.losses <= self.battles
                 && self.time < 3
                 && self.name.len() <= 64
                 && self.ally <= 13
@@ -179,6 +192,8 @@ mod tests {
         let mut first = Campaign::new(&game, 17)?;
         // The previous format omitted both of the collection sets.
         first.stock.owned.clear();
+        first.records.ticks = 123456;
+        first.records.commanders[12].beside = 8;
         store.write(&game, &first)?;
         assert_eq!(load()?.1, Some(first.clone()));
         let mut next = first.clone();
@@ -196,6 +211,8 @@ mod tests {
         assert!(next.stock.discard(&game, 1));
         assert_eq!(next.stock.slots(), [1, 0]);
         assert_eq!(next.stock.forces[0].slots, [0]);
+        next.over = true;
+        next.pending_ending = Some("mission_022".parse()?);
         store.write(&game, &next)?;
         assert_eq!(load()?.1, Some(next.clone()));
         next.stock.forces[0].slots.push(0);

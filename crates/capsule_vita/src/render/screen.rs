@@ -932,6 +932,13 @@ mod tests {
             let file = scene(&lib, &format!("sts{i:02x}_mdl.arz"))?;
             assert!(file.surface_of(0).is_some(), "Arena or objective {i}");
         }
+        for i in 1..=13 {
+            let file = scene(&lib, &format!("stc{i:02x}_mdl.arz"))?;
+            assert!(file.surface_of(0).is_some(), "Companion {i}");
+        }
+        let records = scene(&lib, "story03_mdl.arc")?;
+        assert!(records.pieces[42].animations[0].length >= 35.);
+        assert!(records.surface_of(43).is_some());
         let scene = scene(&lib, "story00_mdl.arc")?;
         for id in [
             2, 3, 7, 8, 12, 13, 14, 15, 16, 31, 46, 47, 48, 54, 55, 58, 59, 64, 65, 67, 68, 69, 70, 71, 107,

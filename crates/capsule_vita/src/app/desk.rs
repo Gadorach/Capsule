@@ -382,6 +382,25 @@ impl Desk {
         pad: &mut Pad,
         audio: &mut Audio<'_>,
     ) -> Result<bool> {
+        self.play_opening(game, ui, pad, audio, true)
+    }
+    pub fn opening_after_story(
+        &mut self,
+        game: &Game,
+        ui: &mut Ui,
+        pad: &mut Pad,
+        audio: &mut Audio<'_>,
+    ) -> Result<bool> {
+        self.play_opening(game, ui, pad, audio, false)
+    }
+    fn play_opening(
+        &mut self,
+        game: &Game,
+        ui: &mut Ui,
+        pad: &mut Pad,
+        audio: &mut Audio<'_>,
+        logos: bool,
+    ) -> Result<bool> {
         checkpoint!("Opening: room cached={}", self.intro.is_some());
         let lib = &game.library;
         let result = (|| -> Result<Option<bool>> {
@@ -400,7 +419,7 @@ impl Desk {
                     None
                 };
                 let mut tick = 0;
-                while tick < 180 || loader.as_ref().is_some_and(|w| !w.is_finished()) {
+                while logos && (tick < 180 || loader.as_ref().is_some_and(|w| !w.is_finished())) {
                     pad.read();
                     quit |= pad.pressed & QUIT != 0;
                     skip |= pad.pressed & (START | CROSS | CIRCLE) != 0;
