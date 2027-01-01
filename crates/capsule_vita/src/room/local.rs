@@ -4,7 +4,7 @@ use super::*;
 use capsule_network::{
     exchange::{GameExchange, InputBook, InputFrame, InputRun, RunRequest},
     lockstep::{InputDelay, Lockstep, PlacePlay},
-    message::{self, HostUpdate, PeerUpdate},
+    message::{self, HostMessage, HostUpdate, PeerMessage, PeerUpdate},
     room::{GameNumber, RoomPlace},
 };
 use std::time::{Duration, Instant};
@@ -104,26 +104,42 @@ impl Pair {
             seats: 4,
             data: snapshot.pack()?,
         };
-        let (duel, mut history) = resume::History::take_up(shelf, scene, 1, plan, &past)?;
+        let first = self.places.map(|place| past.places[&place]);
+        let opening = PeerMessage::Host(HostMessage::Past {
+            past: Box::new(past),
+            entrances: 0,
+            trip: Duration::ZERO,
+        })
+        .framed()?;
+        let (duel, mut history) = resume::History::take_up(shelf, scene, 1, plan, &opening)?;
+        drop(opening);
         let mut logs: [Vec<InputFrame>; 2] = Default::default();
         for tick in 1..=JOIN_TICK {
             let [input, _] = self.next(tick)?;
             for (i, command) in input.iter().enumerate() {
                 // The clock already knows about the lead-in quiet ticks.
-                if tick > past.places[&self.places[i]].quiet {
+                if tick > first[i].quiet {
                     logs[i].push(postcard::to_allocvec(command)?.try_into()?);
                 }
             }
         }
-        for (place, frames) in self.places.into_iter().zip(&logs) {
-            let first = past.places[&place].given;
+        for ((place, frames), counters) in self.places.into_iter().zip(&logs).zip(first) {
+            let first = counters.given;
             let middle = frames.len() / 2;
-            let log = InputLog::pack(first, &frames[..middle])?;
-            history.receive(place, &log)?;
-            history.receive(place, &log)?;
+            let part = |first, frames: &[InputFrame]| -> Result<Vec<u8>> {
+                Ok(PeerMessage::Host(HostMessage::Log {
+                    place,
+                    log: InputLog::pack(first, frames)?,
+                })
+                .framed()?)
+            };
+            let log = part(first, &frames[..middle])?;
+            history.receive(&log)?;
+            history.receive(&log)?;
             let offset = middle.saturating_sub(4);
-            history.receive(place, &InputLog::pack(first + offset as u32, &frames[offset..])?)?;
+            history.receive(&part(first + offset as u32, &frames[offset..])?)?;
         }
+        history.receive(&PeerMessage::Host(HostMessage::PastTold).framed()?)?;
         let sent = logs[0].len();
         ensure!(sent > 0 && logs[1].len() == sent, "Incomplete log");
         self.viewer = Some(Box::new(Viewer {

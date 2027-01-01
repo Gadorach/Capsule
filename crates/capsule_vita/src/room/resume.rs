@@ -5,15 +5,16 @@ use capsule_content::definition::battle::BattlePlan;
 use capsule_network::{
     exchange::GameExchange,
     lockstep::{InputDelay, Lockstep, PlacePlay},
-    message::{GamePast, HostUpdate, InputLog},
+    message::{HostMessage, HostUpdate, PeerMessage},
     room::{GameNumber, RoomPlace},
 };
 use capsule_session::RoomPast;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 pub struct History {
     exchange: GameExchange,
     clock: Lockstep,
+    told: bool,
 }
 
 impl History {
@@ -24,8 +25,16 @@ impl History {
         scene: Match,
         local: usize,
         expected: &BattlePlan,
-        past: &GamePast,
+        frame: &[u8],
     ) -> Result<(Duel, Self)> {
+        let PeerMessage::Host(HostMessage::Past {
+            past,
+            entrances,
+            trip,
+        }) = PeerMessage::from_frame(frame)?
+        else {
+            anyhow::bail!("Expected a room checkpoint");
+        };
         let own = RoomPlace::try_from(2)?;
         ensure!(
             past.seats > 2 && past.places.keys().copied().eq(RoomPlace::all().take(2)),
@@ -47,16 +56,32 @@ impl History {
             "Room additions are unsupported"
         );
         let duel = Duel::from_opening(shelf, scene, local, session.opening(), content.voices, sounds)?;
-        let clock = Lockstep::taken_up(own, past, InputDelay::new(Duration::ZERO, 60));
+        let clock = Lockstep::taken_up(own, &past, InputDelay::new(trip, 60));
         let mut exchange = GameExchange::default();
-        exchange.take_up(past, 0);
-        Ok((duel, Self { exchange, clock }))
+        exchange.take_up(&past, entrances);
+        Ok((
+            duel,
+            Self {
+                exchange,
+                clock,
+                told: false,
+            },
+        ))
     }
 
-    pub fn receive(&mut self, place: RoomPlace, log: &InputLog) -> Result<()> {
-        ensure!(place.index() < 2, "Unknown input history");
-        if let Some(frames) = self.exchange.read_log(place, log)? {
-            self.clock.receive(place, frames);
+    /// Accept only the ordered history for the two seats in this duel.
+    /// Repeated ranges are harmless, but the end marker is final.
+    pub fn receive(&mut self, frame: &[u8]) -> Result<()> {
+        ensure!(!self.told, "Room history already complete");
+        match PeerMessage::from_frame(frame)? {
+            PeerMessage::Host(HostMessage::Log { place, log }) => {
+                ensure!(place.index() < 2, "Unknown input history");
+                if let Some(frames) = self.exchange.read_log(place, &log)? {
+                    self.clock.receive(place, frames);
+                }
+            }
+            PeerMessage::Host(HostMessage::PastTold) => self.told = true,
+            _ => anyhow::bail!("Unexpected message in room history"),
         }
         Ok(())
     }
@@ -70,6 +95,9 @@ impl History {
     }
 
     pub fn next(&mut self) -> Result<Option<[WrittenTick; 2]>> {
+        if !self.told {
+            return Ok(None);
+        }
         let Some(played) = self.clock.advance(Instant::now()) else {
             return Ok(None);
         };
@@ -104,7 +132,11 @@ impl History {
 #[cfg(all(test, not(target_os = "vita")))]
 mod tests {
     use super::*;
-    use capsule_network::{exchange::InputRun, message::PeerUpdate};
+    use capsule_network::{
+        exchange::InputRun,
+        message::{GamePast, GuestMessage, InputLog, PeerUpdate},
+    };
+    use std::time::Duration;
 
     type Archive = (GamePast, Vec<(RoomPlace, InputLog)>, Vec<(u64, u64)>);
 
@@ -126,14 +158,26 @@ mod tests {
         let shelf = shelf(&mut game, |_| Ok(()))?;
         let (plan, seed) = plan(&game)?;
         let scene = game.deploy(plan.clone(), seed, true)?;
-        let (mut duel, mut history) = History::take_up(&shelf, scene, 1, &plan, &past)?;
+        let frame = PeerMessage::Host(HostMessage::Past {
+            past: Box::new(past.clone()),
+            entrances: 2,
+            trip: Duration::from_millis(40),
+        })
+        .framed()?;
+        let (mut duel, mut history) = History::take_up(&shelf, scene, 1, &plan, &frame)?;
         assert_eq!(duel.ticks(), 731);
         assert_eq!(history.clock.tick(), 913);
         assert!(!history.advance(&mut duel)?);
         let mut live = Vec::new();
         for portion in logs.chunks_exact(4) {
             for (place, log) in &portion[..3] {
-                history.receive(*place, log)?;
+                history.receive(
+                    &PeerMessage::Host(HostMessage::Log {
+                        place: *place,
+                        log: log.clone(),
+                    })
+                    .framed()?,
+                )?;
             }
             let (place, log) = &portion[3];
             live.push((*place, log.unpack()?.collect::<Vec<_>>()));
@@ -143,6 +187,27 @@ mod tests {
             }
         }
         assert_eq!(history.clock.known(), 280);
+        assert!(!history.advance(&mut duel)?);
+        assert!(
+            history
+                .receive(&PeerMessage::Guest(GuestMessage::Start).framed()?)
+                .is_err()
+        );
+        assert!(
+            history
+                .receive(
+                    &PeerMessage::Host(HostMessage::Log {
+                        place: RoomPlace::try_from(2)?,
+                        log: logs[0].1.clone(),
+                    })
+                    .framed()?
+                )
+                .is_err()
+        );
+        let end = PeerMessage::Host(HostMessage::PastTold).framed()?;
+        assert!(history.receive(&end[..end.len() - 1]).is_err());
+        history.receive(&end)?;
+        assert!(history.receive(&end).is_err());
         let number = GameNumber::default().next();
         for (index, expected) in checks.iter().enumerate() {
             if index < 280 {
@@ -170,12 +235,16 @@ mod tests {
                     .collect();
                 let update = HostUpdate {
                     game: number,
+                    entrances: 2,
                     others,
                     ..Default::default()
                 };
                 let mut stale = update.clone();
                 stale.game = number.next();
                 history.update(number, stale);
+                let mut old_roster = update.clone();
+                old_roster.entrances = 1;
+                history.update(number, old_roster);
                 assert_eq!(history.clock.known(), 0);
                 history.update(number, update.clone());
                 history.update(number, update);

@@ -520,9 +520,12 @@ the scripts see. The offline check times voices from the local disc.
 A session using other editions can have different timings
 because the peers agree on the longer recordings.
 
-The late viewer follows the second player's camera. Capsule restores the
-screen opening, reads both controllers' compressed input histories and
-replays 280 ticks without drawing the battle or playing old sounds. The
+The late viewer follows the second player's camera. Its checkpoint,
+compressed input histories and end marker use desktop `PeerMessage`
+frames (`Past`, `Log`, `PastTold`). The viewer uses the host's trip time
+and entrance count, waits for the end marker, and ignores datagrams from
+older games or rosters. It replays 280 ticks without drawing the battle
+or playing old sounds. The
 first displayed frame is during the pause, with Quit selected. The next
 320 ticks use the same input counters as the replay, including a resend
 of the last historical input. Circle also cancels during catch-up.
@@ -625,7 +628,9 @@ the arrow blink, changing the selection in both directions and exchanging
 the active fighter for the selected borg.
 `CAPSULE_PEER_DISC` is optional; omit it to compare the same edition.
 The late viewer currently accepts only the diagnostic duel without gifts
-or prizes. The Vita executable still needs a multiplayer lobby, transport,
+or prizes. `capsule_network`'s `peer-messages` feature includes the desktop
+party and message types without Iroh, account signing or socket access.
+It does not authenticate peers. The Vita executable still needs a multiplayer lobby, transport,
 room transitions, choices from remote saves and multiplayer results.
 Live desktop crossplay is unavailable.
 
