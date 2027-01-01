@@ -116,6 +116,18 @@ fn desktop_versus_reads_a_reordered_vita_force_with_duplicate_borgs() -> Result<
         note: Default::default(),
     };
     let read = Offer::unpack(&offer.pack()?)?;
+    let snapshot = |packet: &Offer| -> Result<u64> {
+        let parts: rhai::Dynamic = serde_json::from_value(serde_json::to_value(&packet.saved)?)?;
+        Ok(capsule_simulation::script::SessionDigest::opening(
+            &rhai::Dynamic::from_map(rhai::Map::new()),
+            0,
+            [parts.cast::<rhai::Map>(), rhai::Map::new()],
+        ))
+    };
+    assert_eq!(snapshot(&offer)?, snapshot(&read)?);
+    let mut changed = read.clone();
+    changed.saved.get_mut("campaign").unwrap()["forces"][0]["units"] = json!([4, 2, 3]);
+    assert_ne!(snapshot(&offer)?, snapshot(&changed)?);
     let campaign = &read.saved["campaign"];
     for field in ["missions", "unplaced", "records", "rng", "crystals"] {
         assert!(campaign.get(field).is_none());

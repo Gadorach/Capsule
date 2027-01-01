@@ -202,6 +202,23 @@ fn two_players_wait_and_compare_scripted_and_native_battles() -> Result<()> {
         game.deploy(plan.clone(), seed, false)?.battle,
         game.deploy(plan, seed, true)?.battle,
     ];
+    // Use a fixed screen fixture until the Vita runs the multiplayer
+    // screen scripts. The second client receives it through JSON, like a
+    // late arrival. Only the battle and lockstep clock advance in this test.
+    let setup = serde_json::json!({
+        "setup": { "players": [{"name": "Kou"}, {"name": "Mana"}],
+                   "battles": 1, "rounds": 3, "wins": [0, 0] }
+    });
+    let opening: rhai::Dynamic = serde_json::from_value(setup)?;
+    let remote: rhai::Dynamic = serde_json::from_slice(&serde_json::to_vec(&opening)?)?;
+    let openings = [opening, remote].map(|value| value.cast::<rhai::Map>());
+    let voices = [1, 2].map(|mouth| {
+        serde_json::from_value::<rhai::Dynamic>(serde_json::json!([{
+            "speaker": 3, "channel": 0, "number": 1, "unit": 0,
+            "shows_face": true, "mouth": mouth
+        }]))
+        .unwrap()
+    });
     let places = [RoomPlace::HOST, RoomPlace::try_from(1)?];
     let delay = InputDelay::new(Duration::ZERO, 60);
     let mut clocks = [0, 1].map(|i| Lockstep::new(places[i], [places[1 - i]], delay));
@@ -297,7 +314,13 @@ fn two_players_wait_and_compare_scripted_and_native_battles() -> Result<()> {
             if tick % 120 == 0 {
                 let state = StateDigest {
                     tick,
-                    digest: battle.digest(),
+                    digest: capsule_simulation::script::SessionDigest::running(
+                        seed,
+                        clocks[i].tick(),
+                        [("online_battle", &openings[i])],
+                        Some((71, voices[i].clone())),
+                        Some(battle.digest()),
+                    ),
                 };
                 watches[i].tell(state)?;
                 watches[1 - i].hear(places[i], state)?;

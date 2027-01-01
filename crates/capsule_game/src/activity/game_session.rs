@@ -17,6 +17,7 @@ use capsule_screen::player::{
     EditedScripts, PrintedLine, PrintedLines, ScreenClock, ScreenOpening, ScreenPlayer, ScreenRequest,
 };
 use capsule_screen::saved::{SaveNumber, SaveSlot, SavedSlots};
+use capsule_simulation::script::SessionDigest;
 use glam::Vec2;
 use rhai::{Dynamic, Map};
 use tracing::warn;
@@ -25,7 +26,6 @@ use wgpu::CommandEncoder;
 use super::current_activity::Activity;
 use super::kept_activity::KeptActivity;
 use super::loading::{ActivityLoader, ActivityOrder, PendingActivity, told};
-use super::session_digest::SessionDigest;
 use super::trial_start::TrialStart;
 use super::waiting_activity::WaitingActivity;
 use super::{
@@ -748,23 +748,17 @@ impl GameSession {
 
     /// Sums up everything that the next ticks come from, for the computers that play the same game to compare.
     pub fn digest(&self) -> u64 {
-        let mut digest = SessionDigest::default();
-        digest.number(self.seed);
-        digest.number(self.clock.ticks().into());
         let waiting = self.waiting.iter().map(|waiting| &waiting.order);
         let openings = waiting.chain([&self.order]).filter_map(ActivityOrder::opening);
-        for opening in openings {
-            digest.name(opening.screen.as_str());
-            digest.map(&opening.arguments);
-        }
-        if let Some(screen) = self.activity.screen() {
-            digest.number(screen.luck());
-            digest.part(&screen.voices());
-        }
-        if let Some(view) = self.battle() {
-            digest.number(view.battle().digest());
-        }
-        digest.finish()
+        SessionDigest::running(
+            self.seed,
+            self.clock.ticks(),
+            openings.map(|opening| (opening.screen.as_str(), &opening.arguments)),
+            self.activity
+                .screen()
+                .map(|screen| (screen.luck(), screen.voices())),
+            self.battle().map(|view| view.battle().digest()),
+        )
     }
 
     /// Opens a screen with nothing to tell it.

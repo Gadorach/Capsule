@@ -4,10 +4,9 @@ use capsule_content::definition::common::DefinitionId;
 use capsule_screen::input::{PortNames, ScreenPorts};
 use capsule_screen::player::{ScreenClock, ScreenOpening};
 use capsule_screen::saved::SavedSlots;
+use capsule_simulation::script::SessionDigest;
 use rhai::{Dynamic, Map};
 use serde::{Deserialize, Serialize};
-
-use super::session_digest::SessionDigest;
 
 /// The game right before a screen opens, from which another computer goes on as this one does.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -72,12 +71,10 @@ impl SessionPast {
 
     /// Sums up what the scripts know, which has to be the same once it is on another computer.
     pub fn digest(&self) -> u64 {
-        let mut digest = SessionDigest::default();
-        digest.part(&self.arguments);
-        digest.number(i64::from(self.saved.player.number()).cast_unsigned());
-        for slot in self.saved.slots() {
-            digest.map(&self.saved.slot(slot).parts());
-        }
-        digest.finish()
+        SessionDigest::opening(
+            &self.arguments,
+            self.saved.player.number().into(),
+            self.saved.slots().map(|slot| self.saved.slot(slot).parts()),
+        )
     }
 }

@@ -374,8 +374,11 @@ The host test runs two local copies of a two-player battle for 600 ticks.
 Both clients use desktop Capsule's `GameExchange`, `WrittenTick` encoding
 and `PeerUpdate` packets. A simulated relay drops packets in both directions
 and repeats some out of order. The test checks that play waits for missing
-input, accepts the resend exactly once and agrees on the battle state every
+input, accepts the resend exactly once and agrees on the session digest every
 120 ticks. One battle uses the original scripts and one uses optimized rules.
+The check uses the desktop session digest with fixed screen arguments,
+script randomness and voice data. The simulation and lockstep clocks run
+for real. The two sides deliberately have different mouth drawings.
 
 Another test compares the cached Vita import with the full desktop library.
 Both use `RoomOffer` to pack the seed, edition, voice timings, shared save
@@ -386,7 +389,8 @@ duplicate seats and incompatible clip lists. The desktop test sends a
 synthetic save through the portable JSON representation and back.
 The Versus test converts an in-memory Vita inventory to the desktop save
 fields used by `brought_files.rhai`, sends it through the offer codec and
-runs the desktop scripts to check duplicate borgs, levels, copied lineups,
+checks the late-join save digest, then runs the desktop scripts to check
+duplicate borgs, levels, copied lineups,
 the GF limit and a stored leader. The conversion is test-only. It covers
 the current campaign's played stages and earlier wins; older saves lack
 per-stage loss history from previous playthroughs.

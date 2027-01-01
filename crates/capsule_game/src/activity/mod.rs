@@ -9,7 +9,6 @@ mod kept_activity;
 mod loading;
 mod pace;
 mod save_keeper;
-mod session_digest;
 mod session_past;
 mod session_setup;
 mod shared_game;
