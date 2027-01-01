@@ -129,12 +129,18 @@ impl Pair {
     }
 
     pub fn next(&mut self, tick: u32) -> Result<[[WrittenTick; 2]; 2]> {
+        self.next_with(tick, [input(0, tick), input(1, tick)])
+    }
+
+    /// Give each peer its own controller sample. The local seat must play
+    /// the decoded, delayed input just like its partner.
+    pub fn next_with(&mut self, tick: u32, samples: [WrittenTick; 2]) -> Result<[[WrittenTick; 2]; 2]> {
         let elapsed = Duration::from_secs_f64(f64::from(tick) / 60.);
         let time = self.start + elapsed;
         let game = self.host.number();
-        for i in 0..2 {
+        for (i, sample) in samples.iter().enumerate() {
             while self.clocks[i].wants_own() {
-                let frame: InputFrame = postcard::to_allocvec(&input(i, tick))?.try_into()?;
+                let frame: InputFrame = postcard::to_allocvec(sample)?.try_into()?;
                 self.clocks[i].give_own(frame.clone());
                 self.peers[i].play(frame)?;
             }
@@ -226,6 +232,7 @@ impl Pair {
             ensure!(seen == commands[0], "Viewer input mismatch at tick {tick}");
             commands[0] = seen;
         }
+        ensure!(commands[0] == commands[1], "Peers disagree at tick {tick}");
         Ok(commands)
     }
 }

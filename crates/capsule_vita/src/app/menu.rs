@@ -13,6 +13,7 @@ mod credits;
 mod force_battle;
 mod garage;
 mod keyboard;
+mod online;
 mod options;
 mod story;
 mod trade;
@@ -34,9 +35,10 @@ enum Page {
     Trade,
     Options,
     Collection,
+    Online,
     Quit,
 }
-const GEARS: [Page; 7] = [
+const GEARS: [Page; desk::ONLINE + 1] = [
     Page::Story,
     Page::Challenge,
     Page::Versus,
@@ -44,6 +46,7 @@ const GEARS: [Page; 7] = [
     Page::Trade,
     Page::Options,
     Page::Collection,
+    Page::Online,
 ];
 
 pub(super) struct Menu {
@@ -154,7 +157,7 @@ impl Menu {
             if !desk.opening(game, ui, pad, &mut audio)? {
                 return Ok(false);
             }
-        } else {
+        } else if self.page != Some(Page::Online) {
             audio.music(
                 &game.library,
                 if self.force_battle.is_some() { 21 } else { 29 },
@@ -166,6 +169,13 @@ impl Menu {
         let mut repeat = Repeat::default();
         let mut age = 0u32;
         let mut idle = 0u32;
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        let online_test = std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("online");
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if online_test {
+            camera = 449.;
+            self.exercise_online(game, pad, &mut desk, ui, &mut audio)?;
+        }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("trade") {
             trade::exercise(game, pad, ui, &mut audio)?;
@@ -532,6 +542,12 @@ impl Menu {
                 desk.show(449., Some(i))?;
                 screenshot(ui, &format!("gear-{i}.ppm"))?;
                 ui.finish();
+                if page == Page::Online {
+                    online::Board::new()?.draw(ui, 0);
+                    screenshot(ui, "page-7.ppm")?;
+                    ui.finish();
+                    continue;
+                }
                 if page == Page::Force {
                     garage::capture_page(game, ui, "page-3")?;
                     continue;
@@ -566,6 +582,26 @@ impl Menu {
             game.missions.len()
         );
         loop {
+            if self.page == Some(Page::Online) && camera == 449. {
+                preview.hide();
+                audio.music(&game.library, 21, 1.);
+                match online::run(pad, ui, &mut audio, &mut self.row)? {
+                    online::Action::Quit => return Ok(false),
+                    online::Action::Back => {
+                        self.page = None;
+                        audio.music(&game.library, 29, 1.);
+                        idle = 0;
+                        repeat = Repeat::default();
+                        continue;
+                    }
+                    #[cfg(any(vita_debugger, feature = "preview"))]
+                    online::Action::Check(mode) => {
+                        self.room_check = Some(mode);
+                        audio.fade();
+                        return Ok(true);
+                    }
+                }
+            }
             if self.page == Some(Page::Trade) && camera == 449. {
                 preview.hide();
                 self.page = None;
@@ -663,6 +699,17 @@ impl Menu {
             if pad.pressed & QUIT != 0 {
                 #[cfg(all(feature = "preview", not(target_os = "vita")))]
                 ensure!(!force_test, "Force Battle did not deploy");
+                #[cfg(all(feature = "preview", not(target_os = "vita")))]
+                if online_test {
+                    ensure!(
+                        self.page.is_none()
+                            && self.selected == desk::ONLINE
+                            && self.story.is_some()
+                            && self.player == 1,
+                        "Online return changed the desk or player"
+                    );
+                    checkpoint!("Online: returned to the globe with player 2");
+                }
                 return Ok(false);
             }
             #[cfg(any(vita_debugger, feature = "preview"))]
@@ -695,6 +742,7 @@ impl Menu {
                 && camera == 449.
                 && !demo::capturing()
                 && !force_test
+                && !online_test
             {
                 let story = std::env::var("CAPSULE_MISSION")
                     .ok()
@@ -900,7 +948,7 @@ impl Menu {
                 } else {
                     idle + 1
                 };
-                let next = desk.direction(self.selected, buttons);
+                let next = desk.direction(self.selected, buttons)?;
                 if previous != next {
                     audio.sound(119);
                     self.selected = next;
@@ -945,7 +993,10 @@ impl Menu {
                 capture(ui, "menu", true)?;
             }
             if let Some(page) = self.page
-                && !matches!(page, Page::Story | Page::Force | Page::Collection | Page::Trade)
+                && !matches!(
+                    page,
+                    Page::Story | Page::Force | Page::Collection | Page::Trade | Page::Online
+                )
                 && (page != Page::Options || camera == 589.)
             {
                 self.draw(game, page, &mut preview, ui)?;
@@ -1035,7 +1086,7 @@ impl Menu {
         };
         let title = match page {
             Page::Replay => "MISSION TEST",
-            Page::Story | Page::Force | Page::Collection | Page::Trade => unreachable!(),
+            Page::Story | Page::Force | Page::Collection | Page::Trade | Page::Online => unreachable!(),
             Page::Challenge => "CHALLENGE",
             Page::Versus => "VERSUS",
             Page::Options => "OPTION",

@@ -92,7 +92,9 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Choose the previous / next reserve | D-pad Left / Right |
 | Exchange with the selected reserve | D-pad Down |
 | Pause / resume | Start; while paused use Up / Down and Cross to resume or give up |
-| Offline room check (Capsule Debug) | Highlight Versus and hold L and R. Press Cross for 1P, Circle for 2P or Triangle to join late. Tap Circle to exit. |
+| Online | From Story, press Left twice or tap the globe. Cross or Start opens it. Circle returns to the globe. |
+| Offline room check (Capsule Debug) | In Online, choose Host view, Guest view or Join in progress. Circle exits a scripted check. |
+| Multiplayer controller test (Capsule Debug) | On Host view or Guest view, press Square to play that seat. Start pauses and tapping Select exits. |
 | Cycle one, two or three simulation threads | Triangle at selection |
 | Option | D-pad to change rows and values, L / R for 1% volume steps, tap Select for defaults, Circle to save and return |
 | Staff roll | Choose Credits in Option; Circle or Start to return early |
@@ -108,8 +110,10 @@ Use Circle to leave a menu. Select shortcuts fire on release.
 ## Scope
 
 - Startup uses the disc logos, room, opening clips, animated cameras and
-  title lettering. The desk uses the seven original gears and their directional
-  links. Touch follows the projected models and text. Drag off a choice before
+  title lettering. The desk keeps the seven original gears and adds desktop
+  Capsule's Online globe. Directional input follows the desktop title rules,
+  including Up to Collection and Down back to Online. Touch follows the
+  projected models and text. Drag off a choice before
   releasing to cancel. After 30 seconds idle the title shows a CPU battle,
   followed by the opening. Some lighting, shadows and transitions differ.
   The desk and sound banks prepare alongside the battle scripts. The Capcom
@@ -508,14 +512,29 @@ to app registration.
 
 ## Offline room check
 
-Capsule Debug can run a scripted NEO G RED versus G BLACK match.
-Hold L and R **on the Versus gear**, then press Cross for the first
-player, Circle for the second or Triangle to join a running match. The check opens no
+The globe, title settings and lettering are embedded in the executable.
+Online shows the offline page because Vita has no authenticated connection to
+desktop Capsule yet. In Capsule Debug, use Up / Down and Cross, or tap a row,
+to run a scripted NEO G RED versus G BLACK match. Host view shows the
+first camera, Guest view the second, and Join in progress follows a spectator.
+Completing or cancelling returns to the same row. The Versus shortcuts still
+work: hold L and R **on the Versus gear**, then press Cross for the first
+player, Circle for the second or Triangle to join a running match.
+These shortcuts return to Versus. The check opens no
 socket, changes no save and does not need a PC. The second controller
 pauses, moves the highlight to Quit, then resumes with Start. The final
 screen shows the session digest and time spent processing inputs, the
 battle and the screen scripts. These timings exclude mixing, drawing and
-display waits. Cross or Circle returns to the desk.
+display waits. Cross or Circle closes the summary.
+
+Press **Square** on Host view or Guest view to replace that controller
+with the Vita's for 600 screen ticks. The other fighter follows scripted
+inputs without opening the pause menu. Square attacks, Circle uses the
+special, Cross jumps, Start pauses and tapping Select alone exits early.
+The test sends the local camera heading, target lock, stick and buttons
+through the same `WrittenTick` and lockstep path as the other seat. Both
+peers must play the same decoded inputs each tick, including after packet
+loss. The number of paused ticks depends on your inputs.
 
 Both controllers go through desktop Capsule's `HostRoom`, packet codec
 and lockstep clocks on the handheld. The host assigns places, receives
@@ -553,6 +572,9 @@ and cache. The check uses the existing v3 cache. It decodes the HUD once
 and keeps just its joints, lights and animation data for the scripts after
 the renderer has prepared the graphics. `CAPSULE_CAPTURE=room_cancel` and
 `room_join_cancel` exercise cancellation and verify the return to the desk.
+`CAPSULE_CAPTURE=online` navigates from Story through the globe, runs all
+three checks, plays each seat, cancels a late join and verifies that the
+player and selection survive the return. It requires in-memory saves.
 
 ## Host verification
 

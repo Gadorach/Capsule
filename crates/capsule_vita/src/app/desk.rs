@@ -9,6 +9,9 @@ use capsule_model::scene::SceneCamera;
 use glam::{Affine3A, Mat4, Vec2, Vec3};
 use serde::Deserialize;
 use std::collections::BTreeMap;
+mod globe;
+
+pub(super) const ONLINE: usize = 7;
 
 #[derive(Deserialize)]
 struct Screen<T> {
@@ -168,6 +171,8 @@ fn separate_inlays(title: &mut capsule_model::scene::SceneFile) {
 
 pub(super) struct Desk {
     title: Pieces,
+    globe: globe::Globe,
+    back_to_globe: Option<(usize, usize)>,
     layout: Title,
     tick: u32,
     targets: Vec<Vec<[Vec3; 3]>>,
@@ -180,6 +185,7 @@ pub(super) struct Desk {
 impl Desk {
     pub fn prepare(lib: &capsule_content::library::ContentLibrary) -> Result<Self> {
         let layout = layout()?;
+        ensure!(layout.choices.len() == ONLINE, "Unexpected retail choices");
         let mut title = screen::scene(lib, "stff.pzz")?;
         ensure!(title.pieces.len() >= 83, "Incomplete title scene");
         separate_inlays(&mut title);
@@ -216,6 +222,8 @@ impl Desk {
         });
         Ok(Self {
             title,
+            globe: globe::Globe::prepare()?,
+            back_to_globe: None,
             layout,
             tick: 0,
             targets,
@@ -228,6 +236,7 @@ impl Desk {
 
     pub fn upload(&mut self) {
         self.title.upload();
+        self.globe.upload();
     }
     pub fn patience(&self) -> u32 {
         self.layout.patience
@@ -258,11 +267,57 @@ impl Desk {
         }
         Ok(demo::Mode::Requested)
     }
-    pub fn direction(&self, current: usize, buttons: u32) -> usize {
-        [UP, DOWN, LEFT, RIGHT]
-            .iter()
-            .position(|b| buttons & b != 0)
-            .map_or(current, |i| self.layout.choices[current].next[i])
+    fn centre(&self, item: usize) -> Vec3 {
+        if item == ONLINE {
+            self.globe.centre
+        } else {
+            self.title
+                .place(self.layout.choices[item].gear)
+                .translation
+                .into()
+        }
+    }
+
+    // title.rhai keeps the original links unless the projected globe is
+    // closer in the requested direction. An immediate reversal retraces
+    // the last step off the globe, even from a gear with a nearer neighbour.
+    pub fn direction(&mut self, current: usize, buttons: u32) -> Result<usize> {
+        let Some(dir) = [UP, DOWN, LEFT, RIGHT].iter().position(|b| buttons & b != 0) else {
+            return Ok(current);
+        };
+        let way = [-Vec2::Y, Vec2::Y, -Vec2::X, Vec2::X][dir];
+        let mut moment = self.title.view(449.)?;
+        moment.field_of_view = self.layout.field_of_view;
+        let camera = screen::camera(moment);
+        let from = pixel(camera, self.centre(current));
+        let distance = |i| {
+            let delta = pixel(camera, self.centre(i)) - from;
+            let ahead = delta.dot(way);
+            let aside = delta.perp_dot(way).abs();
+            (ahead > 1. && ahead >= aside * 0.5).then_some(ahead + 2. * aside)
+        };
+        if current == ONLINE {
+            let next = (0..ONLINE)
+                .filter_map(|i| Some((i, distance(i)?)))
+                .min_by(|a, b| a.1.total_cmp(&b.1));
+            if let Some((i, _)) = next {
+                self.back_to_globe = Some((i, dir ^ 1));
+                return Ok(i);
+            }
+            return Ok(current);
+        }
+        let gear = self.layout.choices[current].next[dir];
+        let next = if self.back_to_globe == Some((current, dir))
+            || distance(ONLINE).is_some_and(|d| distance(gear).is_none_or(|old| d < old))
+        {
+            ONLINE
+        } else {
+            gear
+        };
+        if next != current {
+            self.back_to_globe = None;
+        }
+        Ok(next)
     }
 
     fn caption(&self, g: &Gear, eye: Vec3) -> Affine3A {
@@ -282,12 +337,16 @@ impl Desk {
             self.pointer = Pointer::default();
             return Ok(false);
         }
-        if unsafe { menu_pointer(xy.as_mut_ptr()) } == 0 {
+        let point = (unsafe { menu_pointer(xy.as_mut_ptr()) } != 0).then(|| Vec2::from(xy));
+        self.point(selected, point)
+    }
+    fn point(&mut self, selected: &mut usize, point: Option<Vec2>) -> Result<bool> {
+        let Some(point) = point else {
             let confirm = self.pointer.held && self.pointer.item.is_some();
             self.pointer = Pointer::default();
             return Ok(confirm);
-        }
-        let point = Vec2::from(xy);
+        };
+        self.back_to_globe = None;
         let mut moment = self.title.view(449.)?;
         moment.field_of_view = self.layout.field_of_view;
         let camera = screen::camera(moment);
@@ -319,16 +378,17 @@ impl Desk {
                 }
             }
         }
+        let held = self.pointer.item == Some(ONLINE);
+        let d = self
+            .globe
+            .distance(point, self.tick, camera, moment.eye, *selected == ONLINE);
+        if d <= if held { 18. * 18. } else { 8. * 8. } && (d < nearest || held) {
+            best = Some(ONLINE);
+        }
         if let Some(i) = best {
             *selected = i;
         }
-        let anchor = pixel(
-            camera,
-            self.title
-                .place(self.layout.choices[*selected].gear)
-                .translation
-                .into(),
-        );
+        let anchor = pixel(camera, self.centre(*selected));
         self.pointer.move_to(point, best, anchor);
         Ok(false)
     }
@@ -392,12 +452,18 @@ impl Desk {
                 self.title.draw(g.ring, 0, ring, camera, true);
             }
         }
+        let labelled = !self.pointer.held || self.pointer.item.is_some();
+        if frame <= 500. {
+            self.globe.draw(0, self.tick, camera, moment.eye);
+            if selected != Some(ONLINE) || !labelled {
+                self.globe.draw(1, self.tick, camera, moment.eye);
+            }
+        }
         if let Some(i) = selected {
-            let g = &self.layout.choices[i];
             let centre = if self.pointer.held {
                 self.pointer.position
             } else {
-                pixel(camera, self.title.place(g.gear).translation.into())
+                pixel(camera, self.centre(i))
             };
             let point = (centre - Vec2::new(480., 272.)) * Vec2::new(1. / 480., -1. / 272.);
             let projection =
@@ -420,7 +486,10 @@ impl Desk {
                 projection,
                 false,
             );
-            if !self.pointer.held || self.pointer.item.is_some() {
+            if labelled && i == ONLINE {
+                self.globe.draw(2, self.tick, camera, moment.eye);
+            } else if labelled {
+                let g = &self.layout.choices[i];
                 self.title
                     .draw(g.label, 0, self.caption(g, moment.eye), camera, false);
             }
@@ -961,6 +1030,48 @@ mod tests {
         }
         assert_eq!(cursor.position, Vec2::splat(150.));
         assert_eq!(cursor.size, 1.);
+    }
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn globe_uses_desktop_directions_and_touch_release() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let mut desk = Desk::prepare(&game.library)?;
+        let mut selected = 0;
+        for (button, expected) in [(LEFT, 2), (LEFT, ONLINE), (UP, 6), (DOWN, ONLINE)] {
+            selected = desk.direction(selected, button)?;
+            assert_eq!(selected, expected);
+        }
+        let mut moment = desk.title.view(449.)?;
+        moment.field_of_view = desk.layout.field_of_view;
+        let centre = pixel(screen::camera(moment), desk.globe.centre);
+        for tick in [0, 45, 100, 300] {
+            desk.tick = tick;
+            selected = 0;
+            assert!(!desk.point(&mut selected, Some(centre))?);
+            assert_eq!(selected, ONLINE);
+            assert!(!desk.point(&mut selected, Some(centre))?);
+            assert!(desk.point(&mut selected, None)?);
+            assert!(!desk.point(&mut selected, None)?);
+            desk.point(&mut selected, Some(centre))?;
+            desk.point(&mut selected, Some(Vec2::ZERO))?;
+            assert!(!desk.point(&mut selected, None)?);
+        }
+        let mut reached = [false; ONLINE + 1];
+        reached[0] = true;
+        for _ in 0..=ONLINE {
+            for i in 0..=ONLINE {
+                if reached[i] {
+                    for button in [UP, DOWN, LEFT, RIGHT] {
+                        desk.back_to_globe = None;
+                        reached[desk.direction(i, button)?] = true;
+                    }
+                }
+            }
+        }
+        assert!(reached.into_iter().all(|yes| yes));
+        Ok(())
     }
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]

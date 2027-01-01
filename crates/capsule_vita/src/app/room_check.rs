@@ -3,12 +3,49 @@
 use super::*;
 use crate::room::local::JOIN_TICK;
 use crate::room::{self, Duel, SEED, TICKS};
+use capsule_screen::input::{ScreenButton, ScreenButtons};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {
     First,
     Second,
     Join,
+    PlayFirst,
+    PlaySecond,
+}
+
+fn screen_buttons(pad: &Pad) -> ScreenButtons {
+    use ScreenButton as B;
+    let [x, y] = pad.axes;
+    let mut buttons = ScreenButtons::from_iter(
+        [
+            (CROSS, B::Confirm),
+            (CIRCLE, B::Cancel),
+            (START, B::Start),
+            (SQUARE, B::Extra),
+            (TRIANGLE, B::Other),
+            (SELECT, B::Detail),
+            (L, B::Previous),
+            (R, B::Next),
+            (UP, B::CrossUp),
+            (DOWN, B::CrossDown),
+            (LEFT, B::CrossLeft),
+            (RIGHT, B::CrossRight),
+        ]
+        .into_iter()
+        .filter_map(|(mask, button)| (pad.held & mask != 0).then_some(button)),
+    );
+    buttons.extend(
+        [
+            (UP, y < 60, B::Up),
+            (DOWN, y > 196, B::Down),
+            (LEFT, x < 60, B::Left),
+            (RIGHT, x > 196, B::Right),
+        ]
+        .into_iter()
+        .filter_map(|(mask, stick, button)| (stick || pad.held & mask != 0).then_some(button)),
+    );
+    buttons
 }
 
 pub(super) fn run(
@@ -18,14 +55,19 @@ pub(super) fn run(
     levels: crate::audio::Cue,
     mode: Mode,
 ) -> Result<bool> {
-    let local = usize::from(mode != Mode::First);
+    let local = usize::from(matches!(mode, Mode::Second | Mode::Join | Mode::PlaySecond));
+    let playing = matches!(mode, Mode::PlayFirst | Mode::PlaySecond);
     let player = local + 1;
     ui.message(
         "Local room check",
-        "Loading the multiplayer screen and two simulated controllers...",
+        if playing {
+            "Loading the controller test against a simulated opponent..."
+        } else {
+            "Loading the multiplayer screen and two simulated controllers..."
+        },
     );
     checkpoint!(
-        "Local room: opening {} player={player}",
+        "Local room: opening {} player={player} controller={playing}",
         game.library.assets.disc().image.game_id()
     );
     let (plan, deployment) = room::plan(game)?;
@@ -107,21 +149,48 @@ pub(super) fn run(
         let display_start = micros();
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         let mut audible = 0;
+        let mut held_at_entry = pad.held;
         for tick in skipped + 1..=TICKS {
             pad.read();
-            if pad.pressed & (CIRCLE | QUIT) != 0 {
+            let exit = if playing { SELECT } else { CIRCLE };
+            if pad.pressed & (exit | QUIT) != 0 {
                 checkpoint!("Local room: cancelled at {tick}");
                 return Ok(false);
             }
             #[cfg(vita_debugger)]
             trace.step(1, frame.units.len());
             let start = micros();
-            let [input, _] = pair.next(tick)?;
+            let [input, _] = if playing {
+                held_at_entry &= pad.held;
+                let controller = Pad {
+                    held: pad.held & !held_at_entry,
+                    axes: pad.axes,
+                    ..Default::default()
+                };
+                let samples = std::array::from_fn(|port| {
+                    if port == local {
+                        duel.local_input(controller.command(), screen_buttons(&controller))
+                    } else {
+                        // Leave the test's pause menu under the player's control.
+                        let mut partner = room::input(port, tick);
+                        partner.buttons = 0;
+                        partner
+                    }
+                });
+                pair.next_with(tick, samples)?
+            } else {
+                pair.next(tick)?
+            };
             let previous = duel.advances;
-            ensure!(
-                duel.advance(input)?.is_none(),
-                "Unexpected screen change at tick {tick}"
-            );
+            if duel.advance(input)?.is_some() {
+                ensure!(playing, "Unexpected screen change at tick {tick}");
+                checkpoint!("Local room: controller test ended at {tick}");
+                return Ok(false);
+            }
+            #[cfg(all(feature = "preview", not(target_os = "vita")))]
+            if playing && std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("online") && tick == 280 {
+                ensure!(duel.pause() == Some((38, local, 1)), "Wrong controller in pause");
+            }
             let us = micros() - start;
             total += us;
             if us > peak {
@@ -164,10 +233,14 @@ pub(super) fn run(
                 world.pause(age, port, row, None);
             }
             if tick == skipped + 1 || tick % 15 == 0 {
-                status = format!(
-                    "Local room  {player}P   {tick}/{TICKS}    {:.2} ms/tick    Circle: Exit",
-                    total as f32 / (tick - skipped) as f32 / 1000.
-                );
+                status = if playing {
+                    format!("Offline test   {player}P   {tick}/{TICKS}    Start: Pause   Select: Exit")
+                } else {
+                    format!(
+                        "Local room  {player}P   {tick}/{TICKS}    {:.2} ms/tick    Circle: Exit",
+                        total as f32 / (tick - skipped) as f32 / 1000.
+                    )
+                };
             }
             ui.rect([247., 495., 466., 36.], DARK);
             ui.centred(480., 501., 21., &status, WHITE);
@@ -178,6 +251,13 @@ pub(super) fn run(
             ) && matches!(tick, 120 | 280 | 281 | 450)
             {
                 screenshot(ui, &format!("room-{tick}.ppm"))?;
+            }
+            #[cfg(all(feature = "preview", not(target_os = "vita")))]
+            if playing
+                && matches!(tick, 200 | 280 | 350)
+                && std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("online")
+            {
+                screenshot(ui, &format!("controller-{player}-{tick}.ppm"))?;
             }
             ui.flush();
             #[cfg(vita_debugger)]
@@ -215,11 +295,13 @@ pub(super) fn run(
         duel.speaking
     );
     ensure!(
-        duel.ticks() == TICKS && duel.pauses == 45 && duel.advances == TICKS - 45,
+        duel.ticks() == TICKS && duel.pauses + duel.advances == TICKS && (playing || duel.pauses == 45),
         "Unexpected room clock"
     );
     let summary = format!(
-        "600 screen ticks    555 battle ticks    45 paused\n{frames} displayed    {skipped} replayed silently\nInputs, simulation and scripts: {avg} us/tick   Peak: {peak} us\n{over_budget} ticks over 16.67 ms    Slowest: tick {peak_tick}\nSession: {:016x}",
+        "{TICKS} screen ticks    {} battle ticks    {} paused\n{frames} displayed    {skipped} replayed silently\nInputs, simulation and scripts: {avg} us/tick   Peak: {peak} us\n{over_budget} ticks over 16.67 ms    Slowest: tick {peak_tick}\nSession: {:016x}",
+        duel.advances,
+        duel.pauses,
         duel.digest()
     );
     loop {
@@ -247,5 +329,28 @@ pub(super) fn run(
         if pad.pressed & (CROSS | CIRCLE | QUIT) != 0 {
             return Ok(pad.pressed & QUIT == 0);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn room_pad_keeps_battle_controls_and_distinguishes_stick_from_dpad() {
+        let mut pad = Pad {
+            axes: [128, 128],
+            ..Default::default()
+        };
+        pad.update(SQUARE | START | UP);
+        let buttons = screen_buttons(&pad);
+        assert!(pad.command().attack && !pad.command().special);
+        assert!(buttons.contains(ScreenButton::Start) && buttons.contains(ScreenButton::Up));
+        assert!(buttons.contains(ScreenButton::CrossUp));
+        pad.update(CIRCLE);
+        pad.axes[1] = 255;
+        let buttons = screen_buttons(&pad);
+        assert!(pad.command().special && !pad.command().attack);
+        assert!(buttons.contains(ScreenButton::Cancel) && buttons.contains(ScreenButton::Down));
+        assert!(!buttons.contains(ScreenButton::CrossDown));
     }
 }

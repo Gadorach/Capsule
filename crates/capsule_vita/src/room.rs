@@ -293,6 +293,14 @@ impl Duel {
         self.clock.ticks()
     }
 
+    #[cfg(any(vita_debugger, feature = "preview"))]
+    pub fn local_input(&self, mut command: UnitCommand, buttons: ScreenButtons) -> WrittenTick {
+        let camera = &self.views.cameras[self.views.local];
+        command.view = camera.heading();
+        command.keeps_target = camera.is_turning();
+        WrittenTick::new(command, buttons.bits())
+    }
+
     /// The script has already chosen a track when it opens. Read it once
     /// during loading, without consuming an extra draw or advancing time.
     #[cfg(any(vita_debugger, feature = "preview"))]

@@ -958,6 +958,39 @@ impl Ui {
     pub fn rect(&mut self, rect: [f32; 4], colour: Colour) {
         self.batch.quad(rect, [0.5 / 1024., 0.5 / 512., 0., 0.], colour);
     }
+    pub fn gradient(&mut self, top: Colour, bottom: Colour) {
+        self.rect([0., 0., 960., 544.], top);
+        for v in self.batch.vertices.last_chunk_mut::<2>().unwrap() {
+            v.colour = bottom;
+        }
+    }
+    pub fn rounded(&mut self, [x, y, w, h]: [f32; 4], radius: f32, colour: Colour) {
+        let r = radius.min(w.min(h) * 0.5);
+        let first = self.batch.vertices.len() as u16;
+        // A convex fan using the same white atlas texel as rect. Each
+        // corner starts at the end of the previous straight edge.
+        for (cx, cy, sx, sy) in [
+            (x + w - r, y + r, 1., -1.),
+            (x + w - r, y + h - r, 1., 1.),
+            (x + r, y + h - r, -1., 1.),
+            (x + r, y + r, -1., -1.),
+        ] {
+            for (mut a, mut b) in [(0., 1.), (0.383, 0.924), (0.707, 0.707), (0.924, 0.383), (1., 0.)] {
+                if sx == sy {
+                    std::mem::swap(&mut a, &mut b);
+                }
+                let i = self.batch.vertices.len() as u16;
+                self.batch.vertices.push(Vertex {
+                    xyz: [cx + sx * r * a, cy + sy * r * b, 0.],
+                    uv: [0.5 / 1024., 0.5 / 512.],
+                    colour,
+                });
+                if i >= first + 2 {
+                    self.batch.indices.extend([first, i - 1, i]);
+                }
+            }
+        }
+    }
     pub fn line(&mut self, start: glam::Vec2, end: glam::Vec2, width: f32, colour: Colour) {
         let along = (end - start).normalize_or_zero() * (width * 0.5);
         let side = along.perp();
