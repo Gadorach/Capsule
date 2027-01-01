@@ -48,6 +48,7 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Open a choice | Cross, Start or release a touch on a gear |
 | Story map | D-pad or left stick to travel, Cross to enter, Circle to save and leave |
 | Story dialogue | Cross to reveal / advance, Start to skip to the next decision |
+| G RED lessons | Cross to reveal / advance, Start to skip the lesson |
 | Briefing | Left / Right for eligible partners, L / R for forces, Cross to fight |
 | Open Force Edit from Story once unlocked | Triangle on the map or briefing |
 | Force Edit | L / R for force, Cross to add or remove an instance, Triangle for slot order |
@@ -102,11 +103,16 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   `story-1.cvsav`. Both copies belong to the disc edition. Back up both.
   The host preview keeps progress in memory unless `CAPSULE_PREVIEW_SAVE`
   points to a directory. Captures always run without a save directory.
-- The destination screens are Vita adaptations. Story uses the original
-  dialogue glyphs and character pictures, with simplified framing, map
-  animation, briefings and rewards. Voices, story illustrations, tutorials
-  and the credits sequence are incomplete. Versus lets you choose a
-  fighter, opponent, stage and CPU level. Challenge draws squads for the
+- Story conversations use the original character pictures, voice clips,
+  notices, speaker labels and bubbles. The width of each bubble follows the
+  text in the disc language. Illustrations fit the full 4:3 image. G RED
+  teaches the first battle and the first visit to the unlocked garage. Start
+  skips a lesson; advancing it does not trigger the next jump or attack.
+  Mission Test omits the lessons.
+- The destination screens are Vita adaptations. Map animation, briefings,
+  transitions and rewards are simplified. The credits sequence is incomplete.
+  Versus lets you choose a fighter, opponent, stage and CPU level.
+  Challenge draws squads for the
   three single-player courses. Collection previews a fighter. Option
   changes audio levels and simulation workers and can replay the opening.
   Trade, multiplayer, mods, the launcher and desktop editor are unavailable.
@@ -160,7 +166,9 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   pause menu are not implemented.
 - The Vita mixes banked one-shot effects and the starting ADX track of a
   mission when available. Opening, title and result tracks use the same mixer.
-  Voices, held sounds and mid-battle music changes are incomplete.
+  Option adjusts music, effects and voice levels independently. Story clips
+  load on a worker; the battle lesson loads before the match starts. Battle
+  chatter, held sounds and mid-battle music changes are incomplete.
   A temporary worker prepares audio while the display thread uploads the
   stage and HUD. If the worker cannot start, preparation runs sequentially.
   The Ready animation begins after loading, before the first simulation tick.
@@ -312,7 +320,10 @@ Add `CAPSULE_MISSION=3` to run Mission 3 through the same sequence.
 selection and cache reuse. Add `CAPSULE_COMPARE=1` to capture intermediate
 warp and title effects in the preview.
 `CAPSULE_CAPTURE=story` renders the opening conversation, early map,
-briefing and a reordered force in a temporary in-memory campaign.
+illustrations, briefing, a reordered force and its lesson. It also plays
+Mission 1 through the simulation in a temporary in-memory campaign.
+`CAPSULE_MISSION=1 CAPSULE_CAPTURE=lesson` captures the four battle
+panels and resumes play after the last one.
 Keep these snapshots private.
 
 ### Hardware test checklist

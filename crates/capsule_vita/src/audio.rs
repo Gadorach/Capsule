@@ -12,8 +12,16 @@ use capsule_simulation::unit::UnitSound;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
+#[cfg(any(target_os = "vita", feature = "preview"))]
+mod speech;
+#[cfg(any(target_os = "vita", feature = "preview"))]
+use speech::Voices;
 
-enum Cue {
+pub(crate) enum Cue {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    Voice(capsule_audio::mixer::Speech),
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    Silence(Duration),
     Effect(Effect),
     Music(PendingSound, f32),
     #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -25,6 +33,10 @@ enum Cue {
 impl Cue {
     fn play(self, mixer: &mut SoundMixer) {
         match self {
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            Self::Voice(speech) => mixer.speak(speech),
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            Self::Silence(duration) => mixer.silence_voices(duration),
             Self::Effect(effect) => mixer.play_effect(effect),
             Self::Music(track, volume) => mixer.play_music(track, volume),
             #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -32,6 +44,7 @@ impl Cue {
             #[cfg(any(target_os = "vita", feature = "preview"))]
             Self::Fade => {
                 mixer.end_effects();
+                mixer.silence_voices(Duration::from_millis(100));
                 mixer.fade_music(capsule_audio::mixer::MusicFade {
                     share: 0.,
                     length: Duration::from_millis(533),
@@ -67,6 +80,8 @@ fn track(lib: &ContentLibrary, number: u32, share: f32, bytes: Arc<[u8]>) -> Opt
 }
 
 pub struct Audio<'a> {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    voices: Option<Voices>,
     #[cfg(any(target_os = "vita", feature = "preview"))]
     tracks: HashMap<u32, Arc<[u8]>>,
     banks: HashMap<(AssetName, AssetName), SampleBank>,
@@ -134,6 +149,8 @@ impl Prepared {
         }
         checkpoint!("Loaded {} audio banks", self.banks.len());
         Audio {
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            voices: None,
             banks: self.banks,
             sounds,
             #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -152,7 +169,7 @@ impl<'a> Audio<'a> {
         Prepared::load(lib, music).start(lib)
     }
 
-    fn send(&mut self, cue: Cue) {
+    pub(crate) fn send(&mut self, cue: Cue) {
         #[cfg(target_os = "vita")]
         if let Some(worker) = &self.worker {
             worker.queue(cue);
@@ -179,10 +196,11 @@ impl<'a> Audio<'a> {
     }
 
     #[cfg(any(target_os = "vita", feature = "preview"))]
-    pub fn levels(&mut self, music: usize, effects: usize) {
+    pub fn levels(&mut self, music: usize, effects: usize, voices: usize) {
         self.send(Cue::Levels(capsule_audio::mixer::Levels {
             music: music as f32 * 0.1,
             effects: effects as f32 * 0.1,
+            voices: voices as f32 * 0.1,
             ..Default::default()
         }));
     }

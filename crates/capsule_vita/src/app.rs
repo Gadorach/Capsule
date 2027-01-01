@@ -8,6 +8,7 @@ use capsule_simulation::{battle::BattleOutcome, input::UnitCommand};
 use std::path::Path;
 mod desk;
 mod ending;
+mod lesson;
 mod menu;
 use menu::Menu;
 
@@ -274,6 +275,17 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         };
         Ok((world, audio))
     })?;
+    let teaching = campaign;
+    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+    let teaching = if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("lesson") {
+        Some(0)
+    } else {
+        teaching
+    };
+    let tutorial = teaching
+        .map(|index| lesson::Lesson::mission(game, index))
+        .transpose()?
+        .flatten();
     // The opening never waits on disc I/O or advances the battle clock.
     checkpoint!("Starting ready animation");
     {
@@ -291,7 +303,7 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         }
     }
     let mut audio = audio.start(lib);
-    audio.levels(menu.music, menu.effects);
+    audio.levels(menu.music, menu.effects, menu.voices);
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     if matches!(std::env::var("CAPSULE_CAPTURE").as_deref(), Ok("finish" | "loss")) {
         ending::preview(&mut scene)?;
@@ -301,7 +313,7 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     let keep = crate::pipeline::run(&mut scene, &mut audio, menu.workers, |exchange, available| {
         menu.workers = menu.workers.min(available);
         checkpoint!("Simulation threads={}", menu.workers);
-        display(game, menu, pad, ui, &mut world, exchange, available)
+        display(game, menu, pad, ui, &mut world, exchange, available, tutorial)
     })?;
     if keep && scene.battle.outcome().is_some() {
         menu.won = scene.battle.outcome() == Some(BattleOutcome::Won(0));
@@ -325,6 +337,7 @@ fn display(
     world: &mut World,
     exchange: &Exchange,
     available: usize,
+    mut tutorial: Option<lesson::Lesson>,
 ) -> Result<bool> {
     checkpoint!("Entering independent display loop");
     let log = BattleLog::start();
@@ -402,6 +415,27 @@ fn display(
                 trace.sample(&scene, previous);
             }
             world.load_visible(&scene, &game.library)?;
+            if scene.outcome.is_none() && tutorial.as_ref().is_some_and(|l| scene.timing.ticks >= l.wait) {
+                let mut lesson = tutorial.take().unwrap();
+                exchange.pause(true, menu.workers > 1);
+                checkpoint!("Teaching at tick {}", scene.timing.ticks);
+                times.report(&log, &scene, micros().saturating_sub(log_start));
+                if !lesson.show(
+                    pad,
+                    ui,
+                    |_| world.draw(&scene),
+                    |clip| exchange.lesson_voice(clip),
+                )? {
+                    return Ok(false);
+                }
+                exchange.pause(false, menu.workers > 1);
+                log_start = micros();
+                sample_start = log_start;
+                frames = 0;
+                ticks = scene.timing.ticks;
+                times = FrameTimes::reset(&scene);
+                continue;
+            }
             let after_load = micros();
             #[cfg(vita_debugger)]
             trace.step(3, 0);

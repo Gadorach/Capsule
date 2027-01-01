@@ -8,7 +8,9 @@ fn main() {
     let mut include = false;
     for line in text.lines() {
         if line.starts_with('[') {
-            include = line == "[campaign]" || line.starts_with("[campaign.");
+            include = matches!(line, "[campaign]" | "[audio]")
+                || line.starts_with("[campaign.")
+                || line.starts_with("[audio.");
         }
         if include {
             campaign.push_str(line);

@@ -6,9 +6,9 @@
 *.ciso
 *.gcz
 *.cvdata
+*.cvsav
 *.vpk
-/menu.ppm
-/battle.ppm
+*.ppm
 *.dol
 *.afs
 *.pzz

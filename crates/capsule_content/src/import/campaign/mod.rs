@@ -17,12 +17,19 @@ pub(super) use campaign_importer::CampaignImporter;
 pub use campaign_tables::CampaignTables;
 pub(super) use identifiers::commander_id;
 
-use super::{ImportError, RegionProfile, borg_names::BorgNames};
+use super::{
+    ImportError, RegionProfile,
+    audio::{AudioBindings, AudioImporter},
+    borg_names::BorgNames,
+};
+use crate::asset::AssetSource;
 use crate::definition::{
+    PaletteDefinition,
+    audio::VoiceDefinition,
     campaign::{CommanderDefinition, EventDefinition},
     common::DefinitionId,
 };
-use capsule_disc::{executable::DolExecutable, image::DiscImage};
+use capsule_disc::executable::DolExecutable;
 use std::collections::BTreeMap;
 
 /// Campaign data needed alongside a pre-imported set of mission definitions.
@@ -31,6 +38,10 @@ pub struct CampaignData {
     pub events: BTreeMap<DefinitionId, EventDefinition>,
     /// Names and the successive forces of each partner.
     pub commanders: BTreeMap<DefinitionId, CommanderDefinition>,
+    /// Speaker and clip numbers referenced by dialogue steps.
+    pub voices: BTreeMap<DefinitionId, VoiceDefinition>,
+    /// Ink and outline colours of the original lettering.
+    pub palettes: BTreeMap<DefinitionId, PaletteDefinition>,
 }
 
 impl CampaignData {
@@ -39,11 +50,18 @@ impl CampaignData {
     /// # Errors
     /// Fails when the executable or a campaign table cannot be read.
     pub fn load(
-        image: &DiscImage,
+        assets: &AssetSource,
         profile: &RegionProfile,
         bindings: &CampaignBindings,
+        audio: &AudioBindings,
     ) -> Result<Self, ImportError> {
-        let executable = DolExecutable::open(image)?;
+        let executable = DolExecutable::open(&assets.disc().image)?;
+        let sounds = AudioImporter {
+            assets,
+            executable: &executable,
+            tables: &profile.audio,
+            bindings: audio,
+        };
         let reader = CampaignImporter {
             executable: &executable,
             tables: &profile.campaign,
@@ -55,6 +73,8 @@ impl CampaignData {
         Ok(Self {
             events: reader.events()?.into_iter().collect(),
             commanders: reader.commanders()?.into_iter().collect(),
+            voices: sounds.voices()?.into_iter().collect(),
+            palettes: reader.palette()?.into_iter().collect(),
         })
     }
 }

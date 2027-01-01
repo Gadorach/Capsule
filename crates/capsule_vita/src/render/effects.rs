@@ -164,9 +164,21 @@ impl Art {
 pub(super) fn bake(
     scene: &SceneFile,
     meshes: &[Vec<usize>],
-    mut texture_for: impl FnMut(&TextureLayer) -> u32,
+    texture_for: impl FnMut(&TextureLayer) -> u32,
     index: Option<usize>,
     frame: f32,
+) -> Shape {
+    bake_at(scene, meshes, texture_for, index, [frame; 3])
+}
+
+// A screen actor can hold the pose still while selecting an independent
+// material key (look) and morph key (shape), e.g. the width of a bubble.
+pub(super) fn bake_at(
+    scene: &SceneFile,
+    meshes: &[Vec<usize>],
+    mut texture_for: impl FnMut(&TextureLayer) -> u32,
+    index: Option<usize>,
+    [frame, look, morph]: [f32; 3],
 ) -> Shape {
     let model = &scene.model;
     let mut shape = Shape::default();
@@ -195,7 +207,7 @@ pub(super) fn bake(
         joints.extend(part.skeleton.skin(&pose.joints).map(|j| inverse * j.skin));
     }
     let changed = animation
-        .map(|a| a.changed_vertices(&model.meshes, frame))
+        .map(|a| a.changed_vertices(&model.meshes, morph))
         .unwrap_or_default();
     let mut add = |i: usize| {
         let mesh = &model.meshes[i];
@@ -220,7 +232,7 @@ pub(super) fn bake(
         };
         let sampled = animation
             .and_then(|a| a.material(mesh.material))
-            .map(|a| a.sample(frame, base));
+            .map(|a| a.sample(look, base));
         let mat = sampled.as_ref().unwrap_or(base);
         if mat.blend == BlendMode::Unseen {
             return;

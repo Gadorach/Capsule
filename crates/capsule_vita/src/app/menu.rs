@@ -40,6 +40,7 @@ pub(super) struct Menu {
     pub workers: usize,
     pub music: usize,
     pub effects: usize,
+    pub voices: usize,
     pub won: bool,
     pub cleared: bool,
     selected: usize,
@@ -66,6 +67,7 @@ impl Menu {
             workers: 2,
             music: 10,
             effects: 10,
+            voices: 10,
             won: false,
             cleared: false,
             selected: 0,
@@ -109,7 +111,10 @@ impl Menu {
                 upload: None,
                 failed: false,
             };
-            self.navigate(game, pad, ui, opening, preview, prepared)
+            let (desk, prepared) = prepared;
+            let mut audio = prepared.start(&game.library);
+            audio.enable_voices(scope, &game.library);
+            self.navigate(game, pad, ui, opening, preview, (desk, audio))
         })
     }
 
@@ -120,11 +125,10 @@ impl Menu {
         ui: &mut Ui,
         opening: bool,
         mut preview: Preview,
-        (mut desk, prepared): PreparedMenu,
+        (mut desk, mut audio): (desk::Desk, Audio<'_>),
     ) -> Result<bool> {
         desk.upload();
-        let mut audio = prepared.start(&game.library);
-        audio.levels(self.music, self.effects);
+        audio.levels(self.music, self.effects, self.voices);
         if opening {
             if !desk.opening(game, ui, pad, &mut audio)? {
                 return Ok(false);
@@ -344,7 +348,7 @@ impl Menu {
                                 audio.sound(122);
                                 self.page = None;
                             }
-                            Page::Options if self.row == 3 => {
+                            Page::Options if self.row == 4 => {
                                 self.page = None;
                                 if !desk.opening(game, ui, pad, &mut audio)? {
                                     return Ok(false);
@@ -428,7 +432,8 @@ impl Menu {
     fn change(&mut self, game: &Game, page: Page, b: u32, audio: &mut Audio<'_>) {
         let rows = match page {
             Page::Replay | Page::Challenge => 2,
-            Page::Versus | Page::Options => 4,
+            Page::Versus => 4,
+            Page::Options => 5,
             _ => 1,
         };
         let vertical = i32::from(b & DOWN != 0) - i32::from(b & UP != 0);
@@ -464,11 +469,15 @@ impl Menu {
             (Page::Collection, _) => self.collection = wrap(self.collection, step, len),
             (Page::Options, 0) => self.music = wrap(self.music, step, 11),
             (Page::Options, 1) => self.effects = wrap(self.effects, step, 11),
-            (Page::Options, 2) => self.workers = 1 + wrap(self.workers - 1, step, 3),
+            (Page::Options, 2) => self.voices = wrap(self.voices, step, 11),
+            (Page::Options, 3) => self.workers = 1 + wrap(self.workers - 1, step, 3),
             _ => {}
         }
         if page == Page::Options {
-            audio.levels(self.music, self.effects);
+            audio.levels(self.music, self.effects, self.voices);
+            if self.row == 2 {
+                audio.voice(&game.library, 0, 0);
+            }
         }
     }
 
@@ -564,6 +573,7 @@ impl Menu {
                 rows.extend([
                     ("Music", self.music.to_string()),
                     ("Effects", self.effects.to_string()),
+                    ("Voices", self.voices.to_string()),
                     ("Workers", self.workers.to_string()),
                     ("Opening", "Replay".into()),
                 ]);
@@ -604,7 +614,11 @@ impl Menu {
         ui.rect([x, 53., 568., 404.], DARK);
         ui.centred(x + 284., 65., 46., title, GOLD);
         for (i, (label, value)) in rows.iter().enumerate() {
-            let y = 135. + 60. * i as f32;
+            let y = if page == Page::Options {
+                115. + 52. * i as f32
+            } else {
+                135. + 60. * i as f32
+            };
             let selected = i == self.row;
             ui.rect(
                 [x + 16., y, 536., 52.],

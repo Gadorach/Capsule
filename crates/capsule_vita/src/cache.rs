@@ -18,6 +18,7 @@ const VERSION: &str = "CAPSULE-VITA-3";
 #[derive(Deserialize)]
 struct Bindings {
     campaign: CampaignBindings,
+    audio: capsule_content::import::audio::AudioBindings,
 }
 const RECOVERY_ACTIONS: [(&str, &str); 2] = [
     (
@@ -119,11 +120,11 @@ macro_rules! battle_data {
             checkpoint!("Loading region profile and archives");
             let profile = RegionProfile::find(&paths.regions(), image.game_id())?;
             let bindings: Bindings = toml::from_str(include_str!(concat!(env!("OUT_DIR"), "/campaign.toml")))?;
-            let campaign = CampaignData::load(&image, &profile, &bindings.campaign)?;
             let archives = profile.archives(&paths.languages)
                 .map(|name| AfsArchive::open(&image, name)).collect::<Result<_, _>>()?;
             let unnamed_archives = vec![UnnamedArchive::open(&image, &profile.audio.archive)?];
             let assets = AssetSource::new(DiscAssets { image, archives, unnamed_archives });
+            let campaign = CampaignData::load(&assets, &profile, &bindings.campaign, &bindings.audio)?;
             checkpoint!("Reading battle definitions");
             let mut library = ContentLibrary {
                 assets, paths, borgs: Default::default(),
@@ -132,9 +133,9 @@ macro_rules! battle_data {
                 cameras: Default::default(), camera_shots: Default::default(), light_fades: Default::default(),
                 glows: Default::default(), portraits: Default::default(), retouches: Default::default(),
                 letterings: Default::default(), texts: Default::default(), screens: Default::default(),
-                events: campaign.events, commanders: campaign.commanders, palettes: Default::default(),
+                events: campaign.events, commanders: campaign.commanders, palettes: campaign.palettes,
                 soundtracks: Default::default(), jingles: Default::default(),
-                voices: Default::default(), films: Default::default(), presences: Default::default(),
+                voices: campaign.voices, films: Default::default(), presences: Default::default(),
                 services: Default::default(), forms: Default::default(),
             };
             for (name, source) in RECOVERY_ACTIONS {
@@ -183,6 +184,7 @@ mod tests {
         let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
         let (lib, index) = load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
         assert_eq!(lib.commanders.len(), 18);
+        assert_eq!(lib.voices.len(), 27);
         assert!(!lib.events.is_empty());
         for commander in lib.commanders.values() {
             for borg in commander.squads.iter().flatten() {

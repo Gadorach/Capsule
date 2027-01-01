@@ -354,6 +354,30 @@ pub(super) fn edit(
     audio.music(&game.library, 6, 1.);
     let desk = Desk::load(game)?;
     let mut hand = Hand::default();
+    if c.begun && c.builds_force && !c.learned_force && c.level == 0 {
+        let mut lesson = lesson::Lesson::force(game)?;
+        for _ in 0..40 {
+            pad.read();
+            if pad.pressed & QUIT != 0 {
+                return Ok(false);
+            }
+            if pad.pressed & START != 0 {
+                break;
+            }
+            ui.begin();
+            desk.draw(game, c, &hand, ui);
+            ui.finish();
+        }
+        if !lesson.show(
+            pad,
+            ui,
+            |ui| desk.draw(game, c, &hand, ui),
+            |clip| audio.send(clip),
+        )? {
+            return Ok(false);
+        }
+        c.learned_force = true;
+    }
     let mut repeat = Repeat::default();
     loop {
         pad.read();
@@ -398,5 +422,9 @@ pub(super) fn capture_page(game: &Game, ui: &mut Ui, name: &str) -> Result<()> {
     desk.draw(game, &c, &h, ui);
     screenshot(ui, &format!("{name}.ppm"))?;
     ui.finish();
+    if name == "garage" {
+        let mut lesson = lesson::Lesson::force(game)?;
+        lesson.show(&mut Pad::default(), ui, |ui| desk.draw(game, &c, &h, ui), |_| {})?;
+    }
     Ok(())
 }

@@ -147,6 +147,8 @@ impl Frame {
 
 #[derive(Default)]
 struct State {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    lesson: Option<crate::audio::Cue>,
     frame: Frame,
     ready: bool,
     stop: bool,
@@ -195,6 +197,13 @@ pub struct Exchange {
 }
 
 impl Exchange {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub fn lesson_voice(&self, clip: crate::audio::Cue) {
+        let mut state = self.state.lock().unwrap();
+        debug_assert!(state.paused);
+        state.lesson = Some(clip);
+        self.changed.notify_all();
+    }
     pub fn pause(&self, paused: bool, parallel: bool) {
         let mut state = self.state.lock().unwrap();
         state.paused = paused;
@@ -244,7 +253,14 @@ impl Exchange {
             }
             let (command, reset) = {
                 let mut s = self.state.lock().unwrap();
-                while s.paused && !s.stop {
+                loop {
+                    #[cfg(any(target_os = "vita", feature = "preview"))]
+                    if let Some(clip) = s.lesson.take() {
+                        audio.send(clip);
+                    }
+                    if !s.paused || s.stop {
+                        break;
+                    }
                     s = self.changed.wait(s).unwrap();
                 }
                 if s.stop {
@@ -437,6 +453,8 @@ mod tests {
             .context("G BLACK")?;
         let mut scene = game.start(selection, 274_238_604)?;
         let mut audio = Audio::new(&game.library, scene.music);
+        #[cfg(feature = "preview")]
+        let lesson = Audio::lesson_clip(&game.library, 14, 41).context("Mission 1 voice")?;
         run(&mut scene, &mut audio, 3, |exchange, available| {
             assert_eq!(available, 3);
             let mut frame = Frame::default();
@@ -447,6 +465,8 @@ mod tests {
             assert!(frame.timing.ticks > first + 1);
             assert_eq!(frame.units.len(), 5);
             exchange.pause(true, true);
+            #[cfg(feature = "preview")]
+            exchange.lesson_voice(lesson);
             // At most the tick already in progress can complete during pause.
             let latest = || {
                 let state = exchange.state.lock().unwrap();
@@ -459,6 +479,8 @@ mod tests {
             let paused = latest();
             std::thread::sleep(Duration::from_millis(100));
             assert!(latest() <= paused + 1);
+            #[cfg(feature = "preview")]
+            assert!(exchange.state.lock().unwrap().lesson.is_none());
             exchange.pause(false, false);
             exchange.next(UnitCommand::default(), &mut frame)?;
             let resumed = frame.timing.ticks;

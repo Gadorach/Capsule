@@ -9,6 +9,8 @@ use capsule_content::{
 };
 use capsule_model::text::{TextFile, TextToken};
 use serde::Deserialize;
+mod conversation;
+use conversation::{Line, Settings, WIDTHS};
 
 pub(super) enum Action {
     Back,
@@ -409,6 +411,22 @@ struct Camera {
     zones: Vec<Zone>,
 }
 #[derive(Deserialize)]
+struct Pictures {
+    darken: u32,
+    stay: u32,
+    wait: u32,
+    leave: u32,
+}
+impl Pictures {
+    fn opacity(&self, frame: u32, leaving: Option<u32>) -> u8 {
+        if let Some(start) = leaving {
+            ((frame - start).min(self.leave) * 255 / self.leave) as u8
+        } else {
+            (self.darken.saturating_sub(frame) * 255 / self.darken) as u8
+        }
+    }
+}
+#[derive(Deserialize)]
 struct Zone {
     focus: [f32; 3],
     pitch: f32,
@@ -416,13 +434,15 @@ struct Zone {
     distance: f32,
 }
 struct Map {
+    pictures: Pictures,
+    scene: Settings,
     by_place: Vec<Vec<usize>>,
     titles: std::cell::RefCell<Option<(usize, Pieces)>>,
     spacing: f32,
     art: Pieces,
     layout: Layout,
     messages: TextFile,
-    letters: Pieces,
+    palette: capsule_content::definition::PaletteDefinition,
 }
 
 fn flat() -> Mat4 {
@@ -447,30 +467,46 @@ impl Map {
             by_place.get_mut(place).context("Mission outside map")?.push(i);
         }
         let scene = screen::scene(&game.library, "story00_mdl.arc")?;
-        let art = Pieces::new(scene, |i| match i {
-            0..=45 | 48 | 49 | 54 | 86..=95 | 159 | 160 => 1,
-            46 => 16,
-            47 | 55 => 2,
-            50 => 17,
-            161 => 10,
-            _ => 0,
-        });
-        let mut messages: TextFile = game
+        let mut art = Pieces::sampled(
+            scene,
+            |i| match i {
+                0..=45 | 48 | 49 | 54 | 72 | 74..=83 | 86..=88 | 139 | 140 | 159 | 160 => 1,
+                73 | 84 | 85 => 3,
+                95 | 96 => WIDTHS * 2,
+                97 => 2,
+                46 => 16,
+                47 | 55 => 2,
+                50 => 17,
+                161 => 10,
+                _ => 0,
+            },
+            |i, n| match i {
+                95 | 96 => [0., (n / WIDTHS) as f32, (n % WIDTHS) as f32 * 0.5],
+                _ => [n as f32; 3],
+            },
+        );
+        art.upload();
+        let messages: TextFile = game
             .library
             .assets
             .decode(&AssetReference::whole("msg00.mdt".to_owned().try_into()?))?;
-        let letters = Pieces::new(
-            std::sync::Arc::unwrap_or_clone(std::mem::take(&mut messages.scene)),
-            |_| 1,
-        );
+        let palette = game
+            .library
+            .palettes
+            .values()
+            .next()
+            .context("Missing story palette")?
+            .clone();
         Ok(Self {
+            pictures: settings["values"]["pictures"].clone().try_into()?,
+            scene: settings["values"]["scene"].clone().try_into()?,
             by_place,
             titles: Default::default(),
             spacing: game.library.letter_width,
             art,
             layout,
             messages,
-            letters,
+            palette,
         })
     }
     fn missions(&self, game: &Game, s: &Campaign, place: usize) -> Vec<usize> {
@@ -481,6 +517,9 @@ impl Map {
             .collect()
     }
     fn draw(&self, game: &Game, s: &Campaign, tick: u32, ui: &mut Ui) {
+        self.land(game, s, tick, ui, false);
+    }
+    fn land(&self, game: &Game, s: &Campaign, tick: u32, ui: &mut Ui, talking: bool) {
         let sky = opengl::perspective(30f32.to_radians(), 4. / 3., 1., 15000.);
         self.art.draw(0, 0, at(0., 0., -10000.), sky, false);
         for start in [-1000., 8000.] {
@@ -505,11 +544,14 @@ impl Map {
                     true,
                 );
             }
-            if p.ring >= 0 {
+            if p.ring >= 0 && !talking {
                 let piece = if i == s.place { p.cursor } else { p.ring };
                 self.art
                     .draw(piece as usize, 0, origin * at(0., 10., 0.), camera, true);
             }
+        }
+        if talking {
+            return;
         }
         let waiting = s.waiting(game);
         for &i in &s.places {
@@ -717,40 +759,6 @@ impl Map {
         }
         Ok(words)
     }
-    fn text(&self, words: &[TextToken], shown: usize) {
-        let width = words
-            .split(|&t| t == TextToken::Line)
-            .map(|l| l.len())
-            .max()
-            .unwrap_or(1);
-        let lines = words.iter().filter(|&&t| t == TextToken::Line).count() + 1;
-        let advance = (850. / width.max(1) as f32 / self.spacing)
-            .min(23.)
-            .min(101. / lines as f32 / 1.35);
-        let mut x = 52.;
-        let mut y = -369.;
-        for &token in words.iter().take(shown) {
-            match token {
-                TextToken::Letter(n) => {
-                    self.letters.draw(
-                        n,
-                        0,
-                        at(x, y, 0.) * Affine3A::from_scale(Vec3::new(advance / 20., advance / 18., 1.)),
-                        flat(),
-                        false,
-                    );
-                    x += advance * self.spacing;
-                }
-                TextToken::Line => {
-                    x = 52.;
-                    y -= advance * 1.35;
-                }
-                TextToken::Space => x += advance * self.spacing,
-                TextToken::HalfSpace => x += advance * self.spacing / 2.,
-                _ => {}
-            }
-        }
-    }
     fn portrait(&self, seat: usize, figure: usize, actor: Option<&Pieces>, slide: f32) {
         let (x, y, z) = [
             (-255., -125., -975.),
@@ -767,6 +775,39 @@ impl Map {
             self.art.draw(86 + figure, 0, at(x + shift, y, z), camera, false);
         }
     }
+    fn illustration(
+        &self,
+        game: &Game,
+        id: i64,
+        pad: &mut Pad,
+        ui: &mut Ui,
+        audio: &mut Audio<'_>,
+    ) -> Result<u32> {
+        let settings = &self.pictures;
+        let picture = screen::picture(&game.library, &format!("eyecatch{id}.tpl"))?;
+        let mut leaving = None;
+        let mut frame = 0;
+        loop {
+            pad.read();
+            if pad.pressed & (QUIT | START) != 0 {
+                return Ok(pad.pressed);
+            }
+            if leaving.is_none()
+                && (frame >= settings.stay || frame > settings.wait && pad.pressed & (CROSS | CIRCLE) != 0)
+            {
+                audio.end_voices(settings.leave);
+                leaving = Some(frame);
+            }
+            ui.begin();
+            picture();
+            ui.overlay([0, 0, 0, settings.opacity(frame, leaving)]);
+            ui.finish();
+            if leaving.is_some_and(|start| frame >= start + settings.leave) {
+                return Ok(0);
+            }
+            frame += 1;
+        }
+    }
     fn dialogue(
         &self,
         game: &Game,
@@ -778,27 +819,56 @@ impl Map {
     ) -> Result<bool> {
         let mut cast: [Option<(usize, Option<Pieces>)>; 4] = Default::default();
         let mut slide = [0f32; 4];
+        let mut speakers = [0usize; 4];
+        let mut named = s.battles > 0 && !steps.iter().any(|s| s.act == "ask_name");
+        let mut tick = 0u32;
+        let mut view = steps.iter().any(|s| s.act == "show");
         let mut skip = false;
         for step in steps {
             let v = &step.values;
             let seat = number(v, "seat") as usize;
             if step.act == "ask_name" {
+                audio.end_voices(4);
                 if !enter_name(&mut s.name, pad, ui, "Your name") {
                     return Ok(false);
                 }
+                named = true;
                 continue;
             }
             if skip {
                 continue;
             }
             match step.act.as_str() {
+                "clear_place" => view = false,
+                "introduce" if seat < 4 => speakers[seat] = number(v, "figure") as usize,
+                "voice" => {
+                    let speaker = number(v, "speaker");
+                    let clip = number(v, "clip");
+                    if !audio.voice(&game.library, speaker, clip) {
+                        checkpoint!("Skipped voice {speaker}:{clip}");
+                    }
+                }
+                "picture" => {
+                    let b = self.illustration(game, number(v, "picture"), pad, ui, audio)?;
+                    if b & QUIT != 0 {
+                        return Ok(false);
+                    }
+                    skip = b & START != 0;
+                }
                 "scene_music" => audio.music(&game.library, number(v, "music") as u32, 1.),
                 "show" if seat < 4 => {
                     let figure = number(v, "figure") as usize;
+                    speakers[seat] = figure;
                     let actor = if seat == 0 {
                         None
                     } else {
-                        let key = format!("stf{figure:02x}_mdl.arz");
+                        let upgraded = s.stock.units.iter().any(|u| u.borg.as_str() == "pl0629");
+                        let picture = match (upgraded, figure) {
+                            (true, 14) => 44,
+                            (true, 17) => 45,
+                            _ => figure,
+                        };
+                        let key = format!("stf{picture:02x}_mdl.arz");
                         Some(Pieces::new(screen::scene(&game.library, &key)?, |id| {
                             usize::from(id == [0, 1, 5, 3][seat])
                         }))
@@ -811,50 +881,60 @@ impl Map {
                 "hide" if seat < 4 => cast[seat] = None,
                 "say" | "tell" | "join" => {
                     let words = self.words(number(v, "text") as usize, &s.name)?;
+                    let speaker = if step.act == "say" {
+                        Some(seat)
+                    } else {
+                        audio.sound(368);
+                        None
+                    };
+                    let name = if named && seat < 4 {
+                        self.name(game, s, seat, speakers[seat])
+                    } else {
+                        Vec::new()
+                    };
+                    let line = Line::new(self, &words, speaker, &name);
                     let mut age = 0;
+                    let mut close = None;
                     loop {
                         pad.read();
                         if pad.pressed & QUIT != 0 {
                             return Ok(false);
                         }
                         if pad.pressed & START != 0 {
+                            audio.end_voices(4);
                             skip = true;
                             break;
                         }
-                        if pad.pressed & (CROSS | CIRCLE) != 0 {
-                            if age / 2 >= words.len() {
-                                break;
+                        if close.is_none() && pad.pressed & (CROSS | CIRCLE) != 0 {
+                            if age >= line.complete {
+                                close = Some(age);
+                            } else {
+                                age = line.complete;
                             }
-                            age = words.len() * 2;
+                        }
+                        if close.is_some_and(|start| age >= start + line.exit) {
+                            break;
                         }
                         ui.begin();
-                        self.draw(game, s, age as u32, ui);
+                        self.land(game, s, tick, ui, true);
                         ui.overlay([0, 0, 15, 62]);
+                        self.backdrop(s, tick, view, cast[0].is_some());
                         for i in [3, 1, 2, 0] {
                             if let Some((n, actor)) = &cast[i] {
                                 slide[i] = (slide[i] - 1. / 16.).max(0.);
                                 self.portrait(i, *n, actor.as_ref(), slide[i]);
                             }
                         }
-                        ui.rect([25., 350., 910., 135.], DARK);
-                        ui.rect([25., 350., 910., 4.], GOLD);
-                        ui.rect([0., 497., 960., 47.], [8, 18, 40, 255]);
-                        ui.centred(
-                            480.,
-                            505.,
-                            25.,
-                            "Cross   Next             Start   Skip scene",
-                            WHITE,
-                        );
-                        ui.overlay([0; 4]);
-                        self.text(&words, age / 2);
+                        line.draw(self, age, close);
                         ui.finish();
                         age += 1;
+                        tick = tick.wrapping_add(1);
                     }
                 }
                 _ => {}
             }
         }
+        audio.end_voices(6);
         Ok(true)
     }
 }
@@ -911,6 +991,13 @@ pub(super) fn enter_name(name: &mut String, pad: &mut Pad, ui: &mut Ui, title: &
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
 pub(super) fn capture_pages(game: &Game, ui: &mut Ui) -> Result<()> {
     let map = Map::load(game)?;
+    for n in 0..5 {
+        let picture = screen::picture(&game.library, &format!("eyecatch{n}.tpl"))?;
+        ui.begin();
+        picture();
+        screenshot(ui, &format!("illustration-{n}.ppm"))?;
+        ui.finish();
+    }
     let mut s = Campaign::new(game, 5)?;
     let actor = Pieces::new(screen::scene(&game.library, "stf11_mdl.arz")?, |i| {
         usize::from(i == 5)
@@ -920,18 +1007,18 @@ pub(super) fn capture_pages(game: &Game, ui: &mut Ui) -> Result<()> {
         s.place = number(&game.library.missions[id].values, "place") as usize;
         s.steps(game, &game.library.missions[id].before)?;
         ui.begin();
-        map.draw(game, &s, 45, ui);
+        map.land(game, &s, 45, ui, i == 0);
         if i == 0 {
             ui.overlay([0, 0, 15, 62]);
+            map.backdrop(&s, 45, false, true);
             map.portrait(2, 17, Some(&actor), 0.);
             map.portrait(0, 0, None, 0.);
-            ui.rect([25., 350., 910., 135.], DARK);
-            ui.overlay([0; 4]);
-            map.text(&map.words(0, &s.name)?, 1000);
+            Line::new(&map, &map.words(0, &s.name)?, Some(0), &[]).draw(&map, 150, None);
         }
         screenshot(ui, &format!("story-{i}.ppm"))?;
         ui.finish();
         if i == 2 {
+            map.samples(game, &s, ui)?;
             ui.begin();
             map.draw(game, &s, 46, ui);
             map.list(game, &map.missions(game, &s, s.place), 0, ui)?;

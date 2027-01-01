@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 mod effects;
 pub(crate) use effects::Effects;
 mod hud;
+pub mod letters;
 pub mod results;
 pub mod screen;
 mod skin;

@@ -46,6 +46,8 @@ pub struct Campaign {
     pub energy: u32,
     limit: u32,
     pub builds_force: bool,
+    #[serde(default)]
+    pub learned_force: bool,
     pub place: usize,
     previous: usize,
     pub places: BTreeSet<usize>,
@@ -75,6 +77,7 @@ impl Campaign {
             energy: 300,
             limit: 300,
             builds_force: false,
+            learned_force: false,
             place: 10,
             previous: 10,
             places: BTreeSet::from([10]),

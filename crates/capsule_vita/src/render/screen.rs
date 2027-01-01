@@ -237,7 +237,14 @@ impl Pieces {
     }
     // Model and texture conversion can run in a loader. Only upload needs
     // the display thread's GL context.
-    pub fn prepare(mut scene: SceneFile, frames: impl Fn(usize) -> usize) -> Self {
+    pub fn prepare(scene: SceneFile, frames: impl Fn(usize) -> usize) -> Self {
+        Self::sampled(scene, frames, |_, n| [n as f32; 3])
+    }
+    pub fn sampled(
+        mut scene: SceneFile,
+        frames: impl Fn(usize) -> usize,
+        moments: impl Fn(usize, usize) -> [f32; 3],
+    ) -> Self {
         let mut meshes = vec![Vec::new(); scene.pieces.len()];
         let mut mirrors = meshes.clone();
         let eye = scene
@@ -328,7 +335,7 @@ impl Pieces {
             .map(|(i, p)| {
                 let looks = (0..frames(i))
                     .map(|n| {
-                        let shape = effects::bake(&scene, &meshes, &mut upload, Some(i), n as f32);
+                        let shape = effects::bake_at(&scene, &meshes, &mut upload, Some(i), moments(i, n));
                         shape
                             .surfaces
                             .into_iter()
@@ -649,16 +656,21 @@ impl Figure {
 }
 
 pub fn logos(lib: &ContentLibrary) -> Result<impl Fn() + use<>> {
-    let file = scene(lib, "titles.tpl")?;
-    let image = file.model.textures.first().context("Opening logos")?;
+    picture(lib, "titles.tpl")
+}
+
+/// Fit the entire 4:3 picture including the lettering at the edges.
+pub fn picture(lib: &ContentLibrary, name: &str) -> Result<impl Fn() + use<>> {
+    let file = scene(lib, name)?;
+    let image = file.model.textures.first().context("Missing picture")?;
     let texture = Texture::new(image.width, image.height, &image.pixels);
     let mut batch = Batch {
         texture: texture.0,
         ..Default::default()
     };
-    let width = 544. * 4. / 3.;
+    let (width, height) = (544. * 4. / 3., 544.);
     batch.quad(
-        [(960. - width) * 0.5, 0., width, 544.],
+        [(960. - width) * 0.5, (544. - height) * 0.5, width, height],
         [0., 0., 1., 1.],
         [255; 4],
     );
