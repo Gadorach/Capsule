@@ -17,10 +17,15 @@ struct Rules {
 impl Game {
     pub(crate) fn demonstration(&self, seed: u64) -> Result<BattlePlan> {
         let mut rng = Rng::with_seed(seed);
+        // Preserve the Vita's 32-bit table draws when replaying handheld
+        // loader failures on a 64-bit host. This RNG is local to attract mode.
+        let pick = |rng: &mut Rng, count: usize| rng.u32(0..count as u32) as usize;
         let rules: Rules =
             toml::Value::Table(self.table("demonstration_rules")?.values.clone()).try_into()?;
         let draw = |rng: &mut Rng, table: &str, key: &str| -> Result<u32> {
-            let row = rng.choice(&self.table(table)?.rows).context("Empty demo table")?;
+            let rows = &self.table(table)?.rows;
+            ensure!(!rows.is_empty(), "Empty demo table");
+            let row = &rows[pick(rng, rows.len())];
             Ok(u32::try_from(row[key].as_integer().context("Demo number")?)?)
         };
         let number = draw(&mut rng, "demonstration_stages", "stage")?;
@@ -31,9 +36,13 @@ impl Game {
             .find(|(_, s)| s.number == Some(number))
             .context("Demo stage")?;
         let mut plan = self.plan(self.defaults());
-        plan.stage = stage.by_time.get(rng.usize(0..rules.times)).unwrap_or(id).clone();
+        plan.stage = stage
+            .by_time
+            .get(pick(&mut rng, rules.times))
+            .unwrap_or(id)
+            .clone();
         let lists = self.library.stages[&plan.stage].obstacles.len();
-        plan.obstacles = rng.usize(0..=lists).checked_sub(1);
+        plan.obstacles = pick(&mut rng, lists + 1).checked_sub(1);
         plan.teams = vec![TeamPlan::default(); 2];
         let listed = |name: &str| -> Result<BTreeSet<i64>> {
             self.table(name)?
@@ -46,14 +55,14 @@ impl Game {
         let rare = listed("demonstration_rare")?;
         let sizes = &self.table("borg_family_sizes")?.rows;
         let mut has_rare = false;
-        let mut starts = [rng.usize(0..4), rng.usize(0..4)];
+        let mut starts = [pick(&mut rng, 4), pick(&mut rng, 4)];
         for n in 0..rules.fighters {
             let side = n % 2;
             let mut squad = Vec::with_capacity(rules.borgs);
             // Draw the family first. Sampling uniformly from the roster would
             // disproportionately favour families with many variants.
             for _ in 0..1024 {
-                let family = rng.usize(0..sizes.len());
+                let family = pick(&mut rng, sizes.len());
                 let variants = sizes[family]["count"].as_integer().context("Demo family size")?;
                 if variants <= 0 {
                     continue;
@@ -161,6 +170,12 @@ mod tests {
         let progress = std::sync::atomic::AtomicUsize::new(0);
         let mut stages = BTreeSet::new();
         let mut checked = BTreeSet::new();
+        for (seed, expected) in [(170076823, "st2b"), (309870443, "st0b"), (428150976, "st4c")] {
+            let plan = game.demonstration(seed)?;
+            assert_eq!(plan.stage.as_str(), expected);
+            let scene = game.deploy_while(plan, seed, true, Some(&progress), || true)?;
+            assert!(scene.models.len() <= 4);
+        }
         for seed in std::iter::once(42).chain(0..400) {
             let plan = game.demonstration(seed)?;
             if !stages.insert(plan.stage.clone()) {

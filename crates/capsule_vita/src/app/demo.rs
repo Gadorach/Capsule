@@ -82,58 +82,79 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
     if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("demo_load") {
         pad.script = Some([0, START].into());
     }
+    let mut loading = || {
+        pad.read();
+        if pad.pressed & (QUIT | START) != 0 {
+            interrupted = Some(if pad.pressed & QUIT != 0 {
+                Mode::Quit
+            } else {
+                Mode::Title
+            });
+            cancelled.store(true, Ordering::Relaxed);
+            return false;
+        }
+        ui.begin();
+        ui.overlay([0, 0, 0, 255]);
+        draw_logo();
+        let prepared = progress.load(Ordering::Relaxed).min(total);
+        ui.rect([686., 503., 228., 4.], [55, 58, 68, 255]);
+        ui.rect([686., 503., 228. * prepared as f32 / total as f32, 4.], GOLD);
+        ui.text(685., 469., 22., "Start    Return to title", WHITE);
+        let phase = (ui.frames % 90) as f32 / 89.;
+        ui.rect([686. + 208. * phase, 503., 20., 4.], WHITE);
+        ui.finish();
+        true
+    };
     let loaded = std::thread::scope(|scope| -> Result<_> {
         let stop = &cancelled;
         let done = &progress;
         let worker = std::thread::Builder::new()
             .stack_size(4 * 1024 * 1024)
             .spawn_scoped(scope, move || {
-                let scene =
-                    game.deploy_while(plan, seed, true, Some(done), || !stop.load(Ordering::Relaxed))?;
-                ensure!(!stop.load(Ordering::Relaxed), "Demo cancelled");
-                done.store(total, Ordering::Relaxed);
-                checkpoint!("Demo: preparing sound");
-                Ok::<_, anyhow::Error>((scene, Prepared::battle(lib, music, true)))
+                game.deploy_while(plan, seed, true, Some(done), || !stop.load(Ordering::Relaxed))
             })?;
         while !worker.is_finished() {
-            pad.read();
-            if pad.pressed & (QUIT | START) != 0 {
-                interrupted = Some(if pad.pressed & QUIT != 0 {
-                    Mode::Quit
-                } else {
-                    Mode::Title
-                });
-                cancelled.store(true, Ordering::Relaxed);
+            if !loading() {
                 break;
             }
-            ui.begin();
-            ui.overlay([0, 0, 0, 255]);
-            draw_logo();
-            let prepared = progress.load(Ordering::Relaxed).min(total);
-            ui.rect([686., 503., 228., 4.], [55, 58, 68, 255]);
-            ui.rect([686., 503., 228. * prepared as f32 / total as f32, 4.], GOLD);
-            ui.text(685., 469., 22., "Start    Return to title", WHITE);
-            let phase = (ui.frames % 90) as f32 / 89.;
-            ui.rect([686. + 208. * phase, 503., 20., 4.], WHITE);
-            ui.finish();
         }
-        worker.join().map_err(|_| anyhow::anyhow!("Demo loader failed"))?
+        let mut scene = worker
+            .join()
+            .map_err(|_| anyhow::anyhow!("Demo loader failed"))??;
+        ensure!(!cancelled.load(Ordering::Relaxed), "Demo cancelled");
+        progress.store(total, Ordering::Relaxed);
+        // Upload first. Holding the stage and fighter bitmaps at the same
+        // time as both soundtracks pushed real draws under the 32 MiB guard.
+        checkpoint!("Demo: preparing graphics");
+        crate::game::check_memory().context("Before demo graphics")?;
+        let world = World::spectator(&mut scene, lib).context("Demo graphics")?;
+        checkpoint!("Demo: preparing sound after upload");
+        crate::game::check_memory().context("Before demo sound")?;
+        let audio = std::thread::Builder::new()
+            .stack_size(2 * 1024 * 1024)
+            .spawn_scoped(scope, move || Prepared::battle(lib, music, true))?;
+        while !audio.is_finished() {
+            if !loading() {
+                break;
+            }
+        }
+        let audio = audio
+            .join()
+            .map_err(|_| anyhow::anyhow!("Demo audio loader failed"))?;
+        Ok((scene, world, audio))
     });
     if let Some(mode) = interrupted {
         checkpoint!("Demo interrupted while loading");
         return Ok(mode);
     }
-    let (mut scene, audio) = loaded.context("Demo preparation")?;
-    checkpoint!("Demo: preparing graphics");
-    crate::game::check_memory()?;
-    let mut world = World::spectator(&mut scene, lib).context("Demo graphics")?;
+    let (mut scene, mut world, audio) = loaded.context("Demo preparation")?;
     let mut audio = audio.with_cue(menu.options.levels()).start(lib);
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("demo_intro") {
         pad.script = Some([0; 45].into_iter().chain([START]).collect());
     }
     let opening = {
-        crate::game::check_memory()?;
+        crate::game::check_memory().context("Before demo VS")?;
         checkpoint!("Demo: preparing VS");
         let mut intro = versus::Intro::load(game, &scene, game.defaults(), None).context("Demo VS")?;
         match intro.show(&world, pad, ui, &mut audio, true)? {
