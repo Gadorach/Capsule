@@ -617,6 +617,55 @@ impl World {
         world.hud = Some(hud::Hud::load(lib)?);
         Ok(world)
     }
+    pub fn reserve_icons(scene: &Match) -> std::collections::BTreeSet<usize> {
+        let Some(id) = scene.player().filter(|&id| scene.battle.chosen(id).is_some()) else {
+            return Default::default();
+        };
+        scene
+            .battle
+            .unit(id)
+            .map(|unit| unit.spawn())
+            .into_iter()
+            .chain(scene.battle.waiting(id))
+            .filter_map(|spawn| spawn.profile.borg.icon.as_ref().map(|pic| pic.piece))
+            .collect()
+    }
+
+    pub fn prepare_names(
+        &mut self,
+        scene: &Match,
+        lib: &ContentLibrary,
+        mission: Option<&capsule_content::definition::battle::BattlePlan>,
+        force: Option<&str>,
+    ) -> Option<letters::Letters> {
+        self.hud
+            .as_mut()?
+            .load_names(lib, &scene.battle, mission, force)
+            .unwrap_or_else(|e| {
+                checkpoint!("Battle lettering unavailable: {e:#}");
+                None
+            })
+    }
+
+    pub fn prepare_reserves(
+        &mut self,
+        scene: &Match,
+        lib: &ContentLibrary,
+        intro: Option<screen::Pieces>,
+    ) -> anyhow::Result<()> {
+        let Some(hud) = self.hud.as_mut() else {
+            return Ok(());
+        };
+        let icons = Self::reserve_icons(scene);
+        if !icons.is_empty() {
+            // Reuse the VS texture upload. Mission Test skips the VS screen.
+            hud.reserves = Some(match intro {
+                Some(upload) => upload.keep_miniatures(&icons),
+                None => screen::Pieces::miniatures(lib, &icons)?,
+            });
+        }
+        Ok(())
+    }
 
     #[cfg(any(vita_debugger, feature = "preview"))]
     pub fn bake_panel(&mut self, panel: &mut capsule_model::scene::SceneFile) -> anyhow::Result<()> {

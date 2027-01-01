@@ -453,6 +453,11 @@ impl Menu {
             return Ok(false);
         }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("reserves") {
+            super::reserve_preview(game, ui)?;
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("chrono") {
             super::chrono_preview(game, ui)?;
             return Ok(false);

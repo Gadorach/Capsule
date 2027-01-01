@@ -3,7 +3,14 @@
 //! for the wider screen. Only the display thread owns the cached geometry.
 use super::{Batch, Colour, Texture, effects, opengl, transform};
 use crate::pipeline::panel::{Panel, Weapon};
-use capsule_content::{asset::AssetReference, library::ContentLibrary};
+use capsule_content::{
+    asset::AssetReference,
+    definition::{
+        battle::{BattlePlan, WaveAct},
+        common::DefinitionId,
+    },
+    library::ContentLibrary,
+};
 use capsule_model::{
     light::LightKind,
     material::{ColourInput, ColourSource, Recolouring, TextureLayer},
@@ -50,6 +57,8 @@ struct Submission {
 }
 
 pub(super) struct Hud {
+    pub(super) reserves: Option<super::screen::Pieces>,
+    names: std::collections::BTreeMap<DefinitionId, super::letters::Letters>,
     _textures: Vec<Texture>,
     buttons: Texture,
     shapes: Vec<Vec<effects::Shape>>,
@@ -184,6 +193,65 @@ mod tests {
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn reserve_panel_and_squad() -> anyhow::Result<()> {
+        use anyhow::Context;
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = crate::game::Game::load(
+            crate::paths(disc.into(), "../../content"),
+            std::path::Path::new(&cache),
+        )?;
+        let scene = super::super::screen::scene(&game.library, "ckpt00_mdl.arc")?;
+        for part in 114..=116 {
+            assert!(
+                scene
+                    .model
+                    .meshes
+                    .iter()
+                    .any(|m| m.part == part && !m.indices.is_empty())
+            );
+        }
+        let mut choice = game.defaults();
+        let single = game.start(choice, 42)?;
+        assert!(super::super::World::reserve_icons(&single).is_empty());
+        drop(single);
+        let third = game
+            .roster
+            .iter()
+            .position(|id| id.as_str() == "pl0600")
+            .context("Third borg")?;
+        choice.reserves = [Some(choice.enemy), Some(third)];
+        let mut scene = game.start(choice, 42)?;
+        let id = scene.player().context("Player")?;
+        let icons = super::super::World::reserve_icons(&scene);
+        assert_eq!(icons.len(), 3);
+        let mut frame = super::super::Frame::default();
+        let mut history = Default::default();
+        for tick in 1..=70 {
+            frame.capture(&scene, &mut history);
+            let reserve = frame.panel.reserve.context("Missing selection")?;
+            assert!(icons.contains(&reserve.icon.unwrap()));
+            assert_eq!(reserve.arrows, tick % 70 < 50);
+        }
+        let original = frame.panel.reserve.unwrap().icon;
+        for _ in 0..150 {
+            scene.tick(Default::default())?;
+        }
+        scene.tick(capsule_simulation::input::UnitCommand {
+            next_reserve: true,
+            ..Default::default()
+        })?;
+        frame.capture(&scene, &mut history);
+        assert_eq!(scene.battle.chosen(id), Some(1));
+        assert_ne!(frame.panel.reserve.unwrap().icon, original);
+        scene.local_player = scene.battle.units().map(|(id, _)| id).nth(1);
+        frame.capture(&scene, &mut history);
+        assert!(frame.panel.reserve.is_none());
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn pause_actors_have_visible_poses_in_the_board() -> anyhow::Result<()> {
         let disc = std::env::var_os("CAPSULE_DISC").unwrap();
         let cache = std::env::var_os("CAPSULE_CACHE").unwrap();
@@ -293,6 +361,51 @@ mod tests {
 }
 
 impl Hud {
+    // Use the chosen ally and the commanders who can enter later. Bake the
+    // labels before combat; a lock change must never reopen the text archive.
+    pub(super) fn load_names(
+        &mut self,
+        lib: &ContentLibrary,
+        battle: &capsule_simulation::battle::Battle,
+        mission: Option<&BattlePlan>,
+        force: Option<&str>,
+    ) -> anyhow::Result<Option<super::letters::Letters>> {
+        let present = battle.units().filter_map(|(_, u)| u.spawn().commander.as_ref());
+        let later = mission
+            .into_iter()
+            .flat_map(|p| &p.teams)
+            .flat_map(|t| t.waves.iter().flatten())
+            .filter_map(|step| match &step.act {
+                WaveAct::Send(u) => u.commander.as_ref(),
+                _ => None,
+            });
+        let Some(palette) = lib.palettes.values().next() else {
+            return Ok(None);
+        };
+        let mut names = present
+            .chain(later)
+            .filter_map(|id| {
+                let name = lib.commanders.get(id)?.name.in_languages(["en"])?;
+                (!name.is_empty()).then_some((id, name))
+            })
+            .peekable();
+        let force = force.filter(|name| !name.is_empty());
+        if names.peek().is_none() && force.is_none() {
+            return Ok(None);
+        }
+        crate::game::check_memory()?;
+        let file: capsule_model::text::TextFile = lib
+            .assets
+            .decode(&AssetReference::whole("msg00.mdt".to_owned().try_into()?))?;
+        let write = |name: &str, ink| {
+            super::letters::Letters::new(&file, palette, &file.write(name), lib.letter_width, ink)
+        };
+        for (id, name) in names {
+            self.names.entry(id.clone()).or_insert_with(|| write(name, 0));
+        }
+        Ok(force.map(|name| write(name, 2)))
+    }
+
     pub fn load(lib: &ContentLibrary) -> anyhow::Result<Self> {
         crate::game::check_memory()?;
         let key = AssetReference::whole("ckpt00_mdl.arc".to_owned().try_into()?);
@@ -301,7 +414,7 @@ impl Hud {
     }
 
     pub fn bake(scene: &mut SceneFile) -> anyhow::Result<Self> {
-        anyhow::ensure!(scene.pieces.len() > 110, "Incomplete single-view battle panel");
+        anyhow::ensure!(scene.pieces.len() > 116, "Incomplete single-view battle panel");
         let ambient = scene
             .model
             .lights
@@ -320,7 +433,7 @@ impl Hud {
             .unwrap_or(Vec3::new(-0.48, 0.65, 0.59));
         let mut meshes = vec![Vec::new(); scene.pieces.len()];
         for (i, m) in scene.model.meshes.iter_mut().enumerate() {
-            if !matches!(m.part, 0..=5 | 14..=29 | 32..=42 | 47..=58 | 60..=87 | 90..=91 | 96..=99 | 101..=110)
+            if !matches!(m.part, 0..=5 | 14..=29 | 32..=42 | 47..=58 | 60..=87 | 90..=91 | 96..=99 | 101..=110 | 114..=116)
             {
                 continue;
             }
@@ -398,6 +511,8 @@ impl Hud {
             shapes.iter().map(Vec::len).sum::<usize>()
         );
         Ok(Self {
+            reserves: None,
+            names: Default::default(),
             _textures: textures.into_iter().map(|(_, _, t)| t).collect(),
             buttons: Texture::new(256, 64, &buttons()),
             ambient,
@@ -502,12 +617,50 @@ impl Hud {
             self.intro.saturating_add(p.ticks)
         };
         let slide = 1. - age.min(20) as f32 / 20.;
-        self.reticles(p, camera);
+        if let Some(point) = self.reticles(p, camera)
+            && let Some(name) = scene.target_commander.as_ref().and_then(|id| self.names.get(id))
+        {
+            self.submit();
+            self.used = 0;
+            // battle_reticle.rhai writes in the original 640 by 448 flat
+            // layer. Preserve its independent vertical scale on the Vita.
+            let x = 544. / 480.;
+            let y = 544. / 448.;
+            name.draw(
+                usize::MAX,
+                [480. + (point.x + 44.) * x, 272. - point.y * x - 63.4 * y],
+                0.7666667 * x,
+                16.8 * x,
+            );
+        }
         self.energy(p, slide);
         if let Some((ticks, full)) = p.timer {
             self.timer(ticks, full, p.ticks);
         }
         if p.active {
+            if let Some(reserve) = p.reserve {
+                let centre = at(59. + EDGE, 131.6);
+                self.piece(114, centre - Vec3::Z * 0.5, 0.);
+                if let Some(icon) = reserve.icon
+                    && let Some(icons) = &self.reserves
+                {
+                    self.submit();
+                    self.used = 0;
+                    let place = Affine3A::from_translation(at(59. + EDGE, 117.))
+                        * Affine3A::from_scale(Vec3::new(0.6, 0.6, 1.));
+                    icons.draw(
+                        icon,
+                        0,
+                        place,
+                        opengl::perspective(30f32.to_radians(), ASPECT, 100., 2000.),
+                        false,
+                    );
+                }
+                self.piece(115, centre + Vec3::Z * 0.5, 0.);
+                if reserve.arrows {
+                    self.piece(116, centre + Vec3::Z * 0.5, 0.);
+                }
+            }
             self.health(p, slide);
             for (i, w) in p.weapons.iter().enumerate() {
                 if w.visible {
@@ -933,8 +1086,9 @@ impl Hud {
         }
     }
 
-    fn reticles(&mut self, p: &Panel, camera: Mat4) {
+    fn reticles(&mut self, p: &Panel, camera: Mat4) -> Option<Vec3> {
         let angle = (p.ticks % 64) as f32 * 5.625;
+        let mut target = None;
         for mark in &p.marks {
             let clip = camera * mark.point.extend(1.);
             if clip.w <= 0. || clip.x.abs() > clip.w || clip.y.abs() > clip.w {
@@ -956,6 +1110,7 @@ impl Hud {
                 self.put(50, point, look, turn, Vec3::ONE, None);
             }
             if let Some(left) = mark.health {
+                target = Some(point);
                 let pos = point + Vec3::new(40., 40. / 0.9333333, 0.);
                 for (width, colour) in [(1., [255, 0, 0, 255]), (left, [0, 255, 0, 255])] {
                     self.put(
@@ -969,5 +1124,6 @@ impl Hud {
                 }
             }
         }
+        target
     }
 }

@@ -241,6 +241,35 @@ pub struct Pieces {
     lights: Vec<SceneLight>,
 }
 impl Pieces {
+    pub fn miniatures(lib: &ContentLibrary, selected: &std::collections::BTreeSet<usize>) -> Result<Self> {
+        crate::game::check_memory()?;
+        let asset = AssetReference::whole("unitall_mdl.arc".to_owned().try_into()?);
+        let file = SceneFile::archive_pieces(&lib.assets.read(&asset)?, selected)?;
+        checkpoint!(
+            "Squad miniatures: {} pictures, {} bytes",
+            selected.len(),
+            file.model.byte_count()
+        );
+        Ok(Self::new(file, |i| usize::from(selected.contains(&i))))
+    }
+
+    /// After VS, release opposing squads without dropping textures shared
+    /// with a local miniature. Piece numbers still index the original archive.
+    pub(super) fn keep_miniatures(mut self, selected: &std::collections::BTreeSet<usize>) -> Self {
+        let mut used = std::collections::BTreeSet::new();
+        for (id, part) in self.parts.iter_mut().enumerate() {
+            if selected.contains(&id) {
+                used.extend(part.looks.iter().flatten().map(|l| l.batch.texture));
+                used.extend(part.reflections.iter().map(|m| m.batch.borrow().texture));
+            } else {
+                part.looks.clear();
+                part.reflections.clear();
+            }
+        }
+        self._textures.retain(|texture| used.contains(&texture.0));
+        self
+    }
+
     /// The shell varies with its colour and the miniature faces the camera.
     pub fn prepare_crystal(lib: &ContentLibrary, id: &str, colour: usize) -> Result<Self> {
         let number = if id == "pl0204" {

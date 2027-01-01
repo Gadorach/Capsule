@@ -9,8 +9,6 @@ use crate::{
         screen::{self, ASPECT, Pieces},
     },
 };
-use capsule_content::asset::AssetReference;
-use capsule_model::text::TextFile;
 use glam::{
     Affine3A, Vec3,
     camera::rh::{proj::opengl, view},
@@ -105,7 +103,7 @@ pub(super) enum Next {
 }
 
 impl Intro {
-    pub fn load(game: &Game, scene: &Match, choice: Selection, name: Option<&str>) -> Result<Self> {
+    pub fn load(game: &Game, scene: &Match, choice: Selection, name: Option<Letters>) -> Result<Self> {
         let lib = &game.library;
         let layout: Layout = toml::Value::Table(game.table("battle_opening")?.values.clone()).try_into()?;
         let mission = choice.mission.is_some();
@@ -205,16 +203,7 @@ impl Intro {
                 );
             }
         }
-        let name = if let Some((text, pos)) = name.filter(|s| !s.is_empty()).zip(name_at) {
-            let file: TextFile = lib
-                .assets
-                .decode(&AssetReference::whole("msg00.mdt".to_owned().try_into()?))?;
-            let words = file.write(text);
-            let palette = lib.palettes.values().next().context("Name palette")?;
-            Some((Letters::new(&file, palette, &words, lib.letter_width, 2), pos))
-        } else {
-            None
-        };
+        let name = name.zip(name_at);
         let mut file = screen::scene(lib, "brif00_mdl.arc")?;
         // The border and drop shadow are behind the painted letters.
         // Keep other mesh indices stable for animation tracks.
@@ -242,15 +231,9 @@ impl Intro {
         });
         // The demo can already have 32 squad entries in memory here. Decode
         // just the miniatures shown by this lineup, retaining disc piece IDs.
-        let selected = sliders.iter().filter(|s| s.icon).map(|s| s.id).collect();
-        let asset = AssetReference::whole("unitall_mdl.arc".to_owned().try_into()?);
-        let file = capsule_model::scene::SceneFile::archive_pieces(&lib.assets.read(&asset)?, &selected)?;
-        checkpoint!(
-            "VS miniatures: {} pictures, {} bytes",
-            selected.len(),
-            file.model.byte_count()
-        );
-        let icons = Pieces::new(file, |i| usize::from(selected.contains(&i)));
+        let mut selected = World::reserve_icons(scene);
+        selected.extend(sliders.iter().filter(|s| s.icon).map(|s| s.id));
+        let icons = Pieces::miniatures(lib, &selected)?;
         sliders.sort_by(|a, b| a.base.z.total_cmp(&b.base.z));
         let round = choice.challenge.map(|(_, r)| r + 1);
         checkpoint!(
@@ -303,6 +286,9 @@ impl Intro {
             true
         });
         self.art.copies(19, &self.places, camera);
+    }
+    pub fn into_icons(self) -> Pieces {
+        self.icons
     }
     fn draw(&mut self, world: &World, tick: u32) {
         let t = tick as f32;

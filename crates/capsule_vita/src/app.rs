@@ -370,16 +370,19 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         .map(|index| lesson::Lesson::mission(game, index))
         .transpose()?
         .flatten();
+    let force = if !introduce {
+        None
+    } else if campaign.is_some() {
+        menu.story
+            .as_ref()
+            .and_then(|s| s.campaign.builds_force.then_some(s.campaign.name.as_str()))
+    } else if let Some(battle) = &menu.force_battle {
+        Some(battle.name())
+    } else {
+        menu.force().map(|(s, selected)| s.forces[selected].name.as_str())
+    };
+    let name = world.prepare_names(&scene, lib, mission, force);
     let intro = if introduce {
-        let name = if campaign.is_some() {
-            menu.story
-                .as_ref()
-                .and_then(|s| s.campaign.builds_force.then_some(s.campaign.name.as_str()))
-        } else if let Some(battle) = &menu.force_battle {
-            Some(battle.name())
-        } else {
-            menu.force().map(|(s, selected)| s.forces[selected].name.as_str())
-        };
         match versus::Intro::load(game, &scene, choice, name) {
             Ok(intro) => Some(intro),
             Err(e) => {
@@ -391,14 +394,18 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         None
     };
     let mut audio = audio.with_cue(menu.options.levels()).start(lib);
-    if let Some(mut intro) = intro {
+    let icons = if let Some(mut intro) = intro {
         if !matches!(
             intro.show(&world, pad, ui, &mut audio, false)?,
             versus::Next::Battle(_)
         ) {
             return Ok(false);
         }
-    }
+        Some(intro.into_icons())
+    } else {
+        None
+    };
+    world.prepare_reserves(&scene, lib, icons)?;
     if introduce {
         audio.fade();
         if let Some(n) = music {
@@ -707,6 +714,87 @@ fn display(
 }
 
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
+fn reserve_preview(game: &Game, ui: &mut Ui) -> Result<()> {
+    let mut choice = game.defaults();
+    let third = game
+        .roster
+        .iter()
+        .position(|id| id.as_str() == "pl0600")
+        .context("Reserve")?;
+    choice.reserves = [Some(choice.enemy), Some(third)];
+    let mut plan = game.setup(choice, 42)?;
+    plan.teams[1].commanders[0].is_player = true;
+    plan.teams[1].commanders[0].commander = Some("commander_01".parse()?);
+    let mut scene = game.deploy(plan, 42, true)?;
+    let mut world = World::new(&mut scene, &game.library)?;
+    let name = world.prepare_names(&scene, &game.library, None, Some("Squad"));
+    ensure!(name.is_some(), "Missing squad name");
+    let intro = versus::Intro::load(game, &scene, choice, name)?;
+    world.prepare_reserves(&scene, &game.library, Some(intro.into_icons()))?;
+    let mut frame = Frame::default();
+    let mut history = Default::default();
+    let id = scene.player().context("Player")?;
+    let mut exchanged = false;
+    for tick in 1..=480 {
+        scene.tick(UnitCommand {
+            next_reserve: matches!(tick, 151 | 155),
+            previous_reserve: tick == 153,
+            exchange: tick >= 157 && !exchanged,
+            ..Default::default()
+        })?;
+        frame.capture(&scene, &mut history);
+        let player = scene.battle.unit(id).context("Unit")?;
+        let arrived = player.profile().id == game.roster[third];
+        if matches!(tick, 120 | 140 | 150..=156 | 215 | 230 | 245 | 260 | 290 | 340) || arrived && !exchanged
+        {
+            checkpoint!(
+                "Exchange {tick}: {} hidden={} position={:?} eye={:?} lock={:?}",
+                player.state().body.role,
+                player.state().body.is_hidden,
+                player.target_point(),
+                frame.eye,
+                scene.battle.place_aimed_at(id)
+            );
+            let reserve = frame.panel.reserve.context("No chosen reserve")?;
+            let next = scene
+                .battle
+                .waiting(id)
+                .nth(scene.battle.chosen(id).context("No next")?)
+                .context("No waiting member")?;
+            let expected = if arrived {
+                choice.player
+            } else if matches!(tick, 151 | 152 | 155..) {
+                third
+            } else {
+                choice.enemy
+            };
+            ensure!(
+                next.profile.id == game.roster[expected],
+                "Unexpected reserve at {tick}"
+            );
+            ensure!(
+                next.profile.borg.icon.as_ref().map(|icon| icon.piece) == reserve.icon,
+                "Wrong miniature"
+            );
+            world.load_visible(&frame, &game.library)?;
+            ui.begin();
+            world.draw(&frame);
+            screenshot(ui, &format!("reserve-{tick}.ppm"))?;
+            ui.finish();
+            checkpoint!(
+                "Reserve {tick}: {} icon={:?} arrows={} exchanged={arrived}",
+                next.profile.id,
+                reserve.icon,
+                reserve.arrows
+            );
+        }
+        exchanged |= arrived;
+    }
+    ensure!(exchanged, "Borg exchange did not complete");
+    Ok(())
+}
+
+#[cfg(all(feature = "preview", not(target_os = "vita")))]
 fn chrono_preview(game: &Game, ui: &mut Ui) -> Result<()> {
     let mut choice = game.defaults();
     choice.player = game
@@ -777,8 +865,11 @@ pub struct BarragePreview {
 impl BarragePreview {
     pub fn new(game: &Game, scene: &mut crate::game::Match) -> Result<Self> {
         ensure!(unsafe { open_screen() } != 0, "Could not open display");
+        let mut world = World::new(scene, &game.library)?;
+        world.prepare_names(scene, &game.library, None, None);
+        world.prepare_reserves(scene, &game.library, None)?;
         Ok(Self {
-            world: World::new(scene, &game.library)?,
+            world,
             ui: Ui::new(),
             frame: Frame::default(),
             history: Default::default(),

@@ -81,6 +81,8 @@ pub(super) fn run(
         let music = duel.music();
         (duel, music)
     };
+    world.prepare_names(&duel.scene, &game.library, Some(&plan), None);
+    world.prepare_reserves(&duel.scene, &game.library, None)?;
     let skipped = duel.ticks();
     let frames = TICKS - skipped;
     let mut total = 0;

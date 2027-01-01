@@ -207,9 +207,7 @@ impl Panel {
             .flat_map(|f| &f.slots)
             .filter_map(|&i| stock.units[i].icon)
             .collect();
-        let icons = Pieces::new(screen::scene(&game.library, "unitall_mdl.arc")?, |i| {
-            usize::from(needed.contains(&i))
-        });
+        let icons = Pieces::miniatures(&game.library, &needed)?;
         let mut names = std::collections::BTreeMap::new();
         if stock.forces.iter().any(|f| !f.name.is_ascii()) {
             let font = collection::text_file(game, "msg00.mdt")?;

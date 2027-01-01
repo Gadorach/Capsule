@@ -59,6 +59,7 @@ pub struct Frame {
     pub sight: Option<Sight>,
     pub under_floor: bool,
     pub panel: panel::Panel,
+    pub target_commander: Option<capsule_content::definition::common::DefinitionId>,
     pub units: Vec<Fighter>,
     pub obstacles: Vec<(usize, Affine3A, Option<Affine3A>)>,
     pub shots: usize,
@@ -115,6 +116,15 @@ impl Frame {
         let marks = std::mem::take(&mut history.panel.marks);
         self.panel.clone_from(&history.panel);
         self.panel.marks = marks;
+        let commander = player
+            .and_then(|id| battle.unit(id))
+            .and_then(|unit| unit.state().target)
+            .and_then(|target| target.as_unit())
+            .and_then(|id| battle.unit(id))
+            .and_then(|unit| unit.spawn().commander.as_ref());
+        if self.target_commander.as_ref() != commander {
+            self.target_commander = commander.cloned();
+        }
         self.outcome = battle.outcome();
         self.timing = scene.timing;
         self.frozen = battle.stands_still() || battle.time_is_stopped();

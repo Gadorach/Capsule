@@ -137,6 +137,7 @@ impl Threat {
 
 #[derive(Clone, Default)]
 pub struct Panel {
+    pub reserve: Option<Reserve>,
     pub energy: [Meter; 2],
     pub health: Meter,
     pub spin: f32,
@@ -156,6 +157,12 @@ pub struct Panel {
     pub finish_ticks: u32,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reserve {
+    pub icon: Option<usize>,
+    pub arrows: bool,
+}
+
 impl Panel {
     pub(super) fn advance(&mut self, battle: &Battle, player: Option<UnitId>, view: Heading) {
         self.ticks = self.ticks.saturating_add(1);
@@ -169,12 +176,23 @@ impl Panel {
             .clock()
             .map(|clock| (clock.ticks, self.timer.map_or(clock.ticks, |(_, full)| full)));
         self.active = false;
+        self.reserve = None;
         let Some(id) = player else {
             return;
         };
         let Some(unit) = battle.unit(id) else { return };
         let state = unit.state();
         self.active = true;
+        // The chosen index is relative to the surviving bench, not the
+        // original force. The outgoing fighter can become a reserve too.
+        if let Some(chosen) = battle.chosen(id)
+            && let Some(next) = battle.waiting(id).nth(chosen)
+        {
+            self.reserve = Some(Reserve {
+                icon: next.profile.borg.icon.as_ref().map(|picture| picture.piece),
+                arrows: self.ticks % 70 < 50,
+            });
+        }
         self.health.update(state.health, state.maximum_health, 30);
         let left = self.health.left();
         if left < 1. {

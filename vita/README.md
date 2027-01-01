@@ -86,6 +86,8 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Jump / attack / special / burst | Cross / Square / Circle / Triangle |
 | Previous / next target | L / R |
 | Target ally | D-pad Up |
+| Choose the previous / next reserve | D-pad Left / Right |
+| Exchange with the selected reserve | D-pad Down |
 | Pause / resume | Start; while paused use Up / Down and Cross to resume or give up |
 | Offline room check (Capsule Debug) | Highlight Versus and hold L and R. Press Cross for 1P, Circle for 2P or Triangle to join late. Tap Circle to exit. |
 | Cycle one, two or three simulation threads | Triangle at selection |
@@ -293,8 +295,11 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   wider screen. It samples changing gauges at fixed increments and simplifies
   lighting and transitions. The pause menu uses the disc's board, gear and
   lettering over the frozen battle. Start resumes immediately; the selected
-  choice blinks for one second when confirmed with Cross. Commander names
-  and reserve portraits are not implemented.
+  choice blinks for one second when confirmed with Cross.
+  The target's commander name appears above the health bar when known.
+  The NEXT panel shows the selected reserve, with blinking arrows. It reuses
+  the VS miniatures for the player's squad, including the current fighter
+  when it returns to reserve. With nobody waiting, the panel disappears.
 - In Story and Mission Test, the player's burst or fusion brings the
   commander's portrait across the screen. A partner can answer as their
   portrait leaves. The slides use the disc's movement table, with their
@@ -547,6 +552,9 @@ saved and random forces. The menu never transmits a player's save.
 `CAPSULE_CAPTURE=force_battle` exercises cancellation, refusal of an
 over-budget choice, previewing a gold copy, stage choice and deployment
 through the VS introduction and into battle.
+`CAPSULE_CAPTURE=reserves` checks a three-borg squad, commander lettering,
+the arrow blink, changing the selection in both directions and exchanging
+the active fighter for the selected borg.
 `CAPSULE_PEER_DISC` is optional; omit it to compare the same edition.
 The late viewer currently accepts only the diagnostic duel without gifts
 or prizes. The Vita executable still needs a multiplayer lobby, transport,
