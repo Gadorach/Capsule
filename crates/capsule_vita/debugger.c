@@ -206,6 +206,26 @@ void capsule_trace_move(const uint64_t *values, const unsigned char *labels) {
     atomic_flag_clear(&move_writer);
 }
 
+// One writer, the simulation thread. Keep the snapshot from the projectile
+// phase itself: the displayed frame can already contain a different volley.
+struct volley_sample {
+    uint64_t start, tick, elapsed;
+    uint32_t count, other;
+    struct {
+        uint32_t owner, count;
+        char fighter[8], shot[24], behaviour[24];
+    } groups[8];
+};
+_Static_assert(sizeof(struct volley_sample) == 544, "volley layout");
+static volatile struct volley_sample slow_volleys[64];
+static volatile uint32_t volley_count;
+
+void capsule_trace_volley(const struct volley_sample *sample) {
+    uint32_t n = volley_count;
+    slow_volleys[n % 64] = *sample;
+    volley_count = n + 1;
+}
+
 void capsule_trace_start(void) {
     struct vp_name_dictionary_config cfg = {
         .entries=entries, .entry_capacity=32, .text=text, .text_capacity=sizeof(text)

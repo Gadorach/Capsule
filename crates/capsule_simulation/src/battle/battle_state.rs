@@ -427,6 +427,23 @@ impl Battle {
         mark: impl Fn() -> Mark + Sync,
         moved: impl Fn(Mark, UnitId, &BattleUnit) + Sync,
     ) -> Result<(), BattleError> {
+        self.advance_with_projectiles(command, |phase, _| completed(phase), decision, mark, moved)
+    }
+
+    /// Like [`Self::advance_detailed`], also exposing the current projectiles.
+    /// At [`BattlePhase::Projectiles`] this includes expired shots, before
+    /// new launches and remains are added and finished shots removed.
+    ///
+    /// # Errors
+    /// Fails when a script fails.
+    pub fn advance_with_projectiles<Mark>(
+        &mut self,
+        command: impl Fn(UnitId) -> UnitCommand,
+        mut completed: impl FnMut(BattlePhase, &[Projectile]),
+        decision: impl Fn(bool) + Sync,
+        mark: impl Fn() -> Mark + Sync,
+        moved: impl Fn(Mark, UnitId, &BattleUnit) + Sync,
+    ) -> Result<(), BattleError> {
         let is_over = self.outcome.is_some();
         let is_running = self.begin_tick()?;
         for unit in &mut self.units {
@@ -441,14 +458,14 @@ impl Battle {
         }
         self.aim();
         self.introduce_partners();
-        completed(BattlePhase::Prepare);
+        completed(BattlePhase::Prepare, &self.projectiles);
         let decisions = self.think(decision)?;
-        completed(BattlePhase::Think);
+        completed(BattlePhase::Think, &self.projectiles);
         let commands = self.commands(&decisions, command);
         let orders = self.move_units(commands, mark, moved);
-        completed(BattlePhase::Move);
+        completed(BattlePhase::Move, &self.projectiles);
         let shots = self.follow_units(orders)?;
-        completed(BattlePhase::Launch);
+        completed(BattlePhase::Launch, &self.projectiles);
         let crowd = Crowd {
             arena: &self.arena,
             immovable_weight: self.rules.definition.immovable_weight,
@@ -458,10 +475,10 @@ impl Battle {
         follow_carriers(&mut self.units);
         self.follow_fusions()?;
         self.show_units()?;
-        completed(BattlePhase::Separate);
+        completed(BattlePhase::Separate, &self.projectiles);
         let pulled = self.move_projectiles()?;
         self.separate_shots();
-        completed(BattlePhase::Projectiles);
+        completed(BattlePhase::Projectiles, &self.projectiles);
         self.keep_units(&pulled);
         for shot in shots {
             self.make_room(&shot);
@@ -470,10 +487,10 @@ impl Battle {
         self.release_remains()?;
         self.follow_effects();
         self.count_attacks();
-        completed(BattlePhase::Stage);
+        completed(BattlePhase::Stage, &self.projectiles);
         self.strike()?;
         self.explode()?;
-        completed(BattlePhase::Strikes);
+        completed(BattlePhase::Strikes, &self.projectiles);
         self.follow_bursts(self.is_played && !self.stands_still());
         self.count_defeats();
         self.count_exchanges();
@@ -486,7 +503,7 @@ impl Battle {
         if is_over {
             self.sounds.clear();
         }
-        completed(BattlePhase::Resolve);
+        completed(BattlePhase::Resolve, &self.projectiles);
         Ok(())
     }
 

@@ -401,9 +401,10 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   Actions share a table of transitions indexed by the current stance.
   Automatic endings run separately. Stock rules can reject an unavailable
   command before looking up the next action; ties still favour the action's
-  own transitions. Floating bodies and springing, turning and gliding
-  attachments also have native updates when their routines match the
-  originals. Scatter fragments keep the original random speed draw and
+  own transitions. Floating bodies, weapon selection and springing,
+  turning and gliding attachments have native updates when their routines
+  match the originals. The blade ring uses the original script during
+  reload. Scatter fragments keep the original random speed draw and
   both collision checks. Stationary and wall-piercing projectiles test
   the arena bounds directly.
   The AI still makes a decision every eligible tick. When the fighter mind
@@ -898,6 +899,13 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   process time, simulation tick, elapsed microseconds, unit index, action
   tick, fighter ID, body action, acting layer's action and role. Simultaneous
   writers may drop a sample. Pause the game before inspecting this table.
+  `slow_volleys[(volley_count - 1) % 64]` records the latest projectile
+  phase taking at least 3 ms. The 64-entry history includes phase start
+  time, tick, elapsed microseconds, total shots and the first eight groups
+  by owner, fighter, shot and behaviour. `other` counts shots outside those
+  groups. Labels are truncated to fit their fields. The snapshot precedes
+  new launches joining the list and expired shots being removed. The time
+  covers the entire phase, including separation and any preemption.
   Pause or leave the results to save `ux0:data/capsule/battle.vptrace`. Copy the file
   before starting another match. Open it with the upstream profiler GUI or
   `python3 "$VITADEBUGGER_DIR/profiler/tools/vitaprofiler_trace.py" view battle.vptrace`.

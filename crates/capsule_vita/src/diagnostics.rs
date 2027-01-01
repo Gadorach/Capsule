@@ -1,4 +1,6 @@
 //! Local diagnostics for hardware testing. No network or system plugins.
+#[cfg(any(vita_debugger, test))]
+pub(crate) mod volley;
 #[cfg(target_os = "vita")]
 unsafe extern "C" {
     fn write_checkpoint(message: *const u8, length: usize);

@@ -12,6 +12,7 @@ unsafe extern "C" {
     fn capsule_trace_jobs(values: *const u32);
     fn capsule_trace_slow(values: *const u64);
     fn capsule_trace_move(values: *const u64, labels: *const u8);
+    fn capsule_trace_volley(sample: *const crate::diagnostics::volley::Volley);
     fn capsule_trace_sample(phases: *const u64, ticks: u64, stationary: i32, steering: i32, frozen: i32);
     fn capsule_trace_save(source: i32) -> i32;
 }
@@ -43,6 +44,27 @@ pub fn movement(
         slot[..n].copy_from_slice(&text.as_bytes()[..n]);
     }
     unsafe { capsule_trace_move(values.as_ptr(), labels.as_ptr()) }
+}
+
+pub fn volley(start: u64, tick: u64, elapsed: u64, shots: &[capsule_simulation::battle::Projectile]) {
+    let mut sample = crate::diagnostics::volley::Volley::default();
+    sample.start = start;
+    sample.tick = tick;
+    sample.elapsed = elapsed;
+    for shot in shots {
+        let behaviour = shot
+            .definition()
+            .and_then(|d| d.behaviour.as_ref())
+            .map_or("", |id| id.as_str());
+        sample.add(
+            shot.owner.index() as u32,
+            shot.profile().id.as_str(),
+            shot.name.as_str(),
+            behaviour,
+        );
+    }
+    // The simulation thread owns this table. C copies the row synchronously.
+    unsafe { capsule_trace_volley(&sample) }
 }
 
 /// Lifetime of the menu and all its battles.

@@ -747,15 +747,22 @@ impl Match {
         let jobs = crate::diagnostics::Decisions::default();
         #[cfg(vita_debugger)]
         let tick = self.timing.ticks + 1;
-        self.battle.advance_detailed(
+        self.battle.advance_with_projectiles(
             commands,
-            |phase| {
+            |phase, _shots| {
                 let now = crate::diagnostics::micros();
+                let elapsed = now.saturating_sub(last);
                 #[cfg(vita_debugger)]
                 if matches!(phase, capsule_simulation::battle::BattlePhase::Think) {
                     self.decisions = jobs.summary(last, now);
                 }
-                self.timing.record(phase, now.saturating_sub(last));
+                self.timing.record(phase, elapsed);
+                #[cfg(vita_debugger)]
+                if matches!(phase, capsule_simulation::battle::BattlePhase::Projectiles) && elapsed >= 3000 {
+                    crate::remote::volley(last, tick, elapsed, _shots);
+                    last = crate::diagnostics::micros();
+                    return;
+                }
                 last = now;
             },
             |_entering| {
