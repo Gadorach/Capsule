@@ -6,6 +6,7 @@ use crate::{
     render::screen::{self, Pieces},
 };
 mod board;
+mod cursor;
 mod lists;
 mod manage;
 mod touch;
@@ -26,9 +27,13 @@ struct Hand {
     incoming: Option<usize>,
     list_order: Option<lists::SortOrder>,
     finger: Option<touch::Finger>,
+    cursor: Option<cursor::Cursor>,
 }
 impl Hand {
     fn item(&self, s: &Stock) -> Option<usize> {
+        if let Some(c) = self.cursor {
+            return c.item(s);
+        }
         if self.incoming.is_some() {
             return self.incoming;
         }
@@ -43,7 +48,7 @@ impl Hand {
         self.slot = self.slot.min(s.slots().len().saturating_sub(1));
     }
     fn free(&self) -> bool {
-        self.held.is_none() && self.incoming.is_none()
+        self.held.is_none() && self.incoming.is_none() && self.cursor.is_none_or(|c| c.source.is_none())
     }
     // Project both the slot order and the energy cutoff before committing
     // a move. Cancelling leaves the saved force untouched.
@@ -153,7 +158,7 @@ struct Desk {
     deck: Pieces,
     icons: Pieces,
     font: capsule_model::text::TextFile,
-    selected_name: std::cell::RefCell<Option<(String, crate::render::letters::Letters)>>,
+    names: std::cell::RefCell<Vec<(String, crate::render::letters::Letters)>>,
     board: board::Board,
     limit: u32,
 }
@@ -161,7 +166,7 @@ fn place(p: Vec3) -> Affine3A {
     Affine3A::from_translation(p)
 }
 impl Desk {
-    fn load(game: &Game, limit: u32) -> Result<Self> {
+    fn load(game: &Game, stock: &Stock, limit: u32) -> Result<Self> {
         let board = board::Board::load(game)?;
         let mut deck = Pieces::sampled(
             screen::scene(&game.library, "deck00_mdl.arc")?,
@@ -192,12 +197,15 @@ impl Desk {
             },
         );
         deck.upload();
-        let icons = Pieces::new(screen::scene(&game.library, "unitall_mdl.arc")?, |_| 1);
+        // Include stored copies too: they can be retrieved without leaving
+        // the editor. No other roster icons are needed by the box or wheel.
+        let needed = stock.units.iter().filter_map(|u| u.icon).collect();
+        let icons = Pieces::miniatures(&game.library, &needed)?;
         ensure!(!game.library.palettes.is_empty(), "Missing garage palette");
         Ok(Self {
             targets: Default::default(),
             font: collection::text_file(game, "msg00.mdt")?,
-            selected_name: Default::default(),
+            names: Default::default(),
             deck,
             icons,
             board,
@@ -207,7 +215,11 @@ impl Desk {
     fn draw(&self, game: &Game, c: &Campaign, h: &Hand, ui: &mut Ui) {
         let s = &c.stock;
         let slots = self.preview_slots(h, s);
-        let pose = self.board.advance(s.active, h.slot, ui.frames);
+        let pose = self
+            .board
+            .advance(s.active, h.cursor.map_or(h.slot, |c| c.wheel), ui.frames);
+        #[cfg(vita_debugger)]
+        let begin = micros();
         ui.overlay([0, 45, 87, 255]);
         let mut targets = self.targets.borrow_mut();
         targets.clear();
@@ -229,10 +241,8 @@ impl Desk {
                 );
             }
         };
-        let group = h.cell / 40;
-        // Scroll the lower rows above the Vita button strip.
-        let scroll = (h.cell % 40 / 5).saturating_sub(4) as f32 * 40.;
-        let base = Vec3::new(-65. - 200. * (group % 5) as f32, 0., -25. - scroll);
+        let scroll = h.scroll();
+        let base = Vec3::new(-65. - scroll.x, 0., -25. - scroll.y);
         self.deck.draw(0, 0, place(base), camera, true);
         self.deck.draw(
             1,
@@ -242,16 +252,23 @@ impl Desk {
             true,
         );
         self.deck.draw(2, 0, place(base), camera, true);
-        screen::clear_depth();
         let mut pointer = None;
-        for (n, &id) in s.box_ids.iter().enumerate().skip(group * 40).take(80) {
-            let x = ((group % 5 + n / 40 - group) * 5 + n % 5) as f32;
+        let carried = h.drag().and_then(|f| f.carried(s));
+        let first = (scroll.x / 200.) as usize * 40;
+        let range = if h.cursor.is_some() {
+            first.saturating_sub(40)..first + 120
+        } else {
+            first..first + 80
+        };
+        for (n, &id) in s.box_ids.iter().enumerate().take(range.end).skip(range.start) {
+            let x = (n / 40 * 5 + n % 5) as f32;
             let y = (n % 40 / 5) as f32;
             let p = base + Vec3::new(-140. + 40. * x, 0., -315. + 40. * y);
-            if screen(p)[1] < 60. || screen(p)[1] > 515. {
+            let [x, y] = screen(p);
+            if !(60. ..=515.).contains(&y) || !(-45. ..=1005.).contains(&x) {
                 continue;
             }
-            if h.cell == n && h.focus != Focus::Ring {
+            if h.highlight(touch::Hit::Box(n)) {
                 self.deck.draw(
                     124,
                     pose.tick / 10 % 10,
@@ -261,11 +278,10 @@ impl Desk {
                 );
                 pointer = Some(p);
             }
-            let [x, y] = screen(p);
             targets.push((glam::Vec2::new(x, y - 13.), touch::Hit::Box(n)));
             if let Some(n) = slots.iter().position(|&i| i == id) {
                 self.tag(n + 1, p - Vec3::Z * 5., camera, false);
-            } else if !h.finger.is_some_and(|f| f.dragging(touch::Hit::Box(n))) {
+            } else if carried != Some(id) {
                 icon(id, p, 0.4);
             }
         }
@@ -278,15 +294,21 @@ impl Desk {
             std::borrow::Cow::Owned(ids) => ids.iter().map(|&id| s.units[id].cost).sum(),
         };
         drop(targets);
+        #[cfg(vita_debugger)]
+        let grid = micros();
         let wheel = self.wheel(game, s, h, &slots, pose, camera);
+        #[cfg(vita_debugger)]
+        let ring = micros();
         screen::clear_depth();
         self.draw_hand(s, h, pose, camera, wheel.or(pointer), icon);
         let cursor = h
-            .finger
-            .map(|f| touch::on_board(camera, f.point))
+            .point()
+            .map(|p| touch::on_board(camera, p))
             .or(wheel)
             .or(pointer);
         self.panels(game, s, h, pose, cursor, cost, ui);
+        #[cfg(vita_debugger)]
+        self.board.sample([grid - begin, ring - grid, micros() - ring]);
     }
 }
 
@@ -331,9 +353,17 @@ fn open(
     limit: u32,
     crystals: bool,
 ) -> Result<bool> {
-    ui.message("Force Edit", "Loading the box and the force ring...");
+    loading_card(game, ui, 2);
     audio.music(&game.library, 6, 1.);
-    let desk = Desk::load(game, limit)?;
+    #[cfg(vita_debugger)]
+    let load = micros();
+    let desk = Desk::load(game, &c.stock, limit)?;
+    #[cfg(vita_debugger)]
+    checkpoint!(
+        "Force Edit: loaded {} copies in {} us",
+        c.stock.units.len(),
+        micros() - load
+    );
     let mut hand = Hand::default();
     if crystals && !desk.browse(game, c, &mut hand, lists::Page::Crystals, pad, ui, audio)? {
         return Ok(false);
@@ -366,8 +396,13 @@ fn open(
     let mut stick_ready = false;
     loop {
         pad.read();
-        let mut b = pad.pressed | repeat.read(pad);
-        if b == 0 {
+        let mut b = pad.pressed | repeat.digital(pad);
+        let motion = stick(pad.axes[0], pad.axes[1]);
+        if motion != glam::Vec2::ZERO || !(60..=196).contains(&pad.look[0]) || hand.cursor.is_some() {
+            hand.finger = None;
+            desk.move_cursor(&mut hand, &c.stock, motion, pad.look[0], ui.frames);
+        }
+        if b == 0 && motion == glam::Vec2::ZERO {
             match desk.touch(&mut hand, &mut c.stock) {
                 touch::Action::Button(button) => b = button,
                 touch::Action::Moved => audio.sound(122),
@@ -379,6 +414,16 @@ fn open(
         }
         if b & QUIT != 0 {
             return Ok(false);
+        }
+        if let Some(accepted) = hand.cursor_input(&mut c.stock, b) {
+            audio.sound(if !accepted {
+                125
+            } else if b & CIRCLE != 0 {
+                123
+            } else {
+                122
+            });
+            b = 0;
         }
         if b & CIRCLE != 0 && hand.free() {
             if c.stock.forces.iter().all(|f| f.slots.is_empty()) {
@@ -400,6 +445,7 @@ fn open(
         if hand.free() && (menu || spec) {
             stick_ready = false;
             if menu {
+                hand.cursor = None;
                 audio.sound(122);
                 if !desk.manage(game, c, &mut hand, pad, ui, audio)? {
                     return Ok(false);
@@ -416,6 +462,7 @@ fn open(
             continue;
         }
         if hand.free() && b & SELECT != 0 {
+            hand.cursor = None;
             audio.sound(119);
             if !desk.browse(game, c, &mut hand, lists::Page::Warehouse, pad, ui, audio)? {
                 return Ok(false);
@@ -424,6 +471,7 @@ fn open(
             stick_ready = false;
         } else if hand.free() && hand.focus == Focus::Box && b & SQUARE != 0 {
             if let Some(id) = hand.item(&c.stock) {
+                hand.cursor = None;
                 if !desk.store(game, c, &mut hand, id, pad, ui, audio) {
                     return Ok(false);
                 }
@@ -462,10 +510,11 @@ fn open(
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
 pub(super) fn capture(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result<()> {
     let mut c = Campaign::new(game, 4)?;
-    let desk = Desk::load(game, c.energy)?;
+    let desk = Desk::load(game, &c.stock, c.energy)?;
     let mut hand = Hand::default();
     c.stock.units[1].level = 2;
     c.stock.units[1].experience = 37;
+    desk.exercise_cursor(game, ui, &mut c.clone())?;
     // Exercise the same projection and press / move / release path as a
     // finger on the panel. Edits stay local to this capture.
     {
@@ -738,7 +787,7 @@ pub(super) fn capture(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
 pub(super) fn capture_page(game: &Game, ui: &mut Ui, name: &str) -> Result<()> {
     let mut c = Campaign::new(game, 1)?;
-    let desk = Desk::load(game, c.energy)?;
+    let desk = Desk::load(game, &c.stock, c.energy)?;
     let mut h = Hand::default();
     for b in [
         RIGHT, CROSS, CROSS, TRIANGLE, RIGHT, CROSS, CROSS, DOWN, DOWN, CROSS, UP, CROSS,

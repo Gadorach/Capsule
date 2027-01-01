@@ -52,13 +52,62 @@ struct Hint {
 
 pub(super) struct Board {
     steps: [Vec2; 30],
+    offsets: [Vec3; 30],
     links: [Vec2; 12],
     hints: Vec<Hint>,
     pose: Cell<Pose>,
     force_name: RefCell<Option<(String, Letters)>>,
+    #[cfg(vita_debugger)]
+    draws: Cell<DrawTimes>,
+}
+
+// Keep file I/O out of the editor's draw loop.
+#[cfg(vita_debugger)]
+#[derive(Default, Clone, Copy)]
+struct DrawTimes {
+    count: u64,
+    total: [u64; 3],
+    worst: [u64; 3],
+    over: u64,
+}
+
+#[cfg(vita_debugger)]
+impl Drop for Board {
+    fn drop(&mut self) {
+        let DrawTimes {
+            count,
+            total,
+            worst,
+            over,
+        } = self.draws.get();
+        if count != 0 {
+            checkpoint!(
+                "Force Edit: {count} draws, {over} over budget, us [grid, wheel, hand and panels] avg={:?} worst frame={worst:?}",
+                total.map(|v| v / count)
+            );
+        }
+    }
+}
+
+fn offset(step: Vec2) -> Vec3 {
+    Vec3::new(-386. + step.x - 106. * step.y.cos(), 7.5, 106. * step.y.sin())
 }
 
 impl Board {
+    #[cfg(vita_debugger)]
+    pub(super) fn sample(&self, phases: [u64; 3]) {
+        let mut times = self.draws.get();
+        times.count += 1;
+        let elapsed = phases.iter().sum::<u64>();
+        times.over += u64::from(elapsed > 16_666);
+        if elapsed > times.worst.iter().sum::<u64>() {
+            times.worst = phases;
+        }
+        for (total, part) in times.total.iter_mut().zip(phases) {
+            *total += part;
+        }
+        self.draws.set(times);
+    }
     pub(super) fn load(game: &Game) -> Result<Self> {
         let mut steps = [Vec2::ZERO; 30];
         for (i, step) in steps.iter_mut().enumerate() {
@@ -89,10 +138,13 @@ impl Board {
             .collect::<std::result::Result<Vec<_>, _>>()?;
         Ok(Self {
             steps,
+            offsets: steps.map(offset),
             links,
             hints,
             pose: Cell::default(),
             force_name: RefCell::default(),
+            #[cfg(vita_debugger)]
+            draws: Cell::default(),
         })
     }
     pub(super) fn advance(&self, force: usize, slot: usize, frame: u64) -> Pose {
@@ -318,32 +370,37 @@ impl Desk {
                 true,
             );
         }
-        let mut points = [Vec3::ZERO; 30];
+        let mut points = [None; 30];
         let mut targets = self.targets.borrow_mut();
         let mut cursor = None;
-        for (i, p) in points.iter_mut().enumerate() {
-            let sample = |index| board.steps[(30 + i - index) % 30];
-            let step = sample(pose.before).lerp(sample(pose.first), pose.step());
-            let offset = Vec3::new(-386. + step.x - 106. * step.y.cos(), 7.5, 106. * step.y.sin());
-            *p = hub.transform_point3(offset);
+        for (i, visible) in points.iter_mut().enumerate() {
+            let now = (30 + i - pose.first) % 30;
+            let offset = if pose.first == pose.before {
+                board.offsets[now]
+            } else {
+                let before = (30 + i - pose.before) % 30;
+                offset(board.steps[before].lerp(board.steps[now], pose.step()))
+            };
+            let p = hub.transform_point3(offset);
             if i == 0 || i == paid {
                 let limit = board.limit(pose, i);
                 let marker =
                     hub * place(Vec3::new(-386. + limit.x, 0.2, 0.)) * Affine3A::from_rotation_y(limit.y);
                 self.deck.draw(162, 0, marker, camera, true);
             }
-            let xy = project(camera, *p);
+            let xy = project(camera, p);
             if !(-50. ..=1010.).contains(&xy.x) || !(-50. ..=594.).contains(&xy.y) {
                 continue;
             }
-            let selected = hand.is_some_and(|h| h.focus == Focus::Ring && h.slot == i);
+            *visible = Some(p);
+            let selected = hand.is_some_and(|h| h.highlight(Hit::Ring(i)));
             self.deck
-                .draw(7, if selected { 10 } else { 0 }, place(*p), camera, true);
+                .draw(7, if selected { 10 } else { 0 }, place(p), camera, true);
             if selected {
                 self.deck.draw(
                     125,
                     pose.tick / 8 % 10,
-                    place(*p + Vec3::new(0., 0.3, -10.)),
+                    place(p + Vec3::new(0., 0.3, -10.)),
                     camera,
                     false,
                 );
@@ -353,15 +410,12 @@ impl Desk {
                 targets.push((xy - Vec2::Y * 10., Hit::Ring(i)));
             }
         }
-        for (i, &p) in points.iter().enumerate().rev() {
-            let xy = project(camera, p);
-            if !(-50. ..=1010.).contains(&xy.x) || !(-50. ..=594.).contains(&xy.y) {
-                continue;
-            }
+        let carried = hand.and_then(|h| h.drag()).and_then(|f| f.carried(stock));
+        for (i, point) in points.into_iter().enumerate().rev() {
+            let Some(p) = point else { continue };
             if let Some(&id) = slots.get(i)
-                && !hand.is_some_and(|h| {
-                    !h.free() && h.slot == i || h.finger.and_then(|f| f.carried(stock)) == Some(id)
-                })
+                && carried != Some(id)
+                && !hand.is_some_and(|h| h.cursor.is_none() && !h.free() && h.slot == i)
                 && let Some(icon) = stock.units[id].icon
             {
                 self.icons.draw(
@@ -386,9 +440,9 @@ impl Desk {
         target: Option<Vec3>,
         icon: impl Fn(usize, Vec3, f32),
     ) {
-        let drag = h.finger.and_then(|f| f.carried(stock));
+        let drag = h.drag().and_then(|f| f.carried(stock));
         let held = drag.or_else(|| (!h.free()).then(|| h.item(stock)).flatten());
-        let point = h.finger.map(|f| touch::on_board(camera, f.point)).or(target);
+        let point = h.point().map(|p| touch::on_board(camera, p)).or(target);
         let Some(p) = point.filter(|p| p.is_finite()) else {
             return;
         };
@@ -472,14 +526,13 @@ impl Desk {
         cost: u32,
         ui: &mut Ui,
     ) {
-        screen::clear_depth();
         let front = opengl::perspective(30f32.to_radians(), ASPECT, 1., 1200.);
         if let Some((old, _)) = pose.outgoing() {
             let old_cost = s.forces[old].slots.iter().map(|&id| s.units[id].cost).sum();
             self.energy(front, old_cost, 200. - pose.energy_shift());
         }
         self.energy(front, cost, pose.energy_shift());
-        let item = h.finger.and_then(|f| f.carried(s)).or_else(|| {
+        let item = h.drag().and_then(|f| f.carried(s)).or_else(|| {
             h.item(s)
                 .filter(|id| h.focus == Focus::Ring || !s.slots().contains(id))
         });
@@ -501,14 +554,23 @@ impl Desk {
                 self.deck
                     .draw(137 + i, 0, place(base + Vec3::new(66.5, 16.7, 0.7)), front, false);
             }
-            let mut label = self.selected_name.borrow_mut();
-            if label.as_ref().is_none_or(|(old, _)| old != name) {
-                *label = Some((name.clone(), collection::letters(game, &self.font, name, 34)));
+            // Moving back over a row should not allocate, colour and
+            // upload its name textures again. Keep the last two rows.
+            let mut names = self.names.borrow_mut();
+            if names.last().is_none_or(|(old, _)| old != name) {
+                if let Some(i) = names.iter().position(|(old, _)| old == name) {
+                    names[i..].rotate_left(1);
+                } else {
+                    if names.len() == 10 {
+                        names.remove(0);
+                    }
+                    names.push((name.clone(), collection::letters(game, &self.font, name, 34)));
+                }
             }
             let top = project(front, base + Vec3::new(-30., 16.8, 0.7)) - Vec2::Y * 13.;
             let fit = (11. / name.chars().count().max(1) as f32).min(1.);
-            label
-                .as_ref()
+            names
+                .last()
                 .unwrap()
                 .1
                 .draw(usize::MAX, top.into(), 1.06 * fit, 20.8 * fit);

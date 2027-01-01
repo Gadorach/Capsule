@@ -7,7 +7,7 @@ use capsule_content::{asset::AssetReference, definition::campaign::StoryStep};
 use capsule_model::text::{TextFile, TextToken};
 use serde::Deserialize;
 mod briefing;
-mod choice;
+pub(super) mod choice;
 mod conversation;
 mod map;
 mod players;
@@ -188,7 +188,7 @@ impl Session {
                 first = true;
             }
         }
-        ui.message("Story", "Loading the town and characters...");
+        loading_card(game, ui, 4);
         let mut map = Map::load(game)?;
         let s = &mut self.campaign;
         // Count presented Story frames and simulation ticks separately, so
@@ -410,7 +410,7 @@ impl Session {
                                             audio.music(&game.library, s.music, 1.);
                                             continue;
                                         }
-                                        choice::Next::Fight => (),
+                                        choice::Next::Fight(_) => (),
                                     }
                                 }
                                 save(&mut self.store, s, ui)?;

@@ -234,7 +234,11 @@ pub(in crate::app::menu) fn show(
 ) -> Result<bool> {
     for reward in items {
         audio.end_voices(4);
-        ui.message("Battle rewards", "Preparing the reveal...");
+        // The reward animation opens on black. Hold that frame between
+        // awards instead of flashing the development loading message.
+        ui.begin();
+        ui.overlay([0, 0, 0, 255]);
+        ui.finish();
         let mut scene = match Scene::load(game, reward) {
             Ok(scene) => scene,
             Err(e) => {

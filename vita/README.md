@@ -60,11 +60,13 @@ diagnostic build. Multi-fighter performance needs further testing.
 | G RED lessons | Cross to reveal / advance, Start to skip the lesson |
 | Briefing | L / R to change force, Cross to accept, Circle to go back |
 | Choose a partner when offered | Left / Right to preview their squad, Cross to accept, Circle to return to the briefing |
-| Choose a force after unlocking Force Edit | Left / Right or L / R to browse, Triangle to edit, Cross to fight, Circle to go back |
+| Choose a force | Left / Right or L / R to browse, Triangle to edit, Cross to open the battle confirmation, Circle to go back |
+| Confirm battle | Left / Right for Yes or No, Cross to accept, Circle to return to the force selector |
 | Collection | Up / Down to browse, Left / Right or L / R to page, Square to sort, Cross to inspect, tap Select to use as leader |
 | Borg details | Left / Right for pages, right stick to rotate, Cross to pose, Square to reset, Circle to return |
 | Open Force Edit from Story once unlocked | Triangle on the map or briefing |
-| Force Edit | L / R for force, Cross to pick up a copy, Up / Down to move around the wheel, Cross to place or Circle to cancel. Triangle switches box / order. |
+| Force Edit | Move the hand freely with the left stick. Cross picks up or drops a copy. Carry it from the box to the wheel or back. Circle cancels a pickup. |
+| Force Edit wheel | Right stick Left / Right scrolls slots under the hand. L / R changes force. D-pad selects individual positions. Triangle switches box / order. |
 | Front touch in Force Edit | Drag from box to wheel, between wheel positions or back to the box. Drop onto an occupied slot to replace it. Tap a copy then a slot to insert. |
 | Force menu | Flick the right stick down with an empty hand to browse, rename, copy, disband, store or discard |
 | Inspect the selected borg or Data Crystal in Force Edit | Flick the right stick up with an empty hand |
@@ -79,9 +81,9 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Select row / change value | D-pad or left stick Up, Down / Left, Right |
 | Toggle single borg / saved forces in Versus, Challenge and Mission Test | Tap Select, then Left / Right on the first row (2000 GF limit) |
 | Force Battle | Open Versus and press Square. Choose a saved force or Random for each side. L / R previews individual members. |
-| Force Battle rules | Up / Down selects a row. Left / Right changes the value. Hold to change GF faster. Cross or Start begins, Circle returns to quick Versus. |
+| Force Battle rules | Up / Down selects a row. Left / Right changes the value. Hold to change GF faster. Cross or Start opens the force selector. Circle returns to quick Versus. |
 | Move ten entries | L / R |
-| Start battle | Cross or Start |
+| Versus, Challenge and Mission Test | Cross opens player files if necessary, then the force selector. Start while set to a single borg keeps the quick-start shortcut. |
 | Skip the VS introduction | Start or a face button |
 | Advance a reward reveal | Start to jump to the reveal, Start again to reach the final pose, Cross to continue |
 | Skip the last-blow camera / clear the win or loss banner / leave statistics | Cross or Start |
@@ -179,8 +181,12 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   starts on No. G RED and NEO G RED cannot be discarded.
   Keep at least one nonempty force to leave the garage.
   The pre-battle chooser skips empty forces and shows reserves beyond the
-  mission's GF limit as shadows. Triangle opens the garage with the same
-  limit. Circle cancels browsing; changes made in the garage are saved.
+  GF limit as shadows. Triangle opens the garage with the same limit.
+  Leaving the garage rebuilds the chooser around the edited force.
+  Circle cancels browsing; changes made in the garage are saved. Outside
+  Story, selecting a different force leaves Story's active number alone.
+  The stage loads only after confirmation. The test command
+  `CAPSULE_CAPTURE=select_force` exercises these transitions in memory.
   A garage sheet shows the selected copy's colour, level, HP and experience.
   A crystal sheet counts different parts of that colour and copies of the
   selected part.
@@ -225,7 +231,9 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   or rarity keeps the selection on the same borg.
 - The destination screens are Vita adaptations. Some transitions, lighting,
   map colour animations and effects are simplified. The Options staff roll
-  uses the title room and disc artwork.
+  uses the title room and disc artwork. Story, Force Edit, Trade and battle
+  loads use regional `eyecatch` pictures from the disc. The Vita chooses
+  the picture by destination, mission or round, without consuming game RNG.
 - Quick Versus lets you choose a fighter, opponent, stage and CPU level.
   Square inside Versus opens Force Battle. It uses the nonempty lineups
   from Force Edit for both sides. You can also draw either side at random

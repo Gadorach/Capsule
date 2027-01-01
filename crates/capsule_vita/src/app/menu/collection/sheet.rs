@@ -449,7 +449,7 @@ pub(in super::super) fn inspect(
 ) -> Result<bool> {
     let unit = &stock.units[index];
     // Keep the actual instance separate from the collection's normal-colour
-    // preview cache. Decode on a worker and upload a few meshes at a time.
+    // preview cache. Decode on a worker with its own stack.
     std::thread::scope(|scope| -> Result<bool> {
         let worker = std::thread::Builder::new()
             .stack_size(4 * 1024 * 1024)
@@ -457,17 +457,12 @@ pub(in super::super) fn inspect(
                 crate::game::check_memory()?;
                 FigureData::reward(game, unit.borg.as_str(), &unit.colour)
             })?;
-        while !worker.is_finished() {
-            ui.message("Borg data", "Loading fighter...");
-        }
-        let mut upload = worker
+        // Keep the last full garage frame visible during the handoff.
+        let mut figure = worker
             .join()
             .map_err(|_| anyhow::anyhow!("Fighter loader stopped"))??
-            .upload();
-        while !upload.step() {
-            ui.message("Borg data", "Preparing fighter...");
-        }
-        let mut figure = upload.finish();
+            .upload()
+            .finish();
         let mut sheet = for_unit(game, stock, index, &figure, font)?;
         let mut released = false;
         loop {

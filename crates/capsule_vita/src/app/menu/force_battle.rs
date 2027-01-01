@@ -264,6 +264,37 @@ mod tests {
 }
 
 impl Battle {
+    pub(super) fn refresh(
+        &mut self,
+        game: &Game,
+        campaign: &crate::campaign::Campaign,
+        next: Next,
+    ) -> Result<()> {
+        let old = &self.setup;
+        let mut fresh = Setup::new(game, campaign.versus_file(game)?)?;
+        for side in 0..2 {
+            let selected = match (side, next) {
+                (0, Next::Fight(selected)) => selected,
+                _ => old.force(side).map(|f| f.number - 1),
+            };
+            fresh.selected[side] = selected.and_then(|n| fresh.forces.iter().position(|f| f.number == n + 1));
+            self.members[side] = fresh
+                .force(side)
+                .map_or(0, |f| self.members[side].min(f.units.len() - 1));
+        }
+        fresh.stage = old.stage.and_then(|index| {
+            fresh
+                .stages
+                .iter()
+                .position(|s| s.number == old.stages[index].number)
+        });
+        fresh.skill = old.skill;
+        fresh.time = old.time;
+        fresh.energy = old.energy;
+        self.setup = fresh;
+        Ok(())
+    }
+
     pub(super) fn ready(&self) -> bool {
         self.setup.ready(0) && self.setup.ready(1)
     }
@@ -461,7 +492,7 @@ impl Battle {
             480.,
             495.,
             26.,
-            "D-pad   Choose      L / R   Members      Cross   Battle      Circle   Back",
+            "D-pad   Choose      L / R   Members      Cross   Choose force      Circle   Back",
             WHITE,
         );
         Ok(())

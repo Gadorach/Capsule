@@ -16,7 +16,7 @@ pub(super) enum Hit {
 #[derive(Clone, Copy)]
 pub(super) struct Finger {
     from: Hit,
-    start: Vec2,
+    start: Option<Vec2>,
     pub(super) point: Vec2,
 }
 pub(super) enum Action {
@@ -28,7 +28,17 @@ pub(super) enum Action {
 
 impl Finger {
     pub(super) fn dragging(self, hit: Hit) -> bool {
-        self.from == hit && self.point.distance_squared(self.start) > 14. * 14.
+        self.from == hit
+            && self
+                .start
+                .is_none_or(|start| self.point.distance_squared(start) > 14. * 14.)
+    }
+    pub(super) fn stick(from: Hit, point: Vec2) -> Self {
+        Self {
+            from,
+            point,
+            start: None,
+        }
     }
     pub(super) fn carried(self, stock: &Stock) -> Option<usize> {
         if !self.dragging(self.from) {
@@ -54,7 +64,7 @@ pub(super) fn on_board(camera: Mat4, point: Vec2) -> Vec3 {
 impl Desk {
     pub(super) fn preview_slots<'a>(&self, h: &Hand, stock: &'a Stock) -> std::borrow::Cow<'a, [usize]> {
         use std::borrow::Cow;
-        let Some(f) = h.finger.filter(|_| h.free()) else {
+        let Some(f) = h.drag().filter(|_| h.held.is_none() && h.incoming.is_none()) else {
             return h.projection(stock);
         };
         let Some(id) = f.carried(stock) else {
@@ -76,7 +86,7 @@ impl Desk {
         Cow::Owned(slots)
     }
 
-    fn hit(&self, point: Vec2) -> Option<Hit> {
+    pub(super) fn hit(&self, point: Vec2) -> Option<Hit> {
         if point.y < 84. {
             return match point.x as i32 {
                 46..=135 => Some(Hit::Button(L)),
@@ -118,12 +128,16 @@ impl Desk {
     }
     pub(super) fn point(&self, h: &mut Hand, s: &mut Stock, point: Option<Vec2>) -> Action {
         if let Some(point) = point {
+            if h.cursor.is_some_and(|c| c.source.is_some()) {
+                return Action::None;
+            }
+            h.cursor = None;
             if let Some(f) = &mut h.finger {
                 f.point = point;
             } else if let Some(from) = self.hit(point) {
                 h.finger = Some(Finger {
                     from,
-                    start: point,
+                    start: Some(point),
                     point,
                 });
             }
@@ -146,7 +160,7 @@ impl Desk {
             return Action::None;
         }
         if f.from == Hit::Board && f.dragging(Hit::Board) && h.free() {
-            let delta = f.point - f.start;
+            let delta = f.point - f.start.unwrap_or(f.point);
             let step = if delta.x.abs() > delta.y.abs() {
                 if delta.x < 0. { 40 } else { -40 }
             } else if delta.y < 0. {
@@ -170,7 +184,7 @@ impl Desk {
 }
 
 impl Hand {
-    fn release(&mut self, s: &mut Stock, from: Hit, to: Hit) -> bool {
+    pub(super) fn release(&mut self, s: &mut Stock, from: Hit, to: Hit) -> bool {
         if !self.free() {
             return match to {
                 Hit::Ring(n) => {

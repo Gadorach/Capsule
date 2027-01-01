@@ -1,18 +1,25 @@
-//! Story's force choice, between the mission board and the VS screen.
+//! Force choice, between the battle setup and the VS screen.
 //! Browsing is read-only until the player accepts or opens the garage.
 use super::*;
 use crate::campaign::Stock;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(super) enum Next {
+pub(in crate::app::menu) enum Next {
     Back,
-    Fight,
+    Fight(Option<usize>),
     Quit,
+}
+
+#[derive(Clone, Copy)]
+pub(in crate::app::menu) enum Alternative {
+    Single(usize),
+    Random,
 }
 
 struct Selection {
     forces: Vec<usize>,
     cursor: usize,
+    alternative: bool,
 }
 impl Selection {
     fn new(stock: &Stock) -> Self {
@@ -23,18 +30,50 @@ impl Selection {
             .filter_map(|(i, f)| (!f.slots.is_empty()).then_some(i))
             .collect();
         let cursor = forces.iter().position(|&n| n == stock.active).unwrap_or(0);
-        Self { forces, cursor }
+        Self {
+            forces,
+            cursor,
+            alternative: false,
+        }
+    }
+    fn count(&self) -> usize {
+        self.forces.len() + usize::from(self.alternative)
     }
     fn current(&self) -> Option<usize> {
         self.forces.get(self.cursor).copied()
     }
     fn move_by(&mut self, b: u32) -> bool {
         let step = i32::from(b & (RIGHT | R) != 0) - i32::from(b & (LEFT | L) != 0);
-        if self.forces.len() < 2 || step == 0 {
+        if self.count() < 2 || step == 0 {
             return false;
         }
-        self.cursor = wrap(self.cursor, step, self.forces.len());
+        self.cursor = wrap(self.cursor, step, self.count());
         true
+    }
+}
+
+impl Session {
+    pub(in crate::app::menu) fn choose_for_match(
+        &mut self,
+        game: &Game,
+        pad: &mut Pad,
+        ui: &mut Ui,
+        audio: &mut Audio<'_>,
+        initial: Option<usize>,
+        alternative: Alternative,
+        limit: u32,
+    ) -> Result<Next> {
+        select(
+            game,
+            pad,
+            ui,
+            audio,
+            &mut self.campaign,
+            &mut self.store,
+            limit,
+            initial,
+            Some(alternative),
+        )
     }
 }
 
@@ -47,9 +86,30 @@ pub(super) fn choose(
     store: &mut Store,
     limit: u32,
 ) -> Result<Next> {
+    let active = s.stock.active;
+    select(game, pad, ui, audio, s, store, limit, Some(active), None)
+}
+
+fn select(
+    game: &Game,
+    pad: &mut Pad,
+    ui: &mut Ui,
+    audio: &mut Audio<'_>,
+    s: &mut Campaign,
+    store: &mut Store,
+    limit: u32,
+    mut initial: Option<usize>,
+    alternative: Option<Alternative>,
+) -> Result<Next> {
     loop {
         let mut selection = Selection::new(&s.stock);
-        let panel = Panel::load(game, &s.stock)?;
+        selection.alternative = alternative.is_some();
+        if selection.alternative {
+            selection.cursor = initial
+                .and_then(|i| selection.forces.iter().position(|&n| n == i))
+                .unwrap_or(selection.forces.len());
+        }
+        let panel = Panel::load(game, &s.stock, alternative)?;
         audio.music(&game.library, 24, 1.);
         let mut repeat = Repeat::default();
         let mut frame = 0u32;
@@ -66,7 +126,7 @@ pub(super) fn choose(
                     audio.fade();
                 }
                 if frame - start >= 92 {
-                    return Ok(Next::Fight);
+                    return Ok(Next::Fight(selection.current()));
                 }
             } else if frame > 64 {
                 if selection.move_by(b) {
@@ -77,18 +137,27 @@ pub(super) fn choose(
                     return Ok(Next::Back);
                 }
                 if b & TRIANGLE != 0 {
-                    if let Some(i) = selection.current() {
-                        s.stock.active = i;
-                    }
                     audio.sound(122);
                     break;
                 }
                 if b & (CROSS | START) != 0 {
-                    if let Some(i) = selection
+                    let valid = selection
                         .current()
-                        .filter(|&n| !s.stock.paid_at(n, limit).is_empty())
-                    {
-                        s.stock.active = i;
+                        .map_or(selection.alternative, |n| !s.stock.paid_at(n, limit).is_empty());
+                    if valid {
+                        match panel.confirm(pad, ui, audio, &s.stock, &selection, limit, &mut frame) {
+                            None => return Ok(Next::Quit),
+                            Some(false) => {
+                                repeat = Repeat::default();
+                                continue;
+                            }
+                            Some(true) => (),
+                        }
+                        if alternative.is_none()
+                            && let Some(i) = selection.current()
+                        {
+                            s.stock.active = i;
+                        }
                         chosen = Some(frame);
                         audio.sound(122);
                     } else {
@@ -104,7 +173,14 @@ pub(super) fn choose(
         }
         // The garage has its own copy of the miniature scene.
         drop(panel);
-        if !garage::edit_with_limit(game, pad, ui, audio, s, limit)? {
+        let active = s.stock.active;
+        s.stock.active = selection.current().unwrap_or(active);
+        let edited = garage::edit_with_limit(game, pad, ui, audio, s, limit);
+        initial = Some(s.stock.active);
+        if alternative.is_some() {
+            s.stock.active = active;
+        }
+        if !edited? {
             return Ok(Next::Quit);
         }
         store.write(game, s)?;
@@ -175,6 +251,95 @@ struct Panel {
     icons: Pieces,
     names: std::collections::BTreeMap<usize, crate::render::letters::Letters>,
     layout: Layout,
+    alternative: Option<(String, Option<usize>, u32)>,
+    question: Question,
+}
+
+#[derive(Deserialize)]
+struct QuestionPart {
+    piece: usize,
+    place: [f32; 3],
+}
+struct Question {
+    parts: [QuestionPart; 6],
+    art: Pieces,
+}
+impl Question {
+    fn load(game: &Game) -> Result<Self> {
+        let rows = &game.table("menu_question")?.rows;
+        let parts: [QuestionPart; 6] = rows
+            .iter()
+            .cloned()
+            .map(|r| r.try_into())
+            .collect::<Result<Vec<_>, _>>()?
+            .try_into()
+            .ok()
+            .context("Question layout")?;
+        // The fourth part asks about leaving a menu. Keep the original
+        // animated plate, cursor and regional Yes/No artwork around our prompt.
+        let ids = parts
+            .iter()
+            .enumerate()
+            .filter_map(|(i, p)| (i != 3).then_some(p.piece))
+            .collect();
+        let asset = AssetReference::whole("vsel00_mdl.arc".to_owned().try_into()?);
+        let scene =
+            capsule_model::scene::SceneFile::archive_pieces(&game.library.assets.read(&asset)?, &ids)?;
+        let mut art = Pieces::sampled(
+            scene,
+            |i| {
+                if i == parts[0].piece {
+                    43
+                } else if i == parts[4].piece || i == parts[5].piece {
+                    3
+                } else {
+                    usize::from(ids.contains(&i))
+                }
+            },
+            |i, frame| {
+                if i == parts[0].piece {
+                    [frame as f32, 0., 0.]
+                } else {
+                    [0., frame as f32, 0.]
+                }
+            },
+        );
+        art.upload();
+        Ok(Self { parts, art })
+    }
+    fn draw(&self, ui: &mut Ui, age: u32, yes: bool) {
+        ui.overlay([0, 0, 0, 110]);
+        let scale = (age.saturating_sub(7) as f32 * 0.15).min(1.);
+        for i in [0, 2, 1, 4, 5] {
+            let p = &self.parts[i];
+            if i != 0 && scale == 0. {
+                continue;
+            }
+            let [mut x, y, z] = p.place;
+            if !yes && matches!(i, 1 | 2) {
+                x += 55.8114;
+            }
+            let frame = if i == 0 {
+                age.min(42) as usize
+            } else if i >= 4 && (i == 4) != yes {
+                2
+            } else {
+                0
+            };
+            let angle = if i == 1 {
+                -1.40625 * age.saturating_sub(14) as f32
+            } else {
+                0.
+            };
+            let place = at(x, y, z - 260.)
+                * Affine3A::from_rotation_z(angle.to_radians())
+                * size(1., if i == 0 { 1. } else { scale });
+            self.art.draw(p.piece, frame, place, camera(), false);
+        }
+        if age >= 12 {
+            ui.centred(480., 231., 29., "Start battle?", WHITE);
+        }
+    }
 }
 fn camera() -> Mat4 {
     opengl::perspective(41f32.to_radians(), ASPECT, 1., 3000.)
@@ -183,7 +348,50 @@ fn size(x: f32, y: f32) -> Affine3A {
     Affine3A::from_scale(Vec3::new(x, y, 1.))
 }
 impl Panel {
-    fn load(game: &Game, stock: &Stock) -> Result<Self> {
+    fn confirm(
+        &self,
+        pad: &mut Pad,
+        ui: &mut Ui,
+        audio: &mut Audio<'_>,
+        stock: &Stock,
+        selection: &Selection,
+        limit: u32,
+        frame: &mut u32,
+    ) -> Option<bool> {
+        let mut yes = true;
+        audio.sound(122);
+        for age in 1u32.. {
+            *frame = frame.saturating_add(1);
+            ui.begin();
+            self.draw(ui, stock, selection, limit, *frame, None);
+            self.question.draw(ui, age, yes);
+            #[cfg(all(feature = "preview", not(target_os = "vita")))]
+            if age == 16 && preview_capture() {
+                let _ = screenshot(ui, "force-confirm.ppm");
+            }
+            ui.finish();
+            pad.read();
+            if pad.pressed & QUIT != 0 {
+                return None;
+            }
+            if pad.pressed & CIRCLE != 0 {
+                audio.sound(123);
+                return Some(false);
+            }
+            if pad.pressed & (LEFT | RIGHT | UP | DOWN) != 0 {
+                yes = !yes;
+                audio.sound(119);
+            }
+            if age >= 10 && pad.pressed & (CROSS | START) != 0 {
+                if !yes {
+                    audio.sound(123);
+                }
+                return Some(yes);
+            }
+        }
+        None
+    }
+    fn load(game: &Game, stock: &Stock, alternative: Option<Alternative>) -> Result<Self> {
         let mut art = Pieces::sampled(
             screen::scene(&game.library, "vsel01_mdl.arc")?,
             |i| match i {
@@ -201,12 +409,32 @@ impl Panel {
             },
         );
         art.upload();
-        let needed: std::collections::BTreeSet<_> = stock
+        let mut needed: std::collections::BTreeSet<_> = stock
             .forces
             .iter()
             .flat_map(|f| &f.slots)
             .filter_map(|&i| stock.units[i].icon)
             .collect();
+        let alternative = match alternative {
+            Some(Alternative::Single(i)) => {
+                let id = &game.roster[i];
+                let data = game.index.borg(id)?;
+                let icon = data.icon.map(|v| v.piece);
+                needed.extend(icon);
+                let name = &game.index.entries[id].name;
+                Some((
+                    if name.is_ascii() {
+                        name.clone()
+                    } else {
+                        format!("Borg {:03}", i + 1)
+                    },
+                    icon,
+                    data.energy_cost.get("normal").copied().unwrap_or_default(),
+                ))
+            }
+            Some(Alternative::Random) => Some(("Random force".to_owned(), None, 0)),
+            None => None,
+        };
         let icons = Pieces::miniatures(&game.library, &needed)?;
         let mut names = std::collections::BTreeMap::new();
         if stock.forces.iter().any(|f| !f.name.is_ascii()) {
@@ -225,10 +453,13 @@ impl Panel {
             icons,
             names,
             layout: Layout::load()?,
+            alternative,
+            question: Question::load(game)?,
         })
     }
-    fn disk(&self, stock: &Stock, slots: &[usize], paid: usize) {
-        let (id, angle) = match slots.len() {
+    fn disk(&self, slots: impl DoubleEndedIterator<Item = Option<usize>> + ExactSizeIterator, paid: usize) {
+        let count = slots.len();
+        let (id, angle) = match count {
             0 => (145, 0.),
             1..=15 => (107, 29.99817f32),
             16..=23 => (108, 39.99573),
@@ -240,8 +471,8 @@ impl Panel {
         // The fasteners on the underside must be hidden by the plate.
         self.art.draw(id, 0, base, camera(), true);
         // Back row first. Stands follow the slope but the pictures stand upright.
-        for (i, &unit) in slots.iter().enumerate().rev() {
-            let Spot { x, z, size: k, shade } = self.layout.spot(slots.len(), i);
+        for (i, icon) in slots.enumerate().rev() {
+            let Spot { x, z, size: k, shade } = self.layout.spot(count, i);
             let colour = if i < paid {
                 [shade, shade, shade, 1.]
             } else {
@@ -253,7 +484,7 @@ impl Panel {
             } else {
                 self.art.paint(110, 0, stand, camera(), false, colour);
             }
-            if let Some(icon) = stock.units[unit].icon {
+            if let Some(icon) = icon {
                 let (sin, cos) = lean.sin_cos();
                 let up = k * cos * cos + sin * sin;
                 let back = (k - 1.) * cos * sin;
@@ -268,16 +499,18 @@ impl Panel {
     fn signs(&self, ui: &mut Ui, number: usize, name: &str, cost: u32) {
         let label = at(-71.0409, -126., -480.);
         self.art.draw(9, 0, label, camera(), false);
-        self.art
-            .draw(38, 0, label * at(14.1467, 28.903, 1.), camera(), false);
-        for (index, n) in number.to_string().bytes().enumerate() {
-            self.art.draw(
-                39,
-                (n - b'0') as usize,
-                label * at([37.3914, 51.2744][index], 28.903, 1.),
-                camera(),
-                false,
-            );
+        if number != 0 {
+            self.art
+                .draw(38, 0, label * at(14.1467, 28.903, 1.), camera(), false);
+            for (index, n) in number.to_string().bytes().enumerate() {
+                self.art.draw(
+                    39,
+                    (n - b'0') as usize,
+                    label * at([37.3914, 51.2744][index], 28.903, 1.),
+                    camera(),
+                    false,
+                );
+            }
         }
         if let Some(label) = self.names.get(&number) {
             let fit = (10. / name.chars().count().max(1) as f32).min(1.);
@@ -331,15 +564,27 @@ impl Panel {
         });
         let paid = active.map_or(0, |i| stock.paid_at(i, limit).len());
         let cost = slots.iter().map(|&i| stock.units[i].cost).sum();
-        self.disk(stock, slots, paid);
-        self.signs(ui, number, name, cost);
-        if selection.forces.len() > 1
+        let extra = self.alternative.as_ref().filter(|_| active.is_none());
+        if let Some((name, icon, price)) = extra {
+            self.disk(icon.iter().copied().map(Some), 1);
+            self.signs(ui, 0, name, *price);
+        } else {
+            self.disk(slots.iter().map(|&i| stock.units[i].icon), paid);
+            self.signs(ui, number, name, cost);
+        }
+        if selection.count() > 1
             && frame >= 65
             && chosen.map_or((frame - 65) / 32 % 2 == 0, |t| (frame - t) / 2 % 2 == 0)
         {
             self.art.draw(6, 0, at(0., -13.5934, -330.), camera(), false);
         }
-        let status = if active.is_none() {
+        let status = if let Some((_, icon, _)) = extra {
+            if icon.is_some() {
+                "Single borg".into()
+            } else {
+                "Random".into()
+            }
+        } else if active.is_none() {
             "Create a force".into()
         } else if paid == 0 {
             "Over budget".into()
@@ -353,14 +598,18 @@ impl Panel {
             440.,
             26.,
             &status,
-            if paid == 0 { [255, 120, 64, 255] } else { GOLD },
+            if paid == 0 && extra.is_none() {
+                [255, 120, 64, 255]
+            } else {
+                GOLD
+            },
         );
         ui.rect([0., 497., 960., 47.], DARK);
         ui.centred(
             480.,
             505.,
             25.,
-            "Left / Right   Force      Triangle   Force Edit      Cross   Fight      Circle   Back",
+            "Left / Right   Force      Triangle   Force Edit      Cross   Confirm      Circle   Back",
             WHITE,
         );
         let dark = chosen.map_or(60u32.saturating_sub(frame), |at| {
@@ -381,7 +630,7 @@ pub(super) fn capture(game: &Game, ui: &mut Ui) -> Result<()> {
     }
     stock.forces[0].slots = (0..30).collect();
     stock.forces[19].slots = vec![1];
-    let panel = Panel::load(game, &stock)?;
+    let panel = Panel::load(game, &stock, None)?;
     ui.begin();
     panel.draw(ui, &stock, &Selection::new(&stock), 7000, 90, None);
     screenshot(ui, "force-choice-full.ppm")?;
@@ -397,6 +646,46 @@ pub(super) fn capture(game: &Game, ui: &mut Ui) -> Result<()> {
         ui.finish();
     }
     Ok(())
+}
+
+#[cfg(all(feature = "preview", not(target_os = "vita")))]
+pub(in crate::app::menu) fn exercise_match(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result<()> {
+    ensure!(crate::campaign::save_root().is_none(), "Use an in-memory player");
+    let mut s = Session::open(game)?;
+    s.campaign.stock.forces[19].slots = vec![1];
+    let mut pad = Pad::default();
+    // From the selected single borg go left to Force 20, edit its
+    // roster, decline once, then confirm the updated force.
+    pad.script = Some(
+        [
+            START, 0, LEFT, 0, TRIANGLE, 0, RIGHT, 0, RIGHT, 0, CROSS, 0, CROSS, 0, CIRCLE, 0, START, 0,
+            CROSS,
+        ]
+        .into_iter()
+        .chain([0; 14])
+        .chain([RIGHT, 0, CROSS, 0, CROSS])
+        .chain([0; 18])
+        .chain([CROSS])
+        .chain([0; 92])
+        .collect(),
+    );
+    let result = s.choose_for_match(game, &mut pad, ui, audio, None, Alternative::Single(0), 2000)?;
+    ensure!(
+        result == Next::Fight(Some(19))
+            && s.campaign.stock.active == 0
+            && s.campaign.stock.forces[19].slots == [1, 2]
+            && pad.script.as_ref().unwrap().is_empty(),
+        "Match selector handoff: {result:?}"
+    );
+    pad.script = Some([START, 0, CROSS, 0, CIRCLE, 0, CIRCLE].into());
+    ensure!(
+        s.choose_for_match(game, &mut pad, ui, audio, None, Alternative::Random, 2000)? == Next::Back,
+        "Confirmation cancellation"
+    );
+    checkpoint!(
+        "Match selector: edited Force 20, declined and accepted, kept Story force and cancelled random"
+    );
+    exercise(game, ui, audio)
 }
 
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
@@ -422,11 +711,13 @@ pub(super) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Resul
             START, 0, CROSS,
         ]
         .into_iter()
+        .chain([0; 16])
+        .chain([CROSS])
         .chain([0; 93])
         .collect(),
     );
     ensure!(
-        choose(game, &mut pad, ui, audio, &mut s, &mut store, limit)? == Next::Fight
+        choose(game, &mut pad, ui, audio, &mut s, &mut store, limit)? == Next::Fight(Some(19))
             && s.stock.active == 19
             && s.stock.slots() == [1, 0, 2]
             && s.stock.paid(limit) == [1],

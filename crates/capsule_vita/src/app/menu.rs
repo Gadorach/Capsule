@@ -17,6 +17,7 @@ mod online;
 mod options;
 mod story;
 mod trade;
+use story::choice::{Alternative, Next};
 
 fn preview_capture() -> bool {
     #[cfg(target_os = "vita")]
@@ -169,6 +170,11 @@ impl Menu {
         let mut repeat = Repeat::default();
         let mut age = 0u32;
         let mut idle = 0u32;
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("select_force") {
+            story::choice::exercise_match(game, ui, &mut audio)?;
+            return Ok(false);
+        }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         let online_test = std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("online");
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
@@ -818,13 +824,65 @@ impl Menu {
                         #[cfg(all(feature = "preview", not(target_os = "vita")))]
                         if force_test {
                             battle.check_choices(&self.story.as_ref().unwrap().campaign, pad)?;
+                            pad.script = Some(
+                                [0, START, 0, CROSS]
+                                    .into_iter()
+                                    .chain([0; 18])
+                                    .chain([CROSS])
+                                    .chain([0; 92])
+                                    .collect(),
+                            );
+                        }
+                        let selected = battle.setup.force(0).map(|force| force.number - 1);
+                        let limit = battle.setup.energy[0];
+                        preview.release();
+                        let session = self.story.as_mut().context("Missing Versus player")?;
+                        let next = session.choose_for_match(
+                            game,
+                            pad,
+                            ui,
+                            &mut audio,
+                            selected,
+                            Alternative::Random,
+                            limit,
+                        );
+                        let next = match next {
+                            Ok(next) => next,
+                            Err(error) => {
+                                if preview_capture() {
+                                    return Err(error);
+                                }
+                                report(&error, pad, ui);
+                                Next::Back
+                            }
+                        };
+                        // Force Edit can change either force or remove one of
+                        // them. Preserve file numbers, not compacted indices.
+                        battle.refresh(game, &session.campaign, next)?;
+                        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+                        if force_test {
+                            ensure!(next == Next::Fight(selected), "Force Battle confirmation failed");
+                            battle.check_choices(&session.campaign, pad)?;
                             pad.script = None;
+                        }
+                        repeat = Repeat::default();
+                        match next {
+                            Next::Quit => return Ok(false),
+                            Next::Back => {
+                                audio.music(&game.library, 21, 1.);
+                                continue;
+                            }
+                            Next::Fight(_) if !battle.ready() => {
+                                audio.music(&game.library, 21, 1.);
+                                audio.sound(125);
+                                continue;
+                            }
+                            Next::Fight(_) => (),
                         }
                         self.choice.mission = None;
                         self.choice.challenge = None;
                         audio.fade();
                         audio.sound(124);
-                        Self::leave_for_battle(&mut desk, camera, ui)?;
                         return Ok(true);
                     }
                     ui.begin();
@@ -878,22 +936,59 @@ impl Menu {
                     if buttons & (CROSS | START) != 0 {
                         match page {
                             Page::Replay | Page::Versus | Page::Challenge => {
-                                if self.quick_force.is_some()
-                                    && self.force().is_none_or(|(s, n)| s.paid_at(n, 2000).is_empty())
-                                {
-                                    audio.sound(125);
-                                    continue;
-                                }
                                 if page == Page::Replay && game.missions.is_empty() {
                                     audio.sound(125);
                                     continue;
+                                }
+                                // Start remains the no-file shortcut for a
+                                // single borg. Cross opens the force disk.
+                                let pick = !preview_capture()
+                                    && (buttons & CROSS != 0 || self.quick_force.is_some());
+                                if pick {
+                                    preview.release();
+                                    if self.story.is_none() {
+                                        match self.select_player(game, pad, ui, &mut audio) {
+                                            Some(true) => (),
+                                            Some(false) => continue,
+                                            None => return Ok(false),
+                                        }
+                                    }
+                                    let session = self.story.as_mut().context("Missing battle player")?;
+                                    let next = session.choose_for_match(
+                                        game,
+                                        pad,
+                                        ui,
+                                        &mut audio,
+                                        self.quick_force,
+                                        Alternative::Single(self.choice.player),
+                                        2000,
+                                    );
+                                    repeat = Repeat::default();
+                                    match next {
+                                        Err(error) => {
+                                            if preview_capture() {
+                                                return Err(error);
+                                            }
+                                            report(&error, pad, ui);
+                                            audio.music(&game.library, 29, 1.);
+                                            continue;
+                                        }
+                                        Ok(Next::Quit) => return Ok(false),
+                                        Ok(Next::Back) => {
+                                            audio.music(&game.library, 29, 1.);
+                                            continue;
+                                        }
+                                        Ok(Next::Fight(index)) => self.quick_force = index,
+                                    }
                                 }
                                 self.choice.mission = (page == Page::Replay).then_some(self.mission);
                                 self.choice.challenge = (page == Page::Challenge).then_some((self.course, 0));
                                 self.cleared = false;
                                 audio.fade();
                                 audio.sound(124);
-                                Self::leave_for_battle(&mut desk, camera, ui)?;
+                                if !pick {
+                                    Self::leave_for_battle(&mut desk, camera, ui)?;
+                                }
                                 return Ok(true);
                             }
                             Page::Quit => return Ok(false),
@@ -1101,7 +1196,7 @@ impl Menu {
         }
         let mut rows = Vec::new();
         let mut extra = String::new();
-        let mut action = "Start battle";
+        let mut action = "Choose force";
         let mut model = Some(c.player);
         let stage_name = |id: &capsule_content::definition::common::DefinitionId| {
             let stage = &game.library.stages[id];
@@ -1133,7 +1228,6 @@ impl Menu {
                 } else {
                     "Win each round to advance".into()
                 };
-                action = "Start course";
             }
             Page::Versus => {
                 extra = "Square   Force Battle".into();
@@ -1290,11 +1384,16 @@ impl Menu {
             ui.centred(480., 496., 26., &hint, WHITE);
             return Ok(());
         }
+        let shortcut = if self.quick_force.is_none() {
+            "       Start   Quick battle"
+        } else {
+            ""
+        };
         ui.centred(
             480.,
             493.,
-            30.,
-            &format!("D-pad   Choose          Cross   {action}          Circle   Back"),
+            26.,
+            &format!("D-pad   Choose       Cross   {action}{shortcut}       Circle   Back"),
             WHITE,
         );
         Ok(())
@@ -1347,7 +1446,12 @@ impl Repeat {
         } else {
             0
         };
-        let now = pad.held | stick;
+        self.buttons(pad.held | stick)
+    }
+    fn digital(&mut self, pad: &Pad) -> u32 {
+        self.buttons(pad.held)
+    }
+    fn buttons(&mut self, now: u32) -> u32 {
         let pressed = now & !self.last;
         if now != self.last {
             self.ticks = 0;
@@ -1405,6 +1509,11 @@ struct Preview {
     failed: bool,
 }
 impl Preview {
+    fn release(&mut self) {
+        self.hide();
+        self.cache.clear();
+        self.stage_panel = None;
+    }
     fn hide(&mut self) {
         self.index = None;
         self.upload = None;

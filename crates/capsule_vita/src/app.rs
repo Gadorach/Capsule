@@ -264,6 +264,28 @@ mod tests {
     }
 }
 
+// Use the regional interstitials already present in the disc archives.
+// Release each texture immediately after presenting it, before deployment.
+fn loading_card(game: &Game, ui: &mut Ui, index: usize) {
+    ui.begin();
+    ui.overlay([0, 0, 0, 255]);
+    let name = format!("eyecatch{}.tpl", index % 5);
+    match crate::render::screen::picture(&game.library, &name) {
+        Ok(draw) => {
+            draw();
+            #[cfg(all(feature = "preview", not(target_os = "vita")))]
+            if std::env::var_os("CAPSULE_CAPTURE").is_some() {
+                let _ = screenshot(ui, &format!("loading-{}.ppm", index % 5));
+            }
+            ui.finish();
+        }
+        Err(e) => {
+            checkpoint!("Loading picture {name} unavailable: {e:#}");
+            ui.finish();
+        }
+    }
+}
+
 fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool> {
     let choice = menu.choice;
     if let Some(battle) = &menu.force_battle {
@@ -287,7 +309,14 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             choice.skill
         );
     }
-    ui.message("Preparing battle", "Loading the stage, models and animations...");
+    loading_card(
+        game,
+        ui,
+        choice
+            .mission
+            .or(choice.challenge.map(|(_, r)| r))
+            .unwrap_or(choice.stage),
+    );
     #[cfg(target_os = "vita")]
     crate::diagnostics::request_clocks();
     let campaign = menu.story.as_mut().and_then(|s| s.take_battle());
