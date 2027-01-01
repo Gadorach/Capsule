@@ -146,7 +146,9 @@ in `ux0:data/capsule/debug.log`. A launch moves the last run to `previous.log`.
 `error.txt` and `panic.txt` are written on failures and may be from older runs.
 Select during a fight toggles the FPS, simulation tick rate, CPU clock and approximate
 remaining newlib heap display. Every three seconds during play a `Perf` line
-is logged automatically, even when the overlay is hidden. The first window
+with `cpu_mhz` is queued for a background writer, even when the overlay is
+hidden. If the card stalls and eight messages are pending, the game skips
+additional log messages. Startup and crash logs still write immediately. The first window
 includes asset uploads and shader setup. `wait`, `assets`, `draw` and
 `present` are average microseconds per displayed frame. `wait` measures time
 waiting for a fresh snapshot, including normal pacing. `draw` includes CPU
@@ -163,8 +165,9 @@ The opening practice mission intentionally restricts attacks and includes waits.
 At startup, battle loading and Start-button resume the app requests up to
 444 MHz CPU and 222 MHz bus through the Vita power API, with a 333 MHz CPU
 fallback if needed. The log records the resulting clocks and return codes.
-Firmware or external profiles can limit these requests. No persistent settings
-are changed.
+Firmware or external profiles can limit these requests. If `cpu_mhz` stays
+at 111, check for an active battery-saving profile in any installed clock
+plugins before comparing worker counts. The app changes no persistent settings.
 
 To compare scheduling on the same stage, play with two fighters for at least
 ten seconds, press Start, toggle Triangle, and resume with Start. Keep both

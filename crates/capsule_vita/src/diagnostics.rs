@@ -33,23 +33,111 @@ pub fn heap_mb() -> u32 {
     unsafe { heap_remaining() / (1024 * 1024) }
 }
 
+fn line(message: std::fmt::Arguments<'_>) -> String {
+    #[cfg(target_os = "vita")]
+    return format!("[{} ms, {} MiB free] {message}\n", micros() / 1000, heap_mb());
+    #[cfg(not(target_os = "vita"))]
+    format!("{message}\n")
+}
+
 #[cfg(target_os = "vita")]
-pub fn log(message: std::fmt::Arguments<'_>) {
-    let line = format!(
-        "[{} ms, {} MiB free] {message}\n",
-        unsafe { clock_us() } / 1000,
-        heap_mb()
-    );
+fn write_line(line: &str) {
     // The platform writes the entire slice synchronously.
     unsafe { write_checkpoint(line.as_ptr(), line.len()) }
 }
 
 #[cfg(not(target_os = "vita"))]
-pub fn log(message: std::fmt::Arguments<'_>) {
+fn write_line(line: &str) {
     if std::env::var_os("CAPSULE_TRACE").is_some() {
-        eprintln!("{message}");
+        eprint!("{line}");
     }
 }
+
+pub fn log(message: std::fmt::Arguments<'_>) {
+    write_line(&line(message));
+}
+
+// Keep crash and loading checkpoints synchronous. While playing, a pair of
+// writes to the Vita card can otherwise cost more than two display refreshes.
+#[cfg(any(target_os = "vita", feature = "preview", test))]
+mod battle_log {
+    use std::{sync::mpsc, thread};
+
+    pub struct BattleLog {
+        sender: Option<mpsc::SyncSender<String>>,
+        worker: Option<thread::JoinHandle<()>>,
+    }
+
+    impl BattleLog {
+        pub fn start() -> Self {
+            Self::with_writer(super::write_line)
+        }
+
+        fn with_writer(write: impl Fn(&str) + Send + 'static) -> Self {
+            let (sender, receiver) = mpsc::sync_channel::<String>(8);
+            let worker = thread::Builder::new()
+                .stack_size(256 * 1024)
+                .spawn(move || {
+                    for line in receiver {
+                        write(&line);
+                    }
+                })
+                .ok();
+            Self {
+                sender: Some(sender),
+                worker,
+            }
+        }
+
+        pub fn record(&self, message: std::fmt::Arguments<'_>) {
+            // Timestamp the sample on the producer. Drop excess diagnostics
+            // if the card stalls; fall back to direct writes if spawning failed.
+            let line = super::line(message);
+            if self.worker.is_some() {
+                let _ = self.sender.as_ref().unwrap().try_send(line);
+            } else {
+                super::write_line(&line);
+            }
+        }
+    }
+
+    impl Drop for BattleLog {
+        fn drop(&mut self) {
+            self.sender.take();
+            if let Some(worker) = self.worker.take() {
+                let _ = worker.join();
+            }
+        }
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn slow_card_cannot_block_display_and_shutdown_drains_pending_lines() {
+        use std::sync::{Arc, Mutex};
+        let (start, wait) = mpsc::channel();
+        let lines = Arc::new(Mutex::new(Vec::new()));
+        let output = lines.clone();
+        let log = BattleLog::with_writer(move |line| {
+            if output.lock().unwrap().is_empty() {
+                wait.recv_timeout(std::time::Duration::from_secs(3)).unwrap();
+            }
+            output.lock().unwrap().push(line.trim().to_string());
+        });
+        for n in 0..100 {
+            log.record(format_args!("{n}"));
+        }
+        start.send(()).unwrap();
+        drop(log);
+        let lines = lines.lock().unwrap();
+        assert!((8..=9).contains(&lines.len()));
+        for (n, line) in lines.iter().enumerate() {
+            assert_eq!(*line, n.to_string());
+        }
+    }
+}
+
+#[cfg(any(target_os = "vita", feature = "preview", test))]
+pub use battle_log::BattleLog;
 
 macro_rules! checkpoint {
     ($($arg:tt)*) => { crate::diagnostics::log(format_args!($($arg)*)) };

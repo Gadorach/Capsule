@@ -1,4 +1,4 @@
-use crate::diagnostics::micros;
+use crate::diagnostics::{BattleLog, micros};
 use crate::game::{Game, Selection, stick};
 use crate::pipeline::{Exchange, Frame};
 use crate::render::{BLUE, DARK, GOLD, Ui, WHITE, World};
@@ -83,7 +83,7 @@ impl FrameTimes {
             ..Default::default()
         }
     }
-    fn report(&self, scene: &Frame, elapsed: u64) {
+    fn report(&self, log: &BattleLog, scene: &Frame, elapsed: u64) {
         if self.frames == 0 || elapsed == 0 {
             return;
         }
@@ -91,9 +91,11 @@ impl FrameTimes {
         let active = scene.units.len();
         let sim = scene.timing.since(self.previous);
         #[cfg(target_os = "vita")]
-        checkpoint!("Battle CPU={} MHz", crate::diagnostics::clock_mhz());
-        checkpoint!(
-            "Perf active={active} shots={} fps={} tps={} skipped_frames={} us/frame: wait={} assets={} draw={} present={} worst={} | {} work_us/tick={} stationary_ai={} steering_ai={} frozen={}",
+        let clock = format!(" cpu_mhz={}", crate::diagnostics::clock_mhz());
+        #[cfg(not(target_os = "vita"))]
+        let clock = "";
+        log.record(format_args!(
+            "Perf active={active} shots={} fps={} tps={} skipped_frames={} us/frame: wait={} assets={} draw={} present={} worst={} | {} work_us/tick={} stationary_ai={} steering_ai={} frozen={}{clock}",
             scene.shots.len(),
             n * 1_000_000 / elapsed,
             sim.ticks * 1_000_000 / elapsed,
@@ -108,7 +110,7 @@ impl FrameTimes {
             scene.idle_ai,
             scene.steering_ai,
             u8::from(scene.frozen)
-        );
+        ));
     }
 }
 
@@ -286,6 +288,7 @@ fn display(
     available: bool,
 ) -> Result<bool> {
     checkpoint!("Entering independent display loop");
+    let log = BattleLog::start();
     let mut scene = Frame::default();
     let mut log_start = micros();
     let mut times = FrameTimes::default();
@@ -306,6 +309,7 @@ fn display(
             return Ok(false);
         }
         if pad.pressed & START != 0 {
+            let changed = micros();
             paused = !paused;
             #[cfg(target_os = "vita")]
             if !paused {
@@ -320,7 +324,7 @@ fn display(
             frames = 0;
             ticks = scene.timing.ticks;
             sample_start = micros();
-            times.report(&scene, sample_start.saturating_sub(log_start));
+            times.report(&log, &scene, changed.saturating_sub(log_start));
             times = FrameTimes::reset(&scene);
             log_start = sample_start;
         }
@@ -356,7 +360,7 @@ fn display(
         } else {
             if pad.pressed & SELECT != 0 {
                 overlay = !overlay;
-                checkpoint!("Performance overlay: {overlay}");
+                log.record(format_args!("Performance overlay: {overlay}"));
             }
             #[cfg(vita_debugger)]
             trace.step(1, scene.units.len());
@@ -419,7 +423,7 @@ fn display(
             times.present += done - after_draw;
             times.slowest = times.slowest.max(done - now);
             if done - log_start >= 3_000_000 || scene.outcome.is_some() {
-                times.report(&scene, done - log_start);
+                times.report(&log, &scene, done - log_start);
                 log_start = done;
                 times = FrameTimes::reset(&scene);
             }
@@ -428,7 +432,7 @@ fn display(
                 trace.save();
             }
             if first_frame {
-                checkpoint!("First battle frame presented");
+                log.record(format_args!("First battle frame presented"));
                 first_frame = false;
             }
             frames += 1;
