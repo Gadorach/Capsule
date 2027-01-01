@@ -242,12 +242,20 @@ mod tests {
 
 fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool> {
     let choice = menu.choice;
-    checkpoint!(
-        "Battle requested: player {}, CPU {}, level {}",
-        game.roster[choice.player],
-        game.roster[choice.enemy],
-        choice.skill
-    );
+    if let Some(battle) = &menu.force_battle {
+        checkpoint!(
+            "Battle requested: Force Battle, GF {:?}, CPU level {}",
+            battle.setup.energy,
+            battle.setup.skill
+        );
+    } else {
+        checkpoint!(
+            "Battle requested: player {}, CPU {}, level {}",
+            game.roster[choice.player],
+            game.roster[choice.enemy],
+            choice.skill
+        );
+    }
     ui.message("Preparing battle", "Loading the stage, models and animations...");
     #[cfg(target_os = "vita")]
     crate::diagnostics::request_clocks();
@@ -255,11 +263,22 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     let mut scene = if let Some(index) = campaign {
         let story = &menu.story.as_ref().unwrap().campaign;
         game.deploy(story.plan(game, &game.missions[index])?, micros(), true)?
-    } else if let Some(stock) = menu.force() {
+    } else if let Some(battle) = &menu.force_battle {
+        let seed = micros();
+        let plan = battle.setup.plan(game, seed)?;
+        checkpoint!(
+            "Force Battle: {} vs {} borgs, stage {}, timer {:?}",
+            plan.teams[0].commanders[0].squad.len(),
+            plan.teams[1].commanders[0].squad.len(),
+            plan.stage,
+            plan.ending.time
+        );
+        game.deploy(plan, seed, true)?
+    } else if let Some((stock, selected)) = menu.force() {
         let seed = micros();
         let mut plan = game.setup(choice, seed)?;
         plan.teams[0].commanders[0].squad = stock
-            .paid(2000)
+            .paid_at(selected, 2000)
             .iter()
             .map(|&i| stock.units[i].member())
             .collect();
@@ -319,8 +338,10 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             menu.story
                 .as_ref()
                 .and_then(|s| s.campaign.builds_force.then_some(s.campaign.name.as_str()))
+        } else if let Some(battle) = &menu.force_battle {
+            Some(battle.name())
         } else {
-            menu.force().map(|s| s.forces[s.active].name.as_str())
+            menu.force().map(|(s, selected)| s.forces[selected].name.as_str())
         };
         match versus::Intro::load(game, &scene, choice, name) {
             Ok(intro) => Some(intro),

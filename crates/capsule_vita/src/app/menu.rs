@@ -10,6 +10,7 @@ use glam::{
 use std::sync::mpsc;
 mod collection;
 mod credits;
+mod force_battle;
 mod garage;
 mod options;
 mod story;
@@ -41,7 +42,8 @@ pub(super) struct Menu {
     pub room_check: Option<room_check::Mode>,
     pub demo: Option<demo::Mode>,
     pub story: Option<story::Session>,
-    use_force: bool,
+    quick_force: Option<usize>,
+    pub(super) force_battle: Option<force_battle::Battle>,
     pub choice: Selection,
     pub options: options::Options,
     pub won: bool,
@@ -67,7 +69,8 @@ impl Menu {
             room_check: None,
             demo: None,
             story: None,
-            use_force: false,
+            quick_force: None,
+            force_battle: None,
             choice: game.defaults(),
             options: options::Options::load(),
             won: false,
@@ -110,6 +113,7 @@ impl Menu {
                 age: 0,
                 cache: Vec::new(),
                 upload: None,
+                stage_panel: None,
                 failed: false,
             };
             let (desk, prepared) = prepared;
@@ -140,13 +144,27 @@ impl Menu {
                 return Ok(false);
             }
         } else {
-            audio.music(&game.library, 29, 1.);
+            audio.music(
+                &game.library,
+                if self.force_battle.is_some() { 21 } else { 29 },
+                1.,
+            );
         }
         let mut camera = if opening { 400. } else { 449. };
         let mut speed = 0f32;
         let mut repeat = Repeat::default();
         let mut age = 0u32;
         let mut idle = 0u32;
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        let force_test = std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("force_battle");
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if force_test {
+            camera = 449.;
+            self.selected = GEARS.iter().position(|&p| p == Page::Versus).unwrap();
+            self.page = Some(Page::Versus);
+            self.story = Some(story::Session::open(game)?);
+            force_battle::exercise(game, &mut self.story.as_mut().unwrap().campaign, pad)?;
+        }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if let Ok(mode @ ("room" | "room_guest" | "room_join" | "room_join_cancel" | "room_cancel")) =
             std::env::var("CAPSULE_CAPTURE").as_deref()
@@ -248,8 +266,8 @@ impl Menu {
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("options") {
             self.story = Some(story::Session::open(game)?);
-            self.use_force = true;
-            let active = self.force().unwrap().active;
+            let active = self.story.as_ref().unwrap().campaign.stock.active;
+            self.quick_force = Some(active);
             for (row, b) in [(0, LEFT), (1, L), (2, LEFT), (3, RIGHT), (4, RIGHT), (6, 0)] {
                 self.row = row;
                 self.change(game, Page::Options, b, &mut audio);
@@ -268,11 +286,18 @@ impl Menu {
                 "Option controls"
             );
             ensure!(
-                self.force().unwrap().active == active,
+                self.force().unwrap().1 == active && self.force().unwrap().0.active == active,
                 "Options changed the active force"
             );
             self.change(game, Page::Options, SELECT, &mut audio);
             ensure!(self.options == options::Options::default(), "Restore defaults");
+            self.row = 0;
+            self.change(game, Page::Versus, RIGHT, &mut audio);
+            let (stock, selected) = self.force().unwrap();
+            ensure!(
+                selected != active && stock.active == active,
+                "Quick choice changed Story"
+            );
             options::check_audio(game)?;
             credits::capture(game, &mut desk, ui, &mut audio)?;
             return Ok(false);
@@ -439,6 +464,8 @@ impl Menu {
             }
             pad.read();
             if pad.pressed & QUIT != 0 {
+                #[cfg(all(feature = "preview", not(target_os = "vita")))]
+                ensure!(!force_test, "Force Battle did not deploy");
                 return Ok(false);
             }
             #[cfg(any(vita_debugger, feature = "preview"))]
@@ -459,7 +486,7 @@ impl Menu {
                 return Ok(true);
             }
             #[cfg(vita_debugger)]
-            if pad.pressed & SQUARE != 0 && self.remote.status.is_none() {
+            if pad.pressed & SQUARE != 0 && self.page != Some(Page::Versus) && self.remote.status.is_none() {
                 if let Err(e) = choose_remote(&mut self.remote, ui, pad) {
                     report(&e, pad, ui);
                 }
@@ -467,7 +494,11 @@ impl Menu {
             }
             let mut buttons = pad.pressed | repeat.read(pad);
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
-            if std::env::var_os("CAPSULE_CAPTURE").is_some() && camera == 449. && !demo::capturing() {
+            if std::env::var_os("CAPSULE_CAPTURE").is_some()
+                && camera == 449.
+                && !demo::capturing()
+                && !force_test
+            {
                 let story = std::env::var("CAPSULE_MISSION")
                     .ok()
                     .and_then(|s| s.parse::<usize>().ok())
@@ -506,6 +537,54 @@ impl Menu {
                     camera = 449.;
                 }
             } else if let Some(page) = self.page {
+                if page == Page::Versus && buttons & SQUARE != 0 && self.force_battle.is_none() {
+                    if let Err(e) = self.open_force_battle(game) {
+                        report(&e, pad, ui);
+                    } else {
+                        preview.hide();
+                        audio.sound(122);
+                        audio.music(&game.library, 21, 1.);
+                    }
+                    continue;
+                }
+                if let Some(battle) = &mut self.force_battle {
+                    if buttons & CIRCLE != 0 {
+                        self.force_battle = None;
+                        preview.stage_panel = None;
+                        audio.sound(123);
+                        audio.music(&game.library, 29, 1.);
+                        preview.hide();
+                        continue;
+                    }
+                    battle.change(buttons, repeat.ticks, &mut audio);
+                    if buttons & (CROSS | START) != 0 {
+                        if !battle.ready() {
+                            checkpoint!("Force Battle: refused over-budget lineup");
+                            audio.sound(125);
+                            continue;
+                        }
+                        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+                        if force_test {
+                            battle.check_choices(&self.story.as_ref().unwrap().campaign, pad)?;
+                            pad.script = None;
+                        }
+                        self.choice.mission = None;
+                        self.choice.challenge = None;
+                        audio.fade();
+                        audio.sound(124);
+                        Self::leave_for_battle(&mut desk, camera, ui)?;
+                        return Ok(true);
+                    }
+                    ui.begin();
+                    desk.show(camera, None)?;
+                    battle.draw(game, &mut preview, ui)?;
+                    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+                    if force_test {
+                        battle.capture(&preview, ui, pad)?;
+                    }
+                    ui.finish();
+                    continue;
+                }
                 if buttons & CIRCLE != 0 {
                     if page == Page::Options
                         && let Err(e) = self.options.save()
@@ -529,14 +608,20 @@ impl Menu {
                                 }
                             }
                         }
-                        self.use_force = !self.use_force;
+                        self.quick_force = if self.quick_force.is_some() {
+                            None
+                        } else {
+                            self.story.as_ref().map(|s| s.campaign.stock.active)
+                        };
                         audio.sound(119);
                     }
                     self.change(game, page, buttons, &mut audio);
                     if buttons & (CROSS | START) != 0 {
                         match page {
                             Page::Replay | Page::Versus | Page::Challenge => {
-                                if self.use_force && self.force().is_none_or(|s| s.paid(2000).is_empty()) {
+                                if self.quick_force.is_some()
+                                    && self.force().is_none_or(|(s, n)| s.paid_at(n, 2000).is_empty())
+                                {
                                     audio.sound(125);
                                     continue;
                                 }
@@ -549,12 +634,7 @@ impl Menu {
                                 self.cleared = false;
                                 audio.fade();
                                 audio.sound(124);
-                                for step in 1..=32 {
-                                    ui.begin();
-                                    desk.show(camera, None)?;
-                                    ui.overlay([224, 224, 224, (step * 255 / 32) as u8]);
-                                    ui.finish();
-                                }
+                                Self::leave_for_battle(&mut desk, camera, ui)?;
                                 return Ok(true);
                             }
                             Page::Quit => return Ok(false),
@@ -614,7 +694,7 @@ impl Menu {
                     };
                     audio.sound(if page == Page::Trade { 125 } else { 122 });
                     self.page = Some(page);
-                    self.use_force = false;
+                    self.quick_force = None;
                     self.row = 0;
                     age = 0;
                 }
@@ -649,12 +729,18 @@ impl Menu {
         }
     }
 
-    pub fn force(&self) -> Option<&crate::campaign::Stock> {
-        if self.use_force {
-            Some(&self.story.as_ref()?.campaign.stock)
-        } else {
-            None
+    pub fn force(&self) -> Option<(&crate::campaign::Stock, usize)> {
+        Some((&self.story.as_ref()?.campaign.stock, self.quick_force?))
+    }
+
+    fn leave_for_battle(desk: &mut desk::Desk, camera: f32, ui: &mut Ui) -> Result<()> {
+        for step in 1..=32 {
+            ui.begin();
+            desk.show(camera, None)?;
+            ui.overlay([224, 224, 224, (step * 255 / 32) as u8]);
+            ui.finish();
         }
+        Ok(())
     }
 
     fn change(&mut self, game: &Game, page: Page, b: u32, audio: &mut Audio<'_>) {
@@ -680,16 +766,14 @@ impl Menu {
         if step == 0 {
             return;
         }
-        let c = &mut self.choice;
-        if self.use_force
-            && matches!(page, Page::Replay | Page::Challenge | Page::Versus)
+        if matches!(page, Page::Replay | Page::Challenge | Page::Versus)
             && self.row == 0
-            && let Some(session) = self.story.as_mut()
+            && let Some((stock, selected)) = self.force()
         {
-            let s = &mut session.campaign.stock;
-            s.active = wrap(s.active, step, s.forces.len());
+            self.quick_force = Some(wrap(selected, step, stock.forces.len()));
             return;
         }
+        let c = &mut self.choice;
         let len = game.roster.len();
         match (page, self.row) {
             (Page::Replay | Page::Challenge | Page::Versus, 0) => c.player = wrap(c.player, step, len),
@@ -783,6 +867,7 @@ impl Menu {
                 action = "Start course";
             }
             Page::Versus => {
+                extra = "Square   Force Battle".into();
                 rows.extend([
                     ("Borg", name(c.player)),
                     ("CPU", name(c.enemy)),
@@ -808,27 +893,35 @@ impl Menu {
             }
             _ => unreachable!(),
         }
-        if let Some(s) = self.force()
+        let mut member = None;
+        if let Some((s, selected)) = self.force()
             && matches!(page, Page::Challenge | Page::Versus | Page::Replay)
         {
-            let slots = s.paid(2000);
+            let slots = s.paid_at(selected, 2000);
             rows[0] = (
                 "Force",
                 format!(
                     "{:02}   {}   /   {} ready",
-                    s.active + 1,
-                    s.forces[s.active].name,
+                    selected + 1,
+                    s.forces[selected].name,
                     slots.len()
                 ),
             );
             if page != Page::Versus || self.row != 1 {
-                model = slots
-                    .first()
-                    .and_then(|&i| game.roster.iter().position(|id| id == &s.units[i].borg));
+                member = slots.first().map(|&i| &s.units[i]);
+                model = member.and_then(|unit| game.roster.iter().position(|id| id == &unit.borg));
             }
         }
         if let Some(index) = model {
-            preview.show(index, ui)?;
+            let (colour, level) = member.map_or((None, 0), |unit| {
+                (
+                    crate::campaign::COLOURS
+                        .into_iter()
+                        .find(|&name| name == unit.colour),
+                    unit.level as i32,
+                )
+            });
+            preview.show_copy(PreviewKey { index, colour }, level, ui)?;
             ui.centred(
                 205.,
                 408.,
@@ -904,7 +997,7 @@ impl Menu {
                 &if matches!(page, Page::Challenge | Page::Versus | Page::Replay) {
                     format!(
                         "Select   {}     Triangle   Workers: {}",
-                        if self.use_force {
+                        if self.quick_force.is_some() {
                             "Single borg"
                         } else {
                             "Saved force (2000 GF)"
@@ -1004,10 +1097,16 @@ impl Repeat {
 
 // Decode only the newest settled selection. The worker never touches GL
 // or holds the menu lock. Both endpoints close before the scope joins.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct PreviewKey {
+    index: usize,
+    colour: Option<&'static str>,
+}
+
 fn load_previews(
     game: &Game,
-    requests: mpsc::Receiver<Option<usize>>,
-    results: mpsc::SyncSender<(usize, Result<FigureData>)>,
+    requests: mpsc::Receiver<Option<PreviewKey>>,
+    results: mpsc::SyncSender<(PreviewKey, Result<FigureData>)>,
 ) {
     while let Ok(mut request) = requests.recv() {
         loop {
@@ -1018,8 +1117,8 @@ fn load_previews(
             }
         }
         let Some(i) = request else { continue };
-        let data =
-            crate::game::check_memory().and_then(|_| FigureData::load(game, game.roster[i].as_str(), false));
+        let data = crate::game::check_memory()
+            .and_then(|_| FigureData::for_preview(game, game.roster[i.index].as_str(), i.colour));
         if results.send((i, data)).is_err() {
             return;
         }
@@ -1027,11 +1126,12 @@ fn load_previews(
 }
 
 struct Preview {
-    index: Option<usize>,
-    send: mpsc::Sender<Option<usize>>,
-    receive: mpsc::Receiver<(usize, Result<FigureData>)>,
-    cache: Vec<(usize, Figure)>,
+    index: Option<PreviewKey>,
+    send: mpsc::Sender<Option<PreviewKey>>,
+    receive: mpsc::Receiver<(PreviewKey, Result<FigureData>)>,
+    cache: Vec<(PreviewKey, Figure)>,
     upload: Option<FigureUpload>,
+    stage_panel: Option<force_battle::StagePanel>,
     age: u32,
     failed: bool,
 }
@@ -1046,6 +1146,9 @@ impl Preview {
         self.failed || self.cache.last().is_some_and(|(id, _)| Some(*id) == self.index)
     }
     fn poll(&mut self, index: usize) -> Option<&mut Figure> {
+        self.poll_key(PreviewKey { index, colour: None })
+    }
+    fn poll_key(&mut self, index: PreviewKey) -> Option<&mut Figure> {
         if self.index != Some(index) {
             self.hide();
             self.index = Some(index);
@@ -1067,7 +1170,7 @@ impl Preview {
                     Ok(data) => self.upload = Some(data.upload()),
                     Err(e) => {
                         self.failed = true;
-                        checkpoint!("Preview {id} skipped: {e:#}");
+                        checkpoint!("Preview {} skipped: {e:#}", id.index);
                     }
                 }
             }
@@ -1084,26 +1187,23 @@ impl Preview {
             .filter(|(id, _)| *id == index)
             .map(|(_, f)| f)
     }
-    fn show(&mut self, index: usize, ui: &mut Ui) -> Result<()> {
-        let angle = if self.index == Some(index) {
+    fn show_copy(&mut self, key: PreviewKey, level: i32, ui: &mut Ui) -> Result<()> {
+        let angle = if self.index == Some(key) {
             self.age.wrapping_add(1)
         } else {
             1
         } as f32
             * 0.013;
-        if let Some(f) = self.poll(index) {
+        if let Some(f) = self.poll_key(key) {
             let borg = &f.borg.unit().profile().borg;
             let centre = Vec3::Y * borg.body.height * 0.5;
             let distance = borg.body.height.max(borg.body.width).max(1.) * 3.65;
             let eye = centre + Vec3::new(angle.sin(), 0.16, angle.cos()) * distance;
             let projection = Mat4::from_translation(Vec3::new(-0.57, 0.17, 0.))
                 * opengl::perspective(36f32.to_radians(), ASPECT, distance / 100., distance * 8.);
-            let hp = borg.health_at(&borg.default_colour, 0).unwrap_or_default();
-            let cost = borg
-                .energy_cost
-                .get(&borg.default_colour)
-                .copied()
-                .unwrap_or_default();
+            let colour = key.colour.unwrap_or(&borg.default_colour);
+            let hp = borg.health_at(colour, level).unwrap_or_default();
+            let cost = borg.energy_cost.get(colour).copied().unwrap_or_default();
             ui.centred(205., 369., 28., &format!("HP  {hp}     GF  {cost}"), WHITE);
             f.preview(projection * view::look_at_mat4(eye, centre, Vec3::Y));
             f.borg.advance(Affine3A::IDENTITY)?;

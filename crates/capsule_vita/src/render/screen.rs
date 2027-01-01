@@ -664,21 +664,30 @@ pub struct FigureData {
 
 impl FigureData {
     pub fn load(game: &Game, name: &str, opening: bool) -> Result<Self> {
-        Self::prepare(game, name, opening, None)
+        Self::prepare(game, name, opening, None, !opening)
+    }
+    pub fn for_preview(game: &Game, name: &str, colour: Option<&str>) -> Result<Self> {
+        Self::prepare(game, name, false, colour, true)
     }
     pub fn reward(game: &Game, name: &str, colour: &str) -> Result<Self> {
-        Self::prepare(game, name, false, Some(colour))
+        Self::prepare(game, name, false, Some(colour), false)
     }
-    fn prepare(game: &Game, name: &str, opening: bool, reward: Option<&str>) -> Result<Self> {
+    fn prepare(
+        game: &Game,
+        name: &str,
+        opening: bool,
+        variant: Option<&str>,
+        show_label: bool,
+    ) -> Result<Self> {
         let id = name.parse()?;
         let mut definition = game.index.borg(&id)?;
         let label = definition
             .name_pictures
             .get("sheet")
-            .filter(|_| !opening && reward.is_none() && !game.index.entries[&id].name.is_ascii())
+            .filter(|_| show_label && !game.index.entries[&id].name.is_ascii())
             .and_then(|picture| game.library.model::<SceneFile>(picture).ok())
             .and_then(|scene| scene.model.textures.into_iter().next());
-        let colour = reward.unwrap_or(&definition.default_colour).to_owned();
+        let colour = variant.unwrap_or(&definition.default_colour).to_owned();
         let asset = definition.appearances.get(&colour).context("Missing model")?;
         let model = game.library.model::<Model>(asset)?;
         // A displayed borg never runs the combat action graph. Preserve

@@ -223,6 +223,34 @@ mod tests {
     }
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn versus_keeps_a_stage_played_only_in_a_loss_before_restart() -> Result<()> {
+        let game = super::super::tests::game()?;
+        let mut story = Campaign::new(&game, 123)?;
+        let initial = story.versus_stages(&game)?;
+        let (id, stage) = game
+            .missions
+            .iter()
+            .find_map(|id| {
+                let mission = &game.library.missions[id];
+                let stage = game.library.stages[&mission.battle.stage].number?;
+                (!initial.contains(&stage)).then_some((id, stage))
+            })
+            .context("A stage locked at the beginning")?;
+        story.missions.get_mut(id.as_str()).unwrap().losses = 1;
+        // The old format has no past_stages. Its current loss still
+        // unlocks the stage, including after the next restart and save.
+        let old: Campaign = rmp_serde::from_slice(&rmp_serde::to_vec_named(&story)?)?;
+        assert!(old.versus_stages(&game)?.contains(&stage));
+        let restarted = old.restart(&game, 0)?;
+        assert_eq!(restarted.missions[id.as_str()].losses, 0);
+        let read: Campaign = rmp_serde::from_slice(&rmp_serde::to_vec_named(&restarted)?)?;
+        assert!(read.versus_stages(&game)?.contains(&stage));
+        assert!(read.restart(&game, 0)?.versus_stages(&game)?.contains(&stage));
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn replay_saves_inventory_without_overwriting_campaign_progress() -> Result<()> {
         let game = super::super::tests::game()?;
         let mut s = Campaign::new(&game, 13)?;

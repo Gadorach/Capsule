@@ -103,6 +103,10 @@ pub struct Campaign {
     missions: BTreeMap<String, Progress>,
     events: BTreeMap<String, Progress>,
     pub cleared: BTreeMap<u32, BTreeSet<Id>>,
+    // Restarting resets loss counts. Retain those stages just as the
+    // desktop stock does, even if the player never won the mission.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    past_stages: BTreeSet<u32>,
     rng: u32,
 }
 
@@ -111,9 +115,9 @@ fn first_place() -> usize {
 }
 
 impl Campaign {
-    #[cfg(all(test, feature = "preview"))]
     pub(crate) fn versus_stages(&self, game: &Game) -> Result<BTreeSet<u32>> {
         let mut stages: BTreeSet<u32> = game.table("stock")?.values["first_stages"].clone().try_into()?;
+        stages.extend(&self.past_stages);
         // Old runs keep victories by level, but only the current run has
         // individual mission loss counts.
         let played = game.missions.iter().filter(|id| {
@@ -177,6 +181,7 @@ impl Campaign {
                 .map(|id| (id.to_string(), Progress::default()))
                 .collect(),
             cleared: Default::default(),
+            past_stages: Default::default(),
             rng: seed,
         };
         story.refresh(game, false);
@@ -195,6 +200,7 @@ impl Campaign {
         story.stock = self.stock.clone();
         story.score = self.score;
         story.cleared = self.cleared.clone();
+        story.past_stages = self.versus_stages(game)?;
         story.level = level;
         story.clears = self.clears();
         story.companions = self.companions.clone();

@@ -5,39 +5,6 @@ use crate::campaign::Campaign;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
-fn versus_file(game: &Game, story: &Campaign) -> Result<Value> {
-    let stock = &story.stock;
-    // `number` identifies a copy throughout the room. It must not change
-    // with the order in which the box and warehouse are displayed.
-    let units = |ids: &[usize]| {
-        ids.iter()
-            .enumerate()
-            .map(|(place, &id)| {
-                let unit = &stock.units[id];
-                json!({
-                    "number": id + 1, "place": place, "borg": unit.borg,
-                    "colour": unit.colour, "level": unit.level, "experience": unit.experience,
-                    "is_new": false,
-                })
-            })
-            .collect::<Vec<_>>()
-    };
-    let forces = stock
-        .forces
-        .iter()
-        .map(|f| {
-            let numbers = f.slots.iter().map(|&id| id + 1).collect::<Vec<_>>();
-            json!({ "name": (!f.name.is_empty()).then_some(&f.name), "units": numbers })
-        })
-        .collect::<Vec<_>>();
-    Ok(json!({
-        "name": story.name, "owned": units(&stock.box_ids), "stored": units(&stock.stored),
-        "forces": forces, "force": stock.active, "next_number": stock.units.len() + 1,
-        "stages": story.versus_stages(game)?,
-        "known": {"owned": {}, "seen": {}},
-    }))
-}
-
 // Give the desktop scripts a read-only stand-in for the screen's definition
 // tables. Let the actual scripts resolve instance numbers, costs and spares.
 fn brought(game: &Game, campaign: &Value, limit: u32) -> Result<Value> {
@@ -105,17 +72,25 @@ fn desktop_versus_reads_a_reordered_vita_force_with_duplicate_borgs() -> Result<
     let limit = stock.units[1].cost;
     let expected = stock.paid(limit).len();
     let cost = stock.cost();
-    let saved = BTreeMap::from([("campaign".into(), versus_file(&game, &story)?)]);
-    let offer = Offer {
+    let file = story.versus_file(&game)?;
+    let saved = BTreeMap::from([("campaign".to_owned(), &file)]);
+    let outgoing = capsule_network::room::RoomOffer {
         seed: 1,
         edition: game.library.assets.disc().image.game_id().to_owned(),
-        voices: Default::default(),
+        voices: capsule_content::library::VoiceLengths::default(),
         saved,
         gifts: vec![],
         prizes: vec![],
         note: Default::default(),
     };
-    let read = Offer::unpack(&offer.pack()?)?;
+    let packed = outgoing.pack()?;
+    let offer = Offer::unpack(&packed)?;
+    type DesktopOffer = capsule_network::room::RoomOffer<
+        capsule_content::library::VoiceLengths,
+        capsule_screen::saved::SavedData,
+    >;
+    let desktop = DesktopOffer::unpack(&packed)?;
+    let read = Offer::unpack(&desktop.pack()?)?;
     let snapshot = |packet: &Offer| -> Result<u64> {
         let parts: rhai::Dynamic = serde_json::from_value(serde_json::to_value(&packet.saved)?)?;
         Ok(capsule_simulation::script::SessionDigest::opening(
@@ -143,5 +118,125 @@ fn desktop_versus_reads_a_reordered_vita_force_with_duplicate_borgs() -> Result<
     assert_eq!(file["forces"][0]["units"][0]["level"], 0);
     assert_eq!(file["forces"][0]["units"][1]["level"], 2);
     assert_eq!(file["paid"], expected);
+    let mut setup = crate::game::versus::Setup::new(&game, story.versus_file(&game)?)?;
+    setup.selected = [Some(0), Some(1)];
+    setup.energy = [limit, cost];
+    setup.time = 1;
+    assert_eq!(setup.paid(0).len(), expected);
+    assert_eq!(setup.paid(1).len(), 3);
+    let plan = setup.plan(&game, 77)?;
+    assert_eq!(plan.ending.time, Some(18000));
+    assert_eq!(plan.obstacles, Some(3));
+    assert_eq!(plan.teams[0].commanders[0].squad.len(), expected);
+    let enemy = &plan.teams[1].commanders[0].squad;
+    assert_eq!(enemy[0].level, Some(0));
+    assert_eq!(enemy[1].level, Some(2));
+    let mut scene = game.deploy(plan, 77, true)?;
+    scene.tick(UnitCommand::default())?;
+    assert_eq!(scene.battle.units().count(), 2);
+    compare_plans(&game, &file, &mut setup)?;
+    Ok(())
+}
+
+// Run the desktop planner against the very same saved file. Restrict the
+// inputs to a single local controller and the opposite CPU seat.
+fn compare_plans(game: &Game, file: &Value, setup: &mut crate::game::versus::Setup) -> Result<()> {
+    let mut stages = serde_json::Map::new();
+    for (id, stage) in &game.library.stages {
+        let mut record = json!({"number": stage.number});
+        if !stage.by_time.is_empty() {
+            record["by_time"] = json!(stage.by_time);
+        }
+        stages.insert(id.to_string(), record);
+    }
+    let ids = stages.keys().cloned().collect::<Vec<_>>();
+    stages.insert("ids".into(), json!(ids));
+    let screen = json!({
+        "stages": stages,
+        "tables": {
+            "versus_stages": {"rows":game.table("versus_stages")?.rows},
+            "versus_starts": {"rows":game.table("versus_starts")?.rows},
+            "versus_times": {"rows":game.table("versus_times")?.rows},
+        }
+    });
+    let settings: toml::Table = toml::from_str(include_str!(
+        "../../../../content/definitions/screens/versus.toml"
+    ))?;
+    let values = serde_json::to_value(&settings["values"])?;
+    let mut engine = rhai::Engine::new();
+    engine.register_fn("random", |map: &mut rhai::Map, count: i64| {
+        map.get_mut("rng")
+            .unwrap()
+            .write_lock::<fastrand::Rng>()
+            .unwrap()
+            .i64(0..count.max(1))
+    });
+    let script = engine.compile(concat!(
+        include_str!("../../../../content/definitions/scripts/battle_names.rhai"), "\n",
+        include_str!("../../../../content/definitions/scripts/battle_starts.rhai"), "\n",
+        include_str!("../../../../content/definitions/scripts/brought_files.rhai"), "\n",
+        include_str!("../../../../content/definitions/scripts/versus_files.rhai"), "\n",
+        include_str!("../../../../content/definitions/scripts/versus_rules.rhai"), "\n",
+        include_str!("../../../../content/definitions/scripts/versus_forces.rhai"), "\n",
+        include_str!("../../../../content/definitions/scripts/versus_deployment.rhai"), "\n",
+        r#"
+        fn definitions(name) { this[name] }
+        let files = [file];
+        let list = versus_stages(files, screen.tables.versus_stages.rows);
+        let votes = list.map(|stage| 0);
+        votes[chosen] = 1;
+        let state = #{
+            setup: #{rules: rules}, rules: rules,
+            players: [#{kind:"joined",place:0}, #{kind:"computer",place:1}, #{kind:"closed"}, #{kind:"closed"}],
+            brought: files, choices: choices, stages: list, votes: votes,
+        };
+        #{plan: state.versus_plan(screen, values), limits: versus_energies(files), stages: list}
+        "#
+    ))?;
+    for i in 0..24 {
+        let seed = 0x1_0000_0000 + i as u64;
+        setup.stage = (i % 3 != 0).then_some(i % setup.stages.len());
+        setup.selected = [(i & 1 == 0).then_some(0), (i & 2 == 0).then_some(1)];
+        setup.time = i % 4;
+        setup.energy = [setup.limits[(i / 4) % 2], setup.limits[(i / 8) % 2]];
+        let mut scope = rhai::Scope::new();
+        let mut screen = serde_json::from_value::<rhai::Dynamic>(screen.clone())?.cast::<rhai::Map>();
+        screen.insert(
+            "rng".into(),
+            rhai::Dynamic::from(fastrand::Rng::with_seed(seed)).into_shared(),
+        );
+        scope.push("screen", screen);
+        scope.push("chosen", setup.stage.unwrap_or(setup.stages.len()) as i64);
+        let rules = json!({"energies":setup.energy, "time":setup.time});
+        let choices = setup.selected.map(|force| json!({"file":0,"force":force}));
+        for (name, value) in [
+            ("file", file.clone()),
+            ("rules", rules),
+            ("values", values.clone()),
+            ("choices", json!(choices)),
+        ] {
+            scope.push_dynamic(name, serde_json::from_value(value)?);
+        }
+        let output = engine
+            .eval_ast_with_scope::<rhai::Dynamic>(&mut scope, &script)
+            .map_err(|e| anyhow::anyhow!("Desktop Versus plan: {e}"))?;
+        let desktop = serde_json::to_value(output)?;
+        assert_eq!(
+            desktop["limits"],
+            json!({"least":setup.limits[0], "most":setup.limits[1]})
+        );
+        assert_eq!(
+            desktop["stages"].as_array().unwrap().len(),
+            setup.stages.len() + 1
+        );
+        let mut native = setup.plan(game, seed)?;
+        // Music is drawn separately when the desktop battle screen opens.
+        native.music = None;
+        assert_eq!(
+            native,
+            serde_json::from_value(desktop["plan"].clone())?,
+            "Versus seed {seed}"
+        );
+    }
     Ok(())
 }

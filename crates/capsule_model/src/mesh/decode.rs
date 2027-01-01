@@ -65,10 +65,16 @@ pub(crate) struct MeshDecoder<'a, 'b> {
 
 impl MeshDecoder<'_, '_> {
     /// Returns the meshes, each with its position in the file.
-    pub(crate) fn decode(&mut self) -> Result<Vec<(usize, Mesh)>, DecodeError> {
+    pub(crate) fn decode(
+        &mut self,
+        includes: impl Fn(usize) -> bool,
+    ) -> Result<Vec<(usize, Mesh)>, DecodeError> {
         let data = self.archive.data();
         let mut meshes = Vec::new();
         for (joint, &offset) in self.skeleton.order.iter().enumerate() {
+            if !includes(self.skeleton.joints[joint].part) {
+                continue;
+            }
             if data.u32(offset + JOINT_FLAGS)? & JOINT_WITHOUT_SURFACE != 0 {
                 continue;
             }

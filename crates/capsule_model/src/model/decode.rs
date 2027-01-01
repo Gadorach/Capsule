@@ -26,6 +26,15 @@ pub(crate) struct ModelDecoder<'a> {
 
 impl<'a> ModelDecoder<'a> {
     pub(crate) fn new(archive: &'a Archive<'a>) -> Result<Self, DecodeError> {
+        Self::selected(archive, |_| true)
+    }
+
+    /// Keep joint numbering intact, but skip the surfaces and pictures of
+    /// the parts that a menu will not display.
+    pub(crate) fn selected(
+        archive: &'a Archive<'a>,
+        includes: impl Fn(usize) -> bool,
+    ) -> Result<Self, DecodeError> {
         let scene = archive
             .symbols()
             .iter()
@@ -48,7 +57,7 @@ impl<'a> ModelDecoder<'a> {
             skeleton: &skeleton,
             materials: &mut materials,
         }
-        .decode()?;
+        .decode(includes)?;
         Ok(Self {
             archive,
             scene,

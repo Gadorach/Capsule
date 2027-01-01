@@ -31,6 +31,33 @@ impl Decode for SceneFile {
     }
 }
 
+impl SceneFile {
+    /// Reads selected pieces from a disc archive, without model edits.
+    /// Piece and joint numbers are preserved. Other pieces are empty;
+    /// materials, meshes and texture numbers are local to the selection.
+    ///
+    /// # Errors
+    /// Fails when the archive or any selected piece cannot be decoded.
+    pub fn archive_pieces(
+        content: &[u8],
+        pieces: &std::collections::BTreeSet<usize>,
+    ) -> Result<Self, DecodeError> {
+        let archive = Archive::whole(content)?;
+        let mut model = ModelDecoder::selected(&archive, |part| pieces.contains(&part))?;
+        let mut selected = vec![ScenePiece::default(); model.parts.len()];
+        for &part in pieces {
+            if let Some(piece) = selected.get_mut(part) {
+                *piece = decode_piece(&mut model, part)?;
+            }
+        }
+        Ok(Self {
+            pieces: selected,
+            camera: SceneCamera::read(&archive, model.scene)?,
+            model: model.finish()?,
+        })
+    }
+}
+
 /// Decodes a scene as its file has it.
 fn decode_whole(file: &SourceFile<'_>) -> Result<SceneFile, DecodeError> {
     if PictureFile::recognises(file.content) {

@@ -72,6 +72,8 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Save forces and leave | Circle with an empty hand |
 | Select row / change value | D-pad or left stick Up, Down / Left, Right |
 | Toggle single borg / saved forces in Versus, Challenge and Mission Test | Tap Select, then Left / Right on the first row (2000 GF limit) |
+| Force Battle | Open Versus and press Square. Choose a saved force or Random for each side. L / R previews individual members. |
+| Force Battle rules | Up / Down selects a row. Left / Right changes the value. Hold to change GF faster. Cross or Start begins, Circle returns to quick Versus. |
 | Move ten entries | L / R |
 | Start battle | Cross or Start |
 | Skip the VS introduction | Start or a face button |
@@ -196,8 +198,24 @@ Use Circle to leave a menu. Select shortcuts fire on release.
 - The destination screens are Vita adaptations. Some transitions, lighting,
   map colour animations and effects are simplified. The Options staff roll
   uses the title room and disc artwork.
-  Versus lets you choose a fighter, opponent, stage and CPU level.
-  Challenge draws squads for the three single-player courses.
+- Quick Versus lets you choose a fighter, opponent, stage and CPU level.
+  Square inside Versus opens Force Battle. It uses the nonempty lineups
+  from Force Edit for both sides. You can also draw either side at random
+  from the box, without repeating the same copy. The first member has to
+  fit the limit. The rest deploy in order up to the first unaffordable
+  member. The CPU pays two thirds of each member's cost, rounded down.
+  The minimum GF is the cheapest leader and the maximum is the largest
+  total of your saved forces. With just the starting force the limit is
+  fixed. A match can last 5, 10 or 15 minutes or have no time limit.
+  Time running out is a draw.
+- Force Battle uses the disc's stage order, time of day, starting places,
+  obstacle list and regional stage pictures. It starts with the stages
+  in the stock rules and unlocks stages played in Story, including losses.
+  Restarting Story preserves these stages. Earlier saves can recover the
+  current campaign's plays and previous victories. Losses from a campaign
+  restarted before this update are unavailable. Versus choices do not
+  change the active Story force or save battle results.
+- Challenge draws squads for the three single-player courses.
   Option changes audio levels, stereo/mono output and simulation workers,
   and can replay the opening. Leaving Option saves these settings separately
   from Story in alternating `options-0.toml` and `options-1.toml` files
@@ -466,18 +484,19 @@ choose the host's seed and edition by room place and take the longest
 duration of each clip. The tests cover both host orders, missing or
 duplicate seats and incompatible clip lists. The desktop test sends a
 synthetic save through the portable JSON representation and back.
-The Versus test converts an in-memory Vita inventory to the desktop save
-fields used by `brought_files.rhai`, sends it through the offer codec and
-checks the late-join save digest, then runs the desktop scripts to check
-duplicate borgs, levels, copied lineups, the GF limit and a stored leader.
-The conversion is test-only. It covers
-the current campaign's played stages and earlier wins; older saves lack
-per-stage loss history from previous playthroughs.
+Force Battle reads a separate copy of the campaign fields used by
+`brought_files.rhai`. The host test sends a synthetic copy through the
+desktop `RoomOffer` and `SavedData` codecs, checks its late-join digest
+and compares the resulting native deployments with `versus_plan` for
+saved and random forces. The menu never transmits a player's save.
+`CAPSULE_CAPTURE=force_battle` exercises cancellation, refusal of an
+over-budget choice, previewing a gold copy, stage choice and deployment
+through the VS introduction and into battle.
 `CAPSULE_PEER_DISC` is optional; omit it to compare the same edition.
 The late viewer currently accepts only the diagnostic duel without gifts
-or prizes. The Vita executable still needs a multiplayer menu, transport,
-native saves mapped to shared screen data, room transitions and multiplayer
-results. Live desktop crossplay is unavailable.
+or prizes. The Vita executable still needs a multiplayer lobby, transport,
+room transitions, choices from remote saves and multiplayer results.
+Live desktop crossplay is unavailable.
 
 ### Battle checks
 

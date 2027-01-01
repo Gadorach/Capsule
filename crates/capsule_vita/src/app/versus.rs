@@ -440,7 +440,7 @@ impl Intro {
             if matches!(tick, 12 | 35 | 90 | 175)
                 && matches!(
                     std::env::var("CAPSULE_CAPTURE").as_deref(),
-                    Ok("versus" | "demo" | "demo_skip")
+                    Ok("versus" | "force_battle" | "demo" | "demo_skip")
                 )
             {
                 screenshot(ui, &format!("versus-{tick}.ppm"))?;

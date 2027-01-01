@@ -25,6 +25,8 @@ mod camera;
 mod challenge;
 #[cfg(any(target_os = "vita", feature = "preview"))]
 pub(crate) mod demonstration;
+#[cfg(any(target_os = "vita", feature = "preview"))]
+pub(crate) mod versus;
 
 // Standalone CPU benchmark. Interactive builds use a separate pool in pipeline.rs.
 #[cfg(not(target_os = "vita"))]
