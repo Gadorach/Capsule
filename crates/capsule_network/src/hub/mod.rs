@@ -2,36 +2,65 @@
 //!
 //! Nothing here goes to the network: what is said comes from it and goes to it as messages.
 
-mod allowance;
 mod arrival;
-mod awaited;
-mod duel;
-mod errand;
 mod given_ticks;
-mod guest;
 mod host_room;
-mod hosted_party;
-mod house;
-mod letter;
-mod lookup;
-mod lookup_answer;
-mod own_player;
-mod pace;
-mod party_house;
-mod peer;
 mod peer_fault;
-mod player_hub;
-mod player_order;
 mod room_member;
+
+pub use host_room::{HostRoom, Letter as RoomLetter};
+pub use peer_fault::PeerFault;
+
+#[cfg(feature = "transport")]
+mod allowance;
+#[cfg(feature = "transport")]
+mod awaited;
+#[cfg(feature = "transport")]
+mod duel;
+#[cfg(feature = "transport")]
+mod errand;
+#[cfg(feature = "transport")]
+mod guest;
+#[cfg(feature = "transport")]
+mod hosted_party;
+#[cfg(feature = "transport")]
+mod house;
+#[cfg(feature = "transport")]
+mod letter;
+#[cfg(feature = "transport")]
+mod lookup;
+#[cfg(feature = "transport")]
+mod lookup_answer;
+#[cfg(feature = "transport")]
+mod own_player;
+#[cfg(feature = "transport")]
+mod pace;
+#[cfg(feature = "transport")]
+mod party_house;
+#[cfg(feature = "transport")]
+mod peer;
+#[cfg(feature = "transport")]
+mod player_hub;
+#[cfg(feature = "transport")]
+mod player_order;
+#[cfg(feature = "transport")]
 mod stay;
 
+#[cfg(feature = "transport")]
 pub use allowance::{Allowance, AllowanceRule};
+#[cfg(feature = "transport")]
 pub use errand::Errand;
+#[cfg(feature = "transport")]
 pub use letter::Letter;
+#[cfg(feature = "transport")]
 pub use lookup::Lookup;
+#[cfg(feature = "transport")]
 pub use lookup_answer::LookupAnswer;
+#[cfg(feature = "transport")]
 pub use own_player::OwnPlayer;
+#[cfg(feature = "transport")]
 pub use party_house::PartyHouse;
-pub use peer_fault::PeerFault;
+#[cfg(feature = "transport")]
 pub use player_hub::PlayerHub;
+#[cfg(feature = "transport")]
 pub use player_order::PlayerOrder;

@@ -32,7 +32,7 @@ pub(super) fn run(
     let mut scene = game.deploy(plan.clone(), deployment, true)?;
     let mut world = World::spectator(&mut scene, &game.library)?;
     let shelf = room::shelf(game, |panel| world.bake_panel(panel))?;
-    let mut pair = room::local::Pair::new()?;
+    let mut pair = room::local::Pair::new(game)?;
     let mut frame = Frame::default();
     let mut history = Default::default();
     let mut checks = Vec::new();

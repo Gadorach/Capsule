@@ -5,11 +5,11 @@ use capsule_content::definition::battle::BattlePlan;
 use capsule_network::{
     exchange::GameExchange,
     lockstep::{InputDelay, Lockstep, PlacePlay},
-    message::{HostMessage, HostUpdate, PeerMessage},
+    message::{self, HostMessage, HostUpdate, PeerMessage, PeerUpdate},
     room::{GameNumber, RoomPlace},
 };
 use capsule_session::RoomPast;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 pub struct History {
     exchange: GameExchange,
@@ -94,6 +94,27 @@ impl History {
         }
     }
 
+    pub fn enter(&mut self, place: RoomPlace, tick: u32) {
+        self.exchange.enter(place);
+        self.clock.enter(place, tick);
+    }
+
+    /// A late viewer contributes neutral input for its own place. The two
+    /// active fighters keep their original ports.
+    pub fn packet(&mut self, game: GameNumber, now: Duration) -> Result<Option<Vec<u8>>> {
+        while self.clock.wants_own() {
+            let input = WrittenTick::new(UnitCommand::default(), 0);
+            let frame = capsule_network::exchange::InputFrame::try_from(postcard::to_allocvec(&input)?)?;
+            self.clock.give_own(frame.clone());
+            self.exchange.play(frame)?;
+        }
+        Ok(self
+            .exchange
+            .update(game, now)
+            .map(|update| message::written(&PeerUpdate::Guest(update)))
+            .transpose()?)
+    }
+
     pub fn next(&mut self) -> Result<Option<[WrittenTick; 2]>> {
         if !self.told {
             return Ok(None);
@@ -134,9 +155,8 @@ mod tests {
     use super::*;
     use capsule_network::{
         exchange::InputRun,
-        message::{GamePast, GuestMessage, InputLog, PeerUpdate},
+        message::{GamePast, GuestMessage, InputLog},
     };
-    use std::time::Duration;
 
     type Archive = (GamePast, Vec<(RoomPlace, InputLog)>, Vec<(u64, u64)>);
 

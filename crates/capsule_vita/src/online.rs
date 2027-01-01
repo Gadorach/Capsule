@@ -209,8 +209,7 @@ fn two_players_wait_and_compare_scripted_and_native_battles() -> Result<()> {
     let mut trace = Vec::new();
     assert_eq!(battles[0].digest(), battles[1].digest());
     let mut frozen = None;
-    let places = [RoomPlace::HOST, RoomPlace::try_from(1)?];
-    let mut pair = room::local::Pair::new()?;
+    let mut pair = room::local::Pair::new(&game)?;
     let mut watches = [DigestWatch::default(), DigestWatch::default()];
     for tick in 1..=room::TICKS {
         for (i, commands) in pair.next(tick)?.into_iter().enumerate() {
@@ -261,7 +260,7 @@ fn two_players_wait_and_compare_scripted_and_native_battles() -> Result<()> {
                     digest: battle.digest(),
                 };
                 watches[i].tell(state)?;
-                watches[1 - i].hear(places[i], state)?;
+                pair.compare(i, state, &mut watches)?;
             }
         }
         assert_eq!(battles[0].digest(), battles[1].digest(), "session at {tick}");

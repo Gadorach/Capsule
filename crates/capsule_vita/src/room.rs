@@ -426,7 +426,7 @@ pub fn check(mut game: Game, join: bool) -> Result<()> {
     let shelf = shelf(&mut game, |_| Ok(()))?;
     let (plan, deployment) = plan(&game)?;
     let scene = game.deploy(plan.clone(), deployment, true)?;
-    let mut pair = local::Pair::new()?;
+    let mut pair = local::Pair::new(&game)?;
     let mut duel = if join {
         pair.join(&shelf, scene, &plan)?
     } else {

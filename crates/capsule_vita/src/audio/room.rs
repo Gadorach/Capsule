@@ -70,7 +70,7 @@ mod tests {
         let mut silent = new_duel()?;
         let mut played = new_duel()?;
         let lib = &game.library;
-        let mut pair = room::local::Pair::new()?;
+        let mut pair = room::local::Pair::new(&game)?;
         std::thread::scope(|scope| -> Result<()> {
             let mut audio = Audio::new(lib, None);
             audio.mixer = SoundMixer::new(48000, true);

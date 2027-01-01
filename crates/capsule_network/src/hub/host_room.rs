@@ -11,7 +11,7 @@ use crate::room::{GameNumber, RoomPlace, RoomPlayer};
 
 mod latecomers;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "transport"))]
 mod tests;
 
 /// Time after which a computer hears from the one that keeps the party even when there is nothing new.

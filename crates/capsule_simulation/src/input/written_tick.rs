@@ -9,7 +9,7 @@ const TURN_STEPS: f32 = 65_536.0 / 360.0;
 
 /// One player's input in Capsule's postcard wire order. Both peers must
 /// apply the decoded command, including quantization of the local input.
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WrittenTick {
     /// Signed horizontal and vertical stick tilt.
     pub stick: (i8, i8),

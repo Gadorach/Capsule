@@ -21,7 +21,7 @@ pub mod fingerprint;
 pub mod friend;
 #[cfg(feature = "transport")]
 pub mod game;
-#[cfg(feature = "transport")]
+#[cfg(feature = "peer-messages")]
 pub mod hub;
 #[cfg(feature = "transport")]
 pub mod link;
