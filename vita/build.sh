@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+: "${VITASDK:?Set VITASDK to your VitaSDK installation}"
+export PATH="$VITASDK/bin:$PATH"
+export CC_armv7_sony_vita_newlibeabihf=arm-vita-eabi-gcc
+export AR_armv7_sony_vita_newlibeabihf=arm-vita-eabi-ar
+export RUSTC_WRAPPER="$PWD/vita/rustc.sh"
+target=armv7-sony-vita-newlibeabihf
+out="${CARGO_TARGET_DIR:-target}/$target/release"
+cargo build --locked --release -Zbuild-std=std,panic_abort --target "$target" -p capsule_vita
+vita-elf-create "$out/capsule_vita.elf" "$out/capsule.velf"
+vita-make-fself -s "$out/capsule.velf" "$out/eboot.bin"
+vita-mksfoex -s TITLE_ID=CAPS00001 "Capsule" "$out/param.sfo"
+vita-pack-vpk -s "$out/param.sfo" -b "$out/eboot.bin" \
+  -a content/regions=content/regions \
+  -a content/assets/boogaloo_license.txt=content/assets/boogaloo_license.txt \
+  -a vita/sce_sys/icon0.png=sce_sys/icon0.png \
+  -a vita/sce_sys/livearea=sce_sys/livearea \
+  "$out/Capsule.vpk"
+echo "$out/Capsule.vpk"

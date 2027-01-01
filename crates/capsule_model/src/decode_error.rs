@@ -3,6 +3,7 @@ use image::ImageError;
 use thiserror::Error;
 
 use crate::edit::ModelEditError;
+#[cfg(not(target_os = "vita"))]
 use crate::enlargement::NetworkError;
 use crate::source::NeighbourError;
 
@@ -127,6 +128,7 @@ pub enum DecodeError {
     MissingLetters,
     /// The file is not a network that makes pictures larger.
     #[error("the network that makes pictures larger cannot be read")]
+    #[cfg(not(target_os = "vita"))]
     Network(#[from] NetworkError),
     /// What has been changed in the model was made on another one.
     #[error("the changes of the model do not fit it")]

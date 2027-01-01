@@ -1,0 +1,134 @@
+//! Do the expensive disc import once on a PC. On Vita read the typed battle
+//! definitions directly, without constructing the desktop editor's TOML layers.
+use anyhow::{Context, Result, ensure};
+use capsule_content::asset::{AssetSource, DiscAssets};
+use capsule_content::definition::{borg::BorgDefinition, common::DefinitionId};
+use capsule_content::import::RegionProfile;
+use capsule_content::library::{ContentLibrary, ContentPaths};
+use capsule_disc::archive::{AfsArchive, UnnamedArchive};
+use capsule_disc::image::DiscImage;
+use serde::Deserialize;
+use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::{BufReader, Read, Seek, SeekFrom};
+use std::path::Path;
+
+const VERSION: &str = "CAPSULE-VITA-3";
+
+#[derive(serde::Serialize, Deserialize)]
+pub struct Entry {
+    pub name: String,
+    pub forms: Vec<DefinitionId>,
+    pub playable: bool,
+    offset: u64,
+}
+
+pub struct Index {
+    pub entries: BTreeMap<DefinitionId, Entry>,
+    file: File,
+}
+
+impl Index {
+    pub fn borg(&self, id: &DefinitionId) -> Result<BorgDefinition> {
+        let mut file = &self.file;
+        file.seek(SeekFrom::Start(
+            self.entries.get(id).context("Missing form")?.offset,
+        ))?;
+        Ok(rmp_serde::from_read(BufReader::new(file))?)
+    }
+}
+
+// Named MessagePack fields preserve skipped defaults and non-finite f32 values.
+// Stream directly into the typed maps without a second copy of the file.
+macro_rules! battle_data {
+    ($($field:ident),+) => {
+        #[cfg(not(target_os = "vita"))]
+        pub fn prepare(paths: &ContentPaths, output: &Path) -> Result<()> {
+            use std::io::{BufWriter, Write};
+            ensure!(output.extension().is_some_and(|ext| ext=="cvdata"), "Use a .cvdata output file");
+            ensure!(!output.exists() || output.canonicalize()? != paths.disc.canonicalize()?, "Output is the disc");
+            let lib = ContentLibrary::load(paths)?;
+            let mut writer = BufWriter::new(File::create(output)?);
+            writer.write_all(&[0;8])?;
+            let mut entries = BTreeMap::new();
+            for (id, b) in &lib.borgs {
+                let offset = writer.stream_position()?;
+                rmp_serde::encode::write_named(&mut writer, b)?;
+                entries.insert(id, Entry {
+                    name:b.name.in_languages(["en"]).unwrap_or(id.as_str()).into(),
+                    forms:lib.with_forms(id).into_keys().cloned().collect(),
+                    playable:b.health.get(&b.default_colour).is_some_and(|h| !h.is_empty())
+                        && b.appearances.contains_key(&b.default_colour),
+                    offset,
+                });
+            }
+            let directory = writer.stream_position()?;
+            rmp_serde::encode::write_named(&mut writer, &format!("{}:{}", VERSION, lib.assets.disc().image.game_id()))?;
+            rmp_serde::encode::write_named(&mut writer, &entries)?;
+            $(
+                rmp_serde::encode::write_named(&mut writer, &lib.$field).context(stringify!($field))?;
+            )+
+            writer.rewind()?;
+            writer.write_all(&directory.to_le_bytes())?;
+            writer.flush()?;
+            Ok(())
+        }
+
+        pub fn load(paths: ContentPaths, cache: &Path) -> Result<(ContentLibrary, Index)> {
+            let image = DiscImage::open(&paths.disc)?;
+            let mut file = File::open(cache)?;
+            let mut header = [0;8];
+            file.read_exact(&mut header)?;
+            file.seek(SeekFrom::Start(u64::from_le_bytes(header)))?;
+            let reader = BufReader::with_capacity(64 * 1024, &file);
+            let mut input = rmp_serde::Deserializer::new(reader);
+            let version = String::deserialize(&mut input)?;
+            ensure!(version == format!("{}:{}", VERSION, image.game_id()),
+                "Regenerate battle.cvdata for this disc and build");
+            let entries = Deserialize::deserialize(&mut input)?;
+            let profile = RegionProfile::find(&paths.regions(), image.game_id())?;
+            let archives = profile.archives(&paths.languages)
+                .map(|name| AfsArchive::open(&image, name)).collect::<Result<_, _>>()?;
+            let unnamed_archives = vec![UnnamedArchive::open(&image, &profile.audio.archive)?];
+            let assets = AssetSource::new(DiscAssets { image, archives, unnamed_archives });
+            let library = ContentLibrary {
+                assets, paths, borgs: Default::default(),
+                $($field: Deserialize::deserialize(&mut input).context(stringify!($field))?,)+
+                modifications: Default::default(), tables: Default::default(), carried: Default::default(),
+                cameras: Default::default(), camera_shots: Default::default(), light_fades: Default::default(),
+                glows: Default::default(), portraits: Default::default(), retouches: Default::default(),
+                letterings: Default::default(), texts: Default::default(), screens: Default::default(),
+                events: Default::default(), commanders: Default::default(), palettes: Default::default(),
+                soundtracks: Default::default(), jingles: Default::default(),
+                voices: Default::default(), films: Default::default(), presences: Default::default(),
+                services: Default::default(), forms: Default::default(),
+            };
+            Ok((library, Index {entries, file}))
+        }
+    };
+}
+
+battle_data!(
+    picture,
+    languages,
+    letter_width,
+    stray_levels,
+    stages,
+    affinities,
+    actions,
+    rules,
+    dyes,
+    repaints,
+    minds,
+    behaviours,
+    routines,
+    effects,
+    scripts,
+    missions,
+    groups,
+    free_tables,
+    sounds,
+    additions,
+    obstacles,
+    musics
+);

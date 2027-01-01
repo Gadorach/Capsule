@@ -1,0 +1,111 @@
+# Capsule for PlayStation Vita
+
+This branch adds a native, offline battle frontend for a homebrew-enabled Vita.
+It uses Capsule's Rust simulation, AI, collision, disc readers, models, animation
+and audio mixer. The port has been cross-compiled and exercised in a Linux
+preview. **Startup, performance and sound on physical hardware are unverified.**
+
+## Install
+
+1. Have [vitaGL's shader compiler dependency](https://github.com/Rinnegatamante/vitaGL#prerequisites)
+   (`libshacccg.suprx`) installed on the Vita. It is not part of this package.
+2. Use your own European (`GG4P08`) or Japanese (`GG4J08`) disc image. The US
+   release is unsupported. An uncompressed ISO avoids decompression on the Vita.
+3. On a PC, from the root of this checkout, use Rust 1.96 or newer and a C
+   compiler to prepare the battle data. The PC does the memory-intensive import.
+   Replace the example path with the path of your image. Use the same checkout
+   for preparation and packaging.
+
+   ```sh
+   cargo run --release --locked -p capsule_vita -- prepare "/path/to/game.iso" battle.cvdata
+   cargo run --release --locked -p capsule_vita -- check "/path/to/game.iso" battle.cvdata
+   ```
+
+4. Install `Capsule.vpk` with VitaShell. Its title ID is `CAPS00001`.
+   Copy these **two private files** to the memory card, outside the app:
+
+   ```text
+   ux0:data/capsule/game.iso
+   ux0:data/capsule/battle.cvdata
+   ```
+
+   For GCM, RVZ, CISO or GCZ use `game.gcm`, `game.rvz`, `game.ciso` or
+   `game.gcz` instead. Keep only one image in that folder. The cache contains
+   data derived from your disc; keep it local. Regenerate it when changing
+   editions or updating the port.
+5. Launch **Capsule**. Try the default duel first. Use Left or Right on
+   **Mode** to switch to **Mission battle**. If loading fails, check the
+   on-screen message and `error.txt` or `panic.txt` in the data folder.
+
+## Controls
+
+| Action | Vita |
+| --- | --- |
+| Select row / change value | D-pad Up, Down / Left, Right |
+| Move ten entries | L / R |
+| Start battle or dismiss result | Cross |
+| Move | Left stick |
+| Jump / attack / special / burst | Cross / Square / Circle / Triangle |
+| Previous / next target | L / R |
+| Target ally | D-pad Up |
+| Pause / resume | Start |
+| Return to selection | Select while paused |
+| Quit | Select at selection screen |
+
+## Scope
+
+- Versus CPU lets you choose a fighter, opponent, stage and CPU level.
+  Mission battle uses the selected fighter in the first player's slot and the
+  mission's teams and waves. There is no story progression, save system, garage,
+  local multiplayer, networking, mods, launcher or editor in this frontend.
+- Rendering uses 960×544 vitaGL, CPU skinning, one surface texture per material,
+  a follow camera, and a compact HUD. Lighting, transparent scenery, effects,
+  projectile visuals and alternate colours are simplified. Some shots use
+  coloured markers. The font atlas is ASCII; names may show IDs or `?`.
+- The Vita mixes banked one-shot effects and the starting ADX track of a
+  mission when available. Voices, held sounds and music changes are incomplete.
+  The host checker and preview mix into memory silently.
+- The simulation requests 60 ticks per second with a catch-up limit. The
+  executable requests a 192 MiB newlib heap and uses a 4 MiB game stack.
+  Large missions and repeated loads still need memory and timing tests on Vita.
+
+## Build a VPK
+
+Tested on x86-64 Linux under WSL with **hard-float** VitaSDK
+[20261226.1046.1](https://github.com/vitasdk/autobuilds/releases/tag/sdk-snapshot-20261226.1046.1),
+the nightly package channel and Rust nightly 2026-12-31. Use LF line endings.
+Set `VITASDK` to the extracted SDK directory.
+
+```sh
+export VITASDK="$HOME/vitasdk"
+export PATH="$VITASDK/bin:$PATH"
+vdpm refresh nightly
+vdpm install vitaGL libzip
+rustup toolchain install nightly-2026-12-31 --profile minimal --component rust-src
+RUSTUP_TOOLCHAIN=nightly-2026-12-31 bash vita/build.sh
+```
+
+The script builds `armv7-sony-vita-newlibeabihf`, generates a safe SELF, and
+prints the VPK path. The default is `target/armv7-sony-vita-newlibeabihf/release/Capsule.vpk`.
+`rustc.sh` enables nightly's ARM target-feature gate for `wide` only. The
+desktop texture upscaler and CPAL speaker backend are excluded from this build.
+Only region profiles, the font licence and LiveArea files accompany `eboot.bin`.
+The indexed PNGs are checked in; `python vita/art.py` regenerates them using Pillow.
+
+## Host verification
+
+`check` runs scripted fights in versus and the first mission, checking for
+hits, audio events and outcomes. `sweep` tries the beginning of a range of
+matches, rotating through all roster entries and mission plans. It does not
+check that every mission can be finished.
+
+On Linux with SDL2 and OpenGL development headers:
+
+```sh
+cargo test --release --locked -p capsule_vita --features preview
+cargo run --release --locked -p capsule_vita --features preview -- preview /path/to/game.iso battle.cvdata
+```
+
+Use arrows, Enter, WASD, Space, J, K, U, Q/E, Escape and Backspace in the
+preview. `SDL_VIDEODRIVER=offscreen CAPSULE_CAPTURE=1` saves local `menu.ppm`
+and `battle.ppm` snapshots and exits. Keep these snapshots private too.

@@ -4,6 +4,7 @@ pub mod adx;
 pub mod bank;
 pub mod media;
 pub mod mixer;
+#[cfg(feature = "speakers")]
 pub mod output;
 pub mod stream;
 pub mod voices;

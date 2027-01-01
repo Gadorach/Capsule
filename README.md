@@ -4,6 +4,10 @@
 
 # Capsule
 
+**PlayStation Vita branch:** See [Vita setup and build instructions](vita/README.md)
+for the experimental native battle port. It supports CPU duels and individual
+mission battles. The desktop features described below apply to the PC version.
+
 A PC port of **Gotcha Force** (GameCube, Capcom, 2003), with its engine rewritten in Rust and drawn with [wgpu](https://wgpu.rs).
 
 **You need your own copy of the game.** Capsule reads the models, the pictures, the sounds and the texts from your disc image while it runs. No game files are included here, and none will be given.

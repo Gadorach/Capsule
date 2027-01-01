@@ -1,0 +1,29 @@
+[package]
+name = "capsule_vita"
+description = "Native PlayStation Vita battle frontend"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+preview = []
+
+[dependencies]
+ab_glyph.workspace = true
+anyhow.workspace = true
+capsule_audio = { path = "../capsule_audio", default-features = false }
+capsule_disc.workspace = true
+capsule_content.workspace = true
+capsule_model.workspace = true
+capsule_simulation.workspace = true
+glam.workspace = true
+serde.workspace = true
+rmp-serde = "1.3"
+
+[build-dependencies]
+cc = "1"
+
+# FFI is isolated in the Vita frontend.
+[lints]

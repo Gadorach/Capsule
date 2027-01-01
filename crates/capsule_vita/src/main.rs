@@ -1,0 +1,134 @@
+//! PlayStation Vita frontend and host-side verification.
+#[cfg(any(target_os = "vita", feature = "preview"))]
+mod app;
+mod audio;
+mod cache;
+mod game;
+#[cfg(any(target_os = "vita", feature = "preview"))]
+mod render;
+use capsule_content::library::ContentPaths;
+use std::path::{Path, PathBuf};
+
+fn paths(disc: PathBuf, content: &str) -> ContentPaths {
+    ContentPaths {
+        content: content.into(),
+        disc,
+        modifications: vec![],
+        languages: vec!["en".into()],
+        choices: Default::default(),
+        shared: None,
+        carried: vec![],
+    }
+}
+
+#[cfg(target_os = "vita")]
+fn main() {
+    // The default newlib main stack is too small for script and model decoding.
+    unsafe extern "C" {
+        fn run_on_stack(entry: extern "C" fn(i32) -> i32) -> i32;
+    }
+    extern "C" fn entry(_: i32) -> i32 {
+        let root = Path::new("ux0:data/capsule");
+        let _ = std::fs::create_dir_all(root);
+        std::panic::set_hook(Box::new(|info| {
+            let _ = std::fs::write("ux0:data/capsule/panic.txt", info.to_string());
+        }));
+        let disc = ["game.iso", "game.gcm", "game.rvz", "game.ciso", "game.gcz"]
+            .into_iter()
+            .map(|name| root.join(name))
+            .find(|path| path.is_file())
+            .unwrap_or_else(|| root.join("game.iso"));
+        if let Err(error) = app::run(paths(disc, "app0:content"), &root.join("battle.cvdata")) {
+            let _ = std::fs::write(root.join("error.txt"), format!("{error:#}"));
+        }
+        0
+    }
+    unsafe {
+        run_on_stack(entry);
+    }
+}
+
+#[cfg(not(target_os = "vita"))]
+fn main() -> anyhow::Result<()> {
+    use capsule_simulation::input::UnitCommand;
+    let args: Vec<_> = std::env::args_os().collect();
+    anyhow::ensure!(
+        args.len() == 4,
+        "Usage: capsule_vita prepare|check|sweep DISC CACHE"
+    );
+    let paths = paths(PathBuf::from(&args[2]), "content");
+    let cache = Path::new(&args[3]);
+    #[cfg(feature = "preview")]
+    if args[1] == "preview" {
+        return app::run(paths, cache);
+    }
+    if args[1] == "prepare" {
+        cache::prepare(&paths, cache)?;
+        return Ok(());
+    }
+    anyhow::ensure!(args[1] == "check" || args[1] == "sweep", "Unknown command");
+    let game = game::Game::load(paths, cache)?;
+    println!(
+        "{} borgs, {} stages, {} missions",
+        game.roster.len(),
+        game.stages.len(),
+        game.missions.len()
+    );
+    if args[1] == "sweep" {
+        let mut failed = 0;
+        for i in 0..game.missions.len().max(game.roster.len()) {
+            let mut choice = game.defaults();
+            choice.player = i % game.roster.len();
+            choice.stage = i % game.stages.len();
+            choice.mission = (i < game.missions.len()).then_some(i);
+            let result = game.start(choice, 1).and_then(|mut scene| {
+                for _ in 0..5 {
+                    scene.tick(UnitCommand::default())?;
+                }
+                Ok(())
+            });
+            if let Err(error) = result {
+                eprintln!("Selection {i}: {error:#}");
+                failed += 1;
+            }
+        }
+        anyhow::ensure!(failed == 0, "{failed} selections failed");
+        return Ok(());
+    }
+    for mission in [None, Some(0)] {
+        let mut choice = game.defaults();
+        choice.mission = mission;
+        let mut scene = game.start(choice, 1)?;
+        println!(
+            "{mission:?} stage {} meshes, {} textures, {} models",
+            scene.stage.meshes.len(),
+            scene.stage.textures.len(),
+            scene.models.len()
+        );
+        let mut hits = 0;
+        let mut audio = audio::Audio::new(&game.library, scene.music);
+        let mut effects = 0;
+        for i in 0..5400 {
+            scene.tick(UnitCommand {
+                attack: i % 20 < 5,
+                special: i % 120 < 4,
+                jump: i % 180 < 12,
+                stick: game::stick(127, 32),
+                ..Default::default()
+            })?;
+            hits += scene.battle.hits().len();
+            effects += audio.tick(&game.library, &scene.battle);
+            if scene.battle.outcome().is_some() {
+                break;
+            }
+        }
+        println!(
+            "{hits} hits, {effects} sound effects, outcome {:?}",
+            scene.battle.outcome()
+        );
+        anyhow::ensure!(hits > 0, "No combat occurred");
+        anyhow::ensure!(scene.battle.outcome().is_some(), "Battle did not finish");
+        anyhow::ensure!(effects > 0, "No disc sound effects decoded");
+    }
+    Ok(())
+}

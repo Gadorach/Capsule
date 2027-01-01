@@ -7,9 +7,13 @@ rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+default = ["speakers"]
+speakers = ["dep:cpal"]
+
 [dependencies]
 capsule_disc.workspace = true
-cpal.workspace = true
+cpal = { workspace = true, optional = true }
 hound.workspace = true
 serde.workspace = true
 symphonia.workspace = true

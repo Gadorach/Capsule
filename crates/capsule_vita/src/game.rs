@@ -1,0 +1,253 @@
+use anyhow::{Context, Result, ensure};
+use capsule_content::asset::AssetReference;
+use capsule_content::definition::battle::{
+    BattlePlan, CommanderPlan, Place, SquadMember, StartPlan, TeamPlan,
+};
+use capsule_content::definition::common::DefinitionId as Id;
+use capsule_content::library::{ContentLibrary, ContentPaths};
+use capsule_model::model::Model;
+use capsule_simulation::angle::Heading;
+use capsule_simulation::arena::Arena;
+use capsule_simulation::battle::{Battle, BattleRules, Forces, Obstacle, draw_groups};
+use capsule_simulation::input::UnitCommand;
+use capsule_simulation::unit::{AnimationFiles, UnitId, UnitProfile};
+use glam::{Vec2, Vec3, Vec3Swizzles};
+use std::{collections::BTreeMap, path::Path, sync::Arc};
+
+pub struct Game {
+    pub library: ContentLibrary,
+    pub index: crate::cache::Index,
+    pub roster: Vec<Id>,
+    pub stages: Vec<Id>,
+    pub missions: Vec<Id>,
+    rules: Arc<BattleRules>,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Selection {
+    pub player: usize,
+    pub enemy: usize,
+    pub stage: usize,
+    pub mission: Option<usize>,
+    pub skill: u32,
+}
+
+pub struct Match {
+    pub music: Option<u32>,
+    pub battle: Battle,
+    pub models: BTreeMap<Id, Model>,
+    pub props: BTreeMap<AssetReference, Model>,
+    pub stage: Model,
+    pub view: Heading,
+    pub focus: Vec3,
+    pub distance: f32,
+}
+
+impl Game {
+    pub fn load(paths: ContentPaths, cache: &Path) -> Result<Self> {
+        let (library, index) = crate::cache::load(paths, cache)?;
+        let rules = BattleRules::compile(&library, library.rules.keys().next().context("No rules")?)?;
+        let roster: Vec<_> = index
+            .entries
+            .iter()
+            .filter(|(_, b)| b.playable)
+            .map(|(id, _)| id.clone())
+            .collect();
+        let stages: Vec<_> = library.stages.keys().cloned().collect();
+        let missions = library
+            .missions
+            .iter()
+            .filter(|(_, m)| m.battle.teams.len() >= 2 && !m.battle.teams[0].commanders.is_empty())
+            .map(|(id, _)| id.clone())
+            .collect();
+        ensure!(roster.len() >= 2 && !stages.is_empty(), "No playable matches");
+        Ok(Self {
+            library,
+            index,
+            roster,
+            stages,
+            missions,
+            rules: Arc::new(rules),
+        })
+    }
+
+    pub fn defaults(&self) -> Selection {
+        let find = |name| self.roster.iter().position(|id| id.as_str() == name).unwrap_or(0);
+        Selection {
+            player: find("pl0000"),
+            enemy: find("pl0100"),
+            skill: 6,
+            ..Default::default()
+        }
+    }
+
+    fn plan(&self, choice: Selection) -> BattlePlan {
+        let member = |index: usize| SquadMember {
+            borg: self.roster[index].clone(),
+            colour: None,
+            level: None,
+            health: None,
+        };
+        if let Some(index) = choice.mission {
+            let mut plan = self.library.missions[&self.missions[index]].battle.clone();
+            let leader = &mut plan.teams[0].commanders[0];
+            leader.is_player = true;
+            leader.squad = vec![member(choice.player)];
+            return plan;
+        }
+        let team = |is_player: bool, index| TeamPlan {
+            has_energy: true,
+            commanders: vec![CommanderPlan {
+                is_player,
+                skill: choice.skill,
+                squad: vec![member(index)],
+                start: StartPlan {
+                    place: Place::At([0., 0., if is_player { -550. } else { 550. }]),
+                    ..Default::default()
+                },
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        BattlePlan {
+            mission: None,
+            stage: self.stages[choice.stage].clone(),
+            obstacles: None,
+            rules: None,
+            music: None,
+            objective: None,
+            commanders_speak: false,
+            ending: Default::default(),
+            wave_colours: vec![],
+            teams: vec![team(true, choice.player), team(false, choice.enemy)],
+        }
+    }
+
+    pub fn start(&self, choice: Selection, seed: u64) -> Result<Match> {
+        let lib = &self.library;
+        let mut plan = self.plan(choice);
+        draw_groups(&mut plan, &lib.groups, seed as usize);
+        let stage = &lib.stages[&plan.stage];
+        let rules = match &plan.rules {
+            Some(id) => Arc::new(BattleRules::compile(lib, id)?),
+            None => self.rules.clone(),
+        };
+        let arena = Arena::load(&lib.assets, stage, rules.definition().into())?;
+        let mut battle = Battle::new(rules, arena);
+        let mut props = BTreeMap::new();
+        if let Some(list) = plan.obstacles {
+            let obstacles = Obstacle::of_list(lib, &plan.stage, list)?;
+            for obstacle in &obstacles {
+                let scene = &obstacle.definition().scene;
+                if !props.contains_key(scene) {
+                    props.insert(scene.clone(), lib.model::<Model>(scene)?);
+                }
+            }
+            battle.place_obstacles(obstacles);
+            if let Some(turns) = &stage.obstacle_turns {
+                battle.turn_obstacles(turns.clone());
+            }
+        }
+        let mut models = BTreeMap::new();
+        let mut animations = AnimationFiles::new(&lib.assets);
+        let fallback = battle.rules().definition().force.last_resort.clone();
+        let fallback = fallback
+            .iter()
+            .filter(|_| plan.teams.iter().any(|t| t.outlives_squads));
+        for id in plan.borgs().chain(fallback) {
+            let entry = self.index.entries.get(id).context("Missing borg")?;
+            for form in &entry.forms {
+                if models.contains_key(form) {
+                    continue;
+                }
+                let borg = self.index.borg(form)?;
+                let asset = borg.appearances.get(&borg.default_colour).context("No model")?;
+                let model: Model = lib.model(asset)?;
+                for shot in borg.projectiles.values() {
+                    let pieces = shot.pieces().filter_map(|p| p.scene.as_ref());
+                    for asset in shot.model.iter().chain(pieces) {
+                        if !props.contains_key(asset) {
+                            props.insert(asset.clone(), lib.model::<Model>(asset)?);
+                        }
+                    }
+                }
+                let profile = UnitProfile::load(&mut animations, form.clone(), borg, model.skeleton.clone())?;
+                battle.add_profiles([Arc::new(profile)]);
+                models.insert(form.clone(), model);
+            }
+        }
+        let mind = lib.minds.keys().next().context("No computer opponent")?.clone();
+        let music = plan.music;
+        battle.deploy(Forces { plan, mind, seed })?;
+        let mut scene: Model = lib.model(&stage.model)?;
+        scene
+            .meshes
+            .retain(|mesh| stage.pieces.is_empty() || stage.pieces.contains(&mesh.part));
+        let mut game = Match {
+            music,
+            battle,
+            models,
+            props,
+            stage: scene,
+            view: Heading::default(),
+            focus: Vec3::ZERO,
+            distance: 480.,
+        };
+        game.follow(true);
+        Ok(game)
+    }
+}
+
+impl Match {
+    pub fn player(&self) -> Option<UnitId> {
+        self.battle
+            .units()
+            .find(|(_, u)| !u.state().is_gone && u.spawn().mind.is_none())
+            .map(|(id, _)| id)
+    }
+
+    fn follow(&mut self, snap: bool) {
+        let Some(id) = self.player() else { return };
+        let unit = self.battle.unit(id).unwrap();
+        let origin = unit.target_point();
+        let target = self.battle.place_aimed_at(id).or_else(|| {
+            self.battle
+                .units()
+                .find(|(_, u)| !u.state().is_gone && u.state().team != unit.state().team)
+                .map(|(_, u)| u.target_point())
+        });
+        if let Some(point) = target {
+            let direction = (point - origin).xz();
+            if direction.length_squared() > 1. {
+                let heading = Heading::of(direction);
+                self.view = if snap {
+                    heading
+                } else {
+                    self.view.approached(heading, 9.)
+                };
+            }
+        }
+        self.distance = (unit.profile().borg.body.height * unit.state().size * 3.5).clamp(350., 1400.);
+        let focus = origin + self.view.vector() * self.distance * 0.5;
+        self.focus = if snap { focus } else { self.focus.lerp(focus, 0.25) };
+    }
+
+    pub fn tick(&mut self, mut command: UnitCommand) -> Result<()> {
+        command.view = self.view;
+        let player = self.player();
+        self.battle.advance(|id| {
+            if Some(id) == player {
+                command
+            } else {
+                UnitCommand::default()
+            }
+        })?;
+        self.follow(false);
+        Ok(())
+    }
+}
+
+pub fn stick(x: u8, y: u8) -> Vec2 {
+    let raw = Vec2::new(x as f32 - 127.5, 127.5 - y as f32);
+    raw.normalize_or_zero() * ((raw.length() - 20.) / 107.5).clamp(0., 1.)
+}

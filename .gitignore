@@ -3,6 +3,12 @@
 *.iso
 *.gcm
 *.rvz
+*.ciso
+*.gcz
+*.cvdata
+*.vpk
+/menu.ppm
+/battle.ppm
 *.dol
 *.afs
 *.pzz

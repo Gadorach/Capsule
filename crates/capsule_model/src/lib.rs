@@ -3,6 +3,7 @@
 pub mod animation;
 pub mod collision;
 pub mod edit;
+#[cfg(not(target_os = "vita"))]
 pub mod enlargement;
 pub mod font;
 pub mod hsd;

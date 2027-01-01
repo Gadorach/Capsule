@@ -19,13 +19,16 @@ gltf.workspace = true
 image.workspace = true
 libm.workspace = true
 palette.workspace = true
-safetensors.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 ufbx.workspace = true
 unicode-normalization.workspace = true
 urlencoding.workspace = true
 wana_kana.workspace = true
+
+# The desktop texture upscaler pulls in tempfile/rustix, which requires dirfd.
+[target.'cfg(not(target_os = "vita"))'.dependencies]
+safetensors.workspace = true
 
 [lints]
 workspace = true
