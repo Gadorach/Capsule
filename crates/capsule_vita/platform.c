@@ -71,7 +71,45 @@ uint64_t clock_us(void) { return sceKernelGetProcessTimeWide(); }
 // externally selected profiles in control. Wi-Fi may limit CPU requests.
 int cpu_mhz(void) { return scePowerGetArmClockFrequency(); }
 
+#ifdef CAPSULE_DEBUGGER
+// Read from the matching ELF with GDB, even before a battle starts. Only the
+// display thread writes samples. Keep transitions in memory to avoid card I/O.
+struct clock_sample {
+    uint64_t time_us;
+    int cpu, bus, gpu;
+    unsigned int event;
+};
+static volatile struct clock_sample clock_history[32];
+static volatile unsigned int clock_count;
+static uint64_t next_sample;
+
+static void sample_clocks(unsigned int event) {
+    uint64_t now = clock_us();
+    if (!event && now < next_sample) return;
+    next_sample = now + 250000;
+    struct clock_sample sample = {
+        now, cpu_mhz(), scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency(), event
+    };
+    unsigned int n = clock_count;
+    if (n && !event) {
+        struct clock_sample previous = clock_history[(n - 1) % 32];
+        if (previous.cpu == sample.cpu && previous.bus == sample.bus && previous.gpu == sample.gpu)
+            return;
+    }
+    clock_history[n % 32] = sample;
+    clock_count = n + 1;
+}
+#else
+#define sample_clocks(event) ((void)0)
+#endif
+
 void request_battle_clocks(void) {
+    sample_clocks(1);
+#ifdef CAPSULE_PASSIVE_CLOCKS
+    char line[128];
+    snprintf(line, sizeof(line), "Passive clocks: CPU=%d MHz bus=%d MHz GPU=%d MHz\n",
+             cpu_mhz(), scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency());
+#else
     int before = cpu_mhz();
     int bus = scePowerGetBusClockFrequency();
     int bus_rc = bus > 0 && bus < 222 ? scePowerSetBusClockFrequency(222) : 0;
@@ -84,6 +122,8 @@ void request_battle_clocks(void) {
     snprintf(line, sizeof(line),
              "Clock request CPU %d -> %d MHz (444 rc=%d fallback rc=%d), bus %d -> %d MHz (rc=%d)\n",
              before, cpu_mhz(), rc, fallback, bus, scePowerGetBusClockFrequency(), bus_rc);
+    sample_clocks(2);
+#endif
     startup_message(line);
 }
 
@@ -98,6 +138,7 @@ void log_simulation_cpu(int worker) {
 }
 
 uint32_t poll_pad(uint8_t *axes) {
+    sample_clocks(0);
     SceCtrlData pad = {0};
     if (sceCtrlPeekBufferPositive(0, &pad, 1) < 1) return 0;
     axes[0] = pad.lx;
@@ -116,6 +157,7 @@ int open_screen(void) {
         startup_message("Shader compiler file missing or inaccessible\n");
     startup_message("Starting vitaGL\n");
     vglInitExtended(0, 960, 544, 16 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE);
+    sample_clocks(3);
     vglWaitVblankStart(GL_TRUE);
     char line[96];
     snprintf(line, sizeof(line), "vitaGL initialized; free VRAM %u KiB, GL RAM %u KiB\n",

@@ -52,9 +52,12 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Target ally | D-pad Up |
 | Pause / resume | Start |
 | Switch between one and two simulation threads | Triangle at selection or while paused |
-| Toggle performance display during play | Select |
-| Return to selection | Select while paused |
-| Quit | Select at selection screen |
+| Toggle performance display during play | Tap Select alone |
+| Return to selection | Circle while paused |
+| Quit | Circle at selection screen |
+
+Select + Up/Down and L + R + Start/Select are reserved for plugin menus.
+Use Circle to leave a menu; Select alone has no action on the selection screen.
 
 ## Scope
 
@@ -135,7 +138,7 @@ and `battle.ppm` snapshots and exits. Keep these snapshots private too.
    Jump, fire, and confirm that hit points decrease and effects are audible.
 3. Use Start to pause and resume. Finish the duel, return with Cross and
    start a mission. Check targeting, audio and new enemies entering the stage.
-4. Pause, press Select and repeat with another stage. If a failure occurs,
+4. Pause, press Circle and repeat with another stage. If a failure occurs,
    record the mode, fighter, opponent or mission number and stage along with
    the error text. Avoid sharing disc images or cache files.
 
@@ -168,6 +171,16 @@ fallback if needed. The log records the resulting clocks and return codes.
 Firmware or external profiles can limit these requests. If `cpu_mhz` stays
 at 111, check for an active battery-saving profile in any installed clock
 plugins before comparing worker counts. The app changes no persistent settings.
+
+For a controlled comparison, build with `CAPSULE_PASSIVE_CLOCKS=1 bash vita/build.sh`.
+This keeps the title ID and `param.sfo` unchanged and omits CPU and bus clock
+requests entirely. The build checks the linked ELF for clock setters. The
+selection menu displays `Passive` or `App` and the reported CPU frequency.
+Compare the same mission and worker count, leaving plugin settings unchanged.
+In Capsule Debug, `p clock_count` and `p clock_history` in GDB show up to 32
+recent clock samples in a circular buffer (oldest index `max(clock_count-32,0) % 32`).
+Event 0 means a change during input polling, 1 a startup/load/resume check,
+2 the result of a clock request, and 3 completion of vitaGL initialization.
 
 To compare scheduling on the same stage, play with two fighters for at least
 ten seconds, press Start, toggle Triangle, and resume with Start. Keep both

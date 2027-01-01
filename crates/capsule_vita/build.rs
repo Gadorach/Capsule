@@ -2,6 +2,7 @@ fn main() {
     let vita = std::env::var("CARGO_CFG_TARGET_OS").unwrap() == "vita";
     println!("cargo:rustc-check-cfg=cfg(vita_debugger)");
     println!("cargo:rerun-if-env-changed=VITADEBUGGER_DIR");
+    println!("cargo:rerun-if-env-changed=CAPSULE_PASSIVE_CLOCKS");
     if !vita && !cfg!(feature = "preview") {
         return;
     }
@@ -10,6 +11,9 @@ fn main() {
     build.file("platform.c");
     if vita {
         build.define("VITA", None);
+        if std::env::var("CAPSULE_PASSIVE_CLOCKS").as_deref() == Ok("1") {
+            build.define("CAPSULE_PASSIVE_CLOCKS", None);
+        }
         println!("cargo:rustc-link-arg=-Wl,--defsym=__sce_headroom=0x10000");
         if let Some(root) = std::env::var_os("VITADEBUGGER_DIR") {
             let root = std::path::PathBuf::from(root)

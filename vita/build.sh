@@ -24,6 +24,14 @@ fi
 cargo build --locked --release -Zbuild-std=std,panic_abort --target "$target" -p capsule_vita \
   --config 'profile.release.package.capsule_vita.debug=1'
 elf="${CARGO_TARGET_DIR:-target}/$target/release/capsule_vita.elf"
+if [[ "${CAPSULE_PASSIVE_CLOCKS:-0}" == 1 ]]; then
+  symbols=$(arm-vita-eabi-nm "$elf")
+  if grep -E 'scePowerSet.*ClockFrequency' <<<"$symbols"; then
+    echo "Passive clock build unexpectedly links a clock setter" >&2
+    exit 1
+  fi
+  echo "Passive clocks: no clock setters linked"
+fi
 if [[ "$id" == CAPSDBG01 ]]; then cp "$elf" "$out/capsule_vita.elf"; fi
 vita-elf-create "$out/capsule_vita.elf" "$out/capsule.velf"
 vita-make-fself -s "$out/capsule.velf" "$out/eboot.bin"

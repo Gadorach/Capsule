@@ -31,13 +31,39 @@ struct Pad {
     held: u32,
     pressed: u32,
     axes: [u8; 2],
+    raw: u32,
+    reserved: u32,
+    select_tap: bool,
 }
 
 impl Pad {
     fn read(&mut self) {
         self.axes = [128, 128];
         let held = unsafe { poll_pad(self.axes.as_mut_ptr()) };
-        self.pressed = held & !self.held;
+        self.update(held);
+    }
+
+    fn update(&mut self, raw: u32) {
+        // A plugin can pass the first sample through, then hide buttons while
+        // its menu is open. Ignore the rest of a hotkey until it is released.
+        if raw & SELECT != 0 && raw & (UP | DOWN) != 0 {
+            self.reserved |= SELECT | UP | DOWN;
+        }
+        if raw & (L | R) == (L | R) && raw & (SELECT | START) != 0 {
+            self.reserved |= L | R | SELECT | START;
+        }
+        self.reserved &= raw;
+        let held = raw & !self.reserved;
+        self.pressed = held & !self.raw & !SELECT;
+        if raw == 0 && self.select_tap {
+            self.pressed |= SELECT;
+        }
+        if raw != SELECT || self.reserved != 0 {
+            self.select_tap = false;
+        } else if self.raw & SELECT == 0 {
+            self.select_tap = true;
+        }
+        self.raw = raw;
         self.held = held;
     }
     fn command(&self) -> UnitCommand {
@@ -126,11 +152,34 @@ mod tests {
     }
 
     #[test]
+    fn plugin_shortcuts_do_not_trigger_menu_or_battle_actions() {
+        for chord in [SELECT | UP, SELECT | DOWN, L | R | SELECT, L | R | START] {
+            let mut pad = Pad::default();
+            for sample in [chord, chord, chord & !(UP | DOWN | L | R), 0] {
+                pad.update(sample);
+                assert_eq!(pad.pressed, 0);
+                assert_eq!(pad.held, 0);
+            }
+        }
+        let mut pad = Pad::default();
+        for sample in [SELECT, SELECT | UP, UP, 0, SELECT, SELECT] {
+            pad.update(sample);
+            assert_eq!(pad.pressed, 0);
+        }
+        pad.update(0);
+        assert_eq!(pad.pressed, SELECT);
+        pad.update(0);
+        assert_eq!(pad.pressed, 0);
+        pad.update(CIRCLE);
+        assert_eq!(pad.pressed, CIRCLE);
+    }
+
+    #[test]
     fn buttons_are_independent_and_stick_is_radial() {
         let pad = Pad {
             held: CROSS | R | SQUARE,
-            pressed: 0,
             axes: [255, 0],
+            ..Default::default()
         };
         let cmd = pad.command();
         assert!(cmd.jump && cmd.attack && cmd.next_target);
@@ -248,7 +297,7 @@ impl Menu {
             50.,
             443.,
             27.,
-            "D-pad   Choose     /     Cross   Start battle     /     Select   Exit",
+            "D-pad   Choose     /     Cross   Start battle     /     Circle   Exit",
             WHITE,
         );
         ui.text(50.,489.,23.,"Cross   Jump      Square   Attack      Circle   Special      Triangle   Burst      L / R   Target", BLUE);
@@ -351,9 +400,9 @@ fn display(
                 } else {
                     "Paused   /   1 thread"
                 },
-                "Start   Resume    Triangle   Threads    Select   Menu",
+                "Start   Resume    Triangle   Threads    Circle   Menu",
             );
-            if pad.pressed & SELECT != 0 {
+            if pad.pressed & CIRCLE != 0 {
                 checkpoint!("Leaving battle");
                 return Ok(true);
             }
@@ -545,6 +594,8 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
     };
     #[cfg(vita_debugger)]
     let mut remote = crate::remote::Remote::default();
+    #[cfg(target_os = "vita")]
+    let mut clock_label = (0u64, String::new());
     checkpoint!(
         "Menu ready: {} fighters, {} stages, {} missions",
         game.roster.len(),
@@ -553,7 +604,7 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
     );
     loop {
         pad.read();
-        if pad.pressed & (SELECT | QUIT) != 0 {
+        if pad.pressed & (CIRCLE | QUIT) != 0 {
             break;
         }
         #[cfg(vita_debugger)]
@@ -565,6 +616,22 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
         }
         menu.change(&game, pad.pressed);
         menu.draw(&game, &mut ui);
+        #[cfg(target_os = "vita")]
+        {
+            let now = micros();
+            if now >= clock_label.0 {
+                let mode = if option_env!("CAPSULE_PASSIVE_CLOCKS") == Some("1") {
+                    "Passive"
+                } else {
+                    "App"
+                };
+                clock_label = (
+                    now + 250_000,
+                    format!("{mode}   CPU {} MHz", crate::diagnostics::clock_mhz()),
+                );
+            }
+            ui.text(664., 409., 24., &clock_label.1, GOLD);
+        }
         #[cfg(vita_debugger)]
         ui.text(
             50.,
