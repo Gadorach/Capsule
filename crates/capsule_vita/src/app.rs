@@ -13,6 +13,8 @@ mod film;
 mod lesson;
 mod menu;
 mod pause;
+#[cfg(any(vita_debugger, feature = "preview"))]
+mod room_check;
 mod versus;
 use menu::Menu;
 
@@ -886,6 +888,8 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
             return Err(error);
         }
     };
+    #[cfg(any(vita_debugger, feature = "preview"))]
+    let mut game = game;
     let mut menu = Menu::new(&game);
     loop {
         // Leaving choose releases the room, figures and menu mixer before
@@ -899,6 +903,23 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
             }
         }
         opening = false;
+        #[cfg(any(vita_debugger, feature = "preview"))]
+        if std::mem::take(&mut menu.room_check) {
+            let result = room_check::run(&mut game, &mut ui, &mut pad);
+            crate::room::release(&mut game);
+            match result {
+                Ok(true) => (),
+                Ok(false) => break,
+                Err(e) => {
+                    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+                    if std::env::var_os("CAPSULE_CAPTURE").is_some() {
+                        return Err(e);
+                    }
+                    report(&e, &mut pad, &mut ui);
+                }
+            }
+            continue;
+        }
         if menu.demo == Some(demo::Mode::Requested) {
             menu.demo = Some(match demo::run(&game, &menu, &mut pad, &mut ui) {
                 Ok(demo::Mode::Quit) => break,

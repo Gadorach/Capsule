@@ -13,3 +13,5 @@ pub use desk::{DeskNotice, OnlineDesk};
 pub use known_server::{meeting_place, server_address};
 pub use play::{RoomNotice, SharedPlay};
 pub use room::{RoomEnd, RoomOrigin, RoomStart};
+#[cfg(test)]
+pub(crate) use shared::PlayerTick;

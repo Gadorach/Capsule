@@ -1,0 +1,121 @@
+//! A short offline run for measuring the multiplayer screen on hardware.
+//! The handset renders one seat; both input streams use Capsule packets.
+use super::*;
+use crate::room::{self, Duel, SEED, TICKS};
+
+pub(super) fn run(game: &mut Game, ui: &mut Ui, pad: &mut Pad) -> Result<bool> {
+    ui.message(
+        "Local room check",
+        "Loading the multiplayer screen and two simulated controllers...",
+    );
+    checkpoint!(
+        "Local room: opening {}",
+        game.library.assets.disc().image.game_id()
+    );
+    let shelf = room::shelf(game)?;
+    let (plan, deployment) = room::plan(game)?;
+    let scene = game.deploy(plan, deployment, true)?;
+    let mut duel = Duel::open(&shelf, scene, 0, SEED, room::arguments()?)?;
+    let mut pair = room::local::Pair::new()?;
+    let mut world = World::new(&mut duel.scene, &game.library)?;
+    let mut frame = Frame::default();
+    let mut history = Default::default();
+    let mut checks = Vec::new();
+    let mut total = 0;
+    let mut peak = 0;
+    let mut peak_tick = 0;
+    let mut peak_times = [0; 4];
+    let mut over_budget = 0;
+    let mut status = String::new();
+    for tick in 1..=TICKS {
+        pad.read();
+        if pad.pressed & (CIRCLE | QUIT) != 0 {
+            checkpoint!("Local room: cancelled at {tick}");
+            return Ok(pad.pressed & QUIT == 0);
+        }
+        let start = micros();
+        let [input, _] = pair.next(tick)?;
+        let previous = duel.advances;
+        ensure!(
+            duel.advance(input)?.is_none(),
+            "Unexpected screen change at tick {tick}"
+        );
+        let us = micros() - start;
+        total += us;
+        if us > peak {
+            peak = us;
+            peak_tick = tick;
+            let [simulation, screen, voices] = duel.times;
+            peak_times = [us - simulation - screen - voices, simulation, screen, voices];
+        }
+        over_budget += u32::from(us > 16_666);
+        if tick % 120 == 0 {
+            checks.push((tick, duel.digest(), duel.scene.battle.digest()));
+        }
+        if duel.advances != previous {
+            frame.capture(&duel.scene, &mut history);
+            world.load_visible(&frame, &game.library)?;
+        }
+        ui.begin();
+        world.draw(&frame);
+        if let Some((age, port, row)) = duel.pause() {
+            world.pause(age, port, row, None);
+        }
+        if tick == 1 || tick % 15 == 0 {
+            status = format!(
+                "Local room   {tick}/{TICKS}    {:.2} ms/tick    Circle: Exit",
+                total as f32 / tick as f32 / 1000.
+            );
+        }
+        ui.rect([247., 495., 466., 36.], DARK);
+        ui.centred(480., 501., 21., &status, WHITE);
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("room") && matches!(tick, 120 | 280 | 450) {
+            screenshot(ui, &format!("room-{tick}.ppm"))?;
+        }
+        ui.finish();
+    }
+    for (tick, session, battle) in checks {
+        checkpoint!("Local room: tick={tick} session={session:016x} battle={battle:016x}");
+    }
+    let avg = total / u64::from(TICKS);
+    checkpoint!("Local room: slowest tick us [input, battle, screen, voices]={peak_times:?}");
+    checkpoint!(
+        "Local room: ticks={} advances={} paused={} speaking={} mean_us={avg} peak_us={peak} peak_tick={peak_tick} over_budget={over_budget}",
+        duel.ticks(),
+        duel.advances,
+        duel.pauses,
+        duel.speaking
+    );
+    ensure!(
+        duel.ticks() == TICKS && duel.pauses == 45 && duel.advances == TICKS - 45,
+        "Unexpected room clock"
+    );
+    let summary = format!(
+        "600 screen ticks    555 battle ticks    45 paused\nInputs, simulation and scripts: {avg} us/tick   Peak: {peak} us\n{over_budget} ticks over 16.67 ms    Slowest: tick {peak_tick}\nSession: {:016x}",
+        duel.digest()
+    );
+    loop {
+        ui.begin();
+        ui.centred(480., 101., 44., "Local room check", BLUE);
+        for (i, line) in summary.lines().enumerate() {
+            ui.centred(480., 196. + 42. * i as f32, 26., line, WHITE);
+        }
+        ui.centred(
+            480.,
+            426.,
+            24.,
+            "Offline test complete    /    Cross or Circle to return",
+            GOLD,
+        );
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("room") {
+            screenshot(ui, "room-summary.ppm")?;
+        }
+        ui.finish();
+        pad.read();
+        if pad.pressed & (CROSS | CIRCLE | QUIT) != 0 {
+            return Ok(pad.pressed & QUIT == 0);
+        }
+    }
+}

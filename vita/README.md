@@ -82,6 +82,7 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Previous / next target | L / R |
 | Target ally | D-pad Up |
 | Pause / resume | Start; while paused use Up / Down and Cross to resume or give up |
+| Offline room check (Capsule Debug) | Highlight Versus on the desk, hold L and R, then press Cross. Circle stops the check. |
 | Cycle one, two or three simulation threads | Triangle at selection |
 | Option | D-pad to change rows and values, L / R for 1% volume steps, tap Select for defaults, Circle to save and return |
 | Staff roll | Choose Credits in Option; Circle or Start to return early |
@@ -352,6 +353,30 @@ Launch the existing bubble. This does not update other files; check changes
 to runtime assets separately. Use a VPK for initial installation or changes
 to app registration.
 
+## Offline room check
+
+Capsule Debug can run a silent, scripted NEO G RED versus G BLACK match.
+Hold L and R and press Cross **on the Versus gear**. The check opens no
+socket, changes no save and does not need a PC. The second controller
+pauses, moves the highlight to Quit, then resumes with Start. The final
+screen shows the session digest and time spent processing inputs, the
+battle and the screen scripts. These timings exclude drawing and display
+waits. Cross or Circle returns to the desk.
+
+Both controllers go through the regular packet codec and lockstep clocks
+on the handheld. The check runs one battle and draws the first player's
+view with the Vita renderer. The original `online_battle` script drives
+the battle clock and pause state. Screen-visible voice timing uses the
+local disc. A session using other editions can have different timings
+because the peers agree on the longer recordings.
+
+The log records session and battle digests at 120-tick intervals. A full
+run has 600 screen ticks, 555 battle advances and 45 paused ticks. To
+compare a handheld run, use `CAPSULE_CAPTURE=room` in the host preview
+or `capsule_vita room DISC CACHE` without a display. Use the same disc
+and cache. The check uses the existing v3 cache and
+loads its screen definitions only for the duration of the test.
+
 ## Host verification
 
 ### Local network compatibility checks
@@ -370,15 +395,32 @@ CAPSULE_DISC=/path/to/game.iso CAPSULE_CACHE=/path/to/battle.cvdata \
   cargo test --locked --release -p capsule_vita --features preview online:: -- --include-ignored
 ```
 
-The host test runs two local copies of a two-player battle for 600 ticks.
-Both clients use desktop Capsule's `GameExchange`, `WrittenTick` encoding
-and `PeerUpdate` packets. A simulated relay drops packets in both directions
-and repeats some out of order. The test checks that play waits for missing
-input, accepts the resend exactly once and agrees on the session digest every
-120 ticks. One battle uses the original scripts and one uses optimized rules.
-The check uses the desktop session digest with fixed screen arguments,
-script randomness and voice data. The simulation and lockstep clocks run
-for real. The two sides deliberately have different mouth drawings.
+The host test runs two copies of the duel with different local seats, one
+using the full desktop screen library and one using the Vita cache. Both
+run `ScreenPlayer`, including the screen clock, speech and camera-dependent
+threat warnings. They share the desktop follow camera for both seats. Both
+use `GameExchange`, `WrittenTick` and `PeerUpdate`. The relay drops packets
+in both directions and duplicates and reorders others. The test checks the
+wait, recovery and pause inputs, compares every tick, and exchanges session
+digests every 120 ticks. One battle uses the original scripts and one uses
+optimized rules.
+
+To check those ticks independently with the full desktop `GameSession`
+and mixer, export a **new private file** and replay it. The trace includes
+the plan, voice lengths, initial arguments, controller bytes and digests.
+Keep it out of the repository.
+
+```sh
+export CAPSULE_ROOM_TRACE=/private/path/duel.json
+CAPSULE_DISC=/path/to/game.iso CAPSULE_CACHE=/path/to/battle.cvdata \
+  CAPSULE_PEER_DISC=/path/to/other-edition.iso \
+  cargo test --locked --release -p capsule_vita --features preview \
+  online::two_players -- --ignored --nocapture
+CAPSULE_TEST_DISCS=/path/to/game.iso:/path/to/other-edition.iso \
+  cargo test --locked -p capsule_game --bin capsule vita_duel_matches \
+  -- --ignored --nocapture --test-threads=1
+unset CAPSULE_ROOM_TRACE
+```
 
 Another test compares the cached Vita import with the full desktop library.
 Both use `RoomOffer` to pack the seed, edition, voice timings, shared save
@@ -390,15 +432,15 @@ synthetic save through the portable JSON representation and back.
 The Versus test converts an in-memory Vita inventory to the desktop save
 fields used by `brought_files.rhai`, sends it through the offer codec and
 checks the late-join save digest, then runs the desktop scripts to check
-duplicate borgs, levels, copied lineups,
-the GF limit and a stored leader. The conversion is test-only. It covers
+duplicate borgs, levels, copied lineups, the GF limit and a stored leader.
+The conversion is test-only. It covers
 the current campaign's played stages and earlier wins; older saves lack
 per-stage loss history from previous playthroughs.
 `CAPSULE_PEER_DISC` is optional; omit it to compare the same edition.
-These checks open no network connection. The Vita executable still needs
-a multiplayer menu, transport, a mapping from native saves to the shared
-screen data, and synchronization of desktop session clocks, screens,
-scripts and voice playback during play.
+The Vita executable still needs a multiplayer menu, transport, a mapping
+from native saves to shared screen data, room transitions, late-join
+restoration and audible playback in multiplayer. Live desktop crossplay
+is unavailable.
 
 ### Battle checks
 

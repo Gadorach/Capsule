@@ -148,6 +148,7 @@ fn samples(piece: usize) -> (usize, f32) {
         22 | 23 | 29 | 90 | 91 | 101 => (32, 32.),
         24 | 108 | 109 => (2, 1.),
         104 => (30, 30.),
+        105 => (3, 1.),
         110 => (42, 1.),
         48..=55 | 60 | 102 | 103 => (1, 1.),
         58 => (108, 4.),
@@ -561,7 +562,7 @@ impl Hud {
         self.submit();
     }
 
-    pub fn pause(&mut self, tick: u32, choice: usize, accepted: Option<u32>) {
+    pub fn pause(&mut self, tick: u32, port: usize, choice: usize, accepted: Option<u32>) {
         self.used = 0;
         let ready = tick > 30;
         for id in [104, 110, 106, 107, 105, 108, 109] {
@@ -579,7 +580,7 @@ impl Hud {
                 110 => tick.min(42) as f32,
                 106 | 107 if !ready => continue,
                 106 | 107 => {
-                    place.y = [4., -10.][choice];
+                    place.y = if choice == 0 { 4. } else { -10. };
                     if id == 107 {
                         turn *= rotation(-1.40625 * (tick - 30) as f32);
                     }
@@ -592,7 +593,7 @@ impl Hud {
                     }
                     scale.y *= age.min(8) as f32 / 8.;
                     if id == 105 {
-                        0.
+                        port as f32
                     } else if id != 108 + choice {
                         2.
                     } else if accepted.is_some_and(|age| (60 - age.min(60)) / 4 % 2 == 1) {

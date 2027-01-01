@@ -64,7 +64,7 @@ pub(super) fn show(
     loop {
         ui.begin();
         world.draw(scene);
-        world.pause(pause.tick, pause.choice, pause.accepted);
+        world.pause(pause.tick, 0, pause.choice, pause.accepted);
         if changed {
             ui.centred(480., 492., 23., &format!("Simulation threads: {workers}"), GOLD);
         }

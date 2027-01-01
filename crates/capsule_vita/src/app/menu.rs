@@ -37,6 +37,8 @@ const GEARS: [Page; 7] = [
 ];
 
 pub(super) struct Menu {
+    #[cfg(any(vita_debugger, feature = "preview"))]
+    pub room_check: bool,
     pub demo: Option<demo::Mode>,
     pub story: Option<story::Session>,
     use_force: bool,
@@ -61,6 +63,8 @@ pub(super) fn prepare(lib: &capsule_content::library::ContentLibrary) -> Result<
 impl Menu {
     pub fn new(game: &Game) -> Self {
         Self {
+            #[cfg(any(vita_debugger, feature = "preview"))]
+            room_check: false,
             demo: None,
             story: None,
             use_force: false,
@@ -143,6 +147,42 @@ impl Menu {
         let mut repeat = Repeat::default();
         let mut age = 0u32;
         let mut idle = 0u32;
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if let Ok(mode @ ("room" | "room_cancel")) = std::env::var("CAPSULE_CAPTURE").as_deref() {
+            if pad.script.is_some() {
+                ensure!(
+                    self.page.is_none() && GEARS[self.selected] == Page::Versus,
+                    "Lost Versus selection"
+                );
+                ensure!(
+                    !game
+                        .library
+                        .screens
+                        .keys()
+                        .any(|id| id.as_str() == "online_battle"),
+                    "Room still loaded"
+                );
+                ui.begin();
+                desk.show(449., Some(self.selected))?;
+                screenshot(ui, "room-return.ppm")?;
+                ui.finish();
+                checkpoint!("Local room: returned to Versus gear");
+                return Ok(false);
+            }
+            camera = 449.;
+            self.selected = GEARS.iter().position(|&p| p == Page::Versus).unwrap();
+            let (ticks, exit) = if mode == "room" {
+                (crate::room::TICKS, CROSS)
+            } else {
+                (30, CIRCLE)
+            };
+            pad.script = Some(
+                std::iter::once(L | R | CROSS)
+                    .chain((0..ticks).map(|_| 0))
+                    .chain([exit])
+                    .collect(),
+            );
+        }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if demo::capturing() {
             if let Some(mode) = after_demo {
@@ -393,6 +433,17 @@ impl Menu {
             pad.read();
             if pad.pressed & QUIT != 0 {
                 return Ok(false);
+            }
+            #[cfg(any(vita_debugger, feature = "preview"))]
+            if self.page.is_none()
+                && camera == 449.
+                && GEARS[self.selected] == Page::Versus
+                && pad.held & (L | R) == (L | R)
+                && pad.pressed & CROSS != 0
+            {
+                self.room_check = true;
+                audio.fade();
+                return Ok(true);
             }
             #[cfg(vita_debugger)]
             if pad.pressed & SQUARE != 0 && self.remote.status.is_none() {

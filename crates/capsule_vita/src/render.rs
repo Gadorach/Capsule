@@ -569,9 +569,9 @@ impl World {
         self.draw_view(scene, true);
     }
 
-    pub fn pause(&mut self, tick: u32, choice: usize, accepted: Option<u32>) {
+    pub fn pause(&mut self, tick: u32, port: usize, choice: usize, accepted: Option<u32>) {
         if let Some(panel) = &mut self.hud {
-            panel.pause(tick, choice, accepted);
+            panel.pause(tick, port, choice, accepted);
         }
     }
 

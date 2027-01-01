@@ -26,5 +26,6 @@ mod shown_screen;
 mod speaking_commander;
 mod tried_borgs;
 mod two_machines;
+mod vita_room;
 mod warning_log;
 mod watched_game;

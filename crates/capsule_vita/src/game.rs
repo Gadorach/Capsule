@@ -55,7 +55,7 @@ pub fn parallel_available() -> bool {
 }
 
 pub struct Game {
-    pub library: ContentLibrary,
+    pub library: Arc<ContentLibrary>,
     pub index: crate::cache::Index,
     pub roster: Vec<Id>,
     pub stages: Vec<Id>,
@@ -141,7 +141,7 @@ impl Game {
             .collect();
         ensure!(roster.len() >= 2 && !stages.is_empty(), "No playable matches");
         Ok(Self {
-            library,
+            library: Arc::new(library),
             index,
             roster,
             stages,
@@ -600,7 +600,11 @@ mod tests {
         assert!(original.len() >= 10);
         assert_eq!(run(&game, true)?, original);
         let id = game.library.rules.keys().next().context("rules")?.clone();
-        let rules = game.library.rules.get_mut(&id).unwrap();
+        let rules = Arc::get_mut(&mut game.library)
+            .unwrap()
+            .rules
+            .get_mut(&id)
+            .unwrap();
         let (_, damage) = rules
             .hit_damage
             .0
@@ -647,8 +651,8 @@ mod tests {
         let cache = std::env::var_os("CAPSULE_CACHE").context("CAPSULE_CACHE")?;
         let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
         let mut game = Game::load(crate::paths(disc.into(), content), Path::new(&cache))?;
-        let walk = &mut game
-            .library
+        let walk = &mut Arc::get_mut(&mut game.library)
+            .unwrap()
             .scripts
             .get_mut(&"mind_walk".parse()?)
             .context("walk script")?
