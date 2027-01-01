@@ -7,6 +7,7 @@ use crate::{
 };
 mod lists;
 mod manage;
+mod touch;
 
 #[derive(Default, PartialEq, Copy, Clone)]
 enum Focus {
@@ -23,6 +24,7 @@ struct Hand {
     held: Option<usize>,
     incoming: Option<usize>,
     list_order: Option<lists::SortOrder>,
+    finger: Option<touch::Finger>,
 }
 impl Hand {
     fn item(&self, s: &Stock) -> Option<usize> {
@@ -121,11 +123,14 @@ impl Hand {
         } else {
             if b & CROSS != 0 {
                 let Some(id) = self.item(s) else { return false };
+                // Pick up a copy before choosing its position. Copies that
+                // already belong to this force live on the wheel.
                 if let Some(i) = s.slots().iter().position(|&n| n == id) {
-                    s.remove(i);
-                } else if !s.insert(id, s.slots().len()) {
-                    return false;
+                    self.slot = i;
+                    self.focus = Focus::Ring;
+                    return true;
                 }
+                return self.take(s, id);
             }
             let count = s.box_ids.len().max(1);
             self.cell = self.cell.min(count - 1);
@@ -144,6 +149,7 @@ impl Hand {
     }
 }
 struct Desk {
+    targets: std::cell::RefCell<Vec<(glam::Vec2, touch::Hit)>>,
     deck: Pieces,
     icons: Pieces,
     font: capsule_model::text::TextFile,
@@ -197,6 +203,7 @@ impl Desk {
         }
         ensure!(!game.library.palettes.is_empty(), "Missing garage palette");
         Ok(Self {
+            targets: Default::default(),
             font: collection::text_file(game, "msg00.mdt")?,
             selected_name: Default::default(),
             deck,
@@ -208,6 +215,8 @@ impl Desk {
     fn draw(&self, game: &Game, c: &Campaign, h: &Hand, ui: &mut Ui) {
         let s = &c.stock;
         let slots = h.projection(s);
+        let mut targets = self.targets.borrow_mut();
+        targets.clear();
         let camera = opengl::perspective(30f32.to_radians(), ASPECT, 20., 2500.)
             * view::look_at_mat4(Vec3::new(0., 475., 32.), Vec3::new(0., -480., -570.), Vec3::Y);
         let screen = |p: Vec3| {
@@ -245,11 +254,13 @@ impl Desk {
                 self.deck
                     .draw(124, 0, place(p + Vec3::new(0., 1., -15.)), camera, false);
             }
-            icon(id, p, 0.4);
             let [x, y] = screen(p);
+            targets.push((glam::Vec2::new(x, y - 13.), touch::Hit::Box(n)));
             if let Some(n) = slots.iter().position(|&i| i == id) {
-                ui.rect([x + 11., y - 21., 24., 22.], DARK);
-                ui.centred(x + 23., y - 20., 18., &(n + 1).to_string(), GOLD);
+                ui.rect([x - 14., y - 28., 28., 24.], DARK);
+                ui.centred(x, y - 27., 20., &(n + 1).to_string(), BLUE);
+            } else if !h.finger.is_some_and(|f| f.dragging(touch::Hit::Box(n))) {
+                icon(id, p, 0.4);
             }
             if h.focus != Focus::Ring && h.cell == n {
                 ui.rect([x - 29., y + 1., 58., 4.], GOLD);
@@ -265,11 +276,14 @@ impl Desk {
             if x > 1010. {
                 continue;
             }
+            targets.push((glam::Vec2::new(x, y - 10.), touch::Hit::Ring(n)));
             let selected = h.focus == Focus::Ring && h.slot == n;
             self.deck
                 .draw(7, if selected { 10 } else { n % 10 }, place(p), camera, true);
             if let Some(&id) = slots.get(n) {
-                icon(id, p, 0.5);
+                if !h.finger.is_some_and(|f| f.dragging(touch::Hit::Ring(n))) {
+                    icon(id, p, 0.5);
+                }
                 let colour = if selected && !h.free() {
                     BLUE
                 } else if n >= paid {
@@ -283,6 +297,9 @@ impl Desk {
             if selected {
                 ui.rect([x - 31., y + 19., 62., 4.], GOLD);
             }
+        }
+        if let Some(f) = h.finger {
+            f.draw(s, camera, icon, ui);
         }
         let title = match h.focus {
             Focus::Box => "BOX",
@@ -372,7 +389,9 @@ impl Desk {
             );
         }
         let commands = match h.focus {
-            Focus::Box => "Cross   Add / remove       Square   Store       Triangle   Order",
+            Focus::Box => {
+                "Drag borgs to the wheel       Cross   Pick up       Square   Store       Triangle   Order"
+            }
             Focus::Ring if !h.free() => "D-pad   Move       Cross   Place       Circle   Cancel",
             Focus::Ring => "Cross   Pick up       Square   Remove       Triangle   Box",
         };
@@ -467,7 +486,17 @@ fn open(
     let mut stick_ready = false;
     loop {
         pad.read();
-        let b = pad.pressed | repeat.read(pad);
+        let mut b = pad.pressed | repeat.read(pad);
+        if b == 0 {
+            match desk.touch(&mut hand, &mut c.stock) {
+                touch::Action::Button(button) => b = button,
+                touch::Action::Moved => audio.sound(122),
+                touch::Action::Refused => audio.sound(125),
+                touch::Action::None => (),
+            }
+        } else {
+            hand.finger = None;
+        }
         if b & QUIT != 0 {
             return Ok(false);
         }
@@ -546,6 +575,36 @@ pub(super) fn capture(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result
     let mut hand = Hand::default();
     c.stock.units[1].level = 2;
     c.stock.units[1].experience = 37;
+    // Exercise the same projection and press / move / release path as a
+    // finger on the panel. Edits stay local to this capture.
+    {
+        let mut trial = c.clone();
+        let mut cursor = Hand::default();
+        for (from, to, order) in [
+            ([202., 156.], [790., 344.], &[0, 1][..]),
+            ([267., 156.], [766., 278.], &[0, 1, 2][..]),
+            ([790., 344.], [850., 400.], &[1, 0, 2][..]),
+            ([766., 278.], [450., 265.], &[1, 0][..]),
+        ] {
+            ui.begin();
+            desk.draw(game, &trial, &cursor, ui);
+            ui.finish();
+            for point in [from, to] {
+                let _ = desk.point(&mut cursor, &mut trial.stock, Some(point.into()));
+            }
+            ui.begin();
+            desk.draw(game, &trial, &cursor, ui);
+            screenshot(ui, "garage-drag.ppm")?;
+            ui.finish();
+            let _ = desk.point(&mut cursor, &mut trial.stock, None);
+            ensure!(
+                trial.stock.slots() == order,
+                "Touch {from:?} to {to:?}: {:?}, wanted {order:?}",
+                trial.stock.slots()
+            );
+        }
+        checkpoint!("Force Edit: projected touch pickup, order and return passed");
+    }
     for (name, popup) in [
         ("force", manage::Popup::force(game, &c.stock, Some(0))),
         (
@@ -737,7 +796,9 @@ pub(super) fn capture_page(game: &Game, ui: &mut Ui, name: &str) -> Result<()> {
     let mut c = Campaign::new(game, 1)?;
     let desk = Desk::load(game, c.energy)?;
     let mut h = Hand::default();
-    for b in [RIGHT, CROSS, RIGHT, CROSS, TRIANGLE, CROSS, DOWN, CROSS] {
+    for b in [
+        RIGHT, CROSS, CROSS, TRIANGLE, RIGHT, CROSS, CROSS, UP, UP, CROSS, DOWN, CROSS,
+    ] {
         ensure!(h.input(&mut c.stock, b), "Garage input");
     }
     ensure!(c.stock.slots() == [1, 0, 2], "Garage order");

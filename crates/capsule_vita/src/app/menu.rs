@@ -15,6 +15,13 @@ mod garage;
 mod options;
 mod story;
 
+fn preview_capture() -> bool {
+    #[cfg(target_os = "vita")]
+    return false;
+    #[cfg(not(target_os = "vita"))]
+    std::env::var_os("CAPSULE_CAPTURE").is_some()
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Page {
     Story,
@@ -42,6 +49,7 @@ pub(super) struct Menu {
     pub room_check: Option<room_check::Mode>,
     pub demo: Option<demo::Mode>,
     pub story: Option<story::Session>,
+    player: usize,
     quick_force: Option<usize>,
     pub(super) force_battle: Option<force_battle::Battle>,
     pub choice: Selection,
@@ -69,6 +77,7 @@ impl Menu {
             room_check: None,
             demo: None,
             story: None,
+            player: 0,
             quick_force: None,
             force_battle: None,
             choice: game.defaults(),
@@ -155,6 +164,24 @@ impl Menu {
         let mut repeat = Repeat::default();
         let mut age = 0u32;
         let mut idle = 0u32;
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("players") {
+            pad.script = Some([0, DOWN, 0, CROSS, 0, START].into());
+            ensure!(
+                self.select_player(game, pad, ui, &mut audio) == Some(true) && self.player == 1,
+                "File selection"
+            );
+            ensure!(
+                self.story.as_ref().and_then(story::Session::collection).is_some(),
+                "No player inventory"
+            );
+            pad.script = Some([0, CIRCLE].into());
+            ensure!(
+                self.select_player(game, pad, ui, &mut audio) == Some(false) && self.player == 1,
+                "File cancellation"
+            );
+            return Ok(false);
+        }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         let force_test = std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("force_battle");
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
@@ -396,6 +423,20 @@ impl Menu {
             game.missions.len()
         );
         loop {
+            if self.story.is_none()
+                && matches!(self.page, Some(Page::Story | Page::Force | Page::Collection))
+                && camera == 449.
+                && !preview_capture()
+            {
+                self.page = match self.select_player(game, pad, ui, &mut audio) {
+                    Some(true) => self.page,
+                    Some(false) => None,
+                    None => return Ok(false),
+                };
+                idle = 0;
+                repeat = Repeat::default();
+                continue;
+            }
             if self.page == Some(Page::Collection) && camera == 449. {
                 preview.hide();
                 self.page = None;
@@ -538,6 +579,13 @@ impl Menu {
                 }
             } else if let Some(page) = self.page {
                 if page == Page::Versus && buttons & SQUARE != 0 && self.force_battle.is_none() {
+                    if self.story.is_none() && !preview_capture() {
+                        match self.select_player(game, pad, ui, &mut audio) {
+                            Some(true) => (),
+                            Some(false) => continue,
+                            None => return Ok(false),
+                        }
+                    }
                     if let Err(e) = self.open_force_battle(game) {
                         report(&e, pad, ui);
                     } else {
@@ -599,6 +647,13 @@ impl Menu {
                 } else {
                     if buttons & SELECT != 0 && matches!(page, Page::Versus | Page::Challenge | Page::Replay)
                     {
+                        if self.story.is_none() && !preview_capture() {
+                            match self.select_player(game, pad, ui, &mut audio) {
+                                Some(true) => (),
+                                Some(false) => continue,
+                                None => return Ok(false),
+                            }
+                        }
                         if self.story.is_none() {
                             match story::Session::open(game) {
                                 Ok(s) => self.story = Some(s),
@@ -672,6 +727,14 @@ impl Menu {
                     }
                 }
             } else {
+                if buttons & SELECT != 0 {
+                    if self.select_player(game, pad, ui, &mut audio).is_none() {
+                        return Ok(false);
+                    }
+                    idle = 0;
+                    repeat = Repeat::default();
+                    continue;
+                }
                 let previous = self.selected;
                 if desk.touch(&mut self.selected, buttons != 0)? {
                     buttons |= CROSS;
@@ -715,6 +778,14 @@ impl Menu {
             let active = self.page.is_none() && camera == 449.;
             desk.show(camera, active.then_some(self.selected))?;
             if active {
+                if !preview_capture() {
+                    let text = self.story.as_ref().map_or_else(
+                        || "Select   Player files".to_owned(),
+                        |s| format!("Select   P{}   {}", self.player + 1, s.campaign.name),
+                    );
+                    ui.rect([12., 500., 236., 34.], DARK);
+                    ui.text(22., 505., 22., &text, WHITE);
+                }
                 capture(ui, "menu", true)?;
             }
             if let Some(page) = self.page

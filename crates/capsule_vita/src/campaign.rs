@@ -197,6 +197,7 @@ impl Campaign {
             "Difficulty locked"
         );
         let mut story = Self::new(game, self.rng)?;
+        story.name.clone_from(&self.name);
         story.stock = self.stock.clone();
         story.score = self.score;
         story.cleared = self.cleared.clone();

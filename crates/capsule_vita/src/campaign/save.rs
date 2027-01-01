@@ -10,6 +10,7 @@ use std::{
 const FORMAT: &[u8] = b"CAPSULE-STORY-1\n";
 const MAX: u64 = 1024 * 1024;
 
+#[derive(Clone)]
 pub struct Store {
     root: Option<PathBuf>,
     generation: u64,
@@ -28,11 +29,24 @@ fn checksum(bytes: &[u8]) -> u32 {
     })
 }
 impl Store {
+    pub const PLAYERS: usize = 4;
+    pub fn player(game: &Game, index: usize) -> Result<(Self, Option<Campaign>)> {
+        Self::load(game, Self::player_root(save_root(), index)?)
+    }
+    fn player_root(root: Option<PathBuf>, index: usize) -> Result<Option<PathBuf>> {
+        ensure!(index < Self::PLAYERS, "Invalid player number");
+        // Keep the original pair of generations in place for player one.
+        Ok(if index == 0 {
+            root
+        } else {
+            root.map(|p| p.join(format!("player-{}", index + 1)))
+        })
+    }
     pub fn has_save(&self) -> bool {
         self.generation != 0
     }
     pub fn open(game: &Game) -> Result<(Self, Option<Campaign>)> {
-        Self::load(game, save_root())
+        Self::player(game, 0)
     }
     fn load(game: &Game, root: Option<PathBuf>) -> Result<(Self, Option<Campaign>)> {
         let mut store = Self { root, generation: 0 };
@@ -186,6 +200,41 @@ impl Campaign {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn player_files_keep_the_old_save_and_recover_independently() -> Result<()> {
+        let game = super::super::tests::game()?;
+        let root = std::env::temp_dir().join(format!(
+            "capsule-players-{}-{}",
+            std::process::id(),
+            crate::diagnostics::micros()
+        ));
+        let load = |id| Store::load(&game, Store::player_root(Some(root.clone()), id)?);
+        for id in 0..Store::PLAYERS {
+            let (mut store, old) = load(id)?;
+            assert!(old.is_none());
+            let mut story = Campaign::new(&game, id as u32 + 1)?;
+            story.name = format!("Player {}", id + 1);
+            story.stock.active = id;
+            store.write(&game, &story)?;
+            story.begun = true;
+            store.write(&game, &story)?;
+            if id == 2 {
+                std::fs::write(store.path(0), b"interrupted")?;
+            }
+        }
+        assert!(root.join("story-0.cvsav").is_file());
+        for id in 0..Store::PLAYERS {
+            let story = load(id)?.1.unwrap();
+            assert_eq!(story.name, format!("Player {}", id + 1));
+            assert_eq!(story.stock.active, id);
+            assert_eq!(story.begun, id != 2);
+            assert_eq!(story.restart(&game, 0)?.name, story.name);
+        }
+        assert!(load(Store::PLAYERS).is_err());
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn a_full_inventory_recovers_the_draw_once_even_after_an_interrupted_decision() -> Result<()> {

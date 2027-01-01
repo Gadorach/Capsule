@@ -10,6 +10,7 @@ mod briefing;
 mod choice;
 mod conversation;
 mod map;
+mod players;
 pub(super) mod prologue;
 pub(super) mod records;
 pub(super) mod start;
@@ -1231,6 +1232,10 @@ impl Map {
 }
 
 pub(super) fn enter_name(name: &mut String, pad: &mut Pad, ui: &mut Ui, title: &str) -> bool {
+    edit_name(name, pad, ui, title).is_some()
+}
+
+fn edit_name(name: &mut String, pad: &mut Pad, ui: &mut Ui, title: &str) -> Option<bool> {
     let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -";
     let mut draft = name.clone();
     let mut cursor = 0;
@@ -1239,14 +1244,14 @@ pub(super) fn enter_name(name: &mut String, pad: &mut Pad, ui: &mut Ui, title: &
         pad.read();
         let b = pad.pressed | repeat.read(pad);
         if b & QUIT != 0 {
-            return false;
+            return None;
         }
         if b & CIRCLE != 0 {
-            return true;
+            return Some(false);
         }
         if b & START != 0 && !draft.trim().is_empty() {
             *name = draft;
-            return true;
+            return Some(true);
         }
         if b & SQUARE != 0 {
             draft.pop();

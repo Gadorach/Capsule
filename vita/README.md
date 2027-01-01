@@ -47,6 +47,7 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Choose a gear | D-pad, left stick or front touchscreen |
 | Open a choice | Cross, Start or release a touch on a gear |
 | Leave the title demonstration | Start during loading, the VS screen or the battle |
+| Player files at the desk | Select, then Up / Down and Cross. Triangle renames an existing player. Start accepts the name; Circle cancels. |
 | Story menu | Up / Down to choose, Cross to accept, Circle to go back, tap Select for Mission Test |
 | Story movie and prologue | Press Start separately to skip each part |
 | Story map | D-pad or left stick to travel, Cross to enter, Circle to save and leave |
@@ -60,7 +61,8 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Collection | Up / Down to browse, Left / Right or L / R to page, Square to sort, Cross to inspect, tap Select to use as leader |
 | Borg details | Left / Right for pages, right stick to rotate, Cross to pose, Square to reset, Circle to return |
 | Open Force Edit from Story once unlocked | Triangle on the map or briefing |
-| Force Edit | L / R for force, Cross to add or remove an instance, Triangle for slot order |
+| Force Edit | L / R for force, Cross to pick up a copy, D-pad to select a position, Cross to place or Circle to cancel. Triangle switches box / order. |
+| Front touch in Force Edit | Drag from box to wheel, between wheel positions or back to the box. Drop onto an occupied slot to replace it. Tap a copy then a slot to insert. |
 | Force menu | Flick the right stick down with an empty hand to browse, rename, copy, disband, store or discard |
 | Inspect the selected borg or Data Crystal in Force Edit | Flick the right stick up with an empty hand |
 | Change order | Cross to pick up, D-pad to move, Cross to place, Square to remove |
@@ -112,12 +114,15 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   tables, observes the shared rare-borg limit and uses desktop Capsule's
   roving camera. The VS introduction counts toward the demonstration time.
   It has no player HUD, rewards or save effects. The room is released before
-  the fight loads. If memory is low or an asset fails, the opening resumes.
+  the fight loads. The loader prepares the skeletons of reserves without
+  decoding their surfaces and displays progress while assembling the squads.
+  If memory is low or an asset fails, the opening resumes.
 - Menu model preparation runs on a worker. Fast paging supersedes queued
   requests, and texture and rigid-buffer uploads are spread over display
   frames. The three most recent previews stay available across menu pages.
-- Story opens the disc's choice panel. Select keeps Mission Test available
-  even before your first save. A new campaign plays the original movie,
+- Choose one of four player files when first opening a mode that uses a
+  saved collection. Select at the desk switches players. Story opens the
+  disc's choice panel. Select there opens Mission Test. A new campaign plays the original movie,
   then the illustrated prologue with its three spoken lines.
   New Game starts with G RED. The map uses the disc's places and routes,
   unlock conditions, events and squads. A completed battle advances the
@@ -161,8 +166,10 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   Metallic figures reflect the disc's environment map as they turn in the
   viewer. Battles and the opening use fixed reflection coordinates to keep
   rigid meshes in GPU buffers.
-  Save data alternates between `ux0:data/capsule/story-0.cvsav` and
-  `story-1.cvsav`. Both copies belong to the disc edition. Back up both.
+  Player 1 keeps the original `ux0:data/capsule/story-0.cvsav` and
+  `story-1.cvsav`. Players 2–4 use the same filenames inside `player-2`,
+  `player-3` and `player-4` under `ux0:data/capsule`. Each pair alternates
+  between two verified generations for one disc edition. Back up both.
   The host preview keeps progress in memory unless `CAPSULE_PREVIEW_SAVE`
   points to a directory. Captures always run without a save directory.
 - Story conversations use the original character pictures, voice clips,
@@ -340,6 +347,27 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   remains at a loading checkpoint, the app returns a low-memory error. Large
   missions and repeated loads still need memory and timing tests on Vita.
 
+## Optional hardware movies
+
+The Vita looks for `opening.mp4` and `ending.mp4` in
+`ux0:data/capsule/movies/<disc ID>/`. Without these files the original
+disc decoder is used. To prepare your own local copies, use the host
+build, Python 3 and FFmpeg with `libx264` and `ffprobe` on PATH:
+
+```sh
+export CAPSULE_MOVIE_DIR="$HOME/capsule-private/movies"
+cargo run --locked --release -p capsule_vita -- movies /path/to/game.iso /path/to/battle.cvdata
+dir="$CAPSULE_MOVIE_DIR/GG4P08" # GG4J08 for the Japanese edition
+python3 vita/prepare_movies.py "$dir" "$dir"
+```
+
+Use a fresh output directory. Copy only the two MP4s into the matching
+disc ID directory on the Vita. Keep all recordings private. The converter
+deinterlaces at the original 30000/1001 frame rate, rebuilds timestamps
+and resamples the soundtrack to 48 kHz stereo. The handheld uses
+SceAvPlayer for H.264 and AAC, displays YUV frames through vitaGL and
+sends the PCM to the existing mixer. Start skips either decoder.
+
 ## Build a VPK
 
 Tested on x86-64 Linux under WSL with **hard-float** VitaSDK
@@ -362,6 +390,13 @@ prints the VPK path. The default is `target/armv7-sony-vita-newlibeabihf/release
 desktop texture upscaler and CPAL speaker backend are excluded from this build.
 Region profiles, licences and LiveArea files accompany `eboot.bin`.
 The indexed PNGs are checked in; `python vita/art.py` regenerates them using Pillow.
+
+For the integrated vitaGL credit without a separate boot splash, build
+the vitaGL revision in `vita/licenses/vitaGL.txt` in a clean checkout:
+`make NO_SPLASHSCREEN=1 HAVE_SHADER_CACHE=1 HAVE_UNFLIPPED_FBOS=1 ENABLE_LEGACY_PIPELINE=1`.
+Copy `libvitaGL.a` to a private directory as `libcapsule_vgl.a` and export
+`CAPSULE_VITAGL_DIR` pointing there before building. The SDK's installed
+library remains the default when the variable is absent.
 
 ### Update an installed debug build
 
