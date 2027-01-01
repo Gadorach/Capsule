@@ -114,7 +114,7 @@ impl Art {
     fn prepare_fighter(&mut self) -> (&mut Object, &capsule_model::model::Model) {
         let object = self
             .fighter
-            .get_or_insert_with(|| Object::with_textures(&self.scene.model, &self.textures));
+            .get_or_insert_with(|| Object::fighter(&self.scene.model, &self.textures));
         (object, &self.scene.model)
     }
 
@@ -226,7 +226,7 @@ fn bake(
         if source.len() != mesh.vertices.len() || source.len() > 65535 {
             return;
         }
-        let vertices = source
+        let mut vertices: Vec<Vertex> = source
             .iter()
             .map(|v| {
                 let mut position = v.position;
@@ -262,12 +262,18 @@ fn bake(
                 }
             })
             .collect();
-        shape.vertices += source.len();
+        let mut indices: Vec<u16> = mesh.indices.iter().map(|&n| n as u16).collect();
+        // The pose and material are now baked into this cached frame. Share
+        // corners before charging the decorative budget for each instance.
+        if vertices.len() > 4 {
+            super::compact_vertices(&mut vertices, &mut indices, |_| (), |_| {});
+        }
+        shape.vertices += vertices.len();
         shape.surfaces.push(Surface {
             pass: pass(mat.blend),
             texture,
             vertices,
-            indices: mesh.indices.iter().map(|&n| n as u16).collect(),
+            indices,
         });
     };
     if let Some(part) = index {
@@ -467,10 +473,10 @@ impl Effects {
         Ok(())
     }
 
-    pub fn draw_unit(&mut self, unit: &Fighter) {
+    pub fn draw_unit(&mut self, unit: &Fighter, camera: Mat4, stats: &mut super::FighterStats) {
         if let Some(art) = unit.appearance.as_ref().and_then(|key| self.scenes.get_mut(key)) {
             let (object, model) = art.prepare_fighter();
-            object.draw_unit(model, unit);
+            object.draw_unit(model, unit, camera, stats);
         }
     }
 
@@ -577,6 +583,18 @@ mod tests {
     use super::*;
     use capsule_model::{scene::PictureAnchor, texture::TextureImage};
     use glam::Affine3A;
+
+    #[test]
+    fn baked_effects_count_only_distinct_corners() {
+        let mut scene = SceneFile::from_picture(TextureImage::white(), 1., PictureAnchor::Middle);
+        let mesh = &mut scene.model.meshes[0];
+        mesh.vertices.push(mesh.vertices[0]);
+        mesh.vertices.push(mesh.vertices[2]);
+        mesh.indices = vec![0, 1, 2, 4, 5, 3];
+        let shape = bake(&scene, &[vec![0]], &[], Some(0), 0.);
+        assert_eq!(shape.vertices, 4);
+        assert_eq!(shape.surfaces[0].indices, [0, 1, 2, 0, 2, 3]);
+    }
 
     #[test]
     fn instances_share_a_draw_and_keep_their_transforms_and_opacity() {

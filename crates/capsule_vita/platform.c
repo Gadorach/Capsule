@@ -276,8 +276,8 @@ void triangles(GLuint texture, const Vertex *v, const uint16_t *indices, int cou
     glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, indices);
 }
 
-// Stage geometry never changes. Keep both arrays GPU-resident instead of
-// making vitaGL find the largest index and copy the arrays for every draw.
+// Stage and rigid fighter meshes keep their local geometry. GPU buffers
+// avoid a maximum-index scan and two array copies per draw in vitaGL.
 int upload_static(GLuint *ids, const Vertex *vertices, int n, const uint16_t *indices, int count) {
     glGenBuffers(2, ids);
     glBindBuffer(GL_ARRAY_BUFFER, ids[0]);

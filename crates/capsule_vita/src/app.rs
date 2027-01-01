@@ -104,6 +104,9 @@ struct FrameTimes {
     effects: u64,
     fx_draws: u64,
     omitted: usize,
+    fighters: u64,
+    rigid_draws: u64,
+    cpu_vertices: u64,
 }
 
 impl FrameTimes {
@@ -126,7 +129,7 @@ impl FrameTimes {
         #[cfg(not(target_os = "vita"))]
         let clock = "";
         log.record(format_args!(
-            "Perf active={active} shots={} fps={} tps={} skipped_frames={} us/frame: wait={} assets={} draw={} present={} worst={} | {} work_us/tick={} stationary_ai={} steering_ai={} frozen={}{clock} peak_shots={} peak_pieces={} fx_us={} fx_draws={} omitted_fx={}",
+            "Perf active={active} shots={} fps={} tps={} skipped_frames={} us/frame: wait={} assets={} draw={} present={} worst={} | {} work_us/tick={} stationary_ai={} steering_ai={} frozen={}{clock} peak_shots={} peak_pieces={} fx_us={} fx_draws={} omitted_fx={} fighters_us={} rigid_draws={} cpu_vertices={}",
             scene.shots,
             n * 1_000_000 / elapsed,
             sim.ticks * 1_000_000 / elapsed,
@@ -145,7 +148,10 @@ impl FrameTimes {
             self.peak_pieces,
             self.effects / n,
             self.fx_draws / n,
-            self.omitted
+            self.omitted,
+            self.fighters / n,
+            self.rigid_draws / n,
+            self.cpu_vertices / n
         ));
     }
 }
@@ -438,6 +444,9 @@ fn display(
             trace.step(3, 0);
             ui.begin();
             world.draw(&scene, ui);
+            times.fighters += world.fighters.us;
+            times.rigid_draws += world.fighters.rigid_draws as u64;
+            times.cpu_vertices += world.fighters.cpu_vertices as u64;
             let stats_fx = world.stats;
             times.peak_shots = times.peak_shots.max(scene.shots);
             times.peak_pieces = times.peak_pieces.max(scene.visuals.pieces.len());
@@ -454,6 +463,9 @@ fn display(
                 stats_fx.us as usize,
                 scene.hits,
                 menu.workers,
+                world.fighters.us as usize,
+                world.fighters.rigid_draws,
+                world.fighters.cpu_vertices,
             ]);
             let elapsed = now.saturating_sub(sample_start);
             if overlay && elapsed >= 1_000_000 {
@@ -546,6 +558,7 @@ pub struct BarragePreview {
     frame: Frame,
     history: crate::visuals::History,
     peaks: [usize; 4],
+    every_tick: bool,
 }
 
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
@@ -558,6 +571,7 @@ impl BarragePreview {
             frame: Frame::default(),
             history: Default::default(),
             peaks: [0; 4],
+            every_tick: std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("all"),
         })
     }
     pub fn sample(&mut self, game: &Game, scene: &crate::game::Match) -> Result<()> {
@@ -571,7 +585,7 @@ impl BarragePreview {
         ];
         let ticks = scene.timing.ticks;
         let peaks = std::array::from_fn::<_, 4, _>(|i| counts[i] > self.peaks[i]);
-        if ticks % 30 != 0 && !peaks.contains(&true) {
+        if !self.every_tick && ticks % 30 != 0 && !peaks.contains(&true) {
             return Ok(());
         }
         self.world.load_visible(&self.frame, &game.library)?;
@@ -579,7 +593,7 @@ impl BarragePreview {
         self.world.draw(&self.frame, &mut self.ui);
         let stats = self.world.stats;
         println!(
-            "tick={ticks} shots={} jets={} beams={} decorative={} vertices={} draws={} omitted={} loads={}",
+            "tick={ticks} shots={} jets={} beams={} decorative={} vertices={} draws={} omitted={} loads={} fighters_us={} rigid_draws={} cpu_vertices={}",
             counts[0],
             counts[1],
             counts[2],
@@ -587,7 +601,10 @@ impl BarragePreview {
             stats.vertices,
             stats.draws,
             stats.omitted,
-            self.world.scene_loads()
+            self.world.scene_loads(),
+            self.world.fighters.us,
+            self.world.fighters.rigid_draws,
+            self.world.fighters.cpu_vertices
         );
         self.ui.flush();
         for (i, name) in ["shots", "jets", "beams", "particles"].iter().enumerate() {

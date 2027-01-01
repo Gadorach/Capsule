@@ -66,14 +66,18 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   Mission battle uses the selected fighter in the first player's slot and the
   mission's teams and waves. There is no story progression, save system, garage,
   local multiplayer, networking, mods, launcher or editor in this frontend.
-- Rendering uses 960×544 vitaGL, CPU skinning, one surface texture per material,
+- Rendering uses 960×544 vitaGL, one surface texture per material,
   a follow camera, and a compact HUD. Shots use disc models, scene pieces,
   beams, links and trails. The renderer groups repeated pieces by texture and
-  blend mode, including jet flames, muzzle flashes and impacts. Each frame
-  allows 12,000 vertices for decorative pieces after projectiles and jets.
+  blend mode, including jet flames, muzzle flashes and impacts. Cached effect
+  meshes share identical corners before counting each instance against the
+  12,000 decorative vertices allowed per frame. Shots and jets are exempt.
   Lighting, blend modes, trail curves, transparency ordering and alternate
   colours are simplified. Shots with no visual definition have no marker.
-  The font atlas is ASCII; names may show IDs or `?`.
+  Rigid body meshes use GPU buffers and a single joint transform. Flexible
+  meshes reuse identical corners and are skinned on the CPU. A failed GPU
+  buffer upload also falls back to CPU skinning. The font atlas is ASCII;
+  names may show IDs or `?`.
 - The Vita mixes banked one-shot effects and the starting ADX track of a
   mission when available. Voices, held sounds and music changes are incomplete.
   The host checker and preview mix into memory silently.
@@ -180,6 +184,8 @@ It compares peak shot count, hits and final simulation state across the
 scripted and native paths, and groups simulation timing by projectile count.
 With the preview feature and `CAPSULE_CAPTURE=1`, it also renders sampled
 frames and saves local `barrage-*.ppm` captures when a new peak is reached.
+Use `CAPSULE_CAPTURE=all` to draw and log every tick while still saving
+only peaks. This catches short bursts of `omitted` particles between samples.
 `CAPSULE_BEAM=1` defaults to G BLACK, charges and releases its special
 repeatedly, and reports timing for ticks with both a ray and a hit. It
 checks the battle state at every such tick and every 60 ticks.
@@ -230,6 +236,8 @@ includes asset uploads and shader setup. `wait`, `assets`, `draw` and
 `present` are average microseconds per displayed frame. `wait` measures time
 waiting for a fresh snapshot, including normal pacing. `draw` includes CPU
 skinning and GL submission, `present` includes any wait for the display.
+`fighters_us` measures the fighter portion of `draw`. `rigid_draws` and
+`cpu_vertices` count rigid draws and CPU-skinned vertices per frame.
 `prep`, `ai`, `move` and `resolve` are average microseconds per simulation tick.
 `move` includes action scripts and poses. `work_us/tick` also includes sound
 events and snapshot capture. Simulation and drawing overlap, so their times
@@ -317,12 +325,13 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   used to prepare and submit effects; GPU execution may finish later.
   `Hit reports` counts the latest tick's hits and `Simulation workers`
   records the selected worker count after any pool startup fallback.
-  On a live GDB connection `job_stats[frame]` adds six unsigned 32-bit
+  On a live GDB connection `job_stats[frame]` adds nine unsigned 32-bit
   values for each zero-based frame: decisions, distinct AI workers,
   total decision time on the busiest worker, time before the first decision,
-  time after the last decision, and display thread preemptions during Draw.
-  The three durations are elapsed microseconds, including any interruptions.
-  They refer to the latest tick; compare to AI phase time on single-tick
+  time after the last decision, display thread preemptions during Draw,
+  fighter draw time, rigid draws and CPU-skinned vertices. Durations are
+  elapsed microseconds, including interruptions. The AI measurements
+  refer to the latest tick; compare to AI phase time on single-tick
   frames. Preemptions are sampled every eighth draw (`UINT32_MAX` otherwise).
   This table is separate from the saved trace.
   Pause or finish to save `ux0:data/capsule/battle.vptrace`. Copy the file

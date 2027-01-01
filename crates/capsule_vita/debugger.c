@@ -145,9 +145,10 @@ static int capturing, in_zone;
 // Keep worker diagnostics beside the profiler: the frame ring already
 // holds 32,400 events at 60 Hz. Only the display thread touches this table.
 // Columns: decisions, workers, busiest worker us, time before/after jobs
-// in the AI phase, and display thread preemptions during Draw (or UINT32_MAX).
+// in the AI phase, display thread preemptions during Draw (or UINT32_MAX),
+// fighter draw us, rigid mesh draws and vertices skinned on the CPU.
 enum { JOB_FRAMES = 1216 };
-static volatile uint32_t job_stats[JOB_FRAMES][6];
+static volatile uint32_t job_stats[JOB_FRAMES][9];
 static uint32_t job_frame, draw_preemptions;
 
 static uint32_t preemptions(void) {
@@ -234,6 +235,10 @@ void capsule_trace_sample(const uint64_t *phases, uint64_t ticks, int stationary
 
 void capsule_trace_graphics(const uint32_t *values) {
     if (capturing != 1) return;
+    if (job_frame < JOB_FRAMES) {
+        for (unsigned i = 0; i < 3; ++i)
+            job_stats[job_frame][6 + i] = values[COUNT - SHOTS + i];
+    }
     for (int i = SHOTS; i < COUNT; i++)
         vp_counter(&profiler, ids[i], values[i - SHOTS]);
 }

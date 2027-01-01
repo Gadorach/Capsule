@@ -10,8 +10,10 @@ use glam::{
     Affine3A, Mat4, Vec2, Vec3,
     camera::rh::{proj::opengl, view},
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 mod effects;
+mod skin;
+use skin::Skin;
 
 pub type Colour = [u8; 4];
 pub const WHITE: Colour = [245, 249, 255, 255];
@@ -26,6 +28,36 @@ struct Vertex {
     xyz: [f32; 3],
     uv: [f32; 2],
     colour: Colour,
+}
+
+// Preserve the original triangle order. Only identical rendered corners can
+// share an index; animated fighters must also agree on all skinning inputs.
+fn compact_vertices<K: Eq + std::hash::Hash>(
+    vertices: &mut Vec<Vertex>,
+    indices: &mut [u16],
+    extra: impl Fn(u16) -> K,
+    mut on_unique: impl FnMut(u16),
+) {
+    let mut corners = HashMap::with_capacity(vertices.len());
+    let mut unique = Vec::new();
+    for index in indices {
+        let original = *index;
+        let v = vertices[original as usize];
+        let key = (
+            v.xyz.map(f32::to_bits),
+            v.uv.map(f32::to_bits),
+            v.colour,
+            extra(original),
+        );
+        *index = *corners.entry(key).or_insert_with(|| {
+            // Each unique corner comes from a different valid u16 index.
+            let next = unique.len() as u16;
+            unique.push(v);
+            on_unique(original);
+            next
+        });
+    }
+    *vertices = unique;
 }
 
 unsafe extern "C" {
@@ -134,6 +166,7 @@ impl Batch {
 struct Object {
     joints: Vec<Affine3A>,
     batches: Vec<Batch>,
+    skin: Vec<Skin>,
     roots: BTreeMap<usize, Affine3A>,
     _textures: Vec<Texture>,
 }
@@ -216,9 +249,20 @@ impl Object {
         Self {
             joints: Vec::new(),
             batches,
+            skin: Vec::new(),
             roots,
             _textures: Vec::new(),
         }
+    }
+
+    fn fighter(model: &Model, textures: &[Texture]) -> Self {
+        let mut object = Self::with_textures(model, textures);
+        object.skin = object
+            .batches
+            .iter_mut()
+            .map(|batch| Skin::prepare(batch, &model.meshes[batch.mesh], model.skeleton.joints.len()))
+            .collect();
+        object
     }
 
     fn piece(&self, part: usize, placement: Affine3A, camera: Mat4) -> bool {
@@ -235,36 +279,49 @@ impl Object {
         drawn
     }
 
-    fn draw_unit(&mut self, model: &Model, pose: &Fighter) {
+    fn draw_unit(&mut self, model: &Model, pose: &Fighter, camera: Mat4, stats: &mut FighterStats) {
         self.joints.clear();
         self.joints
             .extend(model.skeleton.skin(&pose.joints).map(|j| j.skin));
         let joints = &self.joints;
-        for batch in &mut self.batches {
+        let mut current = None;
+        for (batch, skin) in self.batches.iter_mut().zip(&self.skin) {
             if batch.part != 0 && !pose.held.contains(&batch.part) {
                 continue;
             }
-            let mesh = &model.meshes[batch.mesh];
-            for (out, v) in batch.vertices.iter_mut().zip(&mesh.vertices) {
-                if v.weights[0] == 1.
-                    && let Some(joint) = joints.get(v.joints[0] as usize)
-                {
-                    out.xyz = joint.transform_point3(v.position).into();
-                    continue;
-                }
-                let mut world = Vec3::ZERO;
-                for (&id, &weight) in v.joints.iter().zip(&v.weights) {
-                    if weight != 0.
-                        && let Some(joint) = joints.get(id as usize)
-                    {
-                        world += joint.transform_point3(v.position) * weight;
+            let next = skin.joint();
+            if current != next {
+                let matrix = match next {
+                    Some(id) => {
+                        let Some(joint) = joints.get(id as usize) else {
+                            continue;
+                        };
+                        camera * Mat4::from(*joint)
                     }
-                }
-                out.xyz = world.into();
+                    None => camera,
+                };
+                unsafe { transform(matrix.to_cols_array().as_ptr(), 1) }
+                current = next;
+            }
+            if next.is_some() {
+                stats.rigid_draws += 1;
+            } else {
+                stats.cpu_vertices += batch.vertices.len();
+                skin.update(&mut batch.vertices, &model.meshes[batch.mesh], joints);
             }
             batch.draw();
         }
+        if current.is_some() {
+            unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
+        }
     }
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct FighterStats {
+    pub us: u64,
+    pub rigid_draws: usize,
+    pub cpu_vertices: usize,
 }
 
 pub struct World {
@@ -273,6 +330,7 @@ pub struct World {
     obstacles: Vec<(AssetReference, usize, Option<usize>)>,
     effects: effects::Effects,
     pub stats: effects::Stats,
+    pub fighters: FighterStats,
 }
 
 impl World {
@@ -306,6 +364,7 @@ impl World {
             obstacles,
             effects: effects::Effects::new(lib, scene)?,
             stats: Default::default(),
+            fighters: Default::default(),
         })
     }
 
@@ -341,8 +400,13 @@ impl World {
             }
         }
         unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
+        let start = crate::diagnostics::micros();
+        self.fighters = FighterStats::default();
         for unit in &scene.units {
-            self.effects.draw_unit(unit);
+            self.effects.draw_unit(unit, camera, &mut self.fighters);
+        }
+        self.fighters.us = crate::diagnostics::micros() - start;
+        for unit in &scene.units {
             let fraction = (unit.health / unit.maximum.max(1.)).clamp(0., 1.);
             if unit.player {
                 ui.rect([20., 458., 284., 66.], DARK);
