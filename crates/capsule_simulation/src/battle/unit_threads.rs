@@ -31,6 +31,14 @@ impl UnitThreads {
     ) -> Vec<Outcome> {
         match self {
             Self::One => units.into_iter().map(act).collect(),
+            Self::Several if units.len() < 2 => units.into_iter().map(act).collect(),
+            Self::Several if units.len() == 2 => {
+                let mut pair = units.into_iter();
+                let a = pair.next().unwrap();
+                let b = pair.next().unwrap();
+                let (a, b) = rayon::join(|| act(a), || act(b));
+                vec![a, b]
+            }
             Self::Several => {
                 let units = units.into_par_iter().with_max_len(UNITS_BY_TASK);
                 units.map(&act).collect()

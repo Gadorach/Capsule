@@ -65,7 +65,7 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<_> = std::env::args_os().collect();
     anyhow::ensure!(
         args.len() == 4,
-        "Usage: capsule_vita prepare|check|sweep DISC CACHE"
+        "Usage: capsule_vita prepare|check|sweep|bench DISC CACHE"
     );
     let paths = paths(PathBuf::from(&args[2]), "content");
     let cache = Path::new(&args[3]);
@@ -77,7 +77,10 @@ fn main() -> anyhow::Result<()> {
         cache::prepare(&paths, cache)?;
         return Ok(());
     }
-    anyhow::ensure!(args[1] == "check" || args[1] == "sweep", "Unknown command");
+    anyhow::ensure!(
+        args[1] == "check" || args[1] == "sweep" || args[1] == "bench",
+        "Unknown command"
+    );
     let game = game::Game::load(paths, cache)?;
     println!(
         "{} borgs, {} stages, {} missions",
@@ -85,6 +88,46 @@ fn main() -> anyhow::Result<()> {
         game.stages.len(),
         game.missions.len()
     );
+    if args[1] == "bench" {
+        use capsule_simulation::battle::UnitThreads;
+        anyhow::ensure!(game::parallel_available(), "Failed to start simulation worker");
+        let mut choice = game.defaults();
+        choice.mission = Some(0);
+        let player = std::env::var("CAPSULE_PLAYER").unwrap_or_else(|_| "pl062a".into());
+        choice.player = game
+            .roster
+            .iter()
+            .position(|p| p.as_str() == player)
+            .ok_or_else(|| anyhow::anyhow!("Unknown player"))?;
+        let mut expected = None;
+        for mode in [UnitThreads::One, UnitThreads::Several] {
+            let mut scene = game.start(choice, 99_399_340)?;
+            scene.battle.set_threads(mode);
+            for i in 0..1800 {
+                scene.tick(UnitCommand {
+                    attack: i % 25 < 4,
+                    special: i % 120 < 4,
+                    jump: i % 180 < 12,
+                    stick: game::stick(127, 32),
+                    ..Default::default()
+                })?;
+                if scene.battle.outcome().is_some() {
+                    break;
+                }
+            }
+            let digest = scene.battle.digest();
+            println!(
+                "parallel={} {} digest={digest:x}",
+                mode == UnitThreads::Several,
+                scene.timing
+            );
+            anyhow::ensure!(
+                *expected.get_or_insert(digest) == digest,
+                "Thread modes disagreed"
+            );
+        }
+        return Ok(());
+    }
     if args[1] == "sweep" {
         let mut failed = 0;
         for i in 0..game.missions.len().max(game.roster.len()) {
@@ -139,6 +182,7 @@ fn main() -> anyhow::Result<()> {
             "{hits} hits, {effects} sound effects, outcome {:?}",
             scene.battle.outcome()
         );
+        println!("{}", scene.timing);
         anyhow::ensure!(hits > 0, "No combat occurred");
         anyhow::ensure!(scene.battle.outcome().is_some(), "Battle did not finish");
         anyhow::ensure!(effects > 0, "No disc sound effects decoded");

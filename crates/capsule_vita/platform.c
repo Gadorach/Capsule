@@ -6,6 +6,7 @@
 #include <psp2/ctrl.h>
 #include <psp2/io/fcntl.h>
 #include <psp2/io/stat.h>
+#include <psp2/kernel/cpu.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
 #include <stdio.h>
@@ -62,6 +63,16 @@ int run_on_stack(SceKernelChangeStackFunc entry) {
 
 uint64_t clock_us(void) { return sceKernelGetProcessTimeWide(); }
 
+void log_simulation_cpu(int worker) {
+    char line[128];
+    snprintf(line, sizeof(line),
+             "Simulation %s: core=%d affinity=0x%x CPU=%d MHz bus=%d MHz GPU=%d MHz\n",
+             worker ? "worker" : "main", sceKernelGetCpuId(),
+             (unsigned)sceKernelGetThreadCpuAffinityMask(sceKernelGetThreadId()),
+             scePowerGetArmClockFrequency(), scePowerGetBusClockFrequency(), scePowerGetGpuClockFrequency());
+    startup_message(line);
+}
+
 uint32_t poll_pad(uint8_t *axes) {
     SceCtrlData pad = {0};
     if (sceCtrlPeekBufferPositive(0, &pad, 1) < 1) return 0;
@@ -94,6 +105,7 @@ void present(void) {
 }
 #else
 #include <SDL2/SDL.h>
+#define GL_GLEXT_PROTOTYPES 1
 #include <GL/gl.h>
 static SDL_Window *window;
 
@@ -170,15 +182,50 @@ void transform(const float *matrix, int depth) {
     else glDisable(GL_DEPTH_TEST);
 }
 
-void triangles(GLuint texture, const Vertex *v, const uint16_t *indices, int count) {
+static void select_texture(GLuint texture) {
     if (texture) {
         glEnable(GL_TEXTURE_2D);
         glBindTexture(GL_TEXTURE_2D, texture);
     } else {
         glDisable(GL_TEXTURE_2D);
     }
+}
+
+void triangles(GLuint texture, const Vertex *v, const uint16_t *indices, int count) {
+    select_texture(texture);
     glVertexPointer(3, GL_FLOAT, sizeof(Vertex), &v->x);
     glTexCoordPointer(2, GL_FLOAT, sizeof(Vertex), &v->u);
     glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vertex), v->rgba);
     glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, indices);
+}
+
+// Stage geometry never changes. Keep both arrays GPU-resident instead of
+// making vitaGL find the largest index and copy the arrays for every draw.
+int upload_static(GLuint *ids, const Vertex *vertices, int n, const uint16_t *indices, int count) {
+    glGenBuffers(2, ids);
+    glBindBuffer(GL_ARRAY_BUFFER, ids[0]);
+    glBufferData(GL_ARRAY_BUFFER, n * sizeof(Vertex), vertices, GL_STATIC_DRAW);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ids[1]);
+    glBufferData(GL_ELEMENT_ARRAY_BUFFER, count * sizeof(uint16_t), indices, GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    if (glGetError() != GL_NO_ERROR || !ids[0] || !ids[1]) {
+        glDeleteBuffers(2, ids);
+        return 0;
+    }
+    return 1;
+}
+
+void release_static(GLuint *ids) { glDeleteBuffers(2, ids); }
+
+void draw_static(GLuint texture, const GLuint *ids, int count) {
+    select_texture(texture);
+    glBindBuffer(GL_ARRAY_BUFFER, ids[0]);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ids[1]);
+    glVertexPointer(3, GL_FLOAT, sizeof(Vertex), (void *)offsetof(Vertex, x));
+    glTexCoordPointer(2, GL_FLOAT, sizeof(Vertex), (void *)offsetof(Vertex, u));
+    glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vertex), (void *)offsetof(Vertex, rgba));
+    glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, NULL);
+    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
 }

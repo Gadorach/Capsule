@@ -2,8 +2,8 @@
 
 This branch adds a native, offline battle frontend for a homebrew-enabled Vita.
 It uses Capsule's Rust simulation, AI, collision, disc readers, models, animation
-and audio mixer. The port has been cross-compiled and exercised in a Linux
-preview. **Startup, performance and sound on physical hardware are unverified.**
+and audio mixer. A PAL mission has been completed on hardware with the initial
+diagnostic build. Multi-fighter performance needs further testing.
 
 ## Install
 
@@ -49,6 +49,7 @@ preview. **Startup, performance and sound on physical hardware are unverified.**
 | Previous / next target | L / R |
 | Target ally | D-pad Up |
 | Pause / resume | Start |
+| Switch between one and two simulation threads | Triangle at selection or while paused |
 | Toggle performance display during play | Select |
 | Return to selection | Select while paused |
 | Quit | Select at selection screen |
@@ -66,7 +67,8 @@ preview. **Startup, performance and sound on physical hardware are unverified.**
 - The Vita mixes banked one-shot effects and the starting ADX track of a
   mission when available. Voices, held sounds and music changes are incomplete.
   The host checker and preview mix into memory silently.
-- The simulation requests 60 ticks per second with a catch-up limit. The
+- The simulation requests 60 ticks per second, with at most two updates
+  between frames. Under sustained load game time can slow down. The
   executable requests a 192 MiB newlib heap and uses a 4 MiB game stack.
   Fighter meshes are released as units leave, and projectile graphics load
   on first use. This can cause brief pauses. If less than 32 MiB of heap
@@ -101,7 +103,10 @@ The indexed PNGs are checked in; `python vita/art.py` regenerates them using Pil
 `check` runs scripted fights in versus and the first mission, checking for
 hits, audio events and outcomes. `sweep` tries the beginning of a range of
 matches, rotating through all roster entries and mission plans. It does not
-check that every mission can be finished.
+check that every mission can be finished. `bench` runs the first mission with
+scripted input, first with one simulation thread and then with two. It reports
+microseconds per tick by phase and compares the final simulation digests.
+Set `CAPSULE_PLAYER` to change the fighter used in this test.
 
 On Linux with SDL2 and OpenGL development headers:
 
@@ -132,7 +137,21 @@ The app records startup, memory, graphics, audio, loading and battle milestones
 in `ux0:data/capsule/debug.log`. A launch moves the last run to `previous.log`.
 `error.txt` and `panic.txt` are written on failures and may be from older runs.
 Select during a fight toggles the FPS, simulation tick rate and approximate
-remaining newlib heap display. While visible it also logs a sample every second.
+remaining newlib heap display. Every three seconds during play a `Perf` line
+is logged automatically, even when the overlay is hidden. The first window
+includes asset uploads and shader setup. `sim+audio`, `assets`, `draw` and
+`present` are average microseconds per displayed frame. `draw` includes CPU
+skinning and GL submission, `present` includes any wait for the display.
+`prep`, `ai`, `move` and `resolve` are average microseconds per simulation tick.
+`move` includes action scripts and poses. `dropped` counts updates discarded
+by the catch-up limit. Aim for 60 ticks/s even if drawing fewer frames.
+
+To compare scheduling on the same stage, play with two fighters for at least
+ten seconds, press Start, toggle Triangle, and resume with Start. Keep both
+fighters active for another ten seconds. The two-thread setting uses the game
+thread and one worker for independent unit updates. Single-opponent AI runs
+on the game thread in both modes. If the worker fails to start, the game
+falls back to a single simulation thread.
 No debug plugin or network connection is required. For the Linux preview, set
 `CAPSULE_TRACE=1` to emit checkpoints to stderr.
 

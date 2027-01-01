@@ -1,13 +1,16 @@
+use crate::diagnostics::micros;
 use crate::game::{Game, Selection, stick};
 use crate::render::{BLUE, DARK, GOLD, Ui, WHITE, World};
 use anyhow::{Context, Result, ensure};
 use capsule_content::library::ContentPaths;
-use capsule_simulation::{battle::BattleOutcome, input::UnitCommand};
+use capsule_simulation::{
+    battle::{BattleOutcome, UnitThreads},
+    input::UnitCommand,
+};
 use std::path::Path;
 
 unsafe extern "C" {
     fn open_screen() -> i32;
-    fn clock_us() -> u64;
     fn poll_pad(axes: *mut u8) -> u32;
 }
 
@@ -62,9 +65,62 @@ fn wrap(current: usize, step: i32, length: usize) -> usize {
     (current as i32 + step).rem_euclid(length as i32) as usize
 }
 
+// Preserve the fractional tick at 59.94 Hz. Never run a long burst of catch-up
+// ticks after a missed frame or a synchronous disc read.
+fn due_ticks(fraction: &mut u64, elapsed_us: u64) -> (u64, u64) {
+    let credit = *fraction + elapsed_us.min(1_000_000) * 60;
+    *fraction = credit % 1_000_000;
+    let due = credit / 1_000_000;
+    (due.min(2), due.saturating_sub(2))
+}
+
+#[derive(Default)]
+struct FrameTimes {
+    frames: u64,
+    dropped: u64,
+    simulation: u64,
+    assets: u64,
+    drawing: u64,
+    present: u64,
+    slowest: u64,
+}
+
+impl FrameTimes {
+    fn report(&self, scene: &crate::game::Match, elapsed: u64) {
+        if self.frames == 0 || elapsed == 0 {
+            return;
+        }
+        let n = self.frames;
+        let active = scene.battle.units().filter(|(_, u)| !u.state().is_gone).count();
+        checkpoint!(
+            "Perf active={active} shots={} fps={} tps={} dropped={} us/frame: sim+audio={} assets={} draw={} present={} worst={} | {}",
+            scene.battle.projectiles().len(),
+            n * 1_000_000 / elapsed,
+            scene.timing.ticks * 1_000_000 / elapsed,
+            self.dropped,
+            self.simulation / n,
+            self.assets / n,
+            self.drawing / n,
+            self.present / n,
+            self.slowest,
+            scene.timing
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn catch_up_is_bounded_and_preserves_fractional_ticks() {
+        let mut fraction = 0;
+        assert_eq!(due_ticks(&mut fraction, 100_000), (2, 4));
+        assert_eq!(due_ticks(&mut fraction, 0), (0, 0));
+        let ticks: u64 = (0..1000).map(|_| due_ticks(&mut fraction, 16684).0).sum();
+        assert_eq!(ticks, 1001);
+        assert_eq!(fraction, 40_000);
+    }
 
     #[test]
     fn paging_wraps_both_ways_even_for_short_lists() {
@@ -92,10 +148,14 @@ mod tests {
 struct Menu {
     choice: Selection,
     row: usize,
+    parallel: bool,
 }
 
 impl Menu {
     fn change(&mut self, game: &Game, buttons: u32) {
+        if buttons & TRIANGLE != 0 {
+            self.parallel = !self.parallel;
+        }
         let c = &mut self.choice;
         let rows = if c.mission.is_some() { 3 } else { 5 };
         let vertical = i32::from(buttons & DOWN != 0) - i32::from(buttons & UP != 0);
@@ -160,6 +220,17 @@ impl Menu {
         ui.begin();
         ui.text(48., 21., 64., "CAPSULE", WHITE);
         ui.text(276., 49., 26., "/  PS VITA", BLUE);
+        ui.text(
+            441.,
+            46.,
+            24.,
+            if self.parallel {
+                "Triangle   2 threads"
+            } else {
+                "Triangle   1 thread"
+            },
+            BLUE,
+        );
         ui.text(670., 46., 26., "L / R   Skip ten entries", GOLD);
         for (i, (label, value)) in rows.iter().enumerate() {
             let y = 110. + i as f32 * 60.;
@@ -188,7 +259,20 @@ impl Menu {
     }
 }
 
-fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bool> {
+fn set_parallel(scene: &mut crate::game::Match, requested: bool) -> bool {
+    crate::diagnostics::simulation_cpu(false);
+    let parallel = requested && crate::game::parallel_available();
+    scene.battle.set_threads(if parallel {
+        UnitThreads::Several
+    } else {
+        UnitThreads::One
+    });
+    checkpoint!("Simulation threads={}", if parallel { 2 } else { 1 });
+    parallel
+}
+
+fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool> {
+    let choice = menu.choice;
     checkpoint!(
         "Battle requested: player {}, CPU {}, level {}",
         game.roster[choice.player],
@@ -196,13 +280,16 @@ fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bo
         choice.skill
     );
     ui.message("Preparing battle", "Loading the stage, models and animations...");
-    let mut scene = game.start(choice, unsafe { clock_us() })?;
+    let mut scene = game.start(choice, micros())?;
+    menu.parallel = set_parallel(&mut scene, menu.parallel);
     checkpoint!("Uploading stage");
     let mut world = World::new(&mut scene);
     checkpoint!("Starting audio");
     let mut audio = crate::audio::Audio::new(&game.library, scene.music);
     checkpoint!("Entering frame loop");
-    let mut last = unsafe { clock_us() };
+    let mut last = micros();
+    let mut log_start = last;
+    let mut times = FrameTimes::default();
     let mut sample_start = last;
     let mut frames = 0u64;
     let mut ticks = 0u64;
@@ -226,9 +313,14 @@ fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bo
             pending = 0;
             frames = 0;
             ticks = 0;
-            sample_start = unsafe { clock_us() };
+            sample_start = micros();
+            times.report(&scene, sample_start.saturating_sub(log_start));
+            times = FrameTimes::default();
+            scene.timing = Default::default();
+            log_start = sample_start;
+            accumulated = 0;
         }
-        let now = unsafe { clock_us() };
+        let now = micros();
         if let Some(outcome) = scene.battle.outcome() {
             let title = match outcome {
                 BattleOutcome::Won(0) => "Victory",
@@ -241,9 +333,16 @@ fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bo
                 return Ok(true);
             }
         } else if paused {
+            if pad.pressed & TRIANGLE != 0 {
+                menu.parallel = set_parallel(&mut scene, !menu.parallel);
+            }
             ui.message(
-                "Paused",
-                "Start   Resume       Select   Return to battle selection",
+                if menu.parallel {
+                    "Paused   /   2 threads"
+                } else {
+                    "Paused   /   1 thread"
+                },
+                "Start   Resume    Triangle   Threads    Select   Menu",
             );
             if pad.pressed & SELECT != 0 {
                 checkpoint!("Leaving battle");
@@ -254,10 +353,10 @@ fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bo
                 overlay = !overlay;
                 checkpoint!("Performance overlay: {overlay}");
             }
-            // Accumulate integer microseconds times 60 to avoid drift at 59.94 Hz.
-            accumulated += now.saturating_sub(last).min(100_000) * 60;
+            let (due, dropped) = due_ticks(&mut accumulated, now.saturating_sub(last));
+            times.dropped += dropped;
             pending |= pad.pressed;
-            while accumulated >= 1_000_000 {
+            for _ in 0..due {
                 let held = pad.held;
                 pad.held |= pending;
                 scene.tick(pad.command())?;
@@ -265,16 +364,17 @@ fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bo
                 audio.tick(&game.library, &scene.battle);
                 pad.held = held;
                 pending = 0;
-                accumulated -= 1_000_000;
                 if scene.battle.outcome().is_some() {
                     break;
                 }
             }
-            ui.begin();
+            let after_sim = micros();
             scene.load_visible(&game.library)?;
+            let after_load = micros();
+            ui.begin();
             world.draw(&mut scene, ui);
             let elapsed = now.saturating_sub(sample_start);
-            if elapsed >= 1_000_000 {
+            if overlay && elapsed >= 1_000_000 {
                 stats = format!(
                     "{} FPS    {} ticks/s",
                     frames * 1_000_000 / elapsed,
@@ -282,9 +382,6 @@ fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bo
                 );
                 #[cfg(target_os = "vita")]
                 stats.push_str(&format!("    {} MiB free", crate::diagnostics::heap_mb()));
-                if overlay {
-                    checkpoint!("{stats}");
-                }
                 frames = 0;
                 ticks = 0;
                 sample_start = now;
@@ -301,7 +398,22 @@ fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bo
                     return Ok(false);
                 }
             }
-            ui.finish();
+            ui.flush();
+            let after_draw = micros();
+            unsafe { crate::render::present() }
+            let done = micros();
+            times.frames += 1;
+            times.simulation += after_sim - now;
+            times.assets += after_load - after_sim;
+            times.drawing += after_draw - after_load;
+            times.present += done - after_draw;
+            times.slowest = times.slowest.max(done - now);
+            if done - log_start >= 3_000_000 || scene.battle.outcome().is_some() {
+                times.report(&scene, done - log_start);
+                log_start = done;
+                times = FrameTimes::default();
+                scene.timing = Default::default();
+            }
             if first_frame {
                 checkpoint!("First battle frame presented");
                 first_frame = false;
@@ -372,6 +484,7 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
     let mut menu = Menu {
         choice: game.defaults(),
         row: 0,
+        parallel: true,
     };
     checkpoint!(
         "Menu ready: {} fighters, {} stages, {} missions",
@@ -393,7 +506,7 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
         }
         ui.finish();
         if pad.pressed & CROSS != 0 {
-            match play(&game, menu.choice, &mut pad, &mut ui) {
+            match play(&game, &mut menu, &mut pad, &mut ui) {
                 Ok(true) => {}
                 Ok(false) => break,
                 Err(error) => report(&error, &mut pad, &mut ui),

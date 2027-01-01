@@ -55,8 +55,15 @@ impl Battle {
             hits: std::mem::take(&mut self.hits),
         });
         let (engine, everyone_plays) = (&self.rules.mind_engine, self.lets_play());
+        // A duel generally has only one AI. Scheduling the player as a
+        // second task would add a barrier without sharing any work.
+        let threads = if minds.iter().flatten().nth(1).is_some() {
+            self.threads
+        } else {
+            super::UnitThreads::One
+        };
         let thinkers = minds.iter_mut().enumerate().collect();
-        let decisions = self.threads.map(thinkers, |(index, mind)| {
+        let decisions = threads.map(thinkers, |(index, mind)| {
             let mind = mind.as_mut()?;
             let is_played = everyone_plays && scene.units[index].is_ready();
             Some(if is_played {

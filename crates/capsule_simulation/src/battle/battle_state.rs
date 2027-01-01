@@ -97,6 +97,19 @@ pub struct Battle {
     pub(super) has_struck: bool,
 }
 
+/// Boundaries for profiling a tick without putting a clock in the simulation.
+#[derive(Clone, Copy, Debug)]
+pub enum BattlePhase {
+    /// Arrival, effects, targeting and partner setup.
+    Prepare,
+    /// Computer players' decisions.
+    Think,
+    /// Unit actions, movement and poses.
+    Move,
+    /// Projectiles, combat resolution, events and sound requests.
+    Resolve,
+}
+
 /// The time a battle can last.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BattleClock {
@@ -221,6 +234,18 @@ impl Battle {
     /// # Errors
     /// Fails when a script fails.
     pub fn advance(&mut self, command: impl Fn(UnitId) -> UnitCommand) -> Result<(), BattleError> {
+        self.advance_observed(command, |_| {})
+    }
+
+    /// Runs the same tick as [`Self::advance`], reporting each completed phase.
+    ///
+    /// # Errors
+    /// Fails when a script fails.
+    pub fn advance_observed(
+        &mut self,
+        command: impl Fn(UnitId) -> UnitCommand,
+        mut completed: impl FnMut(BattlePhase),
+    ) -> Result<(), BattleError> {
         let is_over = self.outcome.is_some();
         let is_running = self.begin_tick()?;
         for unit in &mut self.units {
@@ -235,9 +260,12 @@ impl Battle {
         }
         self.aim();
         self.introduce_partners();
+        completed(BattlePhase::Prepare);
         let decisions = self.think()?;
+        completed(BattlePhase::Think);
         let commands = self.commands(&decisions, command);
         let orders = self.move_units(commands);
+        completed(BattlePhase::Move);
         let shots = self.follow_units(orders)?;
         let crowd = Crowd {
             arena: &self.arena,
@@ -272,6 +300,7 @@ impl Battle {
         if is_over {
             self.sounds.clear();
         }
+        completed(BattlePhase::Resolve);
         Ok(())
     }
 

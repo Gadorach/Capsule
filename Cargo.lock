@@ -876,6 +876,7 @@ dependencies = [
  "capsule_simulation",
  "cc",
  "glam 0.34.4",
+ "rayon",
  "rmp-serde",
  "serde",
 ]

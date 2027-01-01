@@ -33,6 +33,9 @@ unsafe extern "C" {
     fn begin_frame();
     fn transform(matrix: *const f32, depth: i32);
     fn triangles(texture: u32, vertices: *const Vertex, indices: *const u16, count: i32);
+    fn upload_static(ids: *mut u32, vertices: *const Vertex, n: i32, indices: *const u16, count: i32) -> i32;
+    fn release_static(ids: *mut u32);
+    fn draw_static(texture: u32, ids: *const u32, count: i32);
     pub fn present();
 }
 
@@ -50,8 +53,20 @@ impl Drop for Texture {
     }
 }
 
+struct StaticGeometry {
+    ids: [u32; 2],
+    count: i32,
+}
+
+impl Drop for StaticGeometry {
+    fn drop(&mut self) {
+        unsafe { release_static(self.ids.as_mut_ptr()) }
+    }
+}
+
 #[derive(Default)]
 struct Batch {
+    gpu: Option<StaticGeometry>,
     vertices: Vec<Vertex>,
     indices: Vec<u16>,
     texture: u32,
@@ -60,6 +75,28 @@ struct Batch {
 }
 
 impl Batch {
+    fn make_static(&mut self) {
+        if self.indices.is_empty() {
+            return;
+        }
+        let mut ids = [0; 2];
+        let count = self.indices.len() as i32;
+        // Both input arrays are copied into GL buffers before the call returns.
+        if unsafe {
+            upload_static(
+                ids.as_mut_ptr(),
+                self.vertices.as_ptr(),
+                self.vertices.len() as i32,
+                self.indices.as_ptr(),
+                count,
+            )
+        } != 0
+        {
+            self.gpu = Some(StaticGeometry { ids, count });
+            self.vertices = Vec::new();
+            self.indices = Vec::new();
+        }
+    }
     fn quad(&mut self, rect: [f32; 4], uv: [f32; 4], colour: Colour) {
         let [x, y, w, h] = rect;
         let [u, v, du, dv] = uv;
@@ -74,6 +111,10 @@ impl Batch {
         self.indices.extend([0, 1, 2, 0, 2, 3].map(|i| first + i));
     }
     fn draw(&self) {
+        if let Some(gpu) = &self.gpu {
+            unsafe { draw_static(self.texture, gpu.ids.as_ptr(), gpu.count) }
+            return;
+        }
         if self.indices.is_empty() {
             return;
         }
@@ -90,6 +131,7 @@ impl Batch {
 }
 
 struct Object {
+    joints: Vec<Affine3A>,
     batches: Vec<Batch>,
     roots: BTreeMap<usize, Affine3A>,
     _textures: Vec<Texture>,
@@ -149,6 +191,7 @@ impl Object {
                 .collect();
             let indices = mesh.indices.iter().map(|&i| i as u16).collect();
             batches.push(Batch {
+                gpu: None,
                 mesh: index,
                 part: mesh.part,
                 texture,
@@ -164,6 +207,7 @@ impl Object {
             .map(|j| (j.part, j.inverse_bind))
             .collect();
         Self {
+            joints: Vec::new(),
             batches,
             roots,
             _textures: textures,
@@ -185,13 +229,22 @@ impl Object {
     }
 
     fn draw_unit(&mut self, model: &Model, pose: &UnitPose) {
-        let joints: Vec<_> = model.skeleton.skin(pose.pose.joints()).map(|j| j.skin).collect();
+        self.joints.clear();
+        self.joints
+            .extend(model.skeleton.skin(pose.pose.joints()).map(|j| j.skin));
+        let joints = &self.joints;
         for batch in &mut self.batches {
             if batch.part != 0 && !pose.held_parts.contains(&batch.part) {
                 continue;
             }
             let mesh = &model.meshes[batch.mesh];
             for (out, v) in batch.vertices.iter_mut().zip(&mesh.vertices) {
+                if v.weights[0] == 1.
+                    && let Some(joint) = joints.get(v.joints[0] as usize)
+                {
+                    out.xyz = joint.transform_point3(v.position).into();
+                    continue;
+                }
                 let mut world = Vec3::ZERO;
                 for (&id, &weight) in v.joints.iter().zip(&v.weights) {
                     if weight != 0.
@@ -215,7 +268,15 @@ pub struct World {
 
 impl World {
     pub fn new(scene: &mut Match) -> Self {
-        let stage = Object::new(&mut scene.stage);
+        let mut stage = Object::new(&mut scene.stage);
+        for batch in &mut stage.batches {
+            batch.make_static();
+        }
+        checkpoint!(
+            "Stage GPU buffers: {}/{}",
+            stage.batches.iter().filter(|b| b.gpu.is_some()).count(),
+            stage.batches.len()
+        );
         scene.stage = Model::default();
         Self {
             stage,

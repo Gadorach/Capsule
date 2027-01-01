@@ -34,7 +34,7 @@ mod unit_threads;
 pub use battle_error::BattleError;
 pub use battle_rules::BattleRules;
 pub use battle_sound::BattleSound;
-pub use battle_state::{Battle, BattleClock};
+pub use battle_state::{Battle, BattleClock, BattlePhase};
 use battle_unit::NewBody;
 pub use battle_unit::{BattleUnit, FirstBorg};
 pub use effect::{EffectSight, ShownEffect, Viewer};

@@ -18,6 +18,27 @@ use std::{
     sync::Arc,
 };
 
+// Use the game thread and one persistent worker. Keep the third application
+// core available for the audio mixer, display and system work.
+pub fn parallel_available() -> bool {
+    static ACTIVE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ACTIVE.get_or_init(|| {
+        match rayon::ThreadPoolBuilder::new()
+            .num_threads(2)
+            .use_current_thread()
+            .stack_size(3 * 1024 * 1024)
+            .start_handler(|_| crate::diagnostics::simulation_cpu(true))
+            .build_global()
+        {
+            Ok(()) => true,
+            Err(error) => {
+                checkpoint!("Simulation worker unavailable: {error}");
+                false
+            }
+        }
+    })
+}
+
 pub struct Game {
     pub library: ContentLibrary,
     pub index: crate::cache::Index,
@@ -37,6 +58,7 @@ pub struct Selection {
 }
 
 pub struct Match {
+    pub timing: crate::diagnostics::Simulation,
     pub music: Option<u32>,
     pub battle: Battle,
     pub models: BTreeMap<Id, Model>,
@@ -192,6 +214,7 @@ impl Game {
             .meshes
             .retain(|mesh| stage.pieces.is_empty() || stage.pieces.contains(&mesh.part));
         let mut game = Match {
+            timing: Default::default(),
             music,
             battle,
             models: BTreeMap::new(),
@@ -289,13 +312,22 @@ impl Match {
     pub fn tick(&mut self, mut command: UnitCommand) -> Result<()> {
         command.view = self.view;
         let player = self.player();
-        self.battle.advance(|id| {
-            if Some(id) == player {
-                command
-            } else {
-                UnitCommand::default()
-            }
-        })?;
+        let mut last = crate::diagnostics::micros();
+        self.battle.advance_observed(
+            |id| {
+                if Some(id) == player {
+                    command
+                } else {
+                    UnitCommand::default()
+                }
+            },
+            |phase| {
+                let now = crate::diagnostics::micros();
+                self.timing.record(phase, now.saturating_sub(last));
+                last = now;
+            },
+        )?;
+        self.timing.ticks += 1;
         self.follow(false);
         Ok(())
     }
