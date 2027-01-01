@@ -75,7 +75,9 @@ macro_rules! battle_data {
         }
 
         pub fn load(paths: ContentPaths, cache: &Path) -> Result<(ContentLibrary, Index)> {
+            checkpoint!("Opening disc image");
             let image = DiscImage::open(&paths.disc)?;
+            checkpoint!("Disc {}: reading battle index",image.game_id());
             let mut file = File::open(cache)?;
             let mut header = [0;8];
             file.read_exact(&mut header)?;
@@ -86,11 +88,13 @@ macro_rules! battle_data {
             ensure!(version == format!("{}:{}", VERSION, image.game_id()),
                 "Regenerate battle.cvdata for this disc and build");
             let entries = Deserialize::deserialize(&mut input)?;
+            checkpoint!("Loading region profile and archives");
             let profile = RegionProfile::find(&paths.regions(), image.game_id())?;
             let archives = profile.archives(&paths.languages)
                 .map(|name| AfsArchive::open(&image, name)).collect::<Result<_, _>>()?;
             let unnamed_archives = vec![UnnamedArchive::open(&image, &profile.audio.archive)?];
             let assets = AssetSource::new(DiscAssets { image, archives, unnamed_archives });
+            checkpoint!("Reading battle definitions");
             let library = ContentLibrary {
                 assets, paths, borgs: Default::default(),
                 $($field: Deserialize::deserialize(&mut input).context(stringify!($field))?,)+

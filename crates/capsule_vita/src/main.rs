@@ -1,4 +1,6 @@
 //! PlayStation Vita frontend and host-side verification.
+#[macro_use]
+mod diagnostics;
 #[cfg(any(target_os = "vita", feature = "preview"))]
 mod app;
 mod audio;
@@ -32,15 +34,24 @@ fn main() {
         let _ = std::fs::create_dir_all(root);
         std::panic::set_hook(Box::new(|info| {
             let _ = std::fs::write("ux0:data/capsule/panic.txt", info.to_string());
+            checkpoint!("PANIC: {info}");
         }));
+        checkpoint!(
+            "Rust entry: build {}",
+            option_env!("CAPSULE_BUILD").unwrap_or("local")
+        );
         let disc = ["game.iso", "game.gcm", "game.rvz", "game.ciso", "game.gcz"]
             .into_iter()
             .map(|name| root.join(name))
             .find(|path| path.is_file())
             .unwrap_or_else(|| root.join("game.iso"));
+        checkpoint!("Disc path: {}", disc.display());
         if let Err(error) = app::run(paths(disc, "app0:content"), &root.join("battle.cvdata")) {
             let _ = std::fs::write(root.join("error.txt"), format!("{error:#}"));
+            checkpoint!("Application error: {error:#}");
+            return 1;
         }
+        checkpoint!("Clean exit");
         0
     }
     unsafe {

@@ -49,6 +49,7 @@ preview. **Startup, performance and sound on physical hardware are unverified.**
 | Previous / next target | L / R |
 | Target ally | D-pad Up |
 | Pause / resume | Start |
+| Toggle performance display during play | Select |
 | Return to selection | Select while paused |
 | Quit | Select at selection screen |
 
@@ -124,3 +125,25 @@ and `battle.ppm` snapshots and exits. Keep these snapshots private too.
 4. Pause, press Select and repeat with another stage. If a failure occurs,
    record the mode, fighter, opponent or mission number and stage along with
    the error text. Avoid sharing disc images or cache files.
+
+### Diagnostics
+
+The app records startup, memory, graphics, audio, loading and battle milestones
+in `ux0:data/capsule/debug.log`. A launch moves the last run to `previous.log`.
+`error.txt` and `panic.txt` are written on failures and may be from older runs.
+Select during a fight toggles the FPS, simulation tick rate and approximate
+remaining newlib heap display. While visible it also logs a sample every second.
+No debug plugin or network connection is required. For the Linux preview, set
+`CAPSULE_TRACE=1` to emit checkpoints to stderr.
+
+After a problem, close Capsule and reconnect VitaShell USB mode to read the
+log files. If the Vita reports a `psp2core` dump, note its filename. Keep
+memory dumps private. If no log appears, check that VitaShell exported `ux0:`
+and record the exact error code shown at launch.
+
+`vita/build.sh` keeps the matching `capsule_vita.elf` with frontend line
+information beside the VPK on the build machine. Save that ELF before
+rebuilding. The short Git revision (or `CAPSULE_BUILD` override) is recorded
+in the log. For an address in the executable, use `arm-vita-eabi-addr2line
+-f -C -e capsule_vita.elf ADDRESS` with the address adjusted to the ELF's
+link-time base. The `.elf` does not need to be copied to the Vita.

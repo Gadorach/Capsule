@@ -4,8 +4,12 @@
 #ifdef VITA
 #include <vitaGL.h>
 #include <psp2/ctrl.h>
+#include <psp2/io/fcntl.h>
+#include <psp2/io/stat.h>
 #include <psp2/kernel/processmgr.h>
 #include <psp2/kernel/threadmgr.h>
+#include <stdio.h>
+#include <string.h>
 #include <stdlib.h>
 #include <malloc.h>
 #include <psp2/power.h>
@@ -18,12 +22,41 @@ uint32_t heap_remaining(void) {
     return used < _newlib_heap_size_user ? _newlib_heap_size_user - used : 0;
 }
 
+#define LOG_FILE "ux0:data/capsule/debug.log"
+#define LAST_LOG "ux0:data/capsule/previous.log"
+
+// Each checkpoint is a separate write and close so it survives a later crash.
+// The caller passes a bounded UTF-8 buffer, not necessarily NUL-terminated.
+void write_checkpoint(const char *message, size_t length) {
+    SceUID file = sceIoOpen(LOG_FILE, SCE_O_CREAT | SCE_O_WRONLY | SCE_O_APPEND, 0666);
+    if (file < 0) return;
+    sceIoWrite(file, message, length);
+    sceIoClose(file);
+}
+
+static void startup_message(const char *message) {
+    write_checkpoint(message, strlen(message));
+}
+
 int run_on_stack(SceKernelChangeStackFunc entry) {
+    sceIoMkdir("ux0:data/capsule", 0777);
+    SceIoStat status;
+    if (sceIoGetstat(LOG_FILE, &status) == 0) {
+        sceIoRemove(LAST_LOG);
+        sceIoRename(LOG_FILE, LAST_LOG);
+    }
+    startup_message("Capsule: process started; reserving game stack\n");
     const size_t size = 4 * 1024 * 1024;
     void *stack = malloc(size);
-    if (!stack) return -1;
+    if (!stack) {
+        startup_message("Cannot allocate 4 MiB game stack\n");
+        return -1;
+    }
     int result = sceKernelCallWithChangeStack(stack, size, entry, 0);
     free(stack);
+    char line[80];
+    snprintf(line, sizeof(line), "Game stack returned 0x%08x\n", (unsigned)result);
+    startup_message(line);
     return result;
 }
 
@@ -40,8 +73,19 @@ uint32_t poll_pad(uint8_t *axes) {
 int open_screen(void) {
     scePowerSetArmClockFrequency(444);
     sceCtrlSetSamplingMode(SCE_CTRL_MODE_ANALOG);
+    SceIoStat info;
+    if (sceIoGetstat("ur0:data/libshacccg.suprx", &info) == 0 ||
+        sceIoGetstat("ur0:data/external/libshacccg.suprx", &info) == 0)
+        startup_message("Shader compiler file found\n");
+    else
+        startup_message("Shader compiler file missing or inaccessible\n");
+    startup_message("Starting vitaGL\n");
     vglInitExtended(0, 960, 544, 16 * 1024 * 1024, SCE_GXM_MULTISAMPLE_NONE);
     vglWaitVblankStart(GL_TRUE);
+    char line[96];
+    snprintf(line, sizeof(line), "vitaGL initialized; free VRAM %u KiB, GL RAM %u KiB\n",
+             (unsigned)(vglMemFree(VGL_MEM_VRAM) / 1024), (unsigned)(vglMemFree(VGL_MEM_RAM) / 1024));
+    startup_message(line);
     return 1;
 }
 

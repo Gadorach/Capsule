@@ -15,7 +15,7 @@ fn main() {
         "vitaGL stdc++ SceLibKernel_stub SceAppMgr_stub SceAppUtil_stub mathneon c \
          SceCommonDialog_stub m SceGxm_stub SceDisplay_stub SceSysmodule_stub \
          zip z vitashark SceShaccCgExt taihen_stub SceShaccCg_stub SceKernelDmacMgr_stub \
-         SceCtrl_stub ScePower_stub SceAudio_stub"
+         SceCtrl_stub ScePower_stub SceAudio_stub SceIofilemgr_stub"
     } else {
         "SDL2 GL"
     };

@@ -6,9 +6,11 @@ export PATH="$VITASDK/bin:$PATH"
 export CC_armv7_sony_vita_newlibeabihf=arm-vita-eabi-gcc
 export AR_armv7_sony_vita_newlibeabihf=arm-vita-eabi-ar
 export RUSTC_WRAPPER="$PWD/vita/rustc.sh"
+export CAPSULE_BUILD="${CAPSULE_BUILD:-$(git rev-parse --short HEAD 2>/dev/null || echo local)}"
 target=armv7-sony-vita-newlibeabihf
 out="${CARGO_TARGET_DIR:-target}/$target/release"
-cargo build --locked --release -Zbuild-std=std,panic_abort --target "$target" -p capsule_vita
+cargo build --locked --release -Zbuild-std=std,panic_abort --target "$target" -p capsule_vita \
+  --config 'profile.release.package.capsule_vita.debug=1'
 vita-elf-create "$out/capsule_vita.elf" "$out/capsule.velf"
 vita-make-fself -s "$out/capsule.velf" "$out/eboot.bin"
 vita-mksfoex -s TITLE_ID=CAPS00001 "Capsule" "$out/param.sfo"

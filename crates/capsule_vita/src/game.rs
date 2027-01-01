@@ -50,6 +50,7 @@ pub struct Match {
 impl Game {
     pub fn load(paths: ContentPaths, cache: &Path) -> Result<Self> {
         let (library, index) = crate::cache::load(paths, cache)?;
+        checkpoint!("Compiling rules and AI scripts");
         let rules = BattleRules::compile(&library, library.rules.keys().next().context("No rules")?)?;
         let roster: Vec<_> = index
             .entries
@@ -132,6 +133,11 @@ impl Game {
         let mut plan = self.plan(choice);
         draw_groups(&mut plan, &lib.groups, seed as usize);
         let stage = &lib.stages[&plan.stage];
+        checkpoint!(
+            "Loading stage {}, seed {seed}, mission {:?}",
+            plan.stage,
+            choice.mission
+        );
         let rules = match &plan.rules {
             Some(id) => Arc::new(BattleRules::compile(lib, id)?),
             None => self.rules.clone(),
@@ -153,6 +159,7 @@ impl Game {
             }
         }
         let mut loaded = BTreeSet::new();
+        checkpoint!("Loading fighter profiles");
         let mut animations = AnimationFiles::new(&lib.assets);
         let fallback = battle.rules().definition().force.last_resort.clone();
         let fallback = fallback
@@ -178,6 +185,7 @@ impl Game {
         check_memory()?;
         let mind = lib.minds.keys().next().context("No computer opponent")?.clone();
         let music = plan.music;
+        checkpoint!("Deploying battle ({} profiles)", loaded.len());
         battle.deploy(Forces { plan, mind, seed })?;
         let mut scene: Model = lib.model(&stage.model)?;
         scene
@@ -194,6 +202,7 @@ impl Game {
             distance: 480.,
         };
         game.load_visible(lib)?;
+        checkpoint!("Battle loaded; {} active models", game.models.len());
         game.follow(true);
         Ok(game)
     }

@@ -189,11 +189,26 @@ impl Menu {
 }
 
 fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bool> {
+    checkpoint!(
+        "Battle requested: player {}, CPU {}, level {}",
+        game.roster[choice.player],
+        game.roster[choice.enemy],
+        choice.skill
+    );
     ui.message("Preparing battle", "Loading the stage, models and animations...");
     let mut scene = game.start(choice, unsafe { clock_us() })?;
+    checkpoint!("Uploading stage");
     let mut world = World::new(&mut scene);
+    checkpoint!("Starting audio");
     let mut audio = crate::audio::Audio::new(&game.library, scene.music);
+    checkpoint!("Entering frame loop");
     let mut last = unsafe { clock_us() };
+    let mut sample_start = last;
+    let mut frames = 0u64;
+    let mut ticks = 0u64;
+    let mut first_frame = true;
+    let mut overlay = false;
+    let mut stats = String::new();
     let mut accumulated = 0;
     let mut paused = false;
     let mut pending = 0;
@@ -206,8 +221,12 @@ fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bo
         }
         if pad.pressed & START != 0 {
             paused = !paused;
+            checkpoint!("Pause: {paused}");
             scene.battle.forget_presses();
             pending = 0;
+            frames = 0;
+            ticks = 0;
+            sample_start = unsafe { clock_us() };
         }
         let now = unsafe { clock_us() };
         if let Some(outcome) = scene.battle.outcome() {
@@ -218,6 +237,7 @@ fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bo
             };
             ui.message(title, "Cross   Return to battle selection");
             if pad.pressed & CROSS != 0 {
+                checkpoint!("Battle result: {outcome:?}");
                 return Ok(true);
             }
         } else if paused {
@@ -226,9 +246,14 @@ fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bo
                 "Start   Resume       Select   Return to battle selection",
             );
             if pad.pressed & SELECT != 0 {
+                checkpoint!("Leaving battle");
                 return Ok(true);
             }
         } else {
+            if pad.pressed & SELECT != 0 {
+                overlay = !overlay;
+                checkpoint!("Performance overlay: {overlay}");
+            }
             // Accumulate integer microseconds times 60 to avoid drift at 59.94 Hz.
             accumulated += now.saturating_sub(last).min(100_000) * 60;
             pending |= pad.pressed;
@@ -236,6 +261,7 @@ fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bo
                 let held = pad.held;
                 pad.held |= pending;
                 scene.tick(pad.command())?;
+                ticks += 1;
                 audio.tick(&game.library, &scene.battle);
                 pad.held = held;
                 pending = 0;
@@ -247,6 +273,26 @@ fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bo
             ui.begin();
             scene.load_visible(&game.library)?;
             world.draw(&mut scene, ui);
+            let elapsed = now.saturating_sub(sample_start);
+            if elapsed >= 1_000_000 {
+                stats = format!(
+                    "{} FPS    {} ticks/s",
+                    frames * 1_000_000 / elapsed,
+                    ticks * 1_000_000 / elapsed
+                );
+                #[cfg(target_os = "vita")]
+                stats.push_str(&format!("    {} MiB free", crate::diagnostics::heap_mb()));
+                if overlay {
+                    checkpoint!("{stats}");
+                }
+                frames = 0;
+                ticks = 0;
+                sample_start = now;
+            }
+            if overlay {
+                ui.rect([12., 12., 360., 34.], DARK);
+                ui.text(22., 15., 24., &stats, GOLD);
+            }
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             if std::env::var_os("CAPSULE_CAPTURE").is_some() {
                 frame += 1;
@@ -256,6 +302,11 @@ fn play(game: &Game, choice: Selection, pad: &mut Pad, ui: &mut Ui) -> Result<bo
                 }
             }
             ui.finish();
+            if first_frame {
+                checkpoint!("First battle frame presented");
+                first_frame = false;
+            }
+            frames += 1;
         }
         last = now;
     }
@@ -280,6 +331,9 @@ fn screenshot(ui: &Ui, name: &str) -> Result<()> {
 
 fn report(error: &anyhow::Error, pad: &mut Pad, ui: &mut Ui) {
     let detail = format!("{error:#}");
+    checkpoint!("Error: {detail}");
+    #[cfg(target_os = "vita")]
+    let _ = std::fs::write("ux0:data/capsule/error.txt", &detail);
     eprintln!("{detail}");
     loop {
         ui.message("Error    /    Cross to close", &detail);
@@ -292,9 +346,11 @@ fn report(error: &anyhow::Error, pad: &mut Pad, ui: &mut Ui) {
 
 pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
     ensure!(unsafe { open_screen() } != 0, "Could not open display");
+    checkpoint!("Creating UI and uploading font");
     let mut ui = Ui::new();
     let mut pad = Pad::default();
     ui.message("Capsule", "Reading battle definitions and compiling scripts...");
+    checkpoint!("Loading screen presented");
     let result = (|| {
         ensure!(
             paths.disc.is_file(),
@@ -317,6 +373,12 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
         choice: game.defaults(),
         row: 0,
     };
+    checkpoint!(
+        "Menu ready: {} fighters, {} stages, {} missions",
+        game.roster.len(),
+        game.stages.len(),
+        game.missions.len()
+    );
     loop {
         pad.read();
         if pad.pressed & (SELECT | QUIT) != 0 {

@@ -44,6 +44,7 @@ impl Audio {
             }
         }
         let mut mixer = SoundMixer::new(48000, false);
+        checkpoint!("Loaded {} audio banks", banks.len());
         if let Some(number) = music
             && let Some(track) = lib.musics.values().find(|m| m.number == Some(number.into()))
             && let Some(bytes) = read(&track.file)
@@ -147,6 +148,7 @@ mod output {
                 .spawn(move || {
                     // MAIN, 1024 frames of interleaved stereo signed 16-bit at 48 kHz.
                     let port = unsafe { sceAudioOutOpenPort(0, 1024, 48000, 1) };
+                    checkpoint!("Audio port result: {port}");
                     if port < 0 {
                         return;
                     }
@@ -166,7 +168,9 @@ mod output {
                             *out = (value * 32767.) as i16;
                         }
                         // Double buffer: keep the previous submission alive until the next returns.
-                        if unsafe { sceAudioOutOutput(port, pcm[current].as_ptr()) } < 0 {
+                        let result = unsafe { sceAudioOutOutput(port, pcm[current].as_ptr()) };
+                        if result < 0 {
+                            checkpoint!("Audio output error: {result}");
                             break;
                         }
                         current ^= 1;
@@ -176,6 +180,7 @@ mod output {
                         sceAudioOutReleasePort(port);
                     }
                 })
+                .map_err(|e| checkpoint!("Audio thread failed: {e}"))
                 .ok()?;
             Some(Self {
                 sender: Some(sender),
