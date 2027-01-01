@@ -122,6 +122,43 @@ mod tests {
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn four_fighter_course_matches_scripted_movement() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let mut choice = game.defaults();
+        choice.player = game
+            .roster
+            .iter()
+            .position(|id| id.as_str() == "pl062a")
+            .context("G BLACK")?;
+        choice.challenge = Some((0, 3));
+        // At tick 5400 a fighter has almost stopped. Rhai keeps its facing
+        // even though a tiny positive speed remains after braking.
+        let seed = 1_699_411_726;
+        let mut scripted = game.start_with_updates(choice, seed, false)?;
+        let mut native = game.start(choice, seed)?;
+        for tick in 0..6400 {
+            let command = crate::barrage_command(tick);
+            scripted.tick(command)?;
+            native.tick(command)?;
+            if tick % 60 == 59 || native.battle.outcome().is_some() {
+                assert_eq!(
+                    scripted.battle.digest(),
+                    native.battle.digest(),
+                    "tick {}",
+                    tick + 1
+                );
+            }
+            if native.battle.outcome().is_some() {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn replacement_fighters_are_ready_before_play() -> Result<()> {
         let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
         let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;

@@ -123,7 +123,14 @@ pub(super) fn difference(a: f32, b: f32) -> f32 {
 fn range_thresholds_match_rhai() {
     let engine = capsule_script::engine::portable_engine();
     for limit in [0.0_f32, 1.0, 100.0, 1024.0] {
-        for value in [limit.next_down(), limit, limit.next_up(), limit + 1.0] {
+        for value in [
+            limit.next_down(),
+            limit,
+            limit.next_up(),
+            limit + 1.0,
+            f32::EPSILON / 2.,
+            f32::EPSILON,
+        ] {
             let mut scope = rhai::Scope::new();
             scope.push("value", value).push("limit", limit);
             let actual = difference(limit, value);
@@ -320,7 +327,9 @@ fn tick_value(name: &str) -> Option<Evaluate> {
         },
         "memory.step_facing" => |s, b| {
             let u = s.unit();
-            if u.speed <= 0.0 {
+            // Repeated braking can leave a positive speed below Rhai's
+            // tolerance for zero. Such a unit still holds its facing.
+            if difference(0., u.speed) > -f32::EPSILON {
                 return Some(u.facing.degrees().into());
             }
             let lead = number(s, "step_lead")?;
