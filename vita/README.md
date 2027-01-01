@@ -130,6 +130,24 @@ desktop texture upscaler and CPAL speaker backend are excluded from this build.
 Region profiles, licences and LiveArea files accompany `eboot.bin`.
 The indexed PNGs are checked in; `python vita/art.py` regenerates them using Pillow.
 
+### Update an installed debug build
+
+After the initial VPK install, a code-only change needs just the matching
+`eboot.bin`. With VitaDebugger set up as described below, run:
+
+```sh
+VITADEBUGGER_DIR="$HOME/VitaDebugger" CAPSULE_PASSIVE_CLOCKS=1 \
+  bash vita/build.sh --eboot-only
+```
+
+This builds only Capsule Debug and skips SFO and VPK generation. Keep the
+matching ELF for GDB. Close the app, mount `ux0:` in VitaShell USB mode,
+check the installed title ID and back up `ux0:app/CAPSDBG01/eboot.bin`.
+Copy `debugger/eboot.bin` to that path, verify the copy and safely disconnect.
+Launch the existing bubble. This does not update other files; check changes
+to runtime assets separately. Use a VPK for initial installation or changes
+to app registration.
+
 ## Host verification
 
 `check` runs scripted fights in versus and the first mission, checking for

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+if (( $# > 1 )) || [[ $# == 1 && $1 != --eboot-only ]]; then
+  echo "Usage: bash vita/build.sh [--eboot-only]" >&2
+  exit 2
+fi
 : "${VITASDK:?Set VITASDK to your VitaSDK installation}"
 export PATH="$VITASDK/bin:$PATH"
 export CC_armv7_sony_vita_newlibeabihf=arm-vita-eabi-gcc
@@ -35,6 +39,10 @@ fi
 if [[ "$id" == CAPSDBG01 ]]; then cp "$elf" "$out/capsule_vita.elf"; fi
 vita-elf-create "$out/capsule_vita.elf" "$out/capsule.velf"
 vita-make-fself -s "$out/capsule.velf" "$out/eboot.bin"
+if [[ ${1:-} == --eboot-only ]]; then
+  echo "$id: $out/eboot.bin"
+  exit 0
+fi
 vita-mksfoex -s TITLE_ID="$id" "$title" "$out/param.sfo"
 vita-pack-vpk -s "$out/param.sfo" -b "$out/eboot.bin" \
   -a LICENSE=LICENSE \
