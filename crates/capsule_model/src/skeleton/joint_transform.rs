@@ -15,7 +15,7 @@ impl JointTransform {
     pub(super) fn mixed(&self, other: &Self, share: f32) -> Self {
         Self {
             translation: self.translation.lerp(other.translation, share),
-            rotation: self.rotation.slerp(other.rotation, share),
+            rotation: super::rotation::blend(self.rotation, other.rotation, share),
             scale: self.scale.lerp(other.scale, share),
         }
     }

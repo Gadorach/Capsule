@@ -241,7 +241,7 @@ impl GunTurn {
         let downwards = Quat::from_axis_angle(self.tilt_axis.direction().into(), self.pitch.to_radians());
         JointTurn {
             slot,
-            rotation: sideways * downwards,
+            rotation: capsule_model::skeleton::compose(sideways, downwards),
             is_around_holder: false,
         }
     }

@@ -16,6 +16,7 @@ mod limb;
 mod part_copy;
 mod pose;
 mod pose_layer;
+mod rotation;
 #[expect(clippy::module_inception, reason = "the type the module is about")]
 mod skeleton;
 mod skinned_joint;
@@ -35,5 +36,6 @@ pub use limb::Limb;
 pub use part_copy::PartCopy;
 pub use pose::{Pose, PoseRequest};
 pub use pose_layer::PoseLayer;
+pub use rotation::compose;
 pub use skeleton::Skeleton;
 pub use skinned_joint::SkinnedJoint;

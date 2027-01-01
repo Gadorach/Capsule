@@ -322,7 +322,7 @@ pub(super) fn local_transform(request: &PoseRequest, index: usize, joint: &Joint
     let mut transform = mixed(transform, left);
     let turns = || request.turns.iter().filter(|turn| Some(turn.slot) == slot);
     for turn in turns().filter(|turn| !turn.is_around_holder) {
-        transform.rotation *= turn.rotation;
+        transform.rotation = super::compose(transform.rotation, turn.rotation);
     }
     for given in request.sizes.iter().filter(|given| Some(given.slot) == slot) {
         transform.scale *= given.size;

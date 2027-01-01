@@ -181,7 +181,10 @@ impl UnitPose {
         let late_parts = late_parts.collect();
         attachments.retain(is_there);
         let around_x = |angle: f32| Quat::from_rotation_x(-angle.to_radians());
-        let lean = Quat::from_rotation_z(state.roll.to_radians()) * around_x(state.pitch);
+        let lean = capsule_model::skeleton::compose(
+            Quat::from_rotation_z(state.roll.to_radians()),
+            around_x(state.pitch),
+        );
         let hips = borg.aim.tilting_joint.into_iter();
         let leans = hips.flat_map(|slot| {
             [(lean, true), (around_x(state.tilt), false)].map(|(rotation, is_around_holder)| JointTurn {
