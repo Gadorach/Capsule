@@ -9,6 +9,7 @@ unsafe extern "C" {
     fn capsule_trace_start();
     fn capsule_trace_step(section: i32, units: i32);
     fn capsule_trace_graphics(values: *const u32);
+    fn capsule_trace_slow(values: *const u64);
     fn capsule_trace_sample(phases: *const u64, ticks: u64, stationary: i32, steering: i32, frozen: i32);
     fn capsule_trace_save() -> i32;
 }
@@ -70,6 +71,10 @@ impl Drop for Remote {
 
 pub struct Trace;
 impl Trace {
+    pub fn slow_frame(&self, values: [u64; 9]) {
+        // The C side copies all nine fields synchronously, even after pause.
+        unsafe { capsule_trace_slow(values.as_ptr()) }
+    }
     pub fn graphics(&self, values: [usize; 6]) {
         let values = values.map(|v| v as u32);
         // Read synchronously by the display thread's trace writer.

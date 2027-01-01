@@ -90,10 +90,13 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   The AI still makes a decision every eligible tick.
   The executable requests a 192 MiB newlib heap, a 4 MiB game stack and a
   3 MiB stack per simulation worker.
-  Fighter meshes are released as units leave. Common effects load at battle
-  startup; other projectile scenes load on first use and are released after
-  300 unused display frames. Loading can cause brief pauses. If less than
-  32 MiB of heap remains at a loading checkpoint, the app returns a low-memory error. Large
+  The loading screen primes the textured and untextured effect shaders.
+  Common effects load at battle startup. Fighters and their projectiles
+  share one decoded scene and one set of textures per appearance. Fighter
+  scenes stay loaded while the fighter or its effects are visible and for
+  300 unused display frames afterwards. A new fighter or an external scene
+  can still pause rendering while it loads. If less than 32 MiB of heap
+  remains at a loading checkpoint, the app returns a low-memory error. Large
   missions and repeated loads still need memory and timing tests on Vita.
 
 ## Build a VPK
@@ -203,6 +206,15 @@ display skipped. `stationary_ai` and `steering_ai` count active AI units
 with little movement and with directional input respectively in the latest
 snapshot. They can overlap. `frozen` indicates battle standstill or time stop.
 The opening practice mission intentionally restricts attacks and includes waits.
+
+`Slow frame` records any active display frame taking at least 100 ms, including
+frames after the initial profiler capture. Each entry gives the battle tick,
+shot count, number of scenes loaded and individual phase times in microseconds.
+`fx` is included in `draw`. The debug build also keeps the last 32 such frames
+in `slow_frames` across battles for live inspection with GDB. `slow_count`
+counts entries since launch. Each row holds nine unsigned 64-bit values:
+process time in microseconds, battle tick, shots, loads, wait, assets, draw,
+effects and present. Read these while paused.
 
 At startup, battle loading and Start-button resume the app requests up to
 444 MHz CPU and 222 MHz bus through the Vita power API, with a 333 MHz CPU

@@ -6,6 +6,7 @@ use capsule_content::definition::battle::{
 use capsule_content::definition::common::DefinitionId as Id;
 use capsule_content::library::{ContentLibrary, ContentPaths};
 use capsule_model::model::Model;
+use capsule_model::scene::SceneFile;
 use capsule_simulation::angle::Heading;
 use capsule_simulation::arena::Arena;
 use capsule_simulation::battle::{Battle, BattleRules, Forces, Obstacle, draw_groups};
@@ -61,7 +62,7 @@ pub struct Match {
     pub timing: crate::diagnostics::Simulation,
     pub music: Option<u32>,
     pub battle: Battle,
-    pub models: BTreeMap<Id, Model>,
+    pub models: BTreeMap<AssetReference, SceneFile>,
     pub props: BTreeMap<AssetReference, Model>,
     pub stage: Model,
     pub view: Heading,
@@ -261,23 +262,30 @@ pub fn check_memory() -> Result<()> {
     Ok(())
 }
 
+// A fighter's private effects are pieces of its appearance. Use the same
+// archive entry for the body and the shots, including alternate colours.
+pub fn appearance(unit: &capsule_simulation::battle::BattleUnit) -> Option<&AssetReference> {
+    let borg = &unit.profile().borg;
+    borg.appearances
+        .get(&unit.spawn().colour)
+        .or_else(|| borg.appearances.get(&borg.default_colour))
+}
+
 impl Match {
     /// Load graphics for new arrivals and release those of departed fighters.
     pub fn load_visible(&mut self, lib: &ContentLibrary) -> Result<()> {
         self.models.retain(|id, _| {
             self.battle
                 .units()
-                .any(|(_, u)| !u.state().is_gone && &u.profile().id == id)
+                .any(|(_, u)| !u.state().is_gone && appearance(u) == Some(id))
         });
         for (_, unit) in self.battle.units().filter(|(_, u)| !u.state().is_gone) {
-            let profile = unit.profile();
-            if self.models.contains_key(&profile.id) {
+            let asset = appearance(unit).context("No model")?;
+            if self.models.contains_key(asset) {
                 continue;
             }
             check_memory()?;
-            let borg = &profile.borg;
-            let asset = borg.appearances.get(&borg.default_colour).context("No model")?;
-            self.models.insert(profile.id.clone(), lib.model(asset)?);
+            self.models.insert(asset.clone(), lib.model(asset)?);
         }
         for shot in self.battle.projectiles() {
             let Some(def) = shot.definition() else { continue };

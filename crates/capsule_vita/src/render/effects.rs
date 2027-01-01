@@ -1,6 +1,6 @@
 //! Bake scene pieces in local space. All instances of the same surface can
 //! share a draw even when their position, scale, glow and opacity differ.
-use super::{Batch, Texture, Vertex};
+use super::{Batch, Fighter, Frame, Object, Texture, Vertex};
 use crate::visuals::{Piece, Visuals};
 use capsule_content::{asset::AssetReference, library::ContentLibrary};
 use capsule_model::{
@@ -21,6 +21,26 @@ const CACHED_MOMENTS: usize = 4;
 // Keep scenes between bursts, but release fighters' private effects after
 // their wave is over. Shared scenes and trail textures stay loaded.
 const IDLE_FRAMES: u16 = 300;
+
+/// vitaGL builds fixed-function shader variants lazily. Submit a clipped
+/// quad with the same arrays and blend states as battle effects while the
+/// loading screen is up. Restore the UI state before drawing the next frame.
+pub(super) fn warm_up(texture: u32) {
+    let mut quad = Batch::default();
+    quad.quad([2., 2., 1., 1.], [0., 0., 1., 1.], [255; 4]);
+    unsafe {
+        super::begin_frame();
+        super::transform(Mat4::IDENTITY.to_cols_array().as_ptr(), 1);
+    }
+    for mode in 0..=3 {
+        unsafe { effect_pass(mode) }
+        for id in [0, texture] {
+            quad.texture = id;
+            quad.draw();
+        }
+    }
+    unsafe { effect_pass(-1) }
+}
 
 #[derive(Default, Clone, Copy)]
 pub struct Stats {
@@ -54,6 +74,7 @@ struct Shape {
 }
 
 struct Art {
+    fighter: Option<Object>,
     idle: Option<u16>,
     scene: SceneFile,
     textures: Vec<Texture>,
@@ -81,12 +102,20 @@ impl Art {
             })
             .collect();
         Self {
+            fighter: None,
             idle: Some(0),
             scene,
             textures,
             meshes,
             shapes: BTreeMap::new(),
         }
+    }
+
+    fn prepare_fighter(&mut self) -> (&mut Object, &capsule_model::model::Model) {
+        let object = self
+            .fighter
+            .get_or_insert_with(|| Object::with_textures(&self.scene.model, &self.textures));
+        (object, &self.scene.model)
     }
 
     fn picture(&self, index: usize) -> Option<(u32, Vec2)> {
@@ -346,14 +375,16 @@ pub(super) struct Effects {
     scenes: BTreeMap<AssetReference, Art>,
     ribbons: Vec<(u32, Vec<[Vec2; 2]>)>,
     groups: Groups,
+    pub(super) loads: usize,
 }
 
 impl Effects {
-    pub fn new(lib: &ContentLibrary, scene: &crate::game::Match) -> anyhow::Result<Self> {
+    pub fn new(lib: &ContentLibrary, scene: &mut crate::game::Match) -> anyhow::Result<Self> {
         let mut effects = Self {
             scenes: BTreeMap::new(),
             ribbons: Vec::new(),
             groups: Groups::default(),
+            loads: 0,
         };
         // Decode the shared effect archive once while the loading screen is
         // visible. All of the standard impacts, jets and beams reuse it.
@@ -379,6 +410,12 @@ impl Effects {
             art.idle = None;
         }
         checkpoint!("Preloaded {} effect scenes", effects.scenes.len());
+        // Keep the decoded scene and its uploaded textures in one place.
+        // Loading a private shot during combat used to decode this file again.
+        for (key, file) in std::mem::take(&mut scene.models) {
+            let art = effects.scenes.entry(key).or_insert_with(|| Art::new(file));
+            art.prepare_fighter();
+        }
         Ok(effects)
     }
 
@@ -391,18 +428,21 @@ impl Effects {
             crate::game::check_memory()?;
             self.scenes
                 .insert(key.clone(), Art::new(lib.model::<SceneFile>(key)?));
+            self.loads += 1;
         }
         Ok(())
     }
 
-    pub fn load_visible(&mut self, lib: &ContentLibrary, visuals: &Visuals) -> anyhow::Result<()> {
+    pub fn load_visible(&mut self, lib: &ContentLibrary, frame: &Frame) -> anyhow::Result<()> {
+        self.loads = 0;
+        let visuals = &frame.visuals;
         self.scenes.retain(|key, art| {
             let Some(idle) = &mut art.idle else { return true };
             if *idle < IDLE_FRAMES {
                 *idle += 1;
                 return true;
             }
-            if visuals.files.contains(key) {
+            if visuals.files.contains(key) || frame.units.iter().any(|u| u.appearance.as_ref() == Some(key)) {
                 return true;
             }
             for texture in &art.textures {
@@ -414,10 +454,24 @@ impl Effects {
             }
             false
         });
+        for unit in &frame.units {
+            let key = unit
+                .appearance
+                .as_ref()
+                .ok_or_else(|| anyhow::anyhow!("No model for {}", unit.profile.id))?;
+            self.load(lib, key)?;
+        }
         for key in &visuals.files {
             self.load(lib, key)?;
         }
         Ok(())
+    }
+
+    pub fn draw_unit(&mut self, unit: &Fighter) {
+        if let Some(art) = unit.appearance.as_ref().and_then(|key| self.scenes.get_mut(key)) {
+            let (object, model) = art.prepare_fighter();
+            object.draw_unit(model, unit);
+        }
     }
 
     pub fn draw(&mut self, visuals: &Visuals, camera: Mat4) -> Stats {

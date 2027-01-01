@@ -141,6 +141,17 @@ static uint64_t start;
 static struct vp_zone_scope zone;
 static int capturing, in_zone;
 
+// This short history survives both the 20-second profiler window and
+// subsequent fights. Only the display thread writes it. Read when paused.
+static volatile uint64_t slow_frames[32][9];
+static volatile uint32_t slow_count;
+
+void capsule_trace_slow(const uint64_t *values) {
+    uint32_t n = slow_count;
+    for (int i = 0; i < 9; ++i) slow_frames[n % 32][i] = values[i];
+    slow_count = n + 1;
+}
+
 void capsule_trace_start(void) {
     struct vp_name_dictionary_config cfg = {
         .entries=entries, .entry_capacity=32, .text=text, .text_capacity=sizeof(text)

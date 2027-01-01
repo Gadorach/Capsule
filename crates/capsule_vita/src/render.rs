@@ -3,7 +3,6 @@ use crate::game::Match;
 use crate::pipeline::{Fighter, Frame};
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use capsule_content::asset::AssetReference;
-use capsule_content::definition::common::DefinitionId;
 use capsule_content::library::ContentLibrary;
 use capsule_model::material::{ColourCombine, ColourSource, TextureCoordinates};
 use capsule_model::model::Model;
@@ -146,6 +145,12 @@ impl Object {
             .drain(..)
             .map(|t| Texture::new(t.width, t.height, &t.pixels))
             .collect();
+        let mut object = Self::with_textures(model, &textures);
+        object._textures = textures;
+        object
+    }
+
+    fn with_textures(model: &Model, textures: &[Texture]) -> Self {
         let mut batches = Vec::new();
         for (index, mesh) in model.meshes.iter().enumerate() {
             let Some(mat) = model.materials.get(mesh.material) else {
@@ -212,7 +217,7 @@ impl Object {
             joints: Vec::new(),
             batches,
             roots,
-            _textures: textures,
+            _textures: Vec::new(),
         }
     }
 
@@ -264,7 +269,6 @@ impl Object {
 
 pub struct World {
     stage: Object,
-    units: BTreeMap<DefinitionId, (Object, Model)>,
     props: BTreeMap<AssetReference, Object>,
     obstacles: Vec<(AssetReference, usize, Option<usize>)>,
     effects: effects::Effects,
@@ -283,10 +287,6 @@ impl World {
             stage.batches.len()
         );
         scene.stage = Model::default();
-        let units = std::mem::take(&mut scene.models)
-            .into_iter()
-            .map(|(key, mut model)| (key, (Object::new(&mut model), model)))
-            .collect();
         let props = std::mem::take(&mut scene.props)
             .into_iter()
             .map(|(key, mut model)| (key, Object::new(&mut model)))
@@ -302,7 +302,6 @@ impl World {
             .collect();
         Ok(Self {
             stage,
-            units,
             props,
             obstacles,
             effects: effects::Effects::new(lib, scene)?,
@@ -311,22 +310,11 @@ impl World {
     }
 
     pub fn load_visible(&mut self, frame: &Frame, lib: &ContentLibrary) -> anyhow::Result<()> {
-        self.units
-            .retain(|key, _| frame.units.iter().any(|u| &u.profile.id == key));
-        for unit in &frame.units {
-            let id = &unit.profile.id;
-            if !self.units.contains_key(id) {
-                crate::game::check_memory()?;
-                let borg = &unit.profile.borg;
-                let asset = borg
-                    .appearances
-                    .get(&borg.default_colour)
-                    .ok_or_else(|| anyhow::anyhow!("No model for {id}"))?;
-                let mut model = lib.model::<Model>(asset)?;
-                self.units.insert(id.clone(), (Object::new(&mut model), model));
-            }
-        }
-        self.effects.load_visible(lib, &frame.visuals)
+        self.effects.load_visible(lib, frame)
+    }
+
+    pub fn scene_loads(&self) -> usize {
+        self.effects.loads
     }
 
     pub fn draw(&mut self, scene: &Frame, ui: &mut Ui) {
@@ -354,9 +342,7 @@ impl World {
         }
         unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
         for unit in &scene.units {
-            if let Some((object, model)) = self.units.get_mut(&unit.profile.id) {
-                object.draw_unit(model, unit);
-            }
+            self.effects.draw_unit(unit);
             let fraction = (unit.health / unit.maximum.max(1.)).clamp(0., 1.);
             if unit.player {
                 ui.rect([20., 458., 284., 66.], DARK);
@@ -440,6 +426,10 @@ impl Ui {
         self.batch.vertices.clear();
         self.batch.indices.clear();
         self.batch.texture = self.atlas.0;
+    }
+
+    pub fn warm_up_effects(&self) {
+        effects::warm_up(self.atlas.0);
     }
     pub fn rect(&mut self, rect: [f32; 4], colour: Colour) {
         self.batch.quad(rect, [0.5 / 1024., 0.5 / 512., 0., 0.], colour);

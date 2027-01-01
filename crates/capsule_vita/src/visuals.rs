@@ -1,5 +1,6 @@
 //! Simulation-side placement of projectile geometry, jet flames and effects.
 //! Snapshots store one asset key per scene, not one per particle.
+use crate::game::appearance;
 use capsule_content::{
     asset::{AssetReference, PictureReference},
     definition::{effect::PicturePart, trail::TrailDefinition},
@@ -67,13 +68,6 @@ struct Jets {
 pub struct History {
     jets: Vec<Jets>,
     sights: Vec<EffectSight>,
-}
-
-fn appearance(unit: &BattleUnit) -> Option<&AssetReference> {
-    let borg = &unit.profile().borg;
-    borg.appearances
-        .get(&unit.spawn().colour)
-        .or_else(|| borg.appearances.get(&borg.default_colour))
 }
 
 impl Visuals {

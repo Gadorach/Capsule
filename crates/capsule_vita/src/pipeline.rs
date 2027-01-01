@@ -7,6 +7,7 @@ use crate::{
     game::Match,
 };
 use anyhow::{Context, Result};
+use capsule_content::asset::AssetReference;
 use capsule_simulation::{
     battle::{BattleOutcome, UnitThreads},
     input::UnitCommand,
@@ -20,6 +21,7 @@ use std::{
 
 pub struct Fighter {
     pub profile: Arc<UnitProfile>,
+    pub appearance: Option<AssetReference>,
     pub joints: Vec<Affine3A>,
     pub held: Vec<usize>,
     pub player: bool,
@@ -73,6 +75,7 @@ impl Frame {
             if count == self.units.len() {
                 self.units.push(Fighter {
                     profile: unit.profile().clone(),
+                    appearance: None,
                     joints: Vec::new(),
                     held: Vec::new(),
                     player: false,
@@ -86,6 +89,10 @@ impl Frame {
             count += 1;
             if !Arc::ptr_eq(&out.profile, unit.profile()) {
                 out.profile = unit.profile().clone();
+            }
+            let appearance = crate::game::appearance(unit);
+            if out.appearance.as_ref() != appearance {
+                out.appearance = appearance.cloned();
             }
             out.joints.clear();
             out.joints.extend_from_slice(unit.pose().pose.joints());
@@ -295,6 +302,48 @@ pub fn run<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn fighter_projectiles_reuse_the_loaded_appearance() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("CAPSULE_DISC")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("CAPSULE_CACHE")?;
+        let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+        let game = crate::game::Game::load(crate::paths(disc.into(), content), std::path::Path::new(&cache))?;
+        let mut scene = game.start(game.defaults(), 1)?;
+        let mut history = History::default();
+        let mut frame = Frame::default();
+        let mut shots = 0;
+        for tick in 0..720 {
+            // Longer than the idle scene timeout before the very first shot.
+            scene.tick(UnitCommand {
+                attack: tick >= 360 && tick % 25 < 4,
+                ..Default::default()
+            })?;
+            frame.capture(&scene, &mut history);
+            let key = frame
+                .units
+                .iter()
+                .find(|unit| unit.player)
+                .context("player")?
+                .appearance
+                .as_ref()
+                .context("appearance")?;
+            let art = scene.models.get(key).context("fighter was not preloaded")?;
+            let visuals = &frame.visuals;
+            for piece in &visuals.pieces[..visuals.decorative_from] {
+                if &visuals.files[piece.source] == key {
+                    assert!(piece.index.is_some_and(|i| i < art.pieces.len()));
+                    shots += 1;
+                }
+            }
+            if shots > 0 {
+                break;
+            }
+        }
+        assert!(shots > 0);
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]

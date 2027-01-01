@@ -490,6 +490,29 @@ fn display(
             let done = micros();
             #[cfg(vita_debugger)]
             trace.step(0, 0);
+            if done - now >= 100_000 {
+                let wait = after_sim - now;
+                let assets = after_load - after_sim;
+                let draw = after_draw - after_load;
+                let present = done - after_draw;
+                let loads = world.scene_loads();
+                log.record(format_args!(
+                    "Slow frame tick={} shots={} loads={loads} us: wait={wait} assets={assets} draw={draw} fx={} present={present}",
+                    scene.timing.ticks, scene.shots, stats_fx.us
+                ));
+                #[cfg(vita_debugger)]
+                trace.slow_frame([
+                    done,
+                    scene.timing.ticks,
+                    scene.shots as u64,
+                    loads as u64,
+                    wait,
+                    assets,
+                    draw,
+                    stats_fx.us,
+                    present,
+                ]);
+            }
             times.frames += 1;
             times.waiting += after_sim - now;
             times.assets += after_load - after_sim;
@@ -554,8 +577,15 @@ impl BarragePreview {
         self.world.draw(&self.frame, &mut self.ui);
         let stats = self.world.stats;
         println!(
-            "tick={ticks} shots={} jets={} beams={} decorative={} vertices={} draws={} omitted={}",
-            counts[0], counts[1], counts[2], counts[3], stats.vertices, stats.draws, stats.omitted
+            "tick={ticks} shots={} jets={} beams={} decorative={} vertices={} draws={} omitted={} loads={}",
+            counts[0],
+            counts[1],
+            counts[2],
+            counts[3],
+            stats.vertices,
+            stats.draws,
+            stats.omitted,
+            self.world.scene_loads()
         );
         self.ui.flush();
         for (i, name) in ["shots", "jets", "beams", "particles"].iter().enumerate() {
@@ -654,6 +684,9 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
     let mut pad = Pad::default();
     ui.message("Capsule", "Reading battle definitions and compiling scripts...");
     checkpoint!("Loading screen presented");
+    let start = micros();
+    ui.warm_up_effects();
+    checkpoint!("Prepared effect shaders in {} us", micros() - start);
     let result = (|| {
         ensure!(
             paths.disc.is_file(),
