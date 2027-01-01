@@ -4,6 +4,7 @@ use anyhow::{Context, Result, ensure};
 use capsule_content::asset::{AssetSource, DiscAssets};
 use capsule_content::definition::{action::ActionDefinition, borg::BorgDefinition, common::DefinitionId};
 use capsule_content::import::RegionProfile;
+use capsule_content::import::campaign::{CampaignBindings, CampaignData};
 use capsule_content::library::{ContentLibrary, ContentPaths};
 use capsule_disc::archive::{AfsArchive, UnnamedArchive};
 use capsule_disc::image::DiscImage;
@@ -14,6 +15,10 @@ use std::io::{BufReader, Read, Seek, SeekFrom};
 use std::path::Path;
 
 const VERSION: &str = "CAPSULE-VITA-3";
+#[derive(Deserialize)]
+struct Bindings {
+    campaign: CampaignBindings,
+}
 const RECOVERY_ACTIONS: [(&str, &str); 2] = [
     (
         "knockdown",
@@ -113,6 +118,8 @@ macro_rules! battle_data {
             let entries = Deserialize::deserialize(&mut input)?;
             checkpoint!("Loading region profile and archives");
             let profile = RegionProfile::find(&paths.regions(), image.game_id())?;
+            let bindings: Bindings = toml::from_str(include_str!(concat!(env!("OUT_DIR"), "/campaign.toml")))?;
+            let campaign = CampaignData::load(&image, &profile, &bindings.campaign)?;
             let archives = profile.archives(&paths.languages)
                 .map(|name| AfsArchive::open(&image, name)).collect::<Result<_, _>>()?;
             let unnamed_archives = vec![UnnamedArchive::open(&image, &profile.audio.archive)?];
@@ -125,7 +132,7 @@ macro_rules! battle_data {
                 cameras: Default::default(), camera_shots: Default::default(), light_fades: Default::default(),
                 glows: Default::default(), portraits: Default::default(), retouches: Default::default(),
                 letterings: Default::default(), texts: Default::default(), screens: Default::default(),
-                events: Default::default(), commanders: Default::default(), palettes: Default::default(),
+                events: campaign.events, commanders: campaign.commanders, palettes: Default::default(),
                 soundtracks: Default::default(), jingles: Default::default(),
                 voices: Default::default(), films: Default::default(), presences: Default::default(),
                 services: Default::default(), forms: Default::default(),
@@ -168,6 +175,22 @@ battle_data!(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn disc_campaign_extends_v3() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let (lib, index) = load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        assert_eq!(lib.commanders.len(), 18);
+        assert!(!lib.events.is_empty());
+        for commander in lib.commanders.values() {
+            for borg in commander.squads.iter().flatten() {
+                ensure!(index.entries.contains_key(borg), "Unknown partner borg {borg}");
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn only_previous_stock_actions_gain_knockdown_protection() -> Result<()> {

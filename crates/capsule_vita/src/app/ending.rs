@@ -100,7 +100,7 @@ pub(super) fn show(
         if tick == end {
             scene.battle.celebrate();
             let story = mission.map(|i| &game.library.missions[&game.missions[i]]);
-            board = Some(Results::new(&game.library, tally, outcome, story)?);
+            board = Some(Results::new(&game.library, tally, outcome, story, scene.partner)?);
         }
         let age = tick.saturating_sub(end);
         if tick >= end || (SLOW..USUAL).contains(&tick) && tick % 4 == 0 || (USUAL..STRIKER).contains(&tick) {

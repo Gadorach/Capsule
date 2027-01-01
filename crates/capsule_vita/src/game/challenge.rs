@@ -3,13 +3,13 @@ use super::*;
 use capsule_content::definition::battle::TimeOut;
 
 impl Game {
-    fn table(&self, name: &str) -> Result<&capsule_content::definition::TableDefinition> {
+    pub(crate) fn table(&self, name: &str) -> Result<&capsule_content::definition::TableDefinition> {
         self.library
             .free_tables
             .get(&name.parse()?)
             .with_context(|| format!("Missing {name}"))
     }
-    fn field(&self, name: &str, row: usize, key: &str) -> Result<&toml::Value> {
+    pub(crate) fn field(&self, name: &str, row: usize, key: &str) -> Result<&toml::Value> {
         self.table(name)?
             .rows
             .get(row)

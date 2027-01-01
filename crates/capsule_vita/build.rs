@@ -1,4 +1,22 @@
 fn main() {
+    // The executable-only update can use older v3 caches. Embed just the
+    // campaign reader's schema, never the game-specific data it decodes.
+    let source = "../../content/import.toml";
+    println!("cargo:rerun-if-changed={source}");
+    let text = std::fs::read_to_string(source).unwrap();
+    let mut campaign = String::new();
+    let mut include = false;
+    for line in text.lines() {
+        if line.starts_with('[') {
+            include = line == "[campaign]" || line.starts_with("[campaign.");
+        }
+        if include {
+            campaign.push_str(line);
+            campaign.push('\n');
+        }
+    }
+    let output = std::path::PathBuf::from(std::env::var_os("OUT_DIR").unwrap());
+    std::fs::write(output.join("campaign.toml"), campaign).unwrap();
     let vita = std::env::var("CARGO_CFG_TARGET_OS").unwrap() == "vita";
     println!("cargo:rustc-check-cfg=cfg(vita_debugger)");
     println!("cargo:rerun-if-env-changed=VITADEBUGGER_DIR");

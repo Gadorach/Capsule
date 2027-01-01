@@ -5,6 +5,8 @@ mod diagnostics;
 mod app;
 mod audio;
 mod cache;
+#[cfg(any(target_os = "vita", feature = "preview"))]
+mod campaign;
 mod game;
 #[cfg(any(target_os = "vita", feature = "preview", test))]
 mod pipeline;

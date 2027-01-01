@@ -1,0 +1,190 @@
+//! Two alternating generations: even a torn write leaves the generation
+//! we loaded intact. A bad pair is an error, never an implicit new game.
+use super::*;
+use std::{
+    fs::File,
+    io::{Read, Write},
+    path::PathBuf,
+};
+
+const FORMAT: &[u8] = b"CAPSULE-STORY-1\n";
+const MAX: u64 = 1024 * 1024;
+
+pub struct Store {
+    root: Option<PathBuf>,
+    generation: u64,
+}
+fn checksum(bytes: &[u8]) -> u32 {
+    bytes.iter().fold(2166136261, |hash, &byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(16777619)
+    })
+}
+impl Store {
+    pub fn open(game: &Game) -> Result<(Self, Option<Campaign>)> {
+        #[cfg(target_os = "vita")]
+        let root = Some(PathBuf::from("ux0:data/capsule"));
+        #[cfg(not(target_os = "vita"))]
+        let root = std::env::var_os("CAPSULE_PREVIEW_SAVE")
+            .filter(|_| std::env::var_os("CAPSULE_CAPTURE").is_none())
+            .map(PathBuf::from);
+        Self::load(game, root)
+    }
+    fn load(game: &Game, root: Option<PathBuf>) -> Result<(Self, Option<Campaign>)> {
+        let mut store = Self { root, generation: 0 };
+        let mut found = None;
+        let mut error = None;
+        if store.root.is_some() {
+            for slot in 0..2 {
+                match store.read(game, slot) {
+                    Ok(Some((generation, story))) if generation > store.generation => {
+                        found = Some(story);
+                        store.generation = generation;
+                    }
+                    Err(e) => {
+                        checkpoint!("Story copy {slot}: {e:#}");
+                        error = Some(e);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if found.is_none()
+            && let Some(e) = error
+        {
+            return Err(e.context("No readable Story save; both copies preserved"));
+        }
+        Ok((store, found))
+    }
+    fn path(&self, slot: u64) -> PathBuf {
+        self.root.as_ref().unwrap().join(format!("story-{slot}.cvsav"))
+    }
+    fn read(&self, game: &Game, slot: u64) -> Result<Option<(u64, Campaign)>> {
+        let f = match File::open(self.path(slot)) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+            other => other?,
+        };
+        let mut bytes = Vec::new();
+        f.take(MAX + 1).read_to_end(&mut bytes)?;
+        ensure!(
+            bytes.len() as u64 <= MAX && bytes.starts_with(FORMAT) && bytes.len() > FORMAT.len() + 4,
+            "Unknown or incomplete Story save"
+        );
+        let (sum, body) = bytes[FORMAT.len()..].split_at(4);
+        ensure!(sum == checksum(body).to_le_bytes(), "Story checksum mismatch");
+        let (generation, disc, story): (u64, String, Campaign) = rmp_serde::from_slice(body)?;
+        ensure!(
+            disc == game.library.assets.disc().image.game_id(),
+            "Save is from another edition"
+        );
+        ensure!(
+            generation > 0 && generation % 2 == slot,
+            "Invalid save generation"
+        );
+        story.validate(game)?;
+        Ok(Some((generation, story)))
+    }
+    pub fn write(&mut self, game: &Game, story: &Campaign) -> Result<()> {
+        story.validate(game)?;
+        let Some(root) = &self.root else { return Ok(()) };
+        let generation = self
+            .generation
+            .checked_add(1)
+            .context("Save generation overflow")?;
+        let slot = generation % 2;
+        let body = rmp_serde::to_vec_named(&(generation, game.library.assets.disc().image.game_id(), story))?;
+        ensure!(
+            body.len() + FORMAT.len() + 4 <= MAX as usize,
+            "Story save too large"
+        );
+        std::fs::create_dir_all(root)?;
+        let mut file = File::create(self.path(slot))?;
+        file.write_all(FORMAT)?;
+        file.write_all(&checksum(&body).to_le_bytes())?;
+        file.write_all(&body)?;
+        file.flush()?;
+        #[cfg(not(target_os = "vita"))]
+        file.sync_all()?;
+        drop(file);
+        let (actual, copy) = self.read(game, slot)?.context("Missing Story save")?;
+        ensure!(
+            actual == generation && copy == *story,
+            "Story save verification failed"
+        );
+        self.generation = generation;
+        Ok(())
+    }
+}
+impl Campaign {
+    fn validate(&self, game: &Game) -> Result<()> {
+        ensure!(self.stock.valid(game), "Invalid Story inventory");
+        ensure!(
+            self.level <= 7
+                && self.time < 3
+                && self.name.len() <= 64
+                && self.ally <= 13
+                && self.energy <= 9999
+                && self.limit <= 9999,
+            "Invalid Story status"
+        );
+        ensure!(
+            self.places.contains(&self.place)
+                && self.places.contains(&self.previous)
+                && self
+                    .places
+                    .iter()
+                    .all(|&i| i < game.table("map_ways").map_or(0, |t| t.rows.len())),
+            "Invalid Story map"
+        );
+        ensure!(
+            game.library
+                .missions
+                .keys()
+                .all(|id| self.missions.contains_key(id.as_str()))
+                && game
+                    .library
+                    .events
+                    .keys()
+                    .all(|id| self.events.contains_key(id.as_str())),
+            "Incomplete campaign"
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn alternate_save_survives_interruption() -> Result<()> {
+        let game = super::super::tests::game()?;
+        let root = std::env::temp_dir().join(format!(
+            "capsule-test-{}-{}",
+            std::process::id(),
+            crate::diagnostics::micros()
+        ));
+        std::fs::create_dir(&root)?;
+        let load = || Store::load(&game, Some(root.clone()));
+        let (mut store, empty) = load()?;
+        assert!(empty.is_none());
+        let first = Campaign::new(&game, 17)?;
+        store.write(&game, &first)?;
+        let mut next = first.clone();
+        next.begun = true;
+        next.stock.insert(1, 0);
+        store.write(&game, &next)?;
+        assert_eq!(load()?.1, Some(next.clone()));
+        std::fs::write(store.path(0), FORMAT)?;
+        let (mut store, restored) = load()?;
+        assert_eq!(restored, Some(first));
+        store.write(&game, &next)?;
+        next.stock.forces[0].slots.push(0);
+        assert!(store.write(&game, &next).is_err());
+        for i in 0..2 {
+            std::fs::write(store.path(i), b"bad")?;
+        }
+        assert!(load().is_err());
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+}

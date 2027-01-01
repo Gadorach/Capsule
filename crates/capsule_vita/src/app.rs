@@ -40,6 +40,8 @@ const QUIT: u32 = 1 << 31;
 
 #[derive(Default)]
 struct Pad {
+    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+    script: Option<std::collections::VecDeque<u32>>,
     held: u32,
     pressed: u32,
     axes: [u8; 2],
@@ -51,6 +53,12 @@ struct Pad {
 impl Pad {
     fn read(&mut self) {
         self.axes = [128, 128];
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if let Some(script) = &mut self.script {
+            let held = script.pop_front().unwrap_or(QUIT);
+            self.update(held);
+            return;
+        }
         let held = unsafe { poll_pad(self.axes.as_mut_ptr()) };
         self.update(held);
     }
@@ -231,7 +239,22 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     ui.message("Preparing battle", "Loading the stage, models and animations...");
     #[cfg(target_os = "vita")]
     crate::diagnostics::request_clocks();
-    let mut scene = game.start(choice, micros())?;
+    let campaign = menu.story.as_mut().and_then(|s| s.take_battle());
+    let mut scene = if let Some(index) = campaign {
+        let story = &menu.story.as_ref().unwrap().campaign;
+        game.deploy(story.plan(game, &game.missions[index])?, micros(), true)?
+    } else if let Some(stock) = menu.force() {
+        let seed = micros();
+        let mut plan = game.setup(choice, seed)?;
+        plan.teams[0].commanders[0].squad = stock
+            .paid(2000)
+            .iter()
+            .map(|&i| stock.units[i].member())
+            .collect();
+        game.deploy(plan, seed, true)?
+    } else {
+        game.start(choice, micros())?
+    };
     checkpoint!("Preparing graphics and audio");
     let lib = &game.library;
     let music = scene.music;
@@ -282,6 +305,12 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     })?;
     if keep && scene.battle.outcome().is_some() {
         menu.won = scene.battle.outcome() == Some(BattleOutcome::Won(0));
+        if let Some(index) = campaign {
+            menu.story
+                .as_mut()
+                .unwrap()
+                .finish(game, index, &scene, menu.won)?;
+        }
         ending::show(game, &mut scene, choice.mission, &mut world, &mut audio, pad, ui)
     } else {
         Ok(keep)

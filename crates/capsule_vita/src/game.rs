@@ -73,6 +73,10 @@ pub struct Selection {
 }
 
 pub struct Match {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub defeated: Vec<(Id, String)>,
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub partner: Option<usize>,
     pub timing: crate::diagnostics::Simulation,
     #[cfg(vita_debugger)]
     pub decisions: [u32; 5],
@@ -196,11 +200,19 @@ impl Game {
     }
 
     pub(crate) fn start_with_updates(&self, choice: Selection, seed: u64, native: bool) -> Result<Match> {
-        let lib = &self.library;
+        self.deploy(self.setup(choice, seed)?, seed, native)
+    }
+
+    pub(crate) fn setup(&self, choice: Selection, seed: u64) -> Result<BattlePlan> {
         let mut plan = self.plan(choice);
         if let Some((course, round)) = choice.challenge {
             self.challenge(&mut plan, course, round, seed)?;
         }
+        Ok(plan)
+    }
+
+    pub(crate) fn deploy(&self, mut plan: BattlePlan, seed: u64, native: bool) -> Result<Match> {
+        let lib = &self.library;
         draw_groups(&mut plan, &lib.groups, seed as usize);
         let stage = &lib.stages[&plan.stage];
         #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -208,7 +220,7 @@ impl Game {
         checkpoint!(
             "Loading stage {}, seed {seed}, mission {:?}",
             plan.stage,
-            choice.mission
+            plan.mission
         );
         let rules = if native && plan.rules.is_none() {
             self.rules.clone()
@@ -283,6 +295,15 @@ impl Game {
         let mind = lib.minds.keys().next().context("No computer opponent")?.clone();
         let music = plan.music;
         checkpoint!("Deploying battle ({} profiles)", loaded.len());
+        #[cfg(any(target_os = "vita", feature = "preview"))]
+        let partner = plan
+            .teams
+            .first()
+            .and_then(|team| team.commanders.get(1))
+            .and_then(|c| c.commander.as_ref())
+            .and_then(|id| lib.commanders.get(id))
+            .and_then(|c| c.number)
+            .and_then(|n| usize::try_from(n).ok());
         battle.deploy(Forces { plan, mind, seed })?;
         if native && room_to_prepare() {
             let ready = battle.prepare_wave_units(6);
@@ -295,6 +316,10 @@ impl Game {
             .meshes
             .retain(|mesh| stage.pieces.is_empty() || stage.pieces.contains(&mesh.part));
         let mut game = Match {
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            defeated: vec![],
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            partner,
             timing: Default::default(),
             #[cfg(vita_debugger)]
             decisions: [0; 5],
@@ -443,6 +468,26 @@ impl Match {
             },
         )?;
         self.timing.ticks += 1;
+        #[cfg(any(target_os = "vita", feature = "preview"))]
+        for event in self.battle.events() {
+            use capsule_simulation::battle::BattleEvent;
+            if let BattleEvent::Defeated {
+                unit, by: Some(by), ..
+            } = event
+                && Some(*by) == player
+                && let Some(other) = self.battle.unit(*unit)
+                && other.state().team != 0
+            {
+                let first = other.first_borg();
+                if first.borg.as_str() == "pl0503" {
+                    for borg in ["pl0505", "pl0506"] {
+                        self.defeated.push((borg.parse()?, first.colour.clone()));
+                    }
+                } else {
+                    self.defeated.push((first.borg.clone(), first.colour.clone()));
+                }
+            }
+        }
         self.follow(false);
         Ok(())
     }

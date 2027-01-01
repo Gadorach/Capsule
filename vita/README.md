@@ -46,7 +46,17 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Skip the opening | Start, Cross or Circle |
 | Choose a gear | D-pad, left stick or front touchscreen |
 | Open a choice | Cross, Start or release a touch on a gear |
+| Story map | D-pad or left stick to travel, Cross to enter, Circle to save and leave |
+| Story dialogue | Cross to reveal / advance, Start to skip to the next decision |
+| Briefing | Left / Right for eligible partners, L / R for forces, Cross to fight |
+| Open Force Edit from Story once unlocked | Triangle on the map or briefing |
+| Force Edit | L / R for force, Cross to add or remove an instance, Triangle for slot order |
+| Change order | Cross to pick up, D-pad to move, Cross to place, Square to remove |
+| Warehouse and Data Crystals | Tap Select to cycle pages, Square to store / retrieve |
+| Rename a force | Start, then Cross to type, Square to erase and Start to accept |
+| Save forces and leave | Circle with an empty hand |
 | Select row / change value | D-pad or left stick Up, Down / Left, Right |
+| Toggle single borg / saved forces in Versus, Challenge and Mission Test | Tap Select, then Left / Right on the first row (2000 GF limit) |
 | Move ten entries | L / R |
 | Start battle | Cross or Start |
 | Skip the last-blow camera / clear the win or loss banner / leave statistics | Cross or Start |
@@ -78,22 +88,35 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
 - Menu model preparation runs on a worker. Fast paging supersedes queued
   requests, and texture and rigid-buffer uploads are spread over display
   frames. The three most recent previews stay available across menu pages.
-- The destination screens are Vita adaptations. Story selects individual
-  missions with their original teams and waves. Versus lets you choose a
+- Story offers New Game, Continue and a separate Mission Test selector.
+  New Game starts with G RED. The map uses the disc's places and routes,
+  unlock conditions, events and squads. A completed battle advances the
+  clock, awards experience to the borgs that fought and resolves the
+  mission's win or loss steps. Wins can award borgs or Data Crystals;
+  complete sets combine automatically. The story unlocks custom forces
+  after Mission 9. Mission Test never changes campaign progress.
+- Force Edit shares Story's box, warehouse, crystals and 20 named forces.
+  Each force has up to 30 slots. Two copies of a borg have independent
+  experience. The affordable prefix of the selected force fights, in order.
+  Save data alternates between `ux0:data/capsule/story-0.cvsav` and
+  `story-1.cvsav`. Both copies belong to the disc edition. Back up both.
+  The host preview keeps progress in memory unless `CAPSULE_PREVIEW_SAVE`
+  points to a directory. Captures always run without a save directory.
+- The destination screens are Vita adaptations. Story uses the original
+  dialogue glyphs and character pictures, with simplified framing, map
+  animation, briefings and rewards. Voices, story illustrations, tutorials
+  and the credits sequence are incomplete. Versus lets you choose a
   fighter, opponent, stage and CPU level. Challenge draws squads for the
-  three single-player courses. Collection previews a fighter; Force Edit
-  sets a leader and up to two reserves for the current session. Option
+  three single-player courses. Collection previews a fighter. Option
   changes audio levels and simulation workers and can replay the opening.
-  Trade is unavailable. There is no campaign progression, save system,
-  multiplayer, mods, launcher or desktop editor in this frontend.
+  Trade, multiplayer, mods, the launcher and desktop editor are unavailable.
 - The ending shows Finish, the last blow at reduced then normal speed, the
   attacker when available and the results over the fighters. The single-player
   board uses the local commander's tally, including reserves, the disc's two
   energy score tables and a first-hit bonus. Story adds the animated victory
-  or defeat portrait on the left. Missions without a fixed partner that
-  allow a partner choice use the initial campaign partner. Press Start or
+  or defeat portrait on the left, with the deployed partner. Press Start or
   Cross to show any rival portraits, move the verdict aside and leave the
-  board in turn. Commander dialogue is absent.
+  board in turn. Battle chatter is absent.
 - Rendering uses 960×544 vitaGL and a follow camera. The camera tracks
   elevation using the borg's aim angles and pulls back when the player
   and target would no longer fit vertically. Changing elevation leaves
@@ -288,6 +311,8 @@ Add `CAPSULE_MISSION=3` to run Mission 3 through the same sequence.
 `CAPSULE_CAPTURE=replay` repeats the opening and exercises rapid fighter
 selection and cache reuse. Add `CAPSULE_COMPARE=1` to capture intermediate
 warp and title effects in the preview.
+`CAPSULE_CAPTURE=story` renders the opening conversation, early map,
+briefing and a reordered force in a temporary in-memory campaign.
 Keep these snapshots private.
 
 ### Hardware test checklist

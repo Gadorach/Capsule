@@ -1,0 +1,353 @@
+use super::*;
+
+const COLOURS: [&str; 6] = ["normal", "alternate", "gold", "silver", "crystal", "black"];
+pub const BOX: usize = 200;
+const CAPACITY: usize = BOX + 2000;
+const CRYSTALS: usize = 1000;
+const FORCES: usize = 20;
+const SLOTS: usize = 30;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn duplicates_crystals_and_slot_limits() -> Result<()> {
+        let game = super::super::tests::game()?;
+        let mut s = Stock::new(&game)?;
+        let borg: Id = "pl0000".parse()?;
+        for part in [1, 1, 2] {
+            s.gain(&game, borg.clone(), "normal", part, 2)?;
+        }
+        assert_eq!(s.units.len(), 4);
+        assert_eq!(s.crystals, [(borg, "normal".to_owned(), 1)]);
+        s.units[3].teach(&game, 10)?;
+        assert_eq!(s.units[3].level, 1);
+        assert_eq!(s.units[1].level, 0);
+        for _ in 4..31 {
+            s.box_ids.push(s.units.len());
+            s.units.push(s.units[1].clone());
+        }
+        for i in 1..30 {
+            assert!(s.insert(i, i));
+        }
+        assert!(!s.insert(30, 30));
+        s.active = 19;
+        assert!(s.insert(1, 0) && s.insert(3, 1));
+        assert_eq!(s.paid(300), [1, 3]);
+        assert_eq!(s.forces[0].slots.len(), 30);
+        assert!(s.valid(&game));
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Owned {
+    pub borg: Id,
+    pub colour: String,
+    pub level: usize,
+    pub experience: u32,
+    pub cost: u32,
+    pub icon: Option<usize>,
+}
+impl Owned {
+    fn new(game: &Game, borg: Id, colour: &str) -> Result<Self> {
+        let data = game.index.borg(&borg)?;
+        let cost = *data
+            .energy_cost
+            .get(colour)
+            .with_context(|| format!("Missing cost for {borg} {colour}"))?;
+        Ok(Self {
+            borg,
+            colour: colour.into(),
+            level: 0,
+            experience: 0,
+            cost,
+            icon: data.icon.map(|i| i.piece),
+        })
+    }
+    pub fn member(&self) -> SquadMember {
+        SquadMember {
+            borg: self.borg.clone(),
+            colour: Some(self.colour.clone()),
+            level: Some(self.level as i32),
+            health: None,
+        }
+    }
+    pub(super) fn teach(&mut self, game: &Game, points: u32) -> Result<()> {
+        let levels = game.index.borg(&self.borg)?.experience;
+        self.experience = self.experience.saturating_add(points);
+        while levels
+            .get(self.level)
+            .is_some_and(|&next| self.experience >= next)
+        {
+            self.level += 1;
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Force {
+    pub name: String,
+    pub slots: Vec<usize>,
+}
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Stock {
+    // Stable instance numbers: the box and warehouse list these same
+    // indices, so moving a duplicate never changes another one's level.
+    pub units: Vec<Owned>,
+    pub box_ids: Vec<usize>,
+    pub stored: Vec<usize>,
+    pub forces: Vec<Force>,
+    pub active: usize,
+    pub crystals: Vec<(Id, String, u32)>,
+    points: Vec<(Id, String, u32)>,
+}
+impl Stock {
+    pub(super) fn new(game: &Game) -> Result<Self> {
+        let mut stock = Self {
+            units: vec![],
+            box_ids: vec![],
+            stored: vec![],
+            forces: vec![Force::default(); FORCES],
+            active: 0,
+            crystals: vec![],
+            points: vec![],
+        };
+        for id in ["pl0615", "pl0000", "pl0100"] {
+            stock.receive(game, id.parse()?, "normal")?;
+        }
+        stock.forces[0].name = game
+            .field("first_force_name", 0, "text")?
+            .get("en")
+            .and_then(|v| v.as_str())
+            .unwrap_or("G RED FORCE")
+            .into();
+        stock.forces[0].slots.push(0);
+        Ok(stock)
+    }
+    pub(super) fn valid(&self, game: &Game) -> bool {
+        let n = self.units.len();
+        let all = self.box_ids.iter().chain(&self.stored);
+        n > 0
+            && n <= CAPACITY
+            && self.box_ids.len() <= BOX
+            && self.stored.len() <= 2000
+            && self.box_ids.len() + self.stored.len() == n
+            && all.clone().all(|&i| i < n)
+            && all.collect::<BTreeSet<_>>().len() == n
+            && self.units.iter().all(|u| {
+                game.index.entries.contains_key(&u.borg)
+                    && COLOURS.contains(&u.colour.as_str())
+                    && u.level <= 9
+                    && u.cost <= 9999
+            })
+            && self.forces.len() == FORCES
+            && self.active < FORCES
+            && self.forces.iter().all(|f| {
+                f.name.len() <= 64
+                    && f.slots.len() <= SLOTS
+                    && f.slots.iter().all(|i| self.box_ids.contains(i))
+                    && f.slots.iter().collect::<BTreeSet<_>>().len() == f.slots.len()
+            })
+            && self.crystals.len() <= CRYSTALS
+            && self
+                .crystals
+                .iter()
+                .chain(&self.points)
+                .all(|(id, c, _)| game.index.entries.contains_key(id) && COLOURS.contains(&c.as_str()))
+    }
+    pub fn slots(&self) -> &[usize] {
+        &self.forces[self.active].slots
+    }
+    pub fn cost(&self) -> u32 {
+        self.slots().iter().map(|&i| self.units[i].cost).sum()
+    }
+    pub fn paid(&self, limit: u32) -> &[usize] {
+        let mut left = limit;
+        let count = self
+            .slots()
+            .iter()
+            .take_while(|&&i| {
+                let cost = self.units[i].cost;
+                if left == 0 || cost > left {
+                    return false;
+                }
+                left -= cost;
+                true
+            })
+            .count();
+        &self.slots()[..count]
+    }
+    pub fn insert(&mut self, id: usize, at: usize) -> bool {
+        if !self.box_ids.contains(&id) || self.slots().contains(&id) || self.slots().len() >= SLOTS {
+            return false;
+        }
+        let slots = &mut self.forces[self.active].slots;
+        slots.insert(at.min(slots.len()), id);
+        true
+    }
+    pub fn remove(&mut self, pos: usize) -> bool {
+        if pos >= self.slots().len() {
+            return false;
+        }
+        self.forces[self.active].slots.remove(pos);
+        true
+    }
+    pub fn reorder(&mut self, from: usize, to: usize) -> bool {
+        if from >= self.slots().len() || to >= self.slots().len() {
+            return false;
+        }
+        let slots = &mut self.forces[self.active].slots;
+        let id = slots.remove(from);
+        slots.insert(to, id);
+        true
+    }
+    pub fn transfer(&mut self, stored: bool, pos: usize) -> bool {
+        if stored {
+            if self.box_ids.len() >= BOX || pos >= self.stored.len() {
+                return false;
+            }
+            self.box_ids.push(self.stored.remove(pos));
+        } else {
+            if self.stored.len() >= 2000
+                || pos >= self.box_ids.len()
+                || self.forces.iter().any(|f| f.slots.contains(&self.box_ids[pos]))
+            {
+                return false;
+            }
+            self.stored.push(self.box_ids.remove(pos));
+        }
+        true
+    }
+    pub(super) fn owns(&self, id: &str, colour: i64) -> bool {
+        self.units.iter().any(|u| {
+            u.borg.as_str() == id && (colour < 0 || COLOURS.get(colour as usize) == Some(&u.colour.as_str()))
+        })
+    }
+    fn receive(&mut self, game: &Game, borg: Id, colour: &str) -> Result<()> {
+        if self.units.len() == CAPACITY {
+            return Ok(());
+        }
+        let unit = Owned::new(game, borg, colour)?;
+        let dest = if self.box_ids.len() < BOX {
+            &mut self.box_ids
+        } else {
+            &mut self.stored
+        };
+        dest.push(self.units.len());
+        self.units.push(unit);
+        Ok(())
+    }
+    pub(super) fn power_up(&mut self, game: &Game) -> Result<()> {
+        if let Some(unit) = self.units.iter_mut().find(|u| u.borg.as_str() == "pl0615") {
+            *unit = Owned::new(game, "pl0629".parse()?, &unit.colour)?;
+        }
+        Ok(())
+    }
+    fn gain(&mut self, game: &Game, id: Id, colour: &str, part: u32, parts: u32) -> Result<()> {
+        if parts <= 1 {
+            return self.receive(game, id, colour);
+        }
+        if self.crystals.len() < CRYSTALS {
+            self.crystals.push((id.clone(), colour.into(), part));
+        }
+        while self.units.len() < CAPACITY {
+            let Some(mut positions) = (1..=parts)
+                .map(|p| {
+                    self.crystals
+                        .iter()
+                        .position(|(b, c, n)| *b == id && c == colour && *n == p)
+                })
+                .collect::<Option<Vec<_>>>()
+            else {
+                break;
+            };
+            self.receive(game, id.clone(), colour)?;
+            positions.sort_unstable();
+            for i in positions.into_iter().rev() {
+                self.crystals.remove(i);
+            }
+        }
+        Ok(())
+    }
+}
+impl Campaign {
+    pub(super) fn gift(&mut self, game: &Game, step: &StoryStep) -> Result<()> {
+        let v = &step.values;
+        let id = text(v, "borg");
+        let colour = *COLOURS.get(number(v, "colour") as usize).context("Gift colour")?;
+        let recipe = game
+            .table("borg_recipes")?
+            .values
+            .get(id)
+            .and_then(|v| v.as_table());
+        let parts = if step.act == "give_part" {
+            recipe.map_or(1, |r| number(r, "parts") as u32)
+        } else {
+            1
+        };
+        let mut part = number(v, "part") as u32;
+        if parts > 1 && part == 0 {
+            part = self.draw(parts) + 1;
+        }
+        self.stock.gain(game, id.parse()?, colour, part, parts)
+    }
+    pub(super) fn rewards(&mut self, game: &Game, id: &Id, defeated: &[(Id, String)]) -> Result<()> {
+        let recipes = &game.table("borg_recipes")?.values;
+        for (borg, colour) in defeated {
+            if !recipes.contains_key(borg.as_str()) {
+                continue;
+            }
+            let points = self.draw(16) + 1;
+            if let Some((_, _, total)) = self
+                .stock
+                .points
+                .iter_mut()
+                .find(|(b, c, _)| b == borg && c == colour)
+            {
+                *total = total.saturating_add(points);
+            } else {
+                self.stock.points.push((borg.clone(), colour.clone(), points));
+            }
+        }
+        for i in 0..self.stock.points.len() {
+            let (borg, colour, total) = &self.stock.points[i];
+            let Some(recipe) = recipes.get(borg.as_str()).and_then(|r| r.as_table()) else {
+                continue;
+            };
+            let Some(index) = COLOURS.iter().position(|&c| c == colour) else {
+                continue;
+            };
+            let needed = recipe["points"][index].as_integer().context("Reward threshold")?;
+            if needed <= 0 || *total < needed as u32 {
+                continue;
+            }
+            let (borg, colour) = (borg.clone(), colour.clone());
+            let parts = number(recipe, "parts") as u32;
+            let part = if parts > 1 { self.draw(parts) + 1 } else { 0 };
+            self.stock.points[i].2 = 0;
+            self.stock.gain(game, borg, &colour, part, parts)?;
+        }
+        if self.level >= 2
+            && matches!(
+                id.as_str(),
+                "mission_022" | "mission_137" | "mission_163" | "mission_164"
+            )
+        {
+            let colour = [0, 0, 0, 1, 4, 3, 2, 5][self.level as usize];
+            for borg in ["pl0615", "pl0629"]
+                .into_iter()
+                .take(if self.level >= 4 { 2 } else { 1 })
+            {
+                if !self.stock.owns(borg, colour) {
+                    self.stock
+                        .receive(game, borg.parse()?, COLOURS[colour as usize])?;
+                    break;
+                }
+            }
+        }
+        Ok(())
+    }
+}

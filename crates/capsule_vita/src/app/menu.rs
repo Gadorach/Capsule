@@ -8,10 +8,13 @@ use glam::{
     camera::rh::{proj::opengl, view},
 };
 use std::sync::mpsc;
+mod garage;
+mod story;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Page {
     Story,
+    Replay,
     Challenge,
     Versus,
     Force,
@@ -31,6 +34,8 @@ const GEARS: [Page; 7] = [
 ];
 
 pub(super) struct Menu {
+    pub story: Option<story::Session>,
+    use_force: bool,
     pub choice: Selection,
     pub workers: usize,
     pub music: usize,
@@ -55,6 +60,8 @@ pub(super) fn prepare(lib: &capsule_content::library::ContentLibrary) -> Result<
 impl Menu {
     pub fn new(game: &Game) -> Self {
         Self {
+            story: None,
+            use_force: false,
             choice: game.defaults(),
             workers: 2,
             music: 10,
@@ -131,6 +138,12 @@ impl Menu {
         let mut age = 0u32;
         let mut idle = 0u32;
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("story") {
+            story::capture_pages(game, ui)?;
+            story::exercise(game, ui, &mut audio)?;
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("replay") {
             if !desk.opening(game, ui, pad, &mut audio)? {
                 return Ok(false);
@@ -168,6 +181,11 @@ impl Menu {
                 desk.show(449., Some(i))?;
                 screenshot(ui, &format!("gear-{i}.ppm"))?;
                 ui.finish();
+                if page == Page::Force {
+                    garage::capture_page(game, ui, "page-3")?;
+                    continue;
+                }
+                let page = if page == Page::Story { Page::Replay } else { page };
                 for tick in 0..600 {
                     ui.begin();
                     desk.show(if page == Page::Options { 589. } else { 449. }, None)?;
@@ -189,6 +207,39 @@ impl Menu {
             game.missions.len()
         );
         loop {
+            if matches!(self.page, Some(Page::Story | Page::Force)) && camera == 449. {
+                preview.hide();
+                let force = self.page == Some(Page::Force);
+                self.page = None;
+                #[cfg(all(feature = "preview", not(target_os = "vita")))]
+                if std::env::var_os("CAPSULE_CAPTURE").is_some() {
+                    self.page = Some(Page::Replay);
+                    continue;
+                }
+                let action = (|| -> Result<story::Action> {
+                    if self.story.is_none() {
+                        self.story = Some(story::Session::open(game)?);
+                    }
+                    self.story.as_mut().unwrap().run(game, pad, ui, &mut audio, force)
+                })();
+                match action {
+                    Ok(story::Action::Fight(index)) => {
+                        self.choice.mission = Some(index);
+                        self.choice.challenge = None;
+                        self.page = Some(Page::Story);
+                        audio.fade();
+                        return Ok(true);
+                    }
+                    Ok(story::Action::Replay) => self.page = Some(Page::Replay),
+                    Ok(story::Action::Quit) => return Ok(false),
+                    Ok(story::Action::Back) => {}
+                    Err(e) => report(&e, pad, ui),
+                }
+                audio.music(&game.library, 29, 1.);
+                idle = 0;
+                repeat = Repeat::default();
+                continue;
+            }
             pad.read();
             if pad.pressed & QUIT != 0 {
                 return Ok(false);
@@ -248,15 +299,33 @@ impl Menu {
                     self.cleared = false;
                     idle = 0;
                 } else {
+                    if buttons & SELECT != 0 && matches!(page, Page::Versus | Page::Challenge | Page::Replay)
+                    {
+                        if self.story.is_none() {
+                            match story::Session::open(game) {
+                                Ok(s) => self.story = Some(s),
+                                Err(e) => {
+                                    report(&e, pad, ui);
+                                    continue;
+                                }
+                            }
+                        }
+                        self.use_force = !self.use_force;
+                        audio.sound(119);
+                    }
                     self.change(game, page, buttons, &mut audio);
                     if buttons & (CROSS | START) != 0 {
                         match page {
-                            Page::Story | Page::Versus | Page::Challenge => {
-                                if page == Page::Story && game.missions.is_empty() {
+                            Page::Replay | Page::Versus | Page::Challenge => {
+                                if self.use_force && self.force().is_none_or(|s| s.paid(2000).is_empty()) {
                                     audio.sound(125);
                                     continue;
                                 }
-                                self.choice.mission = (page == Page::Story).then_some(self.mission);
+                                if page == Page::Replay && game.missions.is_empty() {
+                                    audio.sound(125);
+                                    continue;
+                                }
+                                self.choice.mission = (page == Page::Replay).then_some(self.mission);
                                 self.choice.challenge = (page == Page::Challenge).then_some((self.course, 0));
                                 self.cleared = false;
                                 audio.fade();
@@ -314,6 +383,7 @@ impl Menu {
                     };
                     audio.sound(if page == Page::Trade { 125 } else { 122 });
                     self.page = Some(page);
+                    self.use_force = false;
                     self.row = 0;
                     age = 0;
                     if page == Page::Collection {
@@ -336,6 +406,7 @@ impl Menu {
                 capture(ui, "menu", true)?;
             }
             if let Some(page) = self.page
+                && !matches!(page, Page::Story | Page::Force)
                 && (page != Page::Options || camera == 589.)
             {
                 self.draw(game, page, &mut preview, ui)?;
@@ -346,11 +417,18 @@ impl Menu {
         }
     }
 
+    pub fn force(&self) -> Option<&crate::campaign::Stock> {
+        if self.use_force {
+            Some(&self.story.as_ref()?.campaign.stock)
+        } else {
+            None
+        }
+    }
+
     fn change(&mut self, game: &Game, page: Page, b: u32, audio: &mut Audio<'_>) {
         let rows = match page {
-            Page::Story | Page::Challenge => 2,
+            Page::Replay | Page::Challenge => 2,
             Page::Versus | Page::Options => 4,
-            Page::Force => 3,
             _ => 1,
         };
         let vertical = i32::from(b & DOWN != 0) - i32::from(b & UP != 0);
@@ -364,12 +442,18 @@ impl Menu {
             return;
         }
         let c = &mut self.choice;
+        if self.use_force
+            && self.row == 0
+            && let Some(session) = self.story.as_mut()
+        {
+            let s = &mut session.campaign.stock;
+            s.active = wrap(s.active, step, s.forces.len());
+            return;
+        }
         let len = game.roster.len();
         match (page, self.row) {
-            (Page::Story | Page::Challenge | Page::Versus | Page::Force, 0) => {
-                c.player = wrap(c.player, step, len)
-            }
-            (Page::Story, 1) => self.mission = wrap(self.mission, step, game.missions.len().max(1)),
+            (Page::Replay | Page::Challenge | Page::Versus, 0) => c.player = wrap(c.player, step, len),
+            (Page::Replay, 1) => self.mission = wrap(self.mission, step, game.missions.len().max(1)),
             (Page::Challenge, 1) => {
                 self.course = wrap(self.course, step, 3);
                 self.cleared = false;
@@ -377,10 +461,6 @@ impl Menu {
             (Page::Versus, 1) => c.enemy = wrap(c.enemy, step, len),
             (Page::Versus, 2) => c.stage = wrap(c.stage, step, game.stages.len()),
             (Page::Versus, 3) => c.skill = wrap(c.skill as usize, step, 16) as u32,
-            (Page::Force, n) => {
-                let reserve = &mut c.reserves[n - 1];
-                *reserve = wrap(reserve.map_or(0, |i| i + 1), step, len + 1).checked_sub(1);
-            }
             (Page::Collection, _) => self.collection = wrap(self.collection, step, len),
             (Page::Options, 0) => self.music = wrap(self.music, step, 11),
             (Page::Options, 1) => self.effects = wrap(self.effects, step, 11),
@@ -403,12 +483,12 @@ impl Menu {
             }
         };
         let title = match page {
-            Page::Story => "STORY",
+            Page::Replay => "MISSION TEST",
+            Page::Story | Page::Force => unreachable!(),
             Page::Challenge => "CHALLENGE",
             Page::Versus => "VERSUS",
             Page::Trade => "TRADE",
             Page::Options => "OPTION",
-            Page::Force => "FORCE EDIT",
             Page::Collection => "COLLECTION",
             Page::Quit => "QUIT GAME?",
         };
@@ -443,7 +523,7 @@ impl Menu {
                 })
         };
         match page {
-            Page::Story => {
+            Page::Replay => {
                 rows.push(("Borg", name(c.player)));
                 rows.push((
                     "Mission",
@@ -474,17 +554,6 @@ impl Menu {
                     model = Some(c.enemy);
                 }
             }
-            Page::Force => {
-                rows.push(("Leader", name(c.player)));
-                for (label, index) in ["Reserve 1", "Reserve 2"].into_iter().zip(c.reserves) {
-                    rows.push((label, index.map_or_else(|| "Empty".into(), name)));
-                }
-                if self.row > 0 {
-                    model = c.reserves[self.row - 1];
-                }
-                action = "Done";
-                extra = "Current session".into();
-            }
             Page::Collection => {
                 model = Some(self.collection);
                 rows.push(("Borg", name(self.collection)));
@@ -501,6 +570,25 @@ impl Menu {
                 action = "Confirm";
             }
             _ => unreachable!(),
+        }
+        if let Some(s) = self.force()
+            && matches!(page, Page::Challenge | Page::Versus | Page::Replay)
+        {
+            let slots = s.paid(2000);
+            rows[0] = (
+                "Force",
+                format!(
+                    "{:02}   {}   /   {} ready",
+                    s.active + 1,
+                    s.forces[s.active].name,
+                    slots.len()
+                ),
+            );
+            if page != Page::Versus || self.row != 1 {
+                model = slots
+                    .first()
+                    .and_then(|&i| game.roster.iter().position(|id| id == &s.units[i].borg));
+            }
         }
         if let Some(index) = model {
             preview.show(index, ui)?;
@@ -557,7 +645,19 @@ impl Menu {
                 x + 284.,
                 408.,
                 22.,
-                &format!("L / R   Skip ten      Triangle   Workers: {}", self.workers),
+                &if matches!(page, Page::Challenge | Page::Versus | Page::Replay) {
+                    format!(
+                        "Select   {}     Triangle   Workers: {}",
+                        if self.use_force {
+                            "Single borg"
+                        } else {
+                            "Saved force (2000 GF)"
+                        },
+                        self.workers
+                    )
+                } else {
+                    format!("L / R   Skip ten      Triangle   Workers: {}", self.workers)
+                },
                 BLUE,
             );
         }

@@ -64,9 +64,14 @@ struct Portraits {
 }
 
 impl Portraits {
-    fn new(lib: &ContentLibrary, mission: &MissionDefinition, won: bool) -> Result<Self> {
-        // The ally's result archive contains both characters. Free partner
-        // missions use the first partner of a new campaign.
+    fn new(
+        lib: &ContentLibrary,
+        mission: &MissionDefinition,
+        won: bool,
+        partner: Option<usize>,
+    ) -> Result<Self> {
+        // The ally's result archive contains both characters. Mission Test
+        // has no campaign partner, so it uses the disc's initial choice.
         let field = |key: &str| {
             mission
                 .values
@@ -74,11 +79,13 @@ impl Portraits {
                 .and_then(toml::Value::as_integer)
                 .unwrap_or(0)
         };
-        let ally = match (field("sides"), field("ally")) {
-            (3, 0) => 1,
-            (_, id @ 1..=13) => id,
-            _ => 0,
-        };
+        let ally = partner
+            .map(|n| n as i64)
+            .unwrap_or_else(|| match (field("sides"), field("ally")) {
+                (3, 0) => 1,
+                (_, id @ 1..=13) => id,
+                _ => 0,
+            });
         let expression = if won { 3 } else { 4 };
         let mut file = scene(lib, &format!("face{ally:02x}{expression:02}_mdl.arc"))?;
         let length = file
@@ -159,6 +166,7 @@ impl Results {
         t: UnitTally,
         outcome: BattleOutcome,
         story: Option<&MissionDefinition>,
+        partner: Option<usize>,
     ) -> Result<Self> {
         let gained = t.energy_destroyed as i64;
         let lost = t.energy_lost as i64;
@@ -219,7 +227,7 @@ impl Results {
             rows,
             outcome,
             portraits: story.and_then(|m| {
-                Portraits::new(lib, m, outcome == BattleOutcome::Won(0))
+                Portraits::new(lib, m, outcome == BattleOutcome::Won(0), partner)
                     .map_err(|e| checkpoint!("Result portraits unavailable: {e:#}"))
                     .ok()
             }),
