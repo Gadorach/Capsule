@@ -101,6 +101,7 @@ pub struct Match {
     pub music: Option<u32>,
     pub battle: Battle,
     pub models: BTreeMap<AssetReference, SceneFile>,
+    pub reserve_models: Vec<AssetReference>,
     pub props: BTreeMap<AssetReference, Model>,
     pub stage: Model,
     #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -289,6 +290,16 @@ impl Game {
             .flat_map(|t| &t.commanders)
             .filter_map(|c| c.squad.first().map(|b| &b.borg))
             .collect();
+        // Challenge has three CPU squads. Upload their reserves one at a
+        // time after transferring the opening roster to graphics memory.
+        let squads = demo_progress.is_none()
+            && plan.mission.is_none()
+            && plan
+                .teams
+                .iter()
+                .filter(|team| team.commanders.len() >= 2)
+                .count()
+                >= 2;
         // Decoding a default appearance already pays for the mesh and texture
         // data to get its skeleton. Keep a bounded set for the first waves.
         let mut prepared: BTreeMap<AssetReference, SceneFile> = BTreeMap::new();
@@ -344,15 +355,13 @@ impl Game {
                 }
                 let skeleton = if let Some(scene) = prepared.get(asset) {
                     scene.model.skeleton.clone()
-                } else if demo_progress.is_some()
+                } else if (demo_progress.is_some() || squads)
                     && !opening.contains(form)
                     && lib.assets.edits(asset)?.is_empty()
                 {
-                    // An attract draw has 32 squad entries. Keep the rig for
-                    // reserves and forms, and strip their geometry before
-                    // decoding. The renderer loads an appearance on arrival.
+                    // Decode only the rig for reserves and forms.
                     SceneFile::archive_pieces(&lib.assets.read(asset)?, &BTreeSet::new())
-                        .with_context(|| format!("Demo skeleton {form}"))?
+                        .with_context(|| format!("Reserve skeleton {form}"))?
                         .model
                         .skeleton
                 } else if form == id && prepared.len() < 6 && room_to_prepare() {
@@ -395,6 +404,10 @@ impl Game {
         if native && room_to_prepare() {
             let ready = battle.prepare_wave_units(6);
             checkpoint!("Prepared private script values for {ready} wave arrivals");
+            if squads {
+                let count = battle.prepare_reserves(12);
+                checkpoint!("Prepared private script values for {count} replacements");
+            }
             let minds = battle.prepare_opening_minds();
             checkpoint!("Prepared {minds} opening AI minds");
         }
@@ -430,6 +443,7 @@ impl Game {
             music,
             battle,
             models: prepared,
+            reserve_models: Vec::new(),
             props,
             stage: scene,
             #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -438,6 +452,16 @@ impl Game {
             camera: Default::default(),
         };
         game.load_fighters(lib)?;
+        if squads {
+            for spawn in game.battle.reserves_in_order() {
+                if let Some(asset) = spawn_appearance(spawn)
+                    && !game.models.contains_key(asset)
+                    && !game.reserve_models.contains(asset)
+                {
+                    game.reserve_models.push(asset.clone());
+                }
+            }
+        }
         // Give the actual opening roster priority. Spend only the remaining
         // six-appearance / 8 MiB texture budget on optional wave variants.
         if !wave_models.is_empty() {
@@ -466,7 +490,17 @@ impl Game {
             }
             checkpoint!("Prepared {} additional wave colours", game.models.len() - before);
         }
-        checkpoint!("Battle loaded; {} prepared appearances", game.models.len());
+        let bytes: usize = game
+            .models
+            .values()
+            .flat_map(|s| &s.model.textures)
+            .map(|t| t.pixels.len())
+            .sum();
+        checkpoint!(
+            "Battle loaded; {} prepared appearances, {} KiB of textures",
+            game.models.len(),
+            bytes / 1024
+        );
         game.follow(true);
         Ok(game)
     }
@@ -496,9 +530,13 @@ pub fn check_memory() -> Result<()> {
 // A fighter's private effects are pieces of its appearance. Use the same
 // archive entry for the body and the shots, including alternate colours.
 pub fn appearance(unit: &capsule_simulation::battle::BattleUnit) -> Option<&AssetReference> {
-    let borg = &unit.profile().borg;
+    spawn_appearance(unit.spawn())
+}
+
+fn spawn_appearance(spawn: &capsule_simulation::battle::UnitSpawn) -> Option<&AssetReference> {
+    let borg = &spawn.profile.borg;
     borg.appearances
-        .get(&unit.spawn().colour)
+        .get(&spawn.colour)
         .or_else(|| borg.appearances.get(&borg.default_colour))
 }
 

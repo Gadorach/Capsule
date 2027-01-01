@@ -122,6 +122,40 @@ mod tests {
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn replacement_fighters_are_ready_before_play() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let mut choice = game.defaults();
+        choice.player = game
+            .roster
+            .iter()
+            .position(|id| id.as_str() == "pl0102")
+            .context("Gatling")?;
+        choice.challenge = Some((1, 5));
+        let mut scene = game.start(choice, 105)?;
+        assert_eq!(scene.battle.units().count(), 4);
+        let mut arrivals = 0;
+        for tick in 0..1800 {
+            scene.tick(crate::barrage_command(tick))?;
+            for event in scene.battle.events() {
+                if let capsule_simulation::battle::BattleEvent::Arrived { unit } = event {
+                    let fighter = scene.battle.unit(*unit).context("Missing replacement")?;
+                    let key = appearance(fighter).context("Missing appearance")?;
+                    assert!(
+                        scene.models.contains_key(key) || scene.reserve_models.contains(key),
+                        "Unscheduled replacement at {tick}: {key:?}"
+                    );
+                    arrivals += 1;
+                }
+            }
+        }
+        assert!(arrivals >= 2);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn all_courses_draw_valid_squads_and_starts() -> Result<()> {
         let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
         let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;

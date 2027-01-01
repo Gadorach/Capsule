@@ -136,7 +136,10 @@ impl Battle {
                     is_first: false,
                     ..self.arriving(spawn, place, NEXT_ARRIVAL)
                 };
-                let mut unit = BattleUnit::new(&self.rules, spawn, self.chance.u64(..), None)?;
+                let prepared = self
+                    .profiles
+                    .take_values(&spawn.profile, Some(&self.units[index]));
+                let mut unit = BattleUnit::new(&self.rules, spawn, self.chance.u64(..), prepared)?;
                 if let Some(health) = health {
                     unit.start_with(health);
                 }

@@ -19,6 +19,10 @@
 
 unsigned int _newlib_heap_size_user = 192 * 1024 * 1024;
 
+size_t graphics_free(void) {
+    return vglMemFree(VGL_MEM_VRAM);
+}
+
 uint32_t heap_remaining(void) {
     size_t used = mallinfo().uordblks;
     return used < _newlib_heap_size_user ? _newlib_heap_size_user - used : 0;

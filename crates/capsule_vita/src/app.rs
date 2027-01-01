@@ -271,6 +271,13 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             battle.setup.energy,
             battle.setup.skill
         );
+    } else if let Some((course, round)) = choice.challenge {
+        checkpoint!(
+            "Battle requested: Challenge {}:{} player {}",
+            game.rounds(course)?,
+            round + 1,
+            game.roster[choice.player]
+        );
     } else {
         checkpoint!(
             "Battle requested: player {}, CPU {}, level {}",
@@ -891,12 +898,14 @@ impl BarragePreview {
         if !self.every_tick && self.frame.arrivals == 0 && ticks % 30 != 0 && !peaks.contains(&true) {
             return Ok(());
         }
+        let start = micros();
         self.world.load_visible(&self.frame, &game.library)?;
+        let assets = micros() - start;
         self.ui.begin();
         self.world.draw(&self.frame);
         let stats = self.world.stats;
         println!(
-            "tick={ticks} shots={} jets={} beams={} decorative={} vertices={} draws={} omitted={} loads={} fighters_us={} rigid_draws={} cpu_vertices={} hud_us={} arrivals={}",
+            "tick={ticks} shots={} jets={} beams={} decorative={} vertices={} draws={} omitted={} loads={} fighters_us={} rigid_draws={} cpu_vertices={} hud_us={} arrivals={} asset_us={assets} fx_us={}",
             counts[0],
             counts[1],
             counts[2],
@@ -909,7 +918,8 @@ impl BarragePreview {
             self.world.fighters.rigid_draws,
             self.world.fighters.cpu_vertices,
             self.world.hud_us,
-            self.frame.arrivals
+            self.frame.arrivals,
+            stats.us
         );
         self.ui.flush();
         for (i, name) in ["shots", "jets", "beams", "particles"].iter().enumerate() {

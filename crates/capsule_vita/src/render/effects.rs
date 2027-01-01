@@ -12,6 +12,8 @@ use std::collections::{BTreeMap, VecDeque};
 
 unsafe extern "C" {
     pub(super) fn effect_pass(mode: i32);
+    #[cfg(target_os = "vita")]
+    fn graphics_free() -> usize;
 }
 
 // Reserve the budget for shots and boosters first. Only decorative particles
@@ -500,6 +502,38 @@ impl Effects {
             // applies to additional appearances loaded during the fight.
             art.idle = None;
             art.prepare_fighter();
+        }
+        let reserves = std::mem::take(&mut scene.reserve_models);
+        if !reserves.is_empty() {
+            let mut bytes = 0;
+            let mut count = 0;
+            for key in reserves.iter().take(16) {
+                #[cfg(target_os = "vita")]
+                if crate::diagnostics::heap_mb() < 64 {
+                    break;
+                }
+                let file = lib.model::<SceneFile>(key)?;
+                let size = file.model.textures.iter().map(|t| t.pixels.len()).sum::<usize>();
+                if bytes + size > 40 * 1024 * 1024 {
+                    continue;
+                }
+                // Leave space for geometry, the HUD, VS and later effects.
+                #[cfg(target_os = "vita")]
+                if unsafe { graphics_free() } < size + 20 * 1024 * 1024 {
+                    continue;
+                }
+                let mut art = Art::new(file);
+                art.idle = None;
+                art.prepare_fighter();
+                effects.scenes.insert(key.clone(), art);
+                bytes += size;
+                count += 1;
+            }
+            checkpoint!(
+                "Reserve GPU uploads: {count}/{} ({} KiB)",
+                reserves.len(),
+                bytes / 1024
+            );
         }
         Ok(effects)
     }

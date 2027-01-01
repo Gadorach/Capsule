@@ -228,6 +228,41 @@ impl Battle {
         self.profiles.ready.len()
     }
 
+    /// Interleave the benches for preloading: first reserve of each squad,
+    /// then second, etc. The actual arrival order depends on the battle.
+    pub fn reserves_in_order(&self) -> impl Iterator<Item = &UnitSpawn> {
+        let mut waiting: Vec<_> = self.units().map(|(id, _)| self.waiting(id)).collect();
+        let mut index = 0;
+        std::iter::from_fn(move || {
+            for _ in 0..waiting.len() {
+                let member = waiting[index].next();
+                index = (index + 1) % waiting.len();
+                if member.is_some() {
+                    return member;
+                }
+            }
+            None
+        })
+    }
+
+    /// Each replacement gets private script constants, even when two
+    /// commanders bring the same borg. No random numbers are drawn here.
+    pub fn prepare_reserves(&mut self, limit: usize) -> usize {
+        let profiles: Vec<_> = self
+            .reserves_in_order()
+            .take(limit)
+            .map(|s| s.profile.clone())
+            .collect();
+        let count = profiles.len();
+        for profile in profiles {
+            let borg = profile.own_script_value();
+            self.profiles
+                .ready
+                .push((profile, borg, self.rules.own_script_value()));
+        }
+        count
+    }
+
     /// Puts obstacles on the stage, instead of those it had.
     pub fn place_obstacles(&mut self, obstacles: Vec<Obstacle>) {
         self.obstacles = ObstacleSet::new(obstacles, &mut self.arena);

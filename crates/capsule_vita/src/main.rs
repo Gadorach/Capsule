@@ -284,7 +284,21 @@ fn barrage(game: &game::Game) -> anyhow::Result<()> {
         .unwrap_or(1200);
     anyhow::ensure!(ticks > 0, "CAPSULE_TICKS must be positive");
     let mut choice = game.defaults();
-    choice.mission = Some(0);
+    if let Ok(course) = std::env::var("CAPSULE_CHALLENGE") {
+        let (length, round) = course
+            .split_once(':')
+            .ok_or_else(|| anyhow::anyhow!("Use CAPSULE_CHALLENGE=5:1, 10:1 or 15:1"))?;
+        let length = length.parse::<usize>()?;
+        let round = round.parse::<usize>()?;
+        let index = [5, 10, 15]
+            .iter()
+            .position(|&n| length == n)
+            .ok_or_else(|| anyhow::anyhow!("Unknown course"))?;
+        anyhow::ensure!((1..=game.rounds(index)?).contains(&round), "Unknown round");
+        choice.challenge = Some((index, round - 1));
+    } else {
+        choice.mission = Some(0);
+    }
     let player =
         std::env::var("CAPSULE_PLAYER").unwrap_or_else(|_| if beam { "pl062a" } else { "pl0102" }.into());
     choice.player = game
@@ -294,6 +308,7 @@ fn barrage(game: &game::Game) -> anyhow::Result<()> {
         .ok_or_else(|| anyhow::anyhow!("unknown fighter"))?;
     anyhow::ensure!(game::parallel_available(), "simulation worker");
     println!("Simulation pool: {} workers", rayon::current_num_threads());
+    let phases = std::env::var_os("CAPSULE_PHASES").is_some();
     let mut expected = None;
     #[cfg(feature = "preview")]
     let render = std::env::var_os("CAPSULE_CAPTURE").is_some();
@@ -303,6 +318,15 @@ fn barrage(game: &game::Game) -> anyhow::Result<()> {
         (true, parallel_mode()),
     ] {
         let mut scene = game.start_with_updates(choice, seed, native)?;
+        if choice.challenge.is_some() {
+            for (id, unit) in scene.battle.units() {
+                let squad: Vec<_> = std::iter::once(unit.spawn())
+                    .chain(scene.battle.waiting(id))
+                    .map(|s| s.profile.id.as_str())
+                    .collect();
+                println!("Team {}: {squad:?}", unit.spawn().team);
+            }
+        }
         scene.battle.set_threads(mode);
         let mut groups = [(0u64, 0u64, 0u64, 0u64); 5];
         let mut peak = 0;
@@ -330,6 +354,14 @@ fn barrage(game: &game::Game) -> anyhow::Result<()> {
             let start = diagnostics::micros();
             scene.tick(command)?;
             let elapsed = diagnostics::micros() - start;
+            if choice.challenge.is_some() && i % 60 == 59 {
+                checks.push((i, scene.battle.digest()));
+            }
+            if phases {
+                let mut delta = crate::diagnostics::Simulation::default();
+                delta.add_tick(scene.timing, before);
+                println!("phase={} {delta}", i + 1);
+            }
             let arrivals = scene
                 .battle
                 .events()

@@ -602,6 +602,11 @@ cost. The preview also reports `arrivals` and `loads` on those ticks.
 `CAPSULE_BEAM=1` defaults to G BLACK, charges and releases its special
 repeatedly, and reports timing for ticks with both a ray and a hit. It
 checks the battle state at every such tick and every 60 ticks.
+For a Challenge replay set `CAPSULE_CHALLENGE=10:6` (course length and
+one-based round), `CAPSULE_PLAYER=pl0102`, `CAPSULE_SEED=105` and
+`CAPSULE_TICKS=1800`. This draws both teams from the course tables.
+It checks the simulation digest every 60 ticks and at each replacement.
+`CAPSULE_PHASES=1` prints the four simulation phase timings for each tick.
 
 ```sh
 cargo run --release --locked -p capsule_vita -- barrage /path/to/game.iso battle.cvdata
