@@ -4,18 +4,31 @@
 //! The server keeps the parties, and passes what those of a room say to each other.
 //! The computer of the player who gathers a party does it when there is no server, or when it is not reached.
 //! Everything that comes from another computer is of a bounded size and is checked before it is used.
+//!
+//! Disable the default `transport` feature to use the same input exchange,
+//! lockstep clock, late-join data and state comparisons without opening sockets.
 
+#[cfg(feature = "transport")]
 pub mod account;
+#[cfg(feature = "transport")]
 pub mod directory;
 pub mod exchange;
+#[cfg(feature = "transport")]
 pub mod fingerprint;
+#[cfg(feature = "transport")]
 pub mod friend;
+#[cfg(feature = "transport")]
 pub mod game;
+#[cfg(feature = "transport")]
 pub mod hub;
+#[cfg(feature = "transport")]
 pub mod link;
 pub mod lockstep;
+#[cfg(feature = "transport")]
 pub mod meeting;
 pub mod message;
+#[cfg(feature = "transport")]
 pub mod party;
 pub mod room;
+#[cfg(feature = "transport")]
 pub mod service;

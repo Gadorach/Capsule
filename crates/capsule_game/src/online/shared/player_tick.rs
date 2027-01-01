@@ -1,19 +1,11 @@
 use capsule_network::exchange::{InputFrame, InputFrameError};
 use capsule_screen::input::ScreenButton;
-use capsule_simulation::angle::Heading;
-use glam::I8Vec2;
-use serde::{Deserialize, Serialize};
+use capsule_simulation::input::{UnitCommand, WrittenTick};
 use thiserror::Error;
 
 use crate::battle::ViewAim;
 use crate::input::ControlState;
 
-/// The full tilt of a stick, as it is written.
-const FULL_TILT: f32 = i8::MAX as f32;
-/// Steps of a direction in a degree, a whole turn having as many as two bytes can tell.
-const TURN_STEPS: f32 = 65_536.0 / 360.0;
-/// The bit of a player who keeps their target, among what is asked of a battle.
-const KEPT_TARGET: usize = 10;
 const _: () = assert!(
     ScreenButton::NAMES.len() <= u32::BITS as usize,
     "each button needs its bit"
@@ -26,19 +18,6 @@ pub struct PlayerTick {
     pub state: ControlState,
     /// What the view of the player changes in it.
     pub aim: ViewAim,
-}
-
-/// The same, as the computers write it, which takes less room than ten bytes.
-#[derive(Debug, Serialize, Deserialize)]
-struct WrittenTick {
-    /// Tilt of the stick along both axes, a full one being the greatest number.
-    stick: (i8, i8),
-    /// What is asked of a battle, one bit each, then whether the player keeps their target.
-    asked: u16,
-    /// The buttons that are down, one bit each in the order of their names.
-    buttons: u32,
-    /// Direction the player looks at.
-    heading: [u8; 2],
 }
 
 /// What a player gives for a tick cannot be written.
@@ -72,7 +51,9 @@ impl PlayerTick {
             previous_reserve,
             buttons,
         } = self.state;
-        let asked = [
+        let command = UnitCommand {
+            stick,
+            view: self.aim.heading,
             jump,
             attack,
             special,
@@ -83,15 +64,10 @@ impl PlayerTick {
             exchange,
             next_reserve,
             previous_reserve,
-            self.aim.keeps_target,
-        ];
-        let down = ScreenButton::NAMES.map(|(_, button)| buttons.contains(button));
-        let written = WrittenTick {
-            stick: (stick * FULL_TILT).round().as_i8vec2().into(),
-            asked: bits(&asked).fold(0, |bits, place| bits | 1 << place),
-            buttons: bits(&down).fold(0, |bits, place| bits | 1 << place),
-            heading: ((self.aim.heading.degrees() * TURN_STEPS).round() as i32 as i16).to_le_bytes(),
+            keeps_target: self.aim.keeps_target,
         };
+        let down = ScreenButton::NAMES.map(|(_, button)| buttons.contains(button));
+        let written = WrittenTick::new(command, bits(&down).fold(0, |bits, place| bits | 1 << place));
         Ok(postcard::to_allocvec(&written)?.try_into()?)
     }
 
@@ -104,8 +80,9 @@ impl PlayerTick {
 
 impl From<WrittenTick> for PlayerTick {
     fn from(written: WrittenTick) -> Self {
-        let asks = |place: usize| written.asked >> place & 1 != 0;
-        let [
+        let UnitCommand {
+            stick,
+            view: heading,
             jump,
             attack,
             special,
@@ -116,14 +93,13 @@ impl From<WrittenTick> for PlayerTick {
             exchange,
             next_reserve,
             previous_reserve,
-        ] = std::array::from_fn(asks);
+            keeps_target,
+        } = written.command();
         let buttons = ScreenButton::NAMES.into_iter().enumerate();
         let down = buttons.filter(|(place, _)| written.buttons >> place & 1 != 0);
-        let stick = I8Vec2::from(written.stick).as_vec2() / FULL_TILT;
-        let heading = f32::from(i16::from_le_bytes(written.heading)) / TURN_STEPS;
         Self {
             state: ControlState {
-                stick: stick.clamp_length_max(1.0),
+                stick,
                 jump,
                 attack,
                 special,
@@ -137,8 +113,8 @@ impl From<WrittenTick> for PlayerTick {
                 buttons: down.map(|(_, (_, button))| button).collect(),
             },
             aim: ViewAim {
-                heading: Heading::from_degrees(heading),
-                keeps_target: asks(KEPT_TARGET),
+                heading,
+                keeps_target,
             },
         }
     }
@@ -153,10 +129,29 @@ fn bits(list: &[bool]) -> impl Iterator<Item = usize> {
 
 #[cfg(test)]
 mod tests {
+    use capsule_simulation::angle::Heading;
     use fastrand::Rng;
     use glam::Vec2;
 
     use super::*;
+
+    #[test]
+    fn battle_input_wire_order_is_stable() {
+        let tick = PlayerTick {
+            state: ControlState {
+                stick: Vec2::new(-0.5, 0.25),
+                attack: true,
+                previous_reserve: true,
+                ..Default::default()
+            },
+            aim: ViewAim {
+                heading: Heading::from_degrees(-90.0),
+                keeps_target: true,
+            },
+        };
+        let frame = tick.write().expect("a tick");
+        assert_eq!(frame.as_bytes(), &[0xc0, 0x20, 0x82, 0x0c, 0, 0, 0xc0]);
+    }
 
     #[test]
     fn what_a_player_does_comes_back() {

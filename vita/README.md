@@ -276,6 +276,33 @@ to app registration.
 
 ## Host verification
 
+### Local network compatibility checks
+
+`capsule_network` keeps its desktop transport by default. Disable default
+features to compile the input exchange, lockstep clock and digest checks
+without Iroh. Its `noq-udp` dependency currently requires socket operations
+such as `recvmmsg` that the Vita Rust target lacks.
+
+```sh
+cargo check --release --locked -Zbuild-std=std,panic_abort \
+  --target armv7-sony-vita-newlibeabihf -p capsule_network --no-default-features
+cargo test --locked -p capsule_game --bin capsule online::shared::player_tick
+CAPSULE_DISC=/path/to/game.iso CAPSULE_CACHE=/path/to/battle.cvdata \
+  cargo test --locked --release -p capsule_vita --features preview online:: -- --include-ignored
+```
+
+The host test runs two local copies of a two-player battle for 600 ticks.
+It uses desktop Capsule's `WrittenTick` encoding and `PeerUpdate` packets,
+drops one packet and delivers another out of order. It checks that the
+host waits for missing input, accepts the resend exactly once and agrees
+with the other battle every 120 ticks. One battle uses the original scripts
+and one uses the optimized rules. The test opens no network connection.
+The Vita executable still has no multiplayer menu
+or transport. Crossplay also needs room setup and synchronization of the
+desktop session clock, screens, scripts and voices around the battle.
+
+### Battle checks
+
 `check` runs scripted fights in versus and the first mission, checking for
 hits, audio events and outcomes. `sweep` tries the beginning of a range of
 matches, rotating through all roster entries and mission plans. It does not

@@ -8,6 +8,8 @@ mod cache;
 #[cfg(any(target_os = "vita", feature = "preview"))]
 mod campaign;
 mod game;
+#[cfg(all(test, not(target_os = "vita")))]
+mod online;
 #[cfg(any(target_os = "vita", feature = "preview", test))]
 mod pipeline;
 #[cfg(vita_debugger)]
