@@ -11,13 +11,12 @@ use capsule_audio::voices::{VoiceOrder, VoiceRegister};
 use capsule_content::definition::audio::{SoundDefinition, SoundName};
 use capsule_content::library::ContentLibrary;
 use capsule_screen::board::{SoundMix, SoundOrder};
-use capsule_simulation::sound::WORDS_PRIORITY;
+use capsule_simulation::sound::{HeardVoice, SpeechNote, WORDS_PRIORITY};
 use capsule_simulation::unit::{UnitSound, UnitWords};
 use fastrand::Rng;
 use tracing::{debug, trace, warn};
 
 use super::battle::{BattleVoices, HeldChange, HeldSounds, SpeechRequest, Talks, UnitRequest};
-use super::heard_voice::{HeardVoice, SpeechNote};
 use super::recording::Recording;
 use super::recording_lengths::{RecordingLengths, length_in_ticks};
 use super::silence::Silence;

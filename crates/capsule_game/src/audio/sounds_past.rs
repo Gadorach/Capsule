@@ -2,7 +2,7 @@ use capsule_audio::voices::VoiceRegister;
 use serde::{Deserialize, Serialize};
 
 use super::battle::Talks;
-use super::heard_voice::SpeechNote;
+use capsule_simulation::sound::SpeechNote;
 
 /// Who speaks and who is about to at a moment of a game, on which what comes next depends.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

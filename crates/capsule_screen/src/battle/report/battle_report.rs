@@ -47,13 +47,14 @@ pub struct ReportRequest<'a> {
     /// The battle.
     pub battle: &'a Battle,
     /// The views.
-    pub seats: Vec<SeenSeat<'a>>,
+    pub seats: Vec<SeenSeat>,
     /// Whether the battle has gone on in the last tick.
     pub has_run: bool,
 }
 
 impl BattleReport {
     /// Reads a battle.
+    #[must_use]
     pub fn new(request: &ReportRequest) -> Self {
         let battle = request.battle;
         let events = if request.has_run { battle.events() } else { &[] };

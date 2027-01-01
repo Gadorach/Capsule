@@ -1,15 +1,10 @@
 use capsule_network::exchange::{InputFrame, InputFrameError};
-use capsule_screen::input::ScreenButton;
+use capsule_screen::input::ScreenButtons;
 use capsule_simulation::input::{UnitCommand, WrittenTick};
 use thiserror::Error;
 
 use crate::battle::ViewAim;
 use crate::input::ControlState;
-
-const _: () = assert!(
-    ScreenButton::NAMES.len() <= u32::BITS as usize,
-    "each button needs its bit"
-);
 
 /// What the player of a computer gives for a tick.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -66,8 +61,7 @@ impl PlayerTick {
             previous_reserve,
             keeps_target: self.aim.keeps_target,
         };
-        let down = ScreenButton::NAMES.map(|(_, button)| buttons.contains(button));
-        let written = WrittenTick::new(command, bits(&down).fold(0, |bits, place| bits | 1 << place));
+        let written = WrittenTick::new(command, buttons.bits());
         Ok(postcard::to_allocvec(&written)?.try_into()?)
     }
 
@@ -95,8 +89,6 @@ impl From<WrittenTick> for PlayerTick {
             previous_reserve,
             keeps_target,
         } = written.command();
-        let buttons = ScreenButton::NAMES.into_iter().enumerate();
-        let down = buttons.filter(|(place, _)| written.buttons >> place & 1 != 0);
         Self {
             state: ControlState {
                 stick,
@@ -110,7 +102,7 @@ impl From<WrittenTick> for PlayerTick {
                 exchange,
                 next_reserve,
                 previous_reserve,
-                buttons: down.map(|(_, (_, button))| button).collect(),
+                buttons: ScreenButtons::from_bits(written.buttons),
             },
             aim: ViewAim {
                 heading,
@@ -120,15 +112,9 @@ impl From<WrittenTick> for PlayerTick {
     }
 }
 
-/// The places of those that are true.
-fn bits(list: &[bool]) -> impl Iterator<Item = usize> {
-    list.iter()
-        .enumerate()
-        .filter_map(|(place, is_set)| is_set.then_some(place))
-}
-
 #[cfg(test)]
 mod tests {
+    use capsule_screen::input::ScreenButton;
     use capsule_simulation::angle::Heading;
     use fastrand::Rng;
     use glam::Vec2;

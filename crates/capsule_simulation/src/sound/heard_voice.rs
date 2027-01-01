@@ -23,22 +23,23 @@ pub struct HeardVoice {
 /// What is known of something being said from its start.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct SpeechNote {
+pub struct SpeechNote {
     /// Number of the speech.
-    pub(super) number: u64,
+    pub number: u64,
     /// Whose voice it is, by its number when it has one.
-    pub(super) speaker: SoundName,
+    pub speaker: SoundName,
     /// Position in the battle of the unit that speaks, if one does.
-    pub(super) unit: Option<usize>,
+    pub unit: Option<usize>,
     /// Whether the face of the speaker appears.
-    pub(super) shows_face: bool,
+    pub shows_face: bool,
     /// How the mouth moves.
-    pub(super) mouth: Vec<MouthStep>,
+    pub mouth: Vec<MouthStep>,
 }
 
 impl SpeechNote {
     /// The speech some time after its start.
-    pub(super) fn at(&self, channel: usize, played: Duration) -> HeardVoice {
+    #[must_use]
+    pub fn at(&self, channel: usize, played: Duration) -> HeardVoice {
         HeardVoice {
             number: self.number,
             channel,

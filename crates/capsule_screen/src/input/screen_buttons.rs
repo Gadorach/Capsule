@@ -2,12 +2,29 @@ use serde::{Deserialize, Serialize};
 
 use super::ScreenButton;
 
+const _: () = assert!(ScreenButton::NAMES.len() <= u32::BITS as usize);
+
 /// The buttons that are down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ScreenButtons([bool; ScreenButton::NAMES.len()]);
 
 impl ScreenButtons {
+    /// Screen controls in Capsule's `WrittenTick` wire order.
+    #[must_use]
+    pub fn bits(self) -> u32 {
+        self.0
+            .into_iter()
+            .enumerate()
+            .fold(0, |bits, (i, down)| bits | (u32::from(down) << i))
+    }
+
+    /// Reads the known buttons, ignoring unused high bits.
+    #[must_use]
+    pub fn from_bits(bits: u32) -> Self {
+        Self(std::array::from_fn(|i| bits >> i & 1 != 0))
+    }
+
     /// Whether a button is down.
     #[must_use]
     pub const fn contains(self, button: ScreenButton) -> bool {
@@ -50,6 +67,9 @@ mod tests {
     fn every_button_has_its_own_place() {
         for (place, (name, button)) in ScreenButton::NAMES.into_iter().enumerate() {
             assert_eq!(button as usize, place, "{name}");
+            let buttons = ScreenButtons::from_iter([button]);
+            assert_eq!(buttons.bits(), 1 << place);
+            assert_eq!(ScreenButtons::from_bits(buttons.bits()), buttons);
         }
     }
 

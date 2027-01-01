@@ -17,7 +17,6 @@ mod model_loader;
 mod piece_look;
 mod piece_veil;
 mod posed_figure;
-pub mod report;
 mod seat;
 mod shadow;
 mod snapshot;
@@ -31,6 +30,7 @@ pub use battle_error::BattleViewError;
 pub use battle_order::BattleOrder;
 pub use battle_setup::{BattleSetup, OPPONENT_TEAM, PLAYER_TEAM, UnitChoice};
 pub use battle_view::BattleView;
+pub use capsule_screen::battle::report;
 pub use model_loader::ModelLoader;
 pub use posed_figure::{FigurePiece, PosedFigure, visible_parts};
 #[cfg(test)]

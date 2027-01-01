@@ -2,7 +2,6 @@
 
 mod battle;
 mod game_sounds;
-mod heard_voice;
 mod recording;
 mod recording_lengths;
 mod silence;
@@ -15,8 +14,8 @@ mod sounds_past;
 mod speaker_output;
 
 pub use battle::{Listener, SoundPlace, SpeechRequest, UnitRequest};
+pub use capsule_simulation::sound::HeardVoice;
 pub use game_sounds::GameSounds;
-pub use heard_voice::HeardVoice;
 pub use recording_lengths::recording_time;
 pub use sound_request::SoundRequest;
 pub use sounds_past::SoundsPast;

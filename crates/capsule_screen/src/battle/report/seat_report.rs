@@ -1,11 +1,10 @@
 use capsule_model::scene::ScreenPart;
-use capsule_screen::board::LayerCamera;
 use capsule_simulation::battle::{Battle, BattleUnit};
+use capsule_simulation::unit::UnitId;
 use glam::Vec3;
 use serde::Serialize;
 
-use crate::battle::camera::CameraLook;
-use crate::battle::seat::{BattleSeat, SeatControl};
+use crate::board::LayerCamera;
 
 /// Depths a flat layer gives to what is in front of the camera.
 const SEEN_DEPTHS: std::ops::RangeInclusive<f32> = 0.0..=1.0;
@@ -43,13 +42,23 @@ pub struct SeatReport {
 
 /// What a view is made from.
 #[derive(Debug, Clone)]
-pub struct SeenSeat<'a> {
-    /// The view.
-    pub seat: &'a BattleSeat,
-    /// Where its camera is, or nothing when the view is not on the screen.
-    pub look: Option<&'a CameraLook>,
-    /// Part of the screen it takes, or nothing when the view is not on the screen.
-    pub part: Option<ScreenPart>,
+pub struct SeenSeat {
+    /// Unit this seat belongs to.
+    pub unit: UnitId,
+    /// Unit the camera follows, which may be a teammate after a loss.
+    pub shown: UnitId,
+    /// Whether a player controls the seat.
+    pub is_player: bool,
+    /// Controller number, absent for combined controls or a CPU.
+    pub port: Option<usize>,
+    /// Position among the views in the match.
+    pub position: usize,
+    /// Heading of the follow camera in degrees.
+    pub view: f32,
+    /// Eye and focus of the visible camera, absent for a remote view.
+    pub look: Option<(Vec3, Vec3)>,
+    /// Current viewport or the last one when the camera is hidden.
+    pub part: ScreenPart,
     /// Position of the view among those this computer shows, or nothing when another computer shows it.
     pub place: Option<usize>,
     /// Vertical field of view of that camera, in degrees.
@@ -61,18 +70,17 @@ pub struct SeenSeat<'a> {
 impl SeatReport {
     /// Reads a view of a battle.
     pub(super) fn new(battle: &Battle, seen: &SeenSeat) -> Self {
-        let seat = seen.seat;
-        let part = seen.frame();
+        let part = seen.part;
         Self {
-            unit: seat.unit.index(),
-            shown: seat.shown.index(),
-            is_player: seat.control != SeatControl::Nobody,
-            port: seat.control.port(),
-            position: seat.view,
+            unit: seen.unit.index(),
+            shown: seen.shown.index(),
+            is_player: seen.is_player,
+            port: seen.port,
+            position: seen.position,
             place: seen.place,
             is_on_screen: seen.look.is_some(),
             part: [part.corner.x, part.corner.y, part.size.x, part.size.y],
-            view: seat.camera.heading().degrees(),
+            view: seen.view,
             is_watching: seen.is_watching,
             roots: battle.units().map(|(_, unit)| seen.show(root_of(unit))).collect(),
             aims: battle
@@ -83,22 +91,17 @@ impl SeatReport {
     }
 }
 
-impl SeenSeat<'_> {
-    /// Part of the screen the view takes, or took last, the whole one standing for a view that is not shown.
-    fn frame(&self) -> ScreenPart {
-        self.part.or(self.seat.part).unwrap_or(ScreenPart::WHOLE)
-    }
-
+impl SeenSeat {
     /// Where the view shows a place, on a flat layer drawn on the same part of the screen.
     fn show(&self, place: Vec3) -> Option<[f32; 2]> {
-        let look = self.look?;
+        let (eye, focus) = self.look?;
         let camera = LayerCamera::Free {
-            eye: look.eye,
-            focus: look.focus,
+            eye,
+            focus,
             field_of_view: self.field_of_view,
             roll: 0.0,
         };
-        let shown = camera.project(place, self.frame());
+        let shown = camera.project(place, self.part);
         SEEN_DEPTHS
             .contains(&shown.z)
             .then(|| shown.truncate().to_array())

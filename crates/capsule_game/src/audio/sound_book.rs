@@ -5,7 +5,7 @@ use capsule_content::definition::audio::{RecordingDefinition, SoundDefinition, S
 use capsule_content::definition::common::DefinitionId;
 use capsule_content::library::ContentLibrary;
 
-use super::heard_voice::SpeechNote;
+use capsule_simulation::sound::SpeechNote;
 
 /// Finds what the orders name.
 #[derive(Debug)]

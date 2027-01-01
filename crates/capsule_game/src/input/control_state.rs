@@ -3,11 +3,8 @@ use glam::Vec2;
 
 use super::bindings::{BattleControl, Control};
 
-/// Tilt of a stick from which it counts as a direction, which is 30 out of the 72 of the original.
-const DIRECTION_TILT: f32 = 30.0 / 72.0;
-/// Least part of the tilt that goes along an axis for its direction to count, for eight directions of the same width.
-const DIRECTION_PART: f32 = 0.382_683_43;
 /// Directions of the stick of the movements, up, down, left and right.
+#[cfg(test)]
 const DIRECTIONS: [ScreenButton; 4] = [
     ScreenButton::Up,
     ScreenButton::Down,
@@ -105,32 +102,14 @@ impl ControlState {
     /// What is asked of a screen, the stick giving directions.
     #[must_use]
     pub fn screen_input(&self) -> ScreenInput {
-        ScreenInput {
-            buttons: self.buttons.or(tilted(self.stick, DIRECTIONS)),
-            stick: self.stick,
-        }
+        ScreenInput::with_stick(self.buttons, self.stick)
     }
-}
-
-/// The directions a stick is tilted to, among those given for up, down, left and right.
-pub(super) fn tilted(stick: Vec2, [up, down, left, right]: [ScreenButton; 4]) -> ScreenButtons {
-    let directions = [
-        (stick.y, up),
-        (-stick.y, down),
-        (-stick.x, left),
-        (stick.x, right),
-    ];
-    let length = stick.length();
-    let least = DIRECTION_PART * length;
-    let tilted = directions
-        .into_iter()
-        .filter(|(tilt, _)| length >= DIRECTION_TILT && *tilt > least);
-    tilted.map(|(_, button)| button).collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use capsule_screen::input::tilted;
 
     #[test]
     fn the_most_tilted_stick_wins_and_buttons_add_up() {

@@ -11,10 +11,11 @@ mod keys;
 mod menu_presses;
 mod rumble;
 
+use capsule_screen::input::tilted;
 pub use control_ports::ControlPorts;
 pub use control_sheet::ControlSheet;
 pub use control_state::ControlState;
-use control_state::{VIEW, tilted};
+use control_state::VIEW;
 pub use controls::Controls;
 pub use gamepad::AdapterTrouble;
 pub use keys::KeyNames;

@@ -370,9 +370,19 @@ impl BattleView {
                 .map(|(position, seat)| {
                     let shown = parts.iter().find(|(view, _)| *view == position);
                     SeenSeat {
-                        seat,
-                        look: shown.and_then(|(view, _)| looks.get(*view)),
-                        part: shown.map(|(_, part)| *part),
+                        unit: seat.unit,
+                        shown: seat.shown,
+                        is_player: seat.control != SeatControl::Nobody,
+                        port: seat.control.port(),
+                        position: seat.view,
+                        view: seat.camera.heading().degrees(),
+                        look: shown
+                            .and_then(|(view, _)| looks.get(*view))
+                            .map(|look| (look.eye, look.focus)),
+                        part: shown
+                            .map(|(_, part)| *part)
+                            .or(seat.part)
+                            .unwrap_or(ScreenPart::WHOLE),
                         place: self.place_of(position),
                         field_of_view: self.camera_definition.field_of_view,
                         is_watching: seat.path.as_ref().is_some_and(PathCamera::has_bars),

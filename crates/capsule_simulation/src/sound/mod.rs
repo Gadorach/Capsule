@@ -3,6 +3,7 @@
 
 mod battle_speakers;
 mod battle_voices;
+mod heard_voice;
 mod held_sounds;
 mod sound_place;
 mod speech_request;
@@ -12,6 +13,7 @@ mod unit_speaker;
 
 pub use battle_speakers::BattleSpeakers;
 pub use battle_voices::{BattleVoices, ChosenLine};
+pub use heard_voice::{HeardVoice, SpeechNote};
 pub use held_sounds::{HeldChange, HeldSounds};
 pub use sound_place::SoundPlace;
 pub use speech_request::SpeechRequest;

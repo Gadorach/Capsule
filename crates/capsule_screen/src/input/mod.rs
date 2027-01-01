@@ -16,6 +16,6 @@ pub(crate) use port_tracker::PortTracker;
 pub use rumble_order::RumbleOrder;
 pub use screen_button::{ScreenButton, UnknownButton};
 pub use screen_buttons::ScreenButtons;
-pub use screen_input::ScreenInput;
+pub use screen_input::{ScreenInput, tilted};
 pub use screen_ports::{PORT_COUNT, ScreenPorts};
 pub use typed_text::TypedText;

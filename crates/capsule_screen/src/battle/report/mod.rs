@@ -1,4 +1,4 @@
-//! What a screen over a battle reads of it.
+//! The battle state given to screen scripts by each frontend.
 
 mod aimers;
 mod battle_report;
