@@ -1,6 +1,7 @@
 //! Two alternating generations: even a torn write leaves the generation
 //! we loaded intact. A bad pair is an error, never an implicit new game.
 use super::*;
+mod trade;
 use std::{
     fs::File,
     io::{Read, Write},
@@ -31,7 +32,11 @@ fn checksum(bytes: &[u8]) -> u32 {
 impl Store {
     pub const PLAYERS: usize = 4;
     pub fn player(game: &Game, index: usize) -> Result<(Self, Option<Campaign>)> {
-        Self::load(game, Self::player_root(save_root(), index)?)
+        let root = save_root();
+        if let Some(root) = &root {
+            trade::recover(game, root).context("Finishing the saved trade")?;
+        }
+        Self::load(game, Self::player_root(root, index)?)
     }
     fn player_root(root: Option<PathBuf>, index: usize) -> Result<Option<PathBuf>> {
         ensure!(index < Self::PLAYERS, "Invalid player number");
@@ -103,6 +108,10 @@ impl Store {
         Ok(Some((generation, story)))
     }
     pub fn write(&mut self, game: &Game, story: &Campaign) -> Result<()> {
+        self.write_copy(game, story, false)
+    }
+
+    fn write_copy(&mut self, game: &Game, story: &Campaign, trading: bool) -> Result<()> {
         let mut restored;
         let story = if story.replaying() {
             restored = story.clone();
@@ -132,8 +141,9 @@ impl Store {
         file.write_all(&checksum(&body).to_le_bytes())?;
         file.write_all(&body)?;
         file.flush()?;
-        #[cfg(not(target_os = "vita"))]
-        file.sync_all()?;
+        if trading || cfg!(not(target_os = "vita")) {
+            file.sync_all()?;
+        }
         drop(file);
         let (actual, copy) = self.read(game, slot)?.context("Missing Story save")?;
         ensure!(

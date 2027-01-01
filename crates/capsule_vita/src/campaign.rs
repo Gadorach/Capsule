@@ -16,6 +16,7 @@ mod save;
 mod stock;
 pub use save::Store;
 pub(crate) use save::save_root;
+pub(crate) use stock::trade::{MAX_OFFER, Pick, exchange};
 pub use stock::{COLOURS, Stock};
 
 /// A reward to show, either received or waiting for a place in stock.

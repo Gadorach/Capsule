@@ -1,4 +1,5 @@
 use super::*;
+pub(super) mod trade;
 
 pub const COLOURS: [&str; 6] = ["normal", "alternate", "gold", "silver", "crystal", "black"];
 pub const BOX: usize = 200;
