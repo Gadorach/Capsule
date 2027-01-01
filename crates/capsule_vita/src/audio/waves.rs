@@ -118,6 +118,7 @@ impl Active {
 #[derive(Default)]
 pub(crate) struct Waves {
     chatter: Option<Chatter>,
+    burst: Option<crate::burst::Show>,
     clips: BTreeMap<DefinitionId, BTreeMap<u32, Clip>>,
     changes: BTreeMap<u32, (PendingSound, f32)>,
     finale: Option<u32>,
@@ -215,16 +216,23 @@ impl Waves {
 }
 
 impl Prepared {
+    pub(crate) fn burst(&self) -> Option<&crate::burst::Show> {
+        self.waves.as_ref()?.burst.as_ref()
+    }
+
     pub(crate) fn mission(mut self, lib: &ContentLibrary, plan: &BattlePlan) -> Self {
-        let waves = Waves::load(lib, plan);
+        let mut waves = Waves::load(lib, plan);
         if !waves.clips.is_empty() || !waves.changes.is_empty() {
             checkpoint!(
                 "Wave audio: {} lines, {} music changes",
                 waves.clips.values().map(BTreeMap::len).sum::<usize>(),
                 waves.changes.len()
             );
-            self.waves = Some(Box::new(waves));
         }
+        waves.burst = crate::burst::Show::load(lib)
+            .inspect_err(|e| checkpoint!("Burst portraits unavailable: {e:#}"))
+            .ok();
+        self.waves = Some(Box::new(waves));
         self
     }
 }
@@ -271,8 +279,21 @@ impl Audio<'_> {
                 self.send(cue);
             }
         }
+        let call = waves
+            .burst
+            .as_mut()
+            .and_then(|show| show.advance(battle, battle.shown_team()));
         if let Some(chatter) = &mut waves.chatter {
             chatter.converse(&mut waves.register);
+            if let Some(call) = call {
+                chatter.say(
+                    battle,
+                    &mut waves.register,
+                    call.unit,
+                    call.occasion.into(),
+                    call.variant,
+                );
+            }
             chatter.receive(battle, &mut waves.register, &mut waves.active, self);
         }
         for face in &mut waves.active {
@@ -284,6 +305,13 @@ impl Audio<'_> {
     }
     pub(crate) fn faces(&self) -> [Option<Face>; 2] {
         std::array::from_fn(|i| Some(self.waves.as_ref()?.active[i].as_ref()?.face))
+    }
+
+    pub(crate) fn portraits(&self) -> [Option<crate::burst::Portrait>; 2] {
+        self.waves
+            .as_ref()
+            .and_then(|w| w.burst.as_ref())
+            .map_or([None, None], crate::burst::Show::portraits)
     }
 }
 
@@ -301,6 +329,69 @@ mod tests {
             crate::paths(disc.into(), "../../content"),
             std::path::Path::new(&cache),
         )
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn burst_calls_follow_the_deployed_ally_and_stop_on_a_team_change() -> Result<()> {
+        use capsule_simulation::sound::{BattleSpeakers, BattleVoices, SpeechRequest};
+        let game = game()?;
+        let lib = &game.library;
+        let mut selection = game.defaults();
+        selection.mission = Some(4);
+        for ally in [None, Some(2)] {
+            let mut plan = game.setup(selection, 42)?;
+            let players = &mut plan.teams[0].commanders;
+            players.truncate(1);
+            if ally.is_some() {
+                let mut partner = players[0].clone();
+                partner.is_player = false;
+                partner.commander = Some("commander_02".parse()?);
+                players.push(partner);
+            }
+            let scene = game.deploy(plan, 42, true)?;
+            let battle = &scene.battle;
+            let mut show = crate::burst::Show::load(lib)?;
+            let speakers = BattleSpeakers::new(lib, battle.rules().definition().sounds.voices, true);
+            let mut voices = BattleVoices::new(lib, fastrand::Rng::with_seed(42));
+            let mut heard = Vec::new();
+            for tick in 1..=120 {
+                if let Some(call) = show.advance(battle, Some(0)) {
+                    let request = SpeechRequest {
+                        unit: call.unit.index(),
+                        speaker: speakers.of(battle.unit(call.unit).unwrap()),
+                        occasion: call.occasion.into(),
+                        variant: call.variant,
+                    };
+                    let line = voices
+                        .choose(&request)
+                        .with_context(|| format!("Missing {request:?}"))?;
+                    let clip = Clip::recording(lib, line.speaker, &line.clip).context("Burst recording")?;
+                    assert!(clip.ticks > 0 && clip.cue(0).is_some());
+                    heard.push((tick, clip.speaker, call.occasion, call.variant));
+                }
+                let poses = show.portraits().map(|p| p.map(|p| p.number));
+                assert_eq!(poses, if tick <= 47 { [Some(0), ally] } else { [None, None] });
+            }
+            if let Some(ally) = ally {
+                assert_eq!(
+                    heard,
+                    [
+                        (1, 0, "partner_burst", Some(ally)),
+                        (41, ally, "burst_answer", None)
+                    ]
+                );
+            } else {
+                assert_eq!(heard, [(1, 0, "burst", None)]);
+            }
+            assert!(show.advance(battle, None).is_none());
+            assert!(show.advance(battle, Some(0)).is_some());
+            for _ in 0..60 {
+                assert!(show.advance(battle, Some(1)).is_none());
+                assert!(show.portraits().iter().all(Option::is_none));
+            }
+        }
+        Ok(())
     }
 
     #[test]

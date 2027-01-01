@@ -278,6 +278,11 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   lettering over the frozen battle. Start resumes immediately; the selected
   choice blinks for one second when confirmed with Cross. Commander names
   and reserve portraits are not implemented.
+- In Story and Mission Test, the player's burst or fusion brings the
+  commander's portrait across the screen. A partner can answer as their
+  portrait leaves. The slides use the disc's movement table, with their
+  travel extended to the Vita's aspect ratio. Only the player's team
+  needs these pictures, which load before combat.
 - The Vita mixes banked effects and ADX tracks. Battle sounds pan with the
   camera and lose volume in distance steps. Held sounds such as jets stop
   when their owner releases them. Time stop holds the music. Pause lowers
@@ -572,6 +577,11 @@ Add `CAPSULE_MISSION=3` to run Mission 3 through the same sequence.
 ticks and samples each distinct speaking pose. Use missions 2 and 3 for
 the first two other commanders. `CAPSULE_CAPTURE=chatter CAPSULE_MISSION=5`
 runs for up to 1,200 ticks and logs unscripted lines as they start.
+`CAPSULE_CAPTURE=burst CAPSULE_MISSION=15` plays a fixed G BLACK lineup
+with commander 02 as the partner. `burst_solo` uses the mission's usual
+ally slot instead. Both run the battle until the team earns a burst,
+check the portrait numbers and duration, and save five frames covering
+arrival, drift, departure and the return to battle.
 `CAPSULE_CAPTURE=pause CAPSULE_MISSION=3` opens the battle pause menu,
 switches simulation workers, resumes and then gives up on the second pause.
 `CAPSULE_CAPTURE=replay` repeats the opening and exercises rapid fighter

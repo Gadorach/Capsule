@@ -6,6 +6,8 @@ use anyhow::{Context, Result, ensure};
 use capsule_content::library::ContentPaths;
 use capsule_simulation::{battle::BattleOutcome, input::UnitCommand};
 use std::path::Path;
+#[cfg(all(feature = "preview", not(target_os = "vita")))]
+mod burst_preview;
 mod demo;
 mod desk;
 mod ending;
@@ -260,6 +262,8 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     #[cfg(target_os = "vita")]
     crate::diagnostics::request_clocks();
     let campaign = menu.story.as_mut().and_then(|s| s.take_battle());
+    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+    let burst = burst_preview::mode();
     let mut scene = if let Some(index) = campaign {
         let story = &menu.story.as_ref().unwrap().campaign;
         game.deploy(story.plan(game, &game.missions[index])?, micros(), true)?
@@ -284,7 +288,16 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             .collect();
         game.deploy(plan, seed, true)?
     } else {
-        game.start(choice, micros())?
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        let preview = burst
+            .map(|paired| burst_preview::deploy(game, choice, paired))
+            .transpose()?;
+        #[cfg(target_os = "vita")]
+        let preview = None;
+        match preview {
+            Some(scene) => scene,
+            None => game.start(choice, micros())?,
+        }
     };
     checkpoint!("Preparing graphics and audio");
     let lib = &game.library;
@@ -320,6 +333,9 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
                 .map_err(|_| anyhow::anyhow!("Audio loader failed"))?,
             Err(_) => load(),
         };
+        if let (Some(plan), Some(show)) = (mission, audio.burst()) {
+            world.prepare_burst(lib, plan, &scene.battle, show);
+        }
         Ok((world, audio))
     })?;
     let teaching = campaign.filter(|_| !menu.story.as_ref().is_some_and(|s| s.campaign.replaying()));
@@ -383,6 +399,10 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             world.draw(&opening);
             ui.finish();
         }
+    }
+    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+    if let Some(paired) = burst {
+        return burst_preview::capture(game, &mut scene, audio, &mut world, ui, paired);
     }
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     if matches!(std::env::var("CAPSULE_CAPTURE").as_deref(), Ok("finish" | "loss")) {

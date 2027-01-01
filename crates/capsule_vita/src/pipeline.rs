@@ -29,6 +29,8 @@ pub struct Fighter {
 pub struct Frame {
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub faces: [Option<crate::audio::waves::Face>; 2],
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub portraits: [Option<crate::burst::Portrait>; 2],
     pub focus: Vec3,
     pub eye: Vec3,
     pub sight: Option<Sight>,
@@ -349,6 +351,7 @@ impl Exchange {
             #[cfg(any(target_os = "vita", feature = "preview"))]
             {
                 back.faces = audio.faces();
+                back.portraits = audio.portraits();
             }
             work += micros() - started;
             back.work_us = work;

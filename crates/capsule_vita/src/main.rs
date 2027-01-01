@@ -4,6 +4,8 @@ mod diagnostics;
 #[cfg(any(target_os = "vita", feature = "preview"))]
 mod app;
 mod audio;
+#[cfg(any(target_os = "vita", feature = "preview"))]
+mod burst;
 mod cache;
 #[cfg(any(target_os = "vita", feature = "preview"))]
 mod campaign;

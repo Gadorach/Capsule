@@ -654,6 +654,7 @@ impl World {
         if hud && let Some(panel) = &mut self.hud {
             panel.draw(scene, camera);
             self.faces.draw(&scene.faces);
+            self.faces.draw_burst(&scene.portraits);
         }
         self.hud_us = crate::diagnostics::micros() - start;
     }

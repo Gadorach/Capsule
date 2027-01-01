@@ -191,22 +191,32 @@ impl Chatter {
             }
         }
     }
+    pub(super) fn say(
+        &mut self,
+        battle: &Battle,
+        register: &mut VoiceRegister,
+        id: UnitId,
+        occasion: String,
+        variant: Option<usize>,
+    ) {
+        let Some(unit) = battle.unit(id) else { return };
+        let request = SpeechRequest {
+            unit: id.index(),
+            speaker: self.speakers.of(unit),
+            occasion,
+            variant,
+        };
+        if let Some(line) = self.voices.choose(&request) {
+            let source = line.shows_face.then(|| (id, unit.spawn().commander.clone()));
+            self.ask(register, line, source, false);
+        }
+    }
     pub(super) fn units(&mut self, battle: &Battle, register: &mut VoiceRegister) {
         for event in battle.sounds() {
             match &event.sound {
                 UnitSound::Said(occasion) => {
                     let Some(id) = event.unit else { continue };
-                    let Some(unit) = battle.unit(id) else { continue };
-                    let request = SpeechRequest {
-                        unit: id.index(),
-                        speaker: self.speakers.of(unit),
-                        occasion: occasion.to_string(),
-                        variant: None,
-                    };
-                    if let Some(line) = self.voices.choose(&request) {
-                        let source = line.shows_face.then(|| (id, unit.spawn().commander.clone()));
-                        self.ask(register, line, source, false);
-                    }
+                    self.say(battle, register, id, occasion.to_string(), None);
                 }
                 UnitSound::Words(_) if !self.speakers.hear(&event.sound) => (),
                 UnitSound::Words(words) if words.is_talk => self.talks.start(words),
