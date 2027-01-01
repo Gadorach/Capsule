@@ -76,6 +76,10 @@ pub struct Selection {
 
 pub struct Match {
     #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub voice_seed: u64,
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub commanders_speak: bool,
+    #[cfg(any(target_os = "vita", feature = "preview"))]
     pub audience: Option<Box<demonstration::Audience>>,
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub seen: BTreeSet<(Id, String)>,
@@ -326,6 +330,8 @@ impl Game {
             .and_then(|id| lib.commanders.get(id))
             .and_then(|c| c.number)
             .and_then(|n| usize::try_from(n).ok());
+        #[cfg(any(target_os = "vita", feature = "preview"))]
+        let commanders_speak = plan.commanders_speak;
         battle.deploy(Forces { plan, mind, seed })?;
         if native && room_to_prepare() {
             let ready = battle.prepare_wave_units(6);
@@ -338,6 +344,10 @@ impl Game {
             .meshes
             .retain(|mesh| stage.pieces.is_empty() || stage.pieces.contains(&mesh.part));
         let mut game = Match {
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            voice_seed: seed,
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            commanders_speak,
             #[cfg(any(target_os = "vita", feature = "preview"))]
             audience: None,
             #[cfg(any(target_os = "vita", feature = "preview"))]

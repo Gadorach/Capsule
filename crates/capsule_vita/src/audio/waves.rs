@@ -10,9 +10,15 @@ use capsule_content::definition::{
     battle::{BattlePlan, WaveAct},
     common::DefinitionId,
 };
-use capsule_simulation::{battle::BattleEvent, unit::UnitId};
+use capsule_simulation::{
+    battle::{Battle, BattleEvent},
+    unit::UnitId,
+};
 use std::collections::BTreeMap;
+mod chatter;
+use chatter::Chatter;
 
+#[derive(Clone)]
 struct Clip {
     speaker: usize,
     volume: f32,
@@ -24,8 +30,11 @@ struct Clip {
 impl Clip {
     fn load(lib: &ContentLibrary, id: &DefinitionId, text: u32) -> Option<Self> {
         let speaker = lib.look_alike(id)?;
+        Self::recording(lib, speaker, &text.to_string())
+    }
+    fn recording(lib: &ContentLibrary, speaker: i64, key: &str) -> Option<Self> {
         let voice = lib.voices.values().find(|v| v.number == Some(speaker))?;
-        let line = voice.clips.get(&text.to_string())?;
+        let line = voice.clips.get(key)?;
         let bytes: Arc<[u8]> = lib
             .assets
             .read(&AssetReference::whole(line.file.clone()))
@@ -62,6 +71,20 @@ struct Active {
     face: Face,
 }
 impl Active {
+    fn new(unit: UnitId, leader: Option<DefinitionId>, clip: &Clip) -> Self {
+        Self {
+            unit,
+            leader,
+            mouth: clip.mouth.clone(),
+            age: 0,
+            ticks: clip.ticks,
+            face: Face {
+                speaker: clip.speaker,
+                picture: 0,
+                height: 0,
+            },
+        }
+    }
     fn advance(&mut self, battle: &Battle) -> bool {
         if battle.outcome().is_some()
             || battle
@@ -85,6 +108,7 @@ impl Active {
 
 #[derive(Default)]
 pub(crate) struct Waves {
+    chatter: Option<Chatter>,
     clips: BTreeMap<DefinitionId, BTreeMap<u32, Clip>>,
     changes: BTreeMap<u32, (PendingSound, f32)>,
     finale: Option<u32>,
@@ -173,18 +197,7 @@ impl Waves {
                             || (clip.speaker == 0 && spawn.commander.is_none() && spawn.mind.is_none())
                     })
                 {
-                    self.active[channel] = Some(Active {
-                        unit: id,
-                        leader: u.spawn().commander.clone(),
-                        mouth: clip.mouth.clone(),
-                        age: 0,
-                        ticks: clip.ticks,
-                        face: Face {
-                            speaker: clip.speaker,
-                            picture: 0,
-                            height: 0,
-                        },
-                    });
+                    self.active[channel] = Some(Active::new(id, u.spawn().commander.clone(), clip));
                 }
                 Some(Cue::Voice(Speech {
                     channel,
@@ -212,15 +225,51 @@ impl Prepared {
     }
 }
 impl Audio<'_> {
+    /// The loader borrows this battle's library. Drop its request sender
+    /// before joining it, even when the battle exits through pause or error.
+    pub(crate) fn during_battle<T>(
+        mut self,
+        lib: &ContentLibrary,
+        rules: capsule_content::definition::audio::VoiceRules,
+        leaders: bool,
+        seed: u64,
+        run: impl FnOnce(&mut Self) -> T,
+    ) -> (Self, T) {
+        std::thread::scope(move |scope| {
+            self.waves.get_or_insert_with(Default::default).chatter =
+                Chatter::new(scope, lib, rules, leaders, seed);
+            let result = run(&mut self);
+            self.waves = None;
+            (self, result)
+        })
+    }
+
+    pub(crate) fn stop_speaking(&mut self, keep_talks: bool) {
+        if let Some(waves) = &mut self.waves {
+            waves.register = VoiceRegister::default();
+            waves.active = [None, None];
+            if let Some(chatter) = &mut waves.chatter {
+                chatter.clear(keep_talks);
+            }
+        }
+    }
+
     pub(super) fn follow_waves(&mut self, battle: &Battle) {
         let Some(mut waves) = self.waves.take() else {
             return;
         };
         waves.register.advance();
+        if let Some(chatter) = &mut waves.chatter {
+            chatter.units(battle, &mut waves.register);
+        }
         for event in battle.events() {
             if let Some(cue) = waves.event(battle, event) {
                 self.send(cue);
             }
+        }
+        if let Some(chatter) = &mut waves.chatter {
+            chatter.converse(&mut waves.register);
+            chatter.receive(battle, &mut waves.register, &mut waves.active, self);
         }
         for face in &mut waves.active {
             if face.as_mut().is_some_and(|f| !f.advance(battle)) {
@@ -241,7 +290,7 @@ mod tests {
     use anyhow::{Context, Result};
     use capsule_simulation::input::UnitCommand;
 
-    fn game() -> Result<Game> {
+    pub(super) fn game() -> Result<Game> {
         let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
         let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
         Game::load(

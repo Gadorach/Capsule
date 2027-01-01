@@ -55,6 +55,25 @@ impl VoiceRegister {
         self.voices[self.place_of(speaker)].is_none_or(|voice| voice.priority < priority)
     }
 
+    /// Start counting an asynchronously loaded clip when it becomes audible.
+    /// An obsolete load must not change the channel's new owner. Zero ticks
+    /// releases the reservation if the recording could not be read.
+    pub fn loaded(&mut self, pending: SpokenVoice, ticks: u32) -> bool {
+        let Some(slot) = self.voices.get_mut(pending.channel) else {
+            return false;
+        };
+        let Some(voice) = slot.as_mut().filter(|v| v.number == pending.number) else {
+            return false;
+        };
+        if ticks == 0 {
+            *slot = None;
+            return false;
+        }
+        voice.left = Some(ticks);
+        voice.played = 0;
+        true
+    }
+
     /// Position of the voice someone would take the place of.
     fn place_of(&self, speaker: Option<usize>) -> usize {
         let mut voices = self.voices.iter().flatten();
@@ -119,6 +138,25 @@ mod tests {
 
     fn numbers(register: &VoiceRegister) -> Vec<u64> {
         register.spoken().map(|voice| voice.number).collect()
+    }
+
+    #[test]
+    fn delayed_recordings_cannot_replace_a_newer_line() {
+        let mut register = VoiceRegister::default();
+        let old = register.speak(order(1, 3, 60));
+        register.advance();
+        let new = register.speak(order(1, 255, 60));
+        assert!(!register.loaded(old, 1));
+        register.advance();
+        assert!(register.loaded(new, 2));
+        assert_eq!(register.spoken().next().unwrap().played, 0);
+        register.advance();
+        assert_eq!(numbers(&register), [new.number]);
+        register.advance();
+        assert!(numbers(&register).is_empty());
+        let failed = register.speak(order(2, 3, 60));
+        assert!(!register.loaded(failed, 0));
+        assert!(numbers(&register).is_empty());
     }
 
     fn pass(register: &mut VoiceRegister, ticks: u32) {

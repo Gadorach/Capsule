@@ -248,6 +248,7 @@ impl Exchange {
         let mut history = History::default();
         let mut next = micros() * 60;
         let mut work = 0;
+        let mut hushed = false;
         loop {
             let now = micros() * 60;
             if next > now {
@@ -256,8 +257,13 @@ impl Exchange {
             let (command, reset) = {
                 let mut s = self.state.lock().unwrap();
                 loop {
+                    if s.paused != hushed {
+                        hushed = s.paused;
+                        audio.hush(hushed);
+                    }
                     #[cfg(any(target_os = "vita", feature = "preview"))]
                     if let Some(clip) = s.lesson.take() {
+                        audio.stop_speaking(false);
                         audio.send(clip);
                     }
                     if !s.paused || s.stop {
@@ -300,7 +306,7 @@ impl Exchange {
             #[cfg(not(any(target_os = "vita", feature = "preview")))]
             let hears = true;
             if hears {
-                audio.tick(&scene.battle);
+                audio.tick(scene);
             }
             back.capture(scene, &mut history);
             #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -325,6 +331,24 @@ impl Drop for Stop<'_> {
     fn drop(&mut self) {
         self.0.stop();
     }
+}
+
+#[cfg(any(target_os = "vita", feature = "preview"))]
+pub fn play<'a, T>(
+    scene: &mut Match,
+    audio: Audio<'a>,
+    lib: &capsule_content::library::ContentLibrary,
+    workers: usize,
+    display: impl FnOnce(&Exchange, usize) -> Result<T>,
+) -> Result<(Audio<'a>, T)> {
+    let (audio, result) = audio.during_battle(
+        lib,
+        scene.battle.rules().definition().sounds.voices,
+        scene.commanders_speak,
+        scene.voice_seed,
+        |audio| run(scene, audio, workers, display),
+    );
+    Ok((audio, result?))
 }
 
 pub fn run<T>(

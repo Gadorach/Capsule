@@ -205,7 +205,7 @@ fn main() -> anyhow::Result<()> {
             })?;
             hits += scene.battle.hits().len();
             scene.load_visible(&game.library)?;
-            effects += audio.tick(&scene.battle);
+            effects += audio.tick(&scene);
             if scene.battle.outcome().is_some() {
                 break;
             }

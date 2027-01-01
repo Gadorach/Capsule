@@ -130,46 +130,47 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
     if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("demo_skip") {
         pad.script = Some([0; 115].into_iter().chain([START]).collect());
     }
-    let result = crate::pipeline::run(&mut scene, &mut audio, menu.options.workers, |exchange, _| {
-        let mut frame = Frame::default();
-        #[cfg(all(feature = "preview", not(target_os = "vita")))]
-        let mut shots = [40, 100, 350, 725, 1400, 2150, 3000, 3450].into_iter().peekable();
-        loop {
-            pad.read();
-            if pad.pressed & QUIT != 0 {
-                return Ok(Mode::Quit);
-            }
-            if pad.pressed & START != 0 {
-                return Ok(Mode::Title);
-            }
-            exchange.next(UnitCommand::default(), &mut frame)?;
-            let tick = frame.timing.ticks;
-            world.load_visible(&frame, lib)?;
-            ui.begin();
-            world.draw_view(&frame, false);
-            draw_logo();
-            let appear = u64::from(layout.appear);
-            let fade = u64::from(layout.fade);
-            let dark = if tick < appear {
-                (appear - tick) * 255 / appear
-            } else {
-                tick.saturating_sub(fade_at).min(fade) * 255 / fade
-            };
-            if dark > 0 {
-                ui.overlay([0, 0, 0, dark as u8]);
-            }
+    let (_audio, result) =
+        crate::pipeline::play(&mut scene, audio, lib, menu.options.workers, |exchange, _| {
+            let mut frame = Frame::default();
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
-            if capturing()
-                && let Some(n) = shots.next_if(|&n| n <= tick)
-            {
-                screenshot(ui, &format!("demo-{n}.ppm"))?;
+            let mut shots = [40, 100, 350, 725, 1400, 2150, 3000, 3450].into_iter().peekable();
+            loop {
+                pad.read();
+                if pad.pressed & QUIT != 0 {
+                    return Ok(Mode::Quit);
+                }
+                if pad.pressed & START != 0 {
+                    return Ok(Mode::Title);
+                }
+                exchange.next(UnitCommand::default(), &mut frame)?;
+                let tick = frame.timing.ticks;
+                world.load_visible(&frame, lib)?;
+                ui.begin();
+                world.draw_view(&frame, false);
+                draw_logo();
+                let appear = u64::from(layout.appear);
+                let fade = u64::from(layout.fade);
+                let dark = if tick < appear {
+                    (appear - tick) * 255 / appear
+                } else {
+                    tick.saturating_sub(fade_at).min(fade) * 255 / fade
+                };
+                if dark > 0 {
+                    ui.overlay([0, 0, 0, dark as u8]);
+                }
+                #[cfg(all(feature = "preview", not(target_os = "vita")))]
+                if capturing()
+                    && let Some(n) = shots.next_if(|&n| n <= tick)
+                {
+                    screenshot(ui, &format!("demo-{n}.ppm"))?;
+                }
+                ui.finish();
+                if tick >= fade_at + fade || frame.outcome.is_some() {
+                    return Ok(Mode::Opening);
+                }
             }
-            ui.finish();
-            if tick >= fade_at + fade || frame.outcome.is_some() {
-                return Ok(Mode::Opening);
-            }
-        }
-    })?;
+        })?;
     checkpoint!(
         "Demo: {opening} opening ticks, {} battle ticks, exit={result:?}",
         scene.timing.ticks

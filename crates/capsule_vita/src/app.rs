@@ -289,7 +289,7 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             .spawn_scoped(scope, load);
         let mut world = World::new(&mut scene, lib)?;
         if let Some(plan) = mission {
-            world.prepare_faces(lib, plan);
+            world.prepare_faces(lib, plan, &scene.battle);
         }
         let audio = match pending {
             Ok(worker) => worker
@@ -365,9 +365,10 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         ending::show(game, &mut scene, choice.mission, &mut world, &mut audio, pad, ui)?;
         return Ok(false);
     }
-    let keep = crate::pipeline::run(
+    let (mut audio, keep) = crate::pipeline::play(
         &mut scene,
-        &mut audio,
+        audio,
+        lib,
         menu.options.workers,
         |exchange, available| {
             menu.options.workers = menu.options.workers.min(available);
@@ -566,7 +567,10 @@ fn display(
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             if std::env::var_os("CAPSULE_CAPTURE").is_some() {
                 frame += 1;
-                if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("wave") {
+                if matches!(
+                    std::env::var("CAPSULE_CAPTURE").as_deref(),
+                    Ok("wave" | "chatter")
+                ) {
                     for face in scene.faces.iter().flatten() {
                         if face.height == 4 && faces.insert((face.speaker, face.picture)) {
                             screenshot(ui, &format!("wave-{}-{}.ppm", face.speaker, face.picture))?;
@@ -578,7 +582,12 @@ fn display(
                             );
                         }
                     }
-                    if scene.timing.ticks >= 750 || scene.outcome.is_some() {
+                    let limit = if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("chatter") {
+                        1200
+                    } else {
+                        750
+                    };
+                    if scene.timing.ticks >= limit || scene.outcome.is_some() {
                         ensure!(!faces.is_empty(), "No wave faces");
                         return Ok(false);
                     }

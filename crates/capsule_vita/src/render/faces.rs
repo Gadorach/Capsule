@@ -9,19 +9,37 @@ use screen::Pieces;
 pub(super) struct Faces(BTreeMap<usize, (Pieces, usize)>);
 
 impl World {
-    pub fn prepare_faces(&mut self, lib: &ContentLibrary, plan: &BattlePlan) {
-        for step in plan.teams.iter().flat_map(|t| t.waves.iter().flatten()) {
-            let WaveAct::Speak {
-                commander,
-                shows_face: true,
-                ..
-            } = &step.act
-            else {
-                continue;
-            };
-            let Some(n @ 0..=13) = lib.look_alike(commander) else {
-                continue;
-            };
+    pub fn prepare_faces(
+        &mut self,
+        lib: &ContentLibrary,
+        plan: &BattlePlan,
+        battle: &capsule_simulation::battle::Battle,
+    ) {
+        // Use the deployed ally, which may differ from the original plan.
+        let present = battle.units().filter_map(|(_, unit)| {
+            let spawn = unit.spawn();
+            if !plan.commanders_speak {
+                return None;
+            }
+            match &spawn.commander {
+                Some(id) => lib.look_alike(id),
+                None => spawn.mind.is_none().then_some(0),
+            }
+        });
+        let later = plan
+            .teams
+            .iter()
+            .flat_map(|team| team.waves.iter().flatten())
+            .filter_map(|step| match &step.act {
+                WaveAct::Speak {
+                    commander,
+                    shows_face: true,
+                    ..
+                } => lib.look_alike(commander),
+                WaveAct::Send(unit) if plan.commanders_speak => lib.look_alike(unit.commander.as_ref()?),
+                _ => None,
+            });
+        for n in present.chain(later).filter(|n| (0..=13).contains(n)) {
             if self.faces.0.contains_key(&(n as usize)) {
                 continue;
             }

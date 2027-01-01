@@ -7,7 +7,7 @@ use capsule_audio::stream::Repeat;
 use capsule_content::asset::{AssetName, AssetReference};
 use capsule_content::definition::audio::{SoundDefinition, SoundName};
 use capsule_content::library::ContentLibrary;
-use capsule_simulation::battle::Battle;
+use capsule_simulation::sound::{HeldSounds, SoundPlace};
 use capsule_simulation::unit::UnitSound;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -18,6 +18,7 @@ mod speech;
 pub(crate) mod waves;
 #[cfg(any(target_os = "vita", feature = "preview"))]
 use speech::Voices;
+mod spatial;
 
 pub(crate) enum Cue {
     #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -25,6 +26,13 @@ pub(crate) enum Cue {
     #[cfg(any(target_os = "vita", feature = "preview"))]
     Silence(Duration),
     Effect(Effect),
+    EndEffect {
+        sound: usize,
+        owner: usize,
+    },
+    HoldMusic(bool),
+    #[cfg(any(target_os = "vita", feature = "preview", test))]
+    Hush(bool),
     Music(PendingSound, f32),
     #[cfg(any(target_os = "vita", feature = "preview"))]
     Change(PendingSound, f32, Duration),
@@ -42,6 +50,21 @@ impl Cue {
             #[cfg(any(target_os = "vita", feature = "preview"))]
             Self::Silence(duration) => mixer.silence_voices(duration),
             Self::Effect(effect) => mixer.play_effect(effect),
+            Self::EndEffect { sound, owner } => mixer.end_effect(sound, owner),
+            Self::HoldMusic(hold) => mixer.hold_music(hold),
+            #[cfg(any(target_os = "vita", feature = "preview", test))]
+            Self::Hush(paused) => {
+                let length = Duration::from_millis(500);
+                if paused {
+                    mixer.silence_voices(length);
+                    mixer.end_effects();
+                }
+                mixer.fade_music(capsule_audio::mixer::MusicFade {
+                    share: if paused { 0.25 } else { 1. },
+                    length,
+                    ends: false,
+                });
+            }
             Self::Music(track, volume) => mixer.play_music(track, volume),
             #[cfg(any(target_os = "vita", feature = "preview"))]
             Self::Change(track, volume, duration) => mixer.change_music(track, volume, duration),
@@ -97,6 +120,8 @@ pub struct Audio<'a> {
     tracks: HashMap<u32, Arc<[u8]>>,
     banks: HashMap<(AssetName, AssetName), SampleBank>,
     sounds: HashMap<SoundName, (usize, &'a SoundDefinition)>,
+    held: HeldSounds,
+    music_held: bool,
     #[cfg(target_os = "vita")]
     worker: Option<output::Worker>,
     #[cfg(not(target_os = "vita"))]
@@ -190,6 +215,8 @@ impl Prepared {
             voices: None,
             banks: self.banks,
             sounds,
+            held: HeldSounds::new(lib),
+            music_held: false,
             #[cfg(any(target_os = "vita", feature = "preview"))]
             tracks: self.tracks,
             #[cfg(target_os = "vita")]
@@ -244,13 +271,22 @@ impl<'a> Audio<'a> {
 
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub fn sound(&mut self, number: i64) {
-        self.effect(&SoundName::Number(number), 0);
+        self.effect(&SoundName::Number(number), 0, SoundPlace::everywhere());
     }
 
-    fn effect(&mut self, sound: &SoundName, owner: usize) -> bool {
+    fn effect(&mut self, sound: &SoundName, owner: usize, place: SoundPlace) -> bool {
         let Some(&(index, def)) = self.sounds.get(sound) else {
             return false;
         };
+        // Some bank commands consist solely of a release (jets, charge,
+        // treads, etc.). Stop the matching owner's loop before any new layers.
+        let mut ended = false;
+        for id in &def.ends {
+            if let Some(&(sound, _)) = self.sounds.get(&SoundName::Named(id.to_string())) {
+                self.send(Cue::EndEffect { sound, owner });
+                ended = true;
+            }
+        }
         let layers: Vec<_> = def
             .layers
             .iter()
@@ -270,11 +306,12 @@ impl<'a> Audio<'a> {
             })
             .collect();
         if layers.is_empty() {
-            return false;
+            return ended;
         }
         let origin = EffectOrigin {
             owner,
-            ..Default::default()
+            volume: place.volume,
+            pan: place.pan,
         };
         let effect = Effect {
             sound: index,
@@ -285,16 +322,60 @@ impl<'a> Audio<'a> {
         true
     }
 
-    pub fn tick(&mut self, battle: &Battle) -> usize {
+    #[cfg(any(target_os = "vita", feature = "preview", test))]
+    pub(crate) fn hush(&mut self, paused: bool) {
+        if paused {
+            self.held.clear();
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            self.stop_speaking(true);
+        }
+        self.send(Cue::Hush(paused));
+    }
+
+    pub fn tick(&mut self, scene: &crate::game::Match) -> usize {
+        let battle = &scene.battle;
+        if self.music_held != battle.time_is_stopped() {
+            self.music_held = battle.time_is_stopped();
+            self.send(Cue::HoldMusic(self.music_held));
+        }
         #[cfg(any(target_os = "vita", feature = "preview"))]
         if self.waves.is_some() {
             self.follow_waves(battle);
         }
         let mut count = 0;
+        let mut listener = None;
         for event in battle.sounds() {
-            if let UnitSound::Played { sound, .. } = &event.sound {
-                count += usize::from(self.effect(sound, event.unit.map_or(0, |id| id.index() + 1)));
+            let owner = event.unit.map_or(0, |id| id.index() + 1);
+            let mut place = |near| {
+                event.position.map_or_else(SoundPlace::everywhere, |position| {
+                    listener
+                        .get_or_insert_with(|| spatial::Listener::new(scene))
+                        .place(position, event.unit, near)
+                })
+            };
+            match &event.sound {
+                UnitSound::Played { sound, is_near } => {
+                    count += usize::from(self.effect(sound, owner, place(*is_near)))
+                }
+                UnitSound::Held(name) => {
+                    if let Some(held) = self.held.find(name) {
+                        for change in self.held.hold(owner, name, place(held.is_near), 60) {
+                            count += usize::from(self.effect(&change.sound, change.owner, change.place));
+                        }
+                    }
+                }
+                UnitSound::Restarted(name) => {
+                    if let Some(held) = self.held.find(name)
+                        && let Some(change) = self.held.restart(owner, name, place(held.is_near))
+                    {
+                        count += usize::from(self.effect(&change.sound, change.owner, change.place));
+                    }
+                }
+                _ => (),
             }
+        }
+        for change in self.held.advance() {
+            count += usize::from(self.effect(&change.sound, change.owner, change.place));
         }
         #[cfg(not(target_os = "vita"))]
         self.mixer.render(&mut [[0.; 2]; 800]);
@@ -320,7 +401,7 @@ mod output {
 
     impl Worker {
         pub fn start(mut mixer: SoundMixer) -> Option<Self> {
-            let (sender, receiver) = mpsc::sync_channel::<Cue>(32);
+            let (sender, receiver) = mpsc::sync_channel::<Cue>(64);
             let thread = thread::Builder::new()
                 .stack_size(512 * 1024)
                 .spawn(move || {
@@ -367,7 +448,13 @@ mod output {
         }
         pub fn queue(&self, effect: Cue) {
             if let Some(sender) = &self.sender {
-                let _ = sender.try_send(effect);
+                // Dropping a stop command can leave looping bank samples
+                // playing forever. Only discard starts on queue saturation.
+                if let Err(mpsc::TrySendError::Full(cue)) = sender.try_send(effect)
+                    && !matches!(cue, Cue::Effect(_))
+                {
+                    let _ = sender.send(cue);
+                }
             }
         }
     }
