@@ -41,6 +41,10 @@ impl SeenUnit {
         &self.scene.units[self.index]
     }
 
+    pub(super) fn targetable(unit: &BattleUnit) -> bool {
+        unit.is_fighting() && !unit.state().is_safe() && !unit.profile().borg.escapes_minds
+    }
+
     /// Whether a straight line goes through a part that can be hit.
     fn crosses(&mut self, from: Vec3, to: Vec3) -> bool {
         let line = ConvexVolume::segment(from, to);
@@ -122,10 +126,7 @@ impl SeenUnit {
                 unit.unit().target_point()
             })
             .register_get("target", |unit: &mut Self| unit.target())
-            .register_get("is_targetable", |unit: &mut Self| {
-                let unit = unit.unit();
-                unit.is_fighting() && !unit.state().is_safe() && !unit.profile().borg.escapes_minds
-            })
+            .register_get("is_targetable", |unit: &mut Self| Self::targetable(unit.unit()))
             .register_get("was_hit", |unit: &mut Self| unit.was_hit())
             .register_get("victims", |unit: &mut Self| -> rhai::Array {
                 unit.victims().into_iter().map(Dynamic::from).collect()

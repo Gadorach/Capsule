@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use capsule_content::definition::common::DefinitionId;
 use capsule_script::run::ScriptFunctions;
+use glam::Vec3Swizzles;
 use rhai::serde::to_dynamic;
 use rhai::{Dynamic, Map};
 
@@ -11,6 +12,7 @@ use super::scene::Scene;
 use super::seen_unit::SeenUnit;
 use super::world::World;
 use super::{CompiledMind, MindEngine, PlayedUnit};
+use crate::angle::Heading;
 use crate::battle::UnitSpawn;
 use crate::input::UnitCommand;
 use crate::script::{ScriptError, write_map};
@@ -41,6 +43,7 @@ pub(in crate::battle) struct MindState {
     mind: Arc<CompiledMind>,
     memory: Dynamic,
     functions: ScriptFunctions,
+    tracking: Option<Tracking>,
     /// Borg the mind has started with.
     borg: Option<DefinitionId>,
     // A speculative copy. Before the first real decision only `memory`
@@ -55,6 +58,7 @@ impl fmt::Debug for MindState {
             mind,
             memory,
             functions: _,
+            tracking: _,
             borg,
             opening: _,
         } = self;
@@ -93,6 +97,11 @@ impl MindState {
         ]);
         Ok(Self {
             functions: mind.functions.clone(),
+            tracking: if native && mind.select_waits && !spawn.orders.besieges {
+                Tracking::settings(&mind.values)
+            } else {
+                None
+            },
             mind,
             memory: memory.into(),
             borg: None,
@@ -161,7 +170,10 @@ impl MindState {
             self.remember(BORG_ID, me.borg.as_str().into());
             self.call(engine, if prepared { "finish_opening" } else { START })?;
         }
-        self.call(engine, UPDATE)?;
+        let tracked = self
+            .tracking
+            .is_some_and(|tracking| tracking.advance(&mut self.memory, scene, me.id).is_some());
+        self.call(engine, if tracked { "after_tracking" } else { UPDATE })?;
         self.remember(ME, Dynamic::UNIT);
         self.remember(WORLD, Dynamic::UNIT);
         let memory = self.memory.as_map_ref();
@@ -191,6 +203,61 @@ impl MindState {
                 source,
             }),
         }
+    }
+}
+
+/// The stock update before movement on ticks with an unchanged lock. A
+/// target search, burst invitation, wake-up or siege needs the full script.
+/// No state is written until all conditions for this path have been checked.
+#[derive(Clone, Copy)]
+struct Tracking {
+    limit: f32,
+    follow: f32,
+}
+
+impl Tracking {
+    fn settings(values: &Dynamic) -> Option<Self> {
+        let values = values.as_map_ref().ok()?;
+        let view = values.get("view")?.as_map_ref().ok()?;
+        let limit = view.get("turn_limit")?.as_float().ok()?;
+        let follow = view.get("follow")?.as_float().ok()?;
+        (limit.is_finite() && limit > 0. && follow.is_finite()).then_some(Self { limit, follow })
+    }
+
+    fn advance(self, memory: &mut Dynamic, scene: &Scene, id: crate::unit::UnitId) -> Option<()> {
+        let me = scene.units.get(id.0)?.state();
+        if me.burst.is_ready && !me.is_bursting {
+            return None;
+        }
+        let target = me.target?.as_unit()?;
+        let enemy = scene.units.get(target.0)?;
+        if !SeenUnit::targetable(enemy) {
+            return None;
+        }
+        let mut m = memory.as_map_mut().ok()?;
+        let wait = m.get("target_wait")?.as_int().ok()?;
+        if wait < 1
+            || m.get("target_id")?.as_int().ok()? != target.0 as rhai::INT
+            || !m.get("partner_id")?.is_unit()
+            || !m.get("siege")?.is_unit()
+            || m.get("engagement")?.as_immutable_string_ref().ok()?.as_str() == "wait"
+        {
+            return None;
+        }
+        let clock = m.get("clock")?.as_int().ok()?.checked_add(1)?;
+        let aim = m.get("aim_wait")?.as_int().ok()?.checked_sub(1)?.max(0);
+        let view = m.get("view")?.as_float().ok()?;
+        let heading = Heading::of(enemy.state().position.xz() - me.position.xz());
+        // The script keeps the accumulated view unwrapped, but both
+        // arguments to angle_between and the command use wrapped headings.
+        let turn = Heading::from_degrees(view).turn_to(Heading::from_degrees(heading.degrees()));
+        let view = view + turn.clamp(-self.limit, self.limit) * self.follow;
+        m.get_mut(COMMAND)?.write_lock::<UnitCommand>()?.view = Heading::from_degrees(view);
+        for (key, value) in [("clock", clock), ("aim_wait", aim), ("target_wait", wait - 1)] {
+            *m.get_mut(key).unwrap() = value.into();
+        }
+        *m.get_mut("view").unwrap() = view.into();
+        Some(())
     }
 }
 
@@ -239,6 +306,7 @@ mod tests {
         let memory = Map::from([(COMMAND.into(), Dynamic::from(UnitCommand::default()))]);
         MindState {
             functions: mind.functions.clone(),
+            tracking: None,
             mind: Arc::new(mind),
             memory: memory.into(),
             borg: None,

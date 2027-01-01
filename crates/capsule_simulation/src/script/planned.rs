@@ -110,6 +110,56 @@ pub(super) fn reader(source: &AssignmentSource<'_>, name: &str, text: &str) -> O
         "memory.course" => Read::Course,
         "memory.is_late" => Read::Value(is_late),
         "memory.way_out" => Read::Value(way_out),
+        "memory.leaves_for" => Read::Value(|s| (!present(s.memory(), "way_out")?).then(|| "".into())),
+        "memory.repeats" => Read::Value(|s| {
+            if present(s.memory(), "way_out")? {
+                return None;
+            }
+            s.memory().get("repeats").cloned()
+        }),
+        "memory.changes" => Read::Value(|s| {
+            let m = s.memory();
+            Some(
+                (s.unit().layer().ticks == 0
+                    || present(m, "way_out")?
+                        && m.get("leaves_for")?.as_immutable_string_ref().ok()?.is_empty())
+                .into(),
+            )
+        }),
+        "memory.stage_ticks" => Read::Value(|s| {
+            let m = s.memory();
+            Some(Dynamic::from_int(if flag(m, "changes")? {
+                1
+            } else {
+                m.get("stage_ticks")?.as_int().ok()?.checked_add(1)?
+            }))
+        }),
+        "memory.stage_time" => Read::Value(|s| {
+            let time = number(s, "time")?;
+            Some(
+                if flag(s.memory(), "changes")? {
+                    time
+                } else {
+                    number(s, "stage_time")? + time
+                }
+                .into(),
+            )
+        }),
+        "memory.attack_time" => {
+            Read::Value(|s| Some((number(s, "attack_time")? + number(s, "time")?).into()))
+        }
+        "memory.reload" => Read::Value(|s| {
+            if flag(s.memory(), "changes")? {
+                return None;
+            }
+            Some((number(s, "reload")? - number(s, "time")?).max(0.).into())
+        }),
+        "memory.target_side" => Read::Value(|s| {
+            if flag(s.memory(), "changes")? {
+                return None;
+            }
+            s.memory().get("target_side").cloned()
+        }),
         "memory.way" => Read::Value(way),
         "memory.signs" => Read::Value(signs),
         "memory.speed" => Read::Value(motion::speed),
@@ -274,8 +324,38 @@ fn stage(s: &UnitScope, number: usize) -> Option<Dynamic> {
     let m = s.memory();
     let stages = m.get("stages")?.as_array_ref().ok()?;
     let stage = stages.get(number)?;
-    // Let the script merge inherited stages.
-    (!present(&*stage.as_map_ref().ok()?, "like")?).then(|| stage.clone())
+    let overlay = stage.as_map_ref().ok()?;
+    let like = overlay.get("like")?;
+    if like.is_unit() {
+        return Some(stage.clone());
+    }
+    // The stock action inherits from the first matching stage. Merge once
+    // so the existing stage/left_stage/course cache can also serve repeats.
+    let like = like.as_immutable_string_ref().ok()?;
+    for base in stages.iter() {
+        let base = base.as_map_ref().ok()?;
+        let name = base.get("name")?;
+        if name.is_unit() || name.as_immutable_string_ref().ok()?.as_str() != like.as_str() {
+            continue;
+        }
+        let mut merged = base.clone();
+        for field in [
+            "sequence",
+            "sequences",
+            "lower",
+            "legs_clip",
+            "legs_go_on",
+            "start",
+        ] {
+            merged.insert(field.into(), overlay.get(field)?.clone());
+        }
+        let exits = overlay.get("exits")?;
+        if !exits.as_array_ref().ok()?.is_empty() {
+            merged.insert("exits".into(), exits.clone());
+        }
+        return Some(Dynamic::from_map(merged));
+    }
+    Some(stage.clone())
 }
 
 // Return no exit only when every exit is definitely blocked. As soon as a
@@ -297,10 +377,33 @@ fn way_out(s: &UnitScope) -> Option<Dynamic> {
             || flag(&e, "attacks")? && !s.input().attack_pressed
             || flag(&e, "landed")? && !unit.grounded
             || flag(&e, "airborne")? && unit.grounded
+            || flag(&e, "gun_aimed")? && !unit.layer().gun.is_aimed
+            || flag(&e, "looped")? && !unit.layer().animation.is_looping
+            || flag(&e, "repeated")? && !unit.layer().sequence.has_repeated
+            || flag(&e, "blended")? && unit.layer().animation.is_blending()
+            || flag(&e, "specials")? && !s.input().special_pressed
+            || flag(&e, "lifted")? && !flag(m, "was_lifted")?
+            || flag(&e, "descends")? && unit.vertical_speed > -f32::EPSILON
+            || flag(&e, "blind")? && flag(m, "follows")?
+            || flag(&e, "behind")? && !flag(m, "is_behind")?
+            || flag(&e, "blocked")? && !flag(m, "is_blocked")?
             || flag(&e, "finished")? && !flag(m, "is_over")?
             || flag(&e, "struck")? && !flag(m, "has_struck_before")?
             || flag(&e, "missed")? && unit.empty_ammunition.is_none()
         {
+            continue;
+        }
+        if flag(&e, "aimed")? {
+            let aimed = if flag(m, "shoots")? || flag(&e, "moves_at_once")? || flag(&e, "is_seen_at_once")? {
+                flag(m, "is_aimed")?
+            } else {
+                flag(m, "was_aimed")? && (unit.layer().ticks > 1 || flag(&stage, "aims_at_once")?)
+            };
+            if !aimed {
+                continue;
+            }
+        }
+        if present(&e, "finished_ticks")? && !flag(m, "is_over")? {
             continue;
         }
         // A held beam waits for its minimum duration and the animation
@@ -394,6 +497,41 @@ fn is_late(s: &UnitScope) -> Option<Dynamic> {
 mod tests {
     use super::*;
     use crate::{script::ScriptEngine, unit::UnitState};
+
+    #[test]
+    fn repeated_stages_keep_inherited_exits_unless_they_supply_their_own() {
+        let engine = ScriptEngine::new();
+        let mut scope = UnitScope::new(&engine, UnitState::default(), Dynamic::UNIT, Dynamic::UNIT);
+        let base = Map::from([
+            ("name".into(), "first".into()),
+            ("glide".into(), Dynamic::from_float(3.)),
+            ("sequence".into(), "original".into()),
+            ("exits".into(), Dynamic::from_array(vec!["inherited".into()])),
+        ]);
+        for (exits, expected) in [(vec![], "inherited"), (vec!["own".into()], "own")] {
+            let overlay = Map::from([
+                ("like".into(), "first".into()),
+                ("sequence".into(), "repeat".into()),
+                ("sequences".into(), Dynamic::UNIT),
+                ("lower".into(), Dynamic::UNIT),
+                ("legs_clip".into(), Dynamic::UNIT),
+                ("legs_go_on".into(), Dynamic::FALSE),
+                ("start".into(), Dynamic::UNIT),
+                ("exits".into(), Dynamic::from_array(exits)),
+            ]);
+            scope.remember(
+                "stages",
+                Dynamic::from_array(vec![base.clone().into(), overlay.into()]),
+            );
+            scope.remember("stage_number", Dynamic::from_int(1));
+            Read::Stage.copy_stage(&mut scope, "stage").unwrap();
+            let merged = scope.memory()["stage"].as_map_ref().unwrap();
+            assert_eq!(merged["glide"].as_float(), Ok(3.));
+            assert_eq!(merged["sequence"].clone().into_string().unwrap(), "repeat");
+            let exits = merged["exits"].as_array_ref().unwrap();
+            assert_eq!(exits[0].clone().into_string().unwrap(), expected);
+        }
+    }
 
     #[test]
     fn stage_copies_follow_transitions_and_external_writes() {

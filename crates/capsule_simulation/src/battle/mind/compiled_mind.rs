@@ -66,15 +66,8 @@ impl CompiledMind {
                 place: place(&key, SCRIPT),
                 source,
             })?;
-        let select_waits = stock_waits(library, mind);
-        if select_waits {
-            // Keep the complete start function for later arrivals and form
-            // changes. Opening fighters can run its setup while loading.
-            let extra = opening_functions(&mind.script);
-            if let Some(extra) = extra.and_then(|text| engine.engine.compile(text).ok()) {
-                script.combine(extra);
-            }
-        }
+        let select_waits =
+            stock_waits(library, mind) && install_stock_functions(&engine.engine, &mind.script, &mut script);
         let mut tables = Map::new();
         for (name, id) in &mind.tables {
             let Some(table) = library.free_tables.get(id) else {
@@ -160,14 +153,28 @@ impl CompiledMind {
     }
 }
 
+// Keep the complete functions for all other states, including form changes.
+fn install_stock_functions(engine: &rhai::Engine, text: &str, script: &mut rhai::AST) -> bool {
+    let Some(extra) = stock_functions(text).and_then(|s| engine.compile(s).ok()) else {
+        return false;
+    };
+    script.combine(extra);
+    true
+}
+
 // The stock prefix uses the profile, private random stream and orders.
 // Its only live inputs are position and facing (including begin_habit).
 // Refresh those at the decision tick before choosing a target. Keep the
 // same script for all random draws, on both sides of the split.
-fn opening_functions(text: &str) -> Option<String> {
+fn stock_functions(text: &str) -> Option<String> {
     let (_, start) = text.split_once("fn start() {")?;
     let (setup, decision) = start.split_once("    this.choose_target();")?;
     let (decision, _) = decision.split_once("\n}")?;
+    // When the same target remains valid, tracking can run in Rust. Keep
+    // altitude, action selection and all their random draws in the script.
+    let (_, update) = text.split_once("fn update() {")?;
+    let (_, after_tracking) = update.split_once("    this.follow_partner();")?;
+    let (after_tracking, _) = after_tracking.split_once("\n}")?;
     Some(format!(
         r#"
         fn prepare_opening() {{{setup}}}
@@ -181,6 +188,8 @@ fn opening_functions(text: &str) -> Option<String> {
             this.habit_place = place;
             this.view = this.me.facing;
             this.choose_target();{decision}
+        }}
+        fn after_tracking() {{{after_tracking}
         }}
     "#
     ))
