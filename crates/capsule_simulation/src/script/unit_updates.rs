@@ -112,7 +112,7 @@ pub(super) fn number(scope: &UnitScope, key: &str) -> Option<f32> {
 // Rhai's checked float operators compare a relative difference, except at
 // zero. In particular a value one rounding step from a threshold can compare
 // equal. Preserve that behaviour at attack ranges and size changes.
-pub(super) fn difference(a: f32, b: f32) -> f32 {
+pub(crate) fn difference(a: f32, b: f32) -> f32 {
     if a * b == 0.0 {
         a - b
     } else {

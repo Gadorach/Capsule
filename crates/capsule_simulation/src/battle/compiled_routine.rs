@@ -9,6 +9,7 @@ use crate::script::{
 };
 use crate::unit::PartChange;
 use rhai::{Dynamic, INT};
+mod parts;
 
 type Update = fn(&mut UnitScope, &BorgDefinition) -> Option<()>;
 
@@ -59,6 +60,18 @@ impl CompiledRoutine {
             "drawn_weapons" => Some((
                 include_str!("../../../../content/definitions/routines/drawn_weapons.toml"),
                 weapons,
+            )),
+            "springing_parts" => Some((
+                include_str!("../../../../content/definitions/routines/springing_parts.toml"),
+                parts::spring,
+            )),
+            "turning_parts" => Some((
+                include_str!("../../../../content/definitions/routines/turning_parts.toml"),
+                parts::turn,
+            )),
+            "gliding_parts" => Some((
+                include_str!("../../../../content/definitions/routines/gliding_parts.toml"),
+                parts::glide,
             )),
             _ => None,
         };

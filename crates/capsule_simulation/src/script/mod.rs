@@ -41,4 +41,5 @@ pub(crate) use state_value::write_map;
 pub(crate) use tracks::track;
 pub(crate) use unit_scope::UnitScope;
 pub(crate) use unit_updates::UnitUpdates;
+pub(crate) use unit_updates::difference;
 pub(crate) use vectors::given_vector;

@@ -166,7 +166,7 @@ impl BattleUnit {
     ) -> Result<Option<WayOut>, BattleError> {
         let is_upper = action.layer == ActionLayer::Upper;
         for (transition, gate) in action.exits(&self.state().layer().stance, is_end) {
-            if rules.engine.native_transitions && gate.blocked(&self.scope) {
+            if rules.engine.native_transitions && gate.blocked(&self.scope, &self.spawn.profile.borg) {
                 continue;
             }
             if let Some(form) = &transition.form {
@@ -178,24 +178,32 @@ impl BattleUnit {
                 }
                 continue;
             }
-            let way_out = if is_upper && transition.to == END_ROLE {
-                WayOut::End
+            // Resolve eligibility in script order, but only acquire the
+            // action and role for the transition that actually starts.
+            let next = if is_upper && transition.to == END_ROLE {
+                None
             } else {
-                match CastAction::find(rules, &self.spawn.profile, &transition.to) {
-                    // The upper body goes on with what it does until it ends by itself.
-                    Some(next)
-                        if !is_upper
-                            && next.action.layer == ActionLayer::Upper
-                            && self.upper_action.is_some() =>
-                    {
-                        continue;
-                    }
-                    Some(next) => WayOut::Action(next),
-                    None => continue,
+                let Some(id) = self.spawn.profile.borg.actions.get(transition.to.as_str()) else {
+                    continue;
+                };
+                let Some(action) = rules.actions.get(id) else {
+                    continue;
+                };
+                // An occupied upper layer keeps playing until it ends.
+                if !is_upper && action.layer == ActionLayer::Upper && self.upper_action.is_some() {
+                    continue;
                 }
+                Some(action)
             };
             if transition.when.is_true(&rules.engine, &mut self.scope)? {
-                return Ok(Some(way_out));
+                return Ok(Some(match next {
+                    None => WayOut::End,
+                    Some(action) => WayOut::Action(CastAction {
+                        form: None,
+                        role: transition.to.clone(),
+                        action: Arc::clone(action),
+                    }),
+                }));
             }
         }
         Ok(None)

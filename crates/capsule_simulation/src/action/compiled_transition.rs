@@ -117,7 +117,9 @@ impl Gate {
             "memory.calls_special" => Self::Memory("calls_special"),
             "memory.releases_shot" => Self::Memory("releases_shot"),
             "memory.releases_special" => Self::Memory("releases_special"),
-            "memory.power == 0.0" => Self::Spent,
+            "memory.power == 0.0" if text == "memory.power == 0.0 && borg.forms.contains(\"spent\")" => {
+                Self::Spent
+            }
             "rules.additions.borg_switch"
                 if text.starts_with("rules.additions.borg_switch && input.exchange && ") =>
             {
@@ -129,7 +131,11 @@ impl Gate {
 
     /// Only reject a known false prerequisite. Missing or unexpected
     /// values must still go through the usual role lookup and script.
-    pub(crate) fn blocked(self, scope: &UnitScope) -> bool {
+    pub(crate) fn blocked(
+        self,
+        scope: &UnitScope,
+        borg: &capsule_content::definition::borg::BorgDefinition,
+    ) -> bool {
         match self {
             Self::Always => false,
             Self::Attack => !scope.input().attack_pressed,
@@ -137,10 +143,10 @@ impl Gate {
             Self::Jump => !scope.input().jump,
             Self::Exchange => !scope.input().exchange,
             Self::Memory(key) => scope.memory().get(key).is_some_and(|v| v.as_bool() == Ok(false)),
-            Self::Spent => scope
-                .memory()
-                .get("power")
-                .is_some_and(|v| v.as_float().is_ok_and(|power| power.abs() > f32::EPSILON)),
+            Self::Spent => scope.memory().get("power").is_some_and(|v| {
+                v.as_float()
+                    .is_ok_and(|power| power.abs() > f32::EPSILON || !borg.forms.contains_key("spent"))
+            }),
         }
     }
 }

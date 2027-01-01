@@ -171,6 +171,9 @@ pub(super) fn reader(source: &AssignmentSource<'_>, name: &str, text: &str) -> O
     if source.part != "tick" {
         return None;
     }
+    if let Some(read) = progress::upper::reader(name, text) {
+        return Some(Read::Value(read));
+    }
     let read: Read = match name {
         "memory.glides_first" => Read::Value(glides_first),
         "memory.stage_number" => Read::Value(stage_number),
@@ -180,12 +183,13 @@ pub(super) fn reader(source: &AssignmentSource<'_>, name: &str, text: &str) -> O
         "memory.entry" => Read::KeepEntry,
         "memory.is_late" => Read::Value(is_late),
         "memory.way_out" => Read::Value(way_out),
-        "memory.leaves_for" => Read::Value(|s| (!present(s.memory(), "way_out")?).then(|| "".into())),
+        "memory.leaves_for" => Read::Value(leaves_for),
         "memory.repeats" => Read::Value(|s| {
-            if present(s.memory(), "way_out")? {
-                return None;
+            let m = s.memory();
+            if present(m, "way_out")? && present(&*m.get("way_out")?.as_map_ref().ok()?, "times")? {
+                return Some(m.get("repeats")?.as_int().ok()?.checked_add(1)?.into());
             }
-            s.memory().get("repeats").cloned()
+            m.get("repeats").cloned()
         }),
         "memory.changes" => Read::Value(|s| {
             let m = s.memory();
@@ -224,12 +228,7 @@ pub(super) fn reader(source: &AssignmentSource<'_>, name: &str, text: &str) -> O
             }
             Some((number(s, "reload")? - number(s, "time")?).max(0.).into())
         }),
-        "memory.target_side" => Read::Value(|s| {
-            if flag(s.memory(), "changes")? {
-                return None;
-            }
-            s.memory().get("target_side").cloned()
-        }),
+        "memory.target_side" => Read::Value(progress::target_side),
         "memory.way" => Read::Value(way),
         "memory.signs" => Read::Value(signs),
         "memory.speed" => Read::Value(motion::speed),
@@ -240,13 +239,32 @@ pub(super) fn reader(source: &AssignmentSource<'_>, name: &str, text: &str) -> O
         "gravity" => Read::Value(motion::gravity),
         "memory.start_lift" => Read::Value(|s| {
             if flag(s.memory(), "begins")? {
-                return None;
+                let c = s.memory().get("course")?.as_map_ref().ok()?;
+                let start = c.get("start")?.as_map_ref().ok()?;
+                return if flag(&start, "stays_on_carrier")? && s.unit().stands_on_carrier() {
+                    Some(Dynamic::UNIT)
+                } else {
+                    start.get("vertical_speed").cloned()
+                };
             }
             s.memory().get("start_lift").cloned()
         }),
-        "memory.dashes" | "memory.shows_start" | "lets_go" => {
-            Read::Value(|s| (!flag(s.memory(), "changes")?).then_some(Dynamic::FALSE))
-        }
+        "memory.dashes" => Read::Value(|s| (!flag(s.memory(), "changes")?).then_some(Dynamic::FALSE)),
+        "memory.shows_start" => Read::Value(|s| {
+            if !flag(s.memory(), "changes")? {
+                return Some(Dynamic::FALSE);
+            }
+            let stage = s.memory().get("stage")?.as_map_ref().ok()?;
+            let start = stage.get("start")?.as_map_ref().ok()?;
+            (!present(&start, "look_needs")?).then_some(Dynamic::TRUE)
+        }),
+        "lets_go" => Read::Value(|s| {
+            if !flag(s.memory(), "changes")? {
+                return Some(Dynamic::FALSE);
+            }
+            let stage = s.memory().get("stage")?.as_map_ref().ok()?;
+            stage.get("start")?.as_map_ref().ok()?.get("lets_go").cloned()
+        }),
         "memory.takes_drive" => Read::Value(|s| (!flag(s.memory(), "is_fresh")?).then_some(Dynamic::FALSE)),
         "memory.first_sounds" => Read::Value(|s| {
             (!flag(s.memory(), "changes")?).then(|| {
@@ -333,9 +351,6 @@ fn signs(s: &UnitScope) -> Option<Dynamic> {
 
 fn way(s: &UnitScope) -> Option<Dynamic> {
     let m = s.memory();
-    if flag(m, "begins")? {
-        return None;
-    }
     let course = m.get("course")?.as_map_ref().ok()?;
     let start = course.get("start")?.as_map_ref().ok()?;
     let way = start.get("way")?.as_immutable_string_ref().ok()?;
@@ -350,7 +365,39 @@ fn way(s: &UnitScope) -> Option<Dynamic> {
         "gap" => "gap",
         _ => return None,
     };
-    m.get("distances")?.as_map_ref().ok()?.get(name).cloned()
+    let past = flag(m, "begins")?
+        && (flag(m, "is_late")? || flag(m, "has_waited")?)
+        && s.unit().layer().ticks > 0
+        && !flag(&start, "renews")?
+        && !flag(&start, "driven")?;
+    m.get(if past { "last_distances" } else { "distances" })?
+        .as_map_ref()
+        .ok()?
+        .get(name)
+        .cloned()
+}
+
+fn leaves_for(s: &UnitScope) -> Option<Dynamic> {
+    let m = s.memory();
+    if !present(m, "way_out")? {
+        return Some("".into());
+    }
+    let exit = m.get("way_out")?.as_map_ref().ok()?;
+    let over = exit.get("over")?;
+    if !over.is_unit() {
+        return match over.as_immutable_string_ref().ok()?.as_str() {
+            "hover" | "stand" => None,
+            "end" => m.get("ends_as").cloned(),
+            _ => Some(over.clone()),
+        };
+    }
+    if exit.get("to")?.as_array_ref().ok()?.is_empty()
+        && m.get("stage_number")?.as_int().ok()?.checked_add(1)?
+            == m.get("stages")?.as_array_ref().ok()?.len() as INT
+    {
+        return m.get("ends_as").cloned();
+    }
+    Some("".into())
 }
 
 fn glides_first(s: &UnitScope) -> Option<Dynamic> {
@@ -487,6 +534,40 @@ fn way_out(s: &UnitScope) -> Option<Dynamic> {
                 continue;
             }
         }
+        if let Ok(name) = e.get("lacks")?.as_immutable_string_ref()
+            && unit.ammunition.get(name.as_str())?.count > 0
+        {
+            continue;
+        }
+        if let Ok(name) = e.get("has")?.as_immutable_string_ref()
+            && (unit.ammunition.get(name.as_str())?.count == 0
+                || name.as_str() == "shot" && m.get("shots_left")?.as_int() == Ok(0))
+        {
+            continue;
+        }
+        if let Ok(signal) = e.get("signal")?.as_int()
+            && !unit.layer().sequence.signals.contains(&signal)
+        {
+            continue;
+        }
+        let stances = e.get("stances")?.as_array_ref().ok()?;
+        if !stances.is_empty() {
+            let legs = m.get("legs")?.as_immutable_string_ref().ok()?;
+            let action = m.get("legs_action")?.as_immutable_string_ref().ok()?;
+            if !stances.iter().any(|v| {
+                v.as_immutable_string_ref()
+                    .is_ok_and(|name| name.as_str() == legs.as_str() || name.as_str() == action.as_str())
+            }) {
+                continue;
+            }
+        }
+        if let Ok(name) = e.get("times")?.as_immutable_string_ref() {
+            let borg = s.borg_value()?.read_lock::<Map>()?;
+            let extra = borg.get("extra")?.as_map_ref().ok()?;
+            if m.get("repeats")?.as_int().ok()? >= extra.get(name.as_str())?.as_int().ok()? {
+                continue;
+            }
+        }
         if present(&e, "finished_ticks")? && !flag(m, "is_over")? {
             continue;
         }
@@ -511,26 +592,53 @@ fn way_out(s: &UnitScope) -> Option<Dynamic> {
             }
         }
         // A held beam waits for its minimum duration and the animation
-        // mark. Never select an exit here: the script handles ties, named
-        // durations, previous-clip marks and any remaining conditions.
-        if let Ok(ticks) = e.get("ticks")?.as_float()
-            && difference(number(s, "extra_ticks")? + ticks, number(s, "stage_time")?) > f32::EPSILON
+        // mark. Stock upper-body shots use a named delay between shots.
+        // Only reject the exit while its minimum time has not elapsed.
+        if present(&e, "ticks")? {
+            let value = e.get("ticks")?;
+            let ticks = if let Ok(ticks) = value.as_float() {
+                ticks
+            } else {
+                let name = value.as_immutable_string_ref().ok()?;
+                let borg = s.borg_value()?.read_lock::<Map>()?;
+                let extra = borg.get("extra")?.as_map_ref().ok()?;
+                let delay = extra.get(name.as_str())?.as_int().ok()?;
+                if !(0..=16_777_216).contains(&delay) {
+                    return None;
+                }
+                delay as f32
+            };
+            if difference(number(s, "extra_ticks")? + ticks, number(s, "stage_time")?) > f32::EPSILON {
+                continue;
+            }
+        }
+        if let Ok(ticks) = e.get("unaimed_ticks")?.as_float()
+            && difference(ticks, number(s, "unaimed_ticks")?) > f32::EPSILON
         {
             continue;
         }
-        if !flag(&e, "before_clip")?
-            && let Ok(wanted) = e.get("mark")?.as_immutable_string_ref()
-            && matches!(wanted.as_str(), "positive" | "negative" | "none" | "any")
-        {
-            let signs = m.get("signs")?.as_map_ref().ok()?;
-            let actual = signs.get("mark")?.as_immutable_string_ref().ok()?;
-            if actual.as_str() != wanted.as_str() && (wanted.as_str() != "any" || actual.as_str() == "none") {
-                continue;
-            }
+        if !flag(&e, "before_clip")? && wrong_sign(m, &e)? {
+            continue;
         }
         return None;
     }
     Some(Dynamic::UNIT)
+}
+
+fn wrong_sign(m: &Map, exit: &Map) -> Option<bool> {
+    for key in ["mark", "link", "body_mark"] {
+        let value = exit.get(key)?;
+        if value.is_unit() {
+            continue;
+        }
+        let signs = m.get("signs")?.as_map_ref().ok()?;
+        let actual = signs.get(key)?.as_immutable_string_ref().ok()?;
+        let wanted = value.as_immutable_string_ref().ok()?;
+        if actual.as_str() != wanted.as_str() && (wanted.as_str() != "any" || actual.as_str() == "none") {
+            return Some(true);
+        }
+    }
+    Some(false)
 }
 
 fn is_late(s: &UnitScope) -> Option<Dynamic> {
@@ -628,6 +736,91 @@ mod tests {
         assert_eq!(read(&s).unwrap().as_int(), Ok(16));
         s.remember("course_ticks", Dynamic::from_int(INT::MAX));
         assert!(read(&s).is_none());
+    }
+
+    #[test]
+    fn upper_shot_reads_the_live_legs_only_for_the_stock_expression() {
+        let upper: Plan = toml::from_str(include_str!(
+            "../../../../content/definitions/actions/planned_upper_shot.toml"
+        ))
+        .unwrap();
+        let (_, text) = upper.tick.0.iter().find(|(key, _)| key == "memory.legs").unwrap();
+        let read = progress::upper::reader("memory.legs", text).unwrap();
+        assert!(progress::upper::reader("memory.legs", "unit.stance").is_none());
+        let engine = ScriptEngine::new();
+        let mut s = UnitScope::new(&engine, UnitState::default(), Dynamic::UNIT, Dynamic::UNIT);
+        s.unit_mut().body.action = "dash_rest".into();
+        let legs = |s: &UnitScope| read(s).unwrap().into_string().unwrap();
+        assert_eq!(legs(&s), "stepping");
+        s.unit_mut().body.sequence.is_finished = true;
+        assert_eq!(legs(&s), "standing");
+        s.unit_mut().body.stance = "jumping".into();
+        assert_eq!(legs(&s), "airborne");
+    }
+
+    #[test]
+    fn only_reject_an_attack_stage_when_every_exit_is_closed() {
+        use capsule_content::definition::borg::attack::{MarkSign, PlanNumber, StageExit};
+        use capsule_content::definition::borg::combat::{AmmunitionDefinition, Reload};
+        let engine = ScriptEngine::new();
+        let extra = Map::from([
+            ("delay".into(), Dynamic::from_int(16)),
+            ("limit".into(), Dynamic::from_int(2)),
+        ]);
+        let borg = Map::from([("extra".into(), Dynamic::from_map(extra))]);
+        let mut s = UnitScope::new(&engine, UnitState::default(), borg.into(), Dynamic::UNIT);
+        s.unit_mut().body.ticks = 4;
+        s.unit_mut().ammunition.insert(
+            "shot".into(),
+            crate::unit::AmmunitionState::new(AmmunitionDefinition {
+                initial: 1,
+                maximum: 1,
+                reload: Reload::Never,
+                reload_ticks: 0,
+            }),
+        );
+        s.remember("shots_left", Dynamic::UNIT);
+        s.remember("legs", "standing".into());
+        s.remember("legs_action", "idle".into());
+        s.remember(
+            "signs",
+            Map::from([("body_mark".into(), Dynamic::from("negative"))]).into(),
+        );
+        s.remember("stage_time", 15_f32.into());
+        s.remember("extra_ticks", 0_f32.into());
+        s.remember("repeats", 1_i64.into());
+        let blocked = |s: &mut UnitScope, list: &[StageExit]| {
+            let exits = rhai::serde::to_dynamic(list).unwrap();
+            s.remember("stage", Map::from([("exits".into(), exits)]).into());
+            way_out(s).is_some_and(|v| v.is_unit())
+        };
+        let mut exit = StageExit {
+            ticks: Some(PlanNumber::Named("delay".into())),
+            times: Some(PlanNumber::Named("limit".into())),
+            stances: vec!["idle".into()],
+            has: Some("shot".into()),
+            ..Default::default()
+        };
+        let mut other = StageExit {
+            body_mark: Some(MarkSign::Positive),
+            ..Default::default()
+        };
+        assert!(blocked(&mut s, &[exit.clone(), other.clone()]));
+        s.remember("stage_time", 16_f32.into());
+        assert!(!blocked(&mut s, &[other.clone(), exit.clone()]));
+        s.remember("repeats", 2_i64.into());
+        assert!(blocked(&mut s, &[exit.clone(), other.clone()]));
+        other.before_clip = true;
+        assert!(!blocked(&mut s, &[exit.clone(), other]));
+        s.remember("repeats", 0_i64.into());
+        s.remember("shots_left", 0_i64.into());
+        assert!(blocked(&mut s, &[exit.clone()]));
+        s.remember("shots_left", 1_i64.into());
+        exit.stances = vec!["running".into()];
+        assert!(blocked(&mut s, &[exit.clone()]));
+        exit.stances.clear();
+        exit.ticks = Some(PlanNumber::Named("unknown".into()));
+        assert!(!blocked(&mut s, &[exit]));
     }
 
     #[test]

@@ -5,7 +5,9 @@ use super::{Dynamic, INT, Map, UnitScope, difference, flag, number, present};
 use crate::angle::Heading;
 use glam::Vec3Swizzles;
 
+mod sequence;
 mod travel;
+pub(super) mod upper;
 
 type Evaluate = fn(&UnitScope) -> Option<Dynamic>;
 
@@ -56,6 +58,30 @@ fn elapsed(s: &UnitScope, key: &str, reset: &str, step: bool) -> Option<Dynamic>
 
 fn heading(s: &UnitScope) -> f32 {
     Heading::of(s.unit().way_from_feet().xz()).in_steps().degrees()
+}
+
+pub(super) fn target_side(s: &UnitScope) -> Option<Dynamic> {
+    let m = s.memory();
+    let side = m.get("target_side")?;
+    if !flag(m, "changes")?
+        || !flag(m, "follows")?
+        || flag(&*m.get("stage")?.as_map_ref().ok()?, "keeps_side")?
+    {
+        return Some(side.clone());
+    }
+    let turn = Heading::from_degrees(s.unit().facing.degrees()).turn_to(Heading::from_degrees(heading(s)));
+    let limit = if side.as_immutable_string_ref().ok()?.is_empty() {
+        0.
+    } else {
+        11.25
+    };
+    Some(if difference(turn, limit) > f32::EPSILON {
+        "left".into()
+    } else if difference(turn, -limit) < -f32::EPSILON {
+        "right".into()
+    } else {
+        side.clone()
+    })
 }
 
 fn angle(s: &UnitScope, target: f32) -> f32 {
@@ -294,7 +320,10 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
         },
         "memory.attack_recovery" => |s| {
             if present(s.memory(), "way_out")? {
-                return None;
+                let exit = s.memory().get("way_out")?.as_map_ref().ok()?;
+                if present(&exit, "recovery")? {
+                    return exit.get("recovery").cloned();
+                }
             }
             field(s, "plan", "recovery")
         },
@@ -303,17 +332,18 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
             Some(Dynamic::UNIT)
         },
         "memory.over" => |s| {
-            continuing(s)?;
+            if flag(s.memory(), "changes")? {
+                let stage = s.memory().get("stage")?.as_map_ref().ok()?;
+                let start = stage.get("start")?.as_map_ref().ok()?;
+                if present(&start, "over")? {
+                    return None;
+                }
+            }
             s.memory().get("leaves_for").cloned()
         },
         "memory.last_target_side" => |s| s.memory().get("target_side").cloned(),
-        "memory.sequence" => |s| {
-            continuing(s)?;
-            let borg = s.borg_value()?.read_lock::<Map>()?;
-            let attacks = borg.get("attacks")?.as_map_ref().ok()?;
-            (!attacks.contains_key("")).then(|| "".into())
-        },
-        "memory.time" => |s| equals(s.memory(), "sequence", "")?.then(|| clip_time(s).into()),
+        "memory.sequence" => sequence::name,
+        "memory.time" => sequence::time,
         "memory.goes_on_alike" => |s| (s.unit().layer().sequence.mark >= 0).then_some(Dynamic::FALSE),
         "sequence" => |s| s.memory().get("sequence").cloned(),
         "clip" | "step_clip" | "legs_clip" | "spend" => |s| {
@@ -333,9 +363,19 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
             continuing(s)?;
             Some(Dynamic::from_int(s.unit().layer().sequence.weapon.into()))
         },
-        "goes_on" | "plays_at_once" | "memory.is_waiting" => |s| {
+        "goes_on" | "plays_at_once" => |s| {
             continuing(s)?;
             Some(Dynamic::FALSE)
+        },
+        "memory.is_waiting" => |s| {
+            let m = s.memory();
+            Some(
+                (flag(m, "changes")?
+                    && s.unit().layer().ticks > 0
+                    && !flag(m, "is_late")?
+                    && !flag(&*m.get("way_out")?.as_map_ref().ok()?, "moves_at_once")?)
+                .into(),
+            )
         },
         "mark" => |s| {
             continuing(s)?;
@@ -350,16 +390,7 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
             Some((-1.0_f32).into())
         },
         "memory.is_new" => |s| Some((!equals(s.memory(), "sequence", "")?).into()),
-        "memory.said" => |s| {
-            if flag(s.memory(), "is_new")? {
-                return None;
-            }
-            let seq = &s.unit().layer().sequence;
-            Some(Dynamic::from_map(Map::from([
-                ("mark".into(), seq.mark.into()),
-                ("link".into(), seq.link.into()),
-            ])))
-        },
+        "memory.said" => sequence::said,
         "memory.is_lifted_by_link" => |s| s.memory().get("was_linked").cloned(),
         "memory.is_marked" => |s| pace_signal(s, false),
         "memory.is_linked" => |s| pace_signal(s, true),
@@ -388,7 +419,14 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
             )
         },
         "memory.is_pressed" => |s| {
-            continuing(s)?;
+            if flag(s.memory(), "changes")? && s.unit().layer().ticks > 0 {
+                if flag(&*s.memory().get("way_out")?.as_map_ref().ok()?, "pressed")? {
+                    return Some(Dynamic::FALSE);
+                }
+                if flag(s.memory(), "is_late")? && (s.input().special_pressed || s.input().attack_pressed) {
+                    return None;
+                }
+            }
             s.memory().get("hears").cloned()
         },
         "blended_pace" => |s| (!flag(s.memory(), "is_new")?).then_some(Dynamic::UNIT),
@@ -422,6 +460,62 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
             Some(Dynamic::UNIT)
         },
         "holds_gun" => |s| field(s, "stage", "holds_gun"),
+        "gun" => |s| {
+            let stage = s.memory().get("stage")?.as_map_ref().ok()?;
+            let gun = if present(&stage, "gun")? {
+                stage.get("gun")?.clone()
+            } else {
+                field(s, "plan", "gun")?
+            };
+            Some(
+                if gun.is_unit() || flag(&stage, "is_gun_signalled")? && !s.unit().layer().sequence.aims {
+                    "".into()
+                } else {
+                    gun
+                },
+            )
+        },
+        "halts" => |s| {
+            let stage = s.memory().get("stage")?.as_map_ref().ok()?;
+            let halts = stage.get("halts")?.as_array_ref().ok()?;
+            let held = s.memory().get("held_back")?.as_array_ref().ok()?;
+            Some(Dynamic::from_array(
+                halts.iter().chain(held.iter()).cloned().collect(),
+            ))
+        },
+        "waist_pitch" => |s| {
+            let c = s.memory().get("course")?.as_map_ref().ok()?;
+            if flag(&c, "bends")? {
+                return s.memory().get("pitch").cloned();
+            }
+            (!present(&c, "nods")?).then(|| (-s.unit().waist.pitch).into())
+        },
+        "memory.slides" => |s| {
+            let raises = field(s, "plan", "raises_dust")?;
+            let raises = if raises.is_unit() {
+                !flag(s.memory(), "is_in_air")?
+            } else {
+                raises.as_bool().ok()?
+            };
+            Some(
+                (raises
+                    && flag(s.memory(), "raises_dust")?
+                    && difference(s.unit().speed, number(s, "dust_speed")?) > f32::EPSILON)
+                    .into(),
+            )
+        },
+        "memory.is_freed" => |s| {
+            let m = s.memory();
+            let u = s.unit();
+            Some(
+                (!flag(m, "begins")?
+                    && (flag(m, "is_freed")?
+                        || field(s, "course", "touch_frees")?.as_bool().ok()?
+                            && (u.has_just_touched_afar
+                                || u.layer().swing.as_ref().is_some_and(|swing| swing.has_touched()))))
+                .into(),
+            )
+        },
         "is_hidden" => |s| field(s, "stage", "is_hidden"),
         "hides_shadow" => |s| field(s, "stage", "hides_shadow"),
         "is_passing" => |s| field(s, "stage", "passes_units"),
@@ -465,15 +559,34 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
             |s| Some((flag(s.memory(), "has_dashed")? || flag(s.memory(), "dashes")?).into())
         }
         "memory.has_shot" => |s| {
-            continuing(s)?;
-            s.memory().get("has_shot").cloned()
+            let m = s.memory();
+            Some(
+                (flag(m, "has_shot")?
+                    || flag(m, "changes")? && s.unit().layer().role.starts_with("shot") && fires(m)?)
+                .into(),
+            )
         },
         "memory.shots_left" => |s| {
-            continuing(s)?;
-            s.memory().get("shots_left").cloned()
+            let m = s.memory();
+            let left = m.get("shots_left")?;
+            if left.is_unit() || !flag(m, "changes")? || !fires(m)? {
+                return Some(left.clone());
+            }
+            let n = if s.unit().ammunition.get("shot")?.count <= 1 {
+                0
+            } else {
+                left.as_int().ok()?.checked_sub(1)?.max(0)
+            };
+            Some(Dynamic::from_int(n))
         },
         _ => return travel::reader(name),
     })
+}
+
+fn fires(m: &Map) -> Option<bool> {
+    let stage = m.get("stage")?.as_map_ref().ok()?;
+    let start = stage.get("start")?.as_map_ref().ok()?;
+    present(&start, "fires")
 }
 
 fn pace_signal(s: &UnitScope, link: bool) -> Option<Dynamic> {

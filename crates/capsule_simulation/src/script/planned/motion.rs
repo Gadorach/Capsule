@@ -11,7 +11,7 @@ fn scalar(map: &Map, key: &str) -> Option<f32> {
 pub(super) fn speed(s: &UnitScope) -> Option<Dynamic> {
     let m = s.memory();
     let c = m.get("course")?.as_map_ref().ok()?;
-    let speed = if flag(m, "stood")? {
+    let mut speed = if flag(m, "stood")? {
         number(s, "speed")?
     } else {
         s.unit().speed
@@ -19,8 +19,7 @@ pub(super) fn speed(s: &UnitScope) -> Option<Dynamic> {
     if flag(m, "stays")? {
         return Some(speed.into());
     }
-    if flag(m, "sets_off")?
-        || flag(&c, "limited")?
+    if flag(&c, "limited")?
         || present(&c, "drifts")?
         || present(&c, "bounces")?
         || present(&c, "run_share")?
@@ -29,13 +28,25 @@ pub(super) fn speed(s: &UnitScope) -> Option<Dynamic> {
     {
         return None;
     }
+    let mut left_share = number(s, "speed_share")?;
+    if flag(m, "sets_off")? {
+        let start = c.get("start")?.as_map_ref().ok()?;
+        if present(&start, "speed")? {
+            speed = scalar(&start, "speed")?;
+        } else if present(&start, "thrust")? || present(&start, "way_ticks")? {
+            return None;
+        }
+        if flag(&start, "driven")? {
+            left_share = 1.;
+        }
+    }
     if flag(m, "is_flying")? {
         return straight_flight(s, libm::cosf);
     }
     if (flag(&c, "drives")? && !flag(m, "is_driven")?) || flag(m, "is_close")? {
         return Some(speed.into());
     }
-    let kept = number(s, "speed_share")?
+    let kept = left_share
         * number(s, "damping")?
         * number(s, "near_share")?
         * number(s, "ground_damping")?
@@ -70,9 +81,6 @@ pub(super) fn next_climb(s: &UnitScope) -> Option<Dynamic> {
     if flag(m, "stops")? {
         return Some(climb.min(0.).into());
     }
-    if flag(m, "begins")? || flag(m, "sets_off")? {
-        return None;
-    }
     let c = m.get("course")?.as_map_ref().ok()?;
     if present(&c, "run_share")?
         || present(&c, "bounces")?
@@ -86,6 +94,24 @@ pub(super) fn next_climb(s: &UnitScope) -> Option<Dynamic> {
     }
     if flag(m, "is_flying")? {
         return straight_flight(s, libm::sinf);
+    }
+    let begins = flag(m, "begins")?;
+    if begins || flag(m, "sets_off")? {
+        let start = c.get("start")?.as_map_ref().ok()?;
+        if flag(m, "sets_off")? && present(&start, "thrust")? {
+            return None;
+        }
+        if begins {
+            if present(&start, "leap")? || present(&start, "rise")? || present(m, "lift")? {
+                return None;
+            }
+            if present(m, "start_lift")? {
+                return Some((number(s, "start_lift")? * number(s, "damping")?).into());
+            }
+            if present(&start, "rise_ticks")? || present(&start, "jump_share")? {
+                return None;
+            }
+        }
     }
     let near = if flag(&c, "near_damps_height")? {
         number(s, "near_share")?
@@ -107,10 +133,21 @@ pub(super) fn acceleration(s: &UnitScope) -> Option<Dynamic> {
     if flag(m, "stays")? {
         return Some(s.unit().acceleration.into());
     }
-    if flag(m, "begins")? || flag(m, "sets_off")? {
-        return None;
-    }
     let c = m.get("course")?.as_map_ref().ok()?;
+    let begins = flag(m, "begins")?;
+    let sets_off = flag(m, "sets_off")?;
+    if begins || sets_off {
+        let start = c.get("start")?.as_map_ref().ok()?;
+        if begins && present(&start, "acceleration")? {
+            return Some(scalar(&start, "acceleration")?.into());
+        }
+        if sets_off && present(&start, "acceleration_share")? {
+            return Some((number(s, "speed")? * scalar(&start, "acceleration_share")?).into());
+        }
+        if begins && present(&start, "slows_over")? || sets_off && present(&start, "thrust_change")? {
+            return None;
+        }
+    }
     let kept = if flag(&c, "keeps_acceleration")? {
         1.
     } else {
@@ -127,18 +164,42 @@ pub(super) fn gravity(s: &UnitScope) -> Option<Dynamic> {
     if present(m, "hung")? || flag(m, "is_held_up")? {
         return Some(0_f32.into());
     }
-    if flag(m, "is_free")?
-        || flag(m, "begins")?
-        || flag(m, "sets_off")?
-        || present(m, "was_hung")?
-        || flag(m, "keeps_less")?
-    {
+    if flag(m, "is_free")? {
+        return None;
+    }
+    let begins = flag(m, "begins")?;
+    let sets_off = flag(m, "sets_off")?;
+    if begins || sets_off {
+        let c = m.get("course")?.as_map_ref().ok()?;
+        let start = c.get("start")?.as_map_ref().ok()?;
+        if begins {
+            if flag(&start, "falls")? || present(&start, "rise_ticks")? {
+                return None;
+            }
+            if flag(&start, "weighs")? {
+                return Some(number(s, "first_gravity")?.into());
+            }
+            if present(&start, "leap")? || present(&start, "rise")? {
+                return None;
+            }
+            if present(&start, "gravity")? {
+                return Some(scalar(&start, "gravity")?.into());
+            }
+            if present(&start, "levels_over")? || present(m, "lift")? || present(&start, "jump_share")? {
+                return None;
+            }
+        }
+        if sets_off && present(&start, "thrust_change")? {
+            return None;
+        }
+    }
+    if present(m, "was_hung")? || flag(m, "keeps_less")? {
         return None;
     }
     Some((s.unit().gravity * number(s, "speed_share")?).into())
 }
 
-fn approach(from: f32, to: f32, rate: f32) -> Dynamic {
+pub(super) fn approach(from: f32, to: f32, rate: f32) -> Dynamic {
     Heading::from_degrees(from)
         .approached(Heading::from_degrees(to), rate)
         .degrees()
@@ -147,7 +208,7 @@ fn approach(from: f32, to: f32, rate: f32) -> Dynamic {
 
 pub(super) fn facing(s: &UnitScope) -> Option<Dynamic> {
     let m = s.memory();
-    if flag(m, "begins")? || flag(m, "changes")? || flag(m, "stays")? || present(m, "settling")? {
+    if flag(m, "stays")? || present(m, "settling")? {
         return None;
     }
     let c = m.get("course")?.as_map_ref().ok()?;
@@ -159,7 +220,17 @@ pub(super) fn facing(s: &UnitScope) -> Option<Dynamic> {
     {
         return None;
     }
-    let facing = s.unit().facing.degrees();
+    let begins = flag(m, "begins")?;
+    let mut facing = s.unit().facing.degrees();
+    if begins {
+        facing += scalar(&*c.get("start")?.as_map_ref().ok()?, "turns_by")?;
+    }
+    if flag(m, "changes")? && present(m, "way_out")? {
+        let exit = m.get("way_out")?.as_map_ref().ok()?;
+        if flag(&exit, "aimed")? && (flag(m, "shoots")? || flag(&exit, "moves_at_once")?) {
+            facing = number(s, "wanted_facing")?;
+        }
+    }
     if !flag(m, "is_turning")? {
         return Some(facing.into());
     }
@@ -169,7 +240,12 @@ pub(super) fn facing(s: &UnitScope) -> Option<Dynamic> {
     if !flag(m, "sees")? || !flag(m, "is_turn")? {
         return Some(facing.into());
     }
-    let wanted = number(s, "target_heading")? + scalar(&c, "turned_by")?;
+    let target = if begins {
+        Heading::of(s.unit().way_from_feet().xz()).in_steps().degrees()
+    } else {
+        number(s, "target_heading")?
+    };
+    let wanted = target + scalar(&c, "turned_by")?;
     Some(approach(facing, wanted, number(s, "turn_rate")?))
 }
 

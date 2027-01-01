@@ -12,8 +12,11 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
             Some(libm::sqrtf(way * way + rise * rise).into())
         },
         "memory.sees" => |s| {
-            continuing(s)?;
             let stage = s.memory().get("stage")?.as_map_ref().ok()?;
+            if flag(s.memory(), "changes")? && flag(&*stage.get("start")?.as_map_ref().ok()?, "loses_target")?
+            {
+                return Some(Dynamic::FALSE);
+            }
             if flag(&stage, "loses_touched")?
                 || scalar(&stage, "loses_within")? > 0.
                 || scalar(&stage, "loses_gap")? > 0.
@@ -216,7 +219,16 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
                 .into(),
             )
         },
-        "memory.speed_share" => |s| (!flag(s.memory(), "begins")?).then_some(1.0_f32.into()),
+        "memory.speed_share" => |s| {
+            if flag(s.memory(), "begins")? {
+                let c = s.memory().get("course")?.as_map_ref().ok()?;
+                let start = c.get("start")?.as_map_ref().ok()?;
+                if present(&start, "speed_share")? {
+                    return Some(scalar(&start, "speed_share")?.into());
+                }
+            }
+            Some(1.0_f32.into())
+        },
         "memory.thrust" => |s| no_impulse(s, "thrust"),
         "memory.leap_speed" => |s| no_impulse(s, "leap"),
         "memory.thrust_pitch" => |s| {
@@ -481,9 +493,14 @@ fn damping(s: &UnitScope, key: &str) -> Option<Dynamic> {
 
 fn in_air(s: &UnitScope) -> Option<Dynamic> {
     let m = s.memory();
-    if flag(m, "is_fresh")? {
-        return None;
-    }
+    let airborne = if flag(m, "is_fresh")? {
+        sequence::first(s, |step| match step.and_then(|v| v.get("airborne")) {
+            Some(value) if !value.is_unit() => Some(Some(value.as_bool().ok()?)),
+            _ => Some(None),
+        })?
+    } else {
+        s.unit().layer().sequence.airborne
+    };
     let c = m.get("course")?.as_map_ref().ok()?;
     let motion = c.get("motion")?.as_immutable_string_ref().ok()?;
     match motion.as_str() {
@@ -494,7 +511,7 @@ fn in_air(s: &UnitScope) -> Option<Dynamic> {
         {
             Some((flag(m, "is_in_air")? || number(s, "next_climb")? > f32::EPSILON).into())
         }
-        "kept" => match s.unit().layer().sequence.airborne {
+        "kept" => match airborne {
             Some(value) => Some(value.into()),
             None => m.get("is_in_air").cloned(),
         },
