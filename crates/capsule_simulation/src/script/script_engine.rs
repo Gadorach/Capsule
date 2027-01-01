@@ -27,6 +27,7 @@ pub(super) const STAGE: &str = "stage";
 #[derive(Debug)]
 pub struct ScriptEngine {
     pub(super) engine: Engine,
+    pub(crate) native_updates: bool,
 }
 
 impl ScriptEngine {
@@ -93,7 +94,10 @@ impl ScriptEngine {
         ScriptUnit::register(&mut engine);
         Bystander::register(&mut engine);
         Stage::register(&mut engine);
-        Self { engine }
+        Self {
+            engine,
+            native_updates: false,
+        }
     }
 
     /// Compiles an expression that changes a subject.

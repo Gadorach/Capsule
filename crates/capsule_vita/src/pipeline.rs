@@ -1,12 +1,12 @@
 //! Only the simulation owns Battle. The display thread owns all GL resources.
 //! A single pending snapshot can be replaced while the display is busy.
+use crate::visuals::{History, Visuals};
 use crate::{
     audio::Audio,
     diagnostics::{Simulation, micros},
     game::Match,
 };
 use anyhow::{Context, Result};
-use capsule_content::{asset::AssetReference, definition::common::DefinitionId};
 use capsule_simulation::{
     battle::{BattleOutcome, UnitThreads},
     input::UnitCommand,
@@ -29,20 +29,6 @@ pub struct Fighter {
     pub marker: Vec3,
 }
 
-pub struct Piece {
-    pub scene: Option<AssetReference>,
-    pub index: usize,
-    pub transform: Affine3A,
-}
-
-pub struct Shot {
-    pub owner: DefinitionId,
-    pub position: Vec3,
-    pub friendly: bool,
-    pub model: Option<(AssetReference, Affine3A)>,
-    pub pieces: std::ops::Range<usize>,
-}
-
 #[derive(Default)]
 pub struct Frame {
     pub focus: Vec3,
@@ -52,8 +38,8 @@ pub struct Frame {
     pub clock: Option<u32>,
     pub units: Vec<Fighter>,
     pub obstacles: Vec<(usize, Affine3A, Option<Affine3A>)>,
-    pub shots: Vec<Shot>,
-    pub pieces: Vec<Piece>,
+    pub shots: usize,
+    pub visuals: Visuals,
     pub outcome: Option<BattleOutcome>,
     pub timing: Simulation,
     pub work_us: u64,
@@ -63,7 +49,7 @@ pub struct Frame {
 }
 
 impl Frame {
-    fn capture(&mut self, scene: &Match) {
+    pub(crate) fn capture(&mut self, scene: &Match, history: &mut History) {
         let battle = &scene.battle;
         self.focus = scene.focus;
         self.eye = scene.focus + (Vec3::Y * 0.36 - scene.view.vector()) * scene.distance * 1.5;
@@ -124,27 +110,9 @@ impl Frame {
         {
             self.obstacles.push((i, o.placement(1.), o.base_placement()));
         }
-        self.shots.clear();
-        self.pieces.clear();
-        for shot in battle.projectiles() {
-            let first = self.pieces.len();
-            self.pieces
-                .extend(shot.pieces(1.).chain(shot.link_ends(1.)).map(|p| Piece {
-                    scene: p.piece.scene.clone(),
-                    index: p.index,
-                    transform: p.seen_from(self.eye),
-                }));
-            self.shots.push(Shot {
-                owner: shot.profile().id.clone(),
-                position: shot.position,
-                friendly: shot.team() == 0,
-                model: shot
-                    .definition()
-                    .and_then(|d| d.model.as_ref())
-                    .map(|a| (a.clone(), shot.placement_between(1.))),
-                pieces: first..self.pieces.len(),
-            });
-        }
+        self.shots = battle.projectiles().len();
+        self.visuals
+            .capture(battle, self.eye, self.focus, self.timing.ticks, history);
     }
 }
 
@@ -237,6 +205,7 @@ impl Exchange {
 
     fn simulate(&self, scene: &mut Match, audio: &mut Audio<'_>) -> Result<()> {
         let mut back = Frame::default();
+        let mut history = History::default();
         let mut next = micros() * 60;
         let mut work = 0;
         loop {
@@ -269,7 +238,7 @@ impl Exchange {
             next = next.max((started * 60).saturating_sub(1_000_000)) + 1_000_000;
             scene.tick(command)?;
             audio.tick(&scene.battle);
-            back.capture(scene);
+            back.capture(scene, &mut history);
             work += micros() - started;
             back.work_us = work;
             let over = back.outcome.is_some();
@@ -326,6 +295,52 @@ pub fn run<T>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn g_black_beams_and_jets_and_gatling_rounds_reach_the_display() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("CAPSULE_DISC")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("CAPSULE_CACHE")?;
+        let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+        let game = crate::game::Game::load(crate::paths(disc.into(), content), std::path::Path::new(&cache))?;
+        for player in ["pl062a", "pl0102"] {
+            let mut choice = game.defaults();
+            choice.mission = Some(0);
+            choice.player = game
+                .roster
+                .iter()
+                .position(|id| id.as_str() == player)
+                .context("fighter")?;
+            let mut scene = game.start(choice, 284_857_219)?;
+            let mut history = History::default();
+            let mut frame = Frame::default();
+            let (mut jets, mut beams, mut peak, mut particles) = (0, 0, 0, 0);
+            for tick in 0..1200 {
+                scene.tick(crate::barrage_command(tick))?;
+                frame.capture(&scene, &mut history);
+                let v = &frame.visuals;
+                jets += v.jets;
+                beams += v.beams;
+                particles += v.pieces.len() - v.decorative_from;
+                peak = peak.max(frame.shots);
+                assert!(
+                    v.pieces
+                        .iter()
+                        .all(|p| p.transform.is_finite() && p.source < v.files.len())
+                );
+                if player == "pl0102" && frame.shots >= 16 {
+                    assert!(v.decorative_from >= frame.shots);
+                }
+            }
+            assert!(particles > 0);
+            if player == "pl062a" {
+                assert!(jets > 0 && beams > 0);
+            } else {
+                assert!(peak >= 16);
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]

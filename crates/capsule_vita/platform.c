@@ -248,6 +248,17 @@ void transform(const float *matrix, int depth) {
     else glDisable(GL_DEPTH_TEST);
 }
 
+// Opaque, translucent, additive and unweighted additive surfaces respectively.
+// The final call restores the UI's blend, alpha test and the next depth clear.
+void effect_pass(int mode) {
+    glDepthMask(mode <= 0 ? GL_TRUE : GL_FALSE);
+    if (mode > 0) glDisable(GL_ALPHA_TEST);
+    else glEnable(GL_ALPHA_TEST);
+    if (mode == 2) glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    else if (mode == 3) glBlendFunc(GL_ONE, GL_ONE);
+    else glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+}
+
 static void select_texture(GLuint texture) {
     if (texture) {
         glEnable(GL_TEXTURE_2D);

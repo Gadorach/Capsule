@@ -123,11 +123,13 @@ void capsule_remote_stop(void) {
 // Record a bounded sequence in memory. Flush only after pausing or leaving
 // battle, never on the render path. No network or KuBridge needed for this.
 enum { FRAME, WAIT, ASSETS, DRAW, PRESENT, UNITS, PREP, THINK, MOVE, RESOLVE,
-       TICKS, STATIONARY, STEERING, FROZEN, CPU_MHZ, COUNT };
+       TICKS, STATIONARY, STEERING, FROZEN, CPU_MHZ,
+       SHOTS, PIECES, FX_VERTICES, FX_DRAWS, FX_OMITTED, FX_US, COUNT };
 static const char *const labels[COUNT] = {
     "Frame", "Frame wait", "Asset loading", "Draw", "Present", "Active units",
     "Prepare us per tick", "AI us per tick", "Move us per tick", "Resolve us per tick",
-    "Ticks", "Stationary AI", "Steering AI", "Battle stopped", "CPU MHz"
+    "Ticks", "Stationary AI", "Steering AI", "Battle stopped", "CPU MHz",
+    "Projectiles", "Visual pieces", "FX vertices", "FX draws", "Omitted FX", "FX us"
 };
 static struct vp_context profiler;
 static struct vp_slot slots[32768];
@@ -184,6 +186,12 @@ void capsule_trace_sample(const uint64_t *phases, uint64_t ticks, int stationary
     vp_counter(&profiler, ids[STEERING], steering);
     vp_counter(&profiler, ids[FROZEN], frozen);
     vp_counter(&profiler, ids[CPU_MHZ], scePowerGetArmClockFrequency());
+}
+
+void capsule_trace_graphics(const uint32_t *values) {
+    if (capturing != 1) return;
+    for (int i = SHOTS; i < COUNT; i++)
+        vp_counter(&profiler, ids[i], values[i - SHOTS]);
 }
 
 static int write_trace(void *file, const uint8_t *bytes, size_t len) {

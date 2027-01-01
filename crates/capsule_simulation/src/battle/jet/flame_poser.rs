@@ -1,5 +1,5 @@
+use crate::battle::{BattleUnit, flame_place};
 use capsule_content::definition::jet::{JetDefinition, JetFlame};
-use capsule_simulation::battle::{BattleUnit, flame_place};
 use glam::{Affine3A, Quat, Vec3};
 
 use super::PosedFlame;

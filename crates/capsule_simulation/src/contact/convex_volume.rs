@@ -6,6 +6,7 @@ use parry3d::math::{Pose, Vector};
 use parry3d::query::gjk::{self, CsoPoint, GJKResult, VoronoiSimplex};
 use parry3d::query::{Ray, RayCast};
 use parry3d::shape::{SupportMap, Triangle};
+use smallvec::{SmallVec, smallvec};
 
 use super::volume_kind::VolumeKind;
 
@@ -18,7 +19,9 @@ const CYLINDER_CORNERS: u16 = 16;
 /// Everything near the smallest convex solid that contains some points.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ConvexVolume {
-    points: Vec<Vec3>,
+    // A swept bullet needs two points, a swept capsule four. Larger
+    // scenery shapes can still spill to the heap.
+    points: SmallVec<[Vec3; 4]>,
     radius: f32,
     kind: VolumeKind,
 }
@@ -28,11 +31,11 @@ impl ConvexVolume {
     #[must_use]
     pub fn new(volume: &Volume, transform: &Affine3A, scale: f32) -> Self {
         let centre = Vec3::from(volume.centre);
-        let (offsets, radius) = match volume.shape {
-            Shape::Sphere { radius } => (vec![Vec3::ZERO], radius),
+        let (mut points, radius): (SmallVec<[Vec3; 4]>, _) = match volume.shape {
+            Shape::Sphere { radius } => (smallvec![Vec3::ZERO], radius),
             Shape::Capsule { half_length, radius } => {
                 let half = Vec3::from(half_length);
-                (vec![-half, half], radius)
+                (smallvec![-half, half], radius)
             }
             Shape::Box { half_size } => {
                 let half = Vec3::from(half_size);
@@ -51,13 +54,13 @@ impl ConvexVolume {
                 });
                 (corners.collect(), 0.0)
             }
-            Shape::Quad { corners, radius } => (corners.map(Vec3::from).to_vec(), radius),
+            Shape::Quad { corners, radius } => (SmallVec::from_buf(corners.map(Vec3::from)), radius),
         };
+        for point in &mut points {
+            *point = transform.transform_point3(centre + *point);
+        }
         Self {
-            points: offsets
-                .into_iter()
-                .map(|offset| transform.transform_point3(centre + offset))
-                .collect(),
+            points,
             radius: radius * scale,
             kind: VolumeKind::of(&volume.shape),
         }
@@ -67,7 +70,7 @@ impl ConvexVolume {
     #[must_use]
     pub fn segment(from: Vec3, to: Vec3) -> Self {
         Self {
-            points: vec![from, to],
+            points: smallvec![from, to],
             radius: 0.0,
             kind: VolumeKind::Round,
         }
@@ -77,7 +80,7 @@ impl ConvexVolume {
     #[must_use]
     pub fn point(place: Vec3) -> Self {
         Self {
-            points: vec![place],
+            points: smallvec![place],
             radius: 0.0,
             kind: VolumeKind::Round,
         }
@@ -195,7 +198,8 @@ impl ConvexVolume {
     fn gap(&self, other: &Self) -> Option<Gap> {
         let origin = self.centre();
         let reach = self.radius + other.radius;
-        if origin.distance(other.centre()) > reach + self.extent() + other.extent() {
+        let target = other.centre();
+        if origin.distance(target) > reach + self.extent(origin) + other.extent(target) {
             return None;
         }
         let (first, second) = (self.support(origin), other.support(origin));
@@ -215,8 +219,10 @@ impl ConvexVolume {
     }
 
     /// Distance from the middle of the volume to the farthest point of its solid.
-    fn extent(&self) -> f32 {
-        let centre = self.centre();
+    fn extent(&self, centre: Vec3) -> f32 {
+        if self.points.len() <= 1 {
+            return 0.0;
+        }
         let distances = self.points.iter().map(|point| point.distance(centre));
         distances.fold(0.0, f32::max)
     }
@@ -267,7 +273,7 @@ fn cross_triangle(from: Vec3, to: Vec3, corners: &[Vec3; 3]) -> Option<(Vec3, Ve
 
 /// Everything near the points of a volume, as the searches want it.
 struct SupportPoints {
-    points: Vec<Vector>,
+    points: SmallVec<[Vector; 4]>,
     radius: f32,
 }
 

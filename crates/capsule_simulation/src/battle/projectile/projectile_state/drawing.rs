@@ -162,6 +162,9 @@ impl Projectile {
 
     /// Makes its trails follow it, once it has moved.
     pub(in crate::battle) fn follow_trails(&mut self) {
+        if self.trails.is_empty() {
+            return;
+        }
         let placement = self.placement();
         let carrier = TrailCarrier {
             placement,

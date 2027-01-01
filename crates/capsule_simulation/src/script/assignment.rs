@@ -43,10 +43,22 @@ impl Target {
 }
 
 /// An expression, and what receives its value.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub(super) struct Assignment {
     target: Target,
     expression: Expression,
+    planned: Option<super::planned::Read>,
+}
+
+// Compiled routines are included in battle digests. A local evaluator and
+// its function address are not part of a fighter's simulation state.
+impl std::fmt::Debug for Assignment {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Assignment")
+            .field("target", &self.target)
+            .field("expression", &self.expression)
+            .finish()
+    }
 }
 
 impl Assignment {
@@ -58,6 +70,7 @@ impl Assignment {
         text: &str,
     ) -> Result<Self, ScriptError> {
         let place = source.place(target);
+        let planned = super::planned::reader(source, target, text);
         let Some(target) = Target::find(source.subject, target) else {
             return Err(ScriptError::UnknownTarget {
                 place,
@@ -66,12 +79,20 @@ impl Assignment {
         };
         Ok(Self {
             target,
+            planned,
             expression: engine.expression(text, place, source.subject)?,
         })
     }
 
     /// Changes a unit.
     pub(super) fn apply(&self, engine: &ScriptEngine, unit: &mut UnitScope) -> Result<(), ScriptError> {
+        if engine.native_updates
+            && let Some(read) = self.planned
+            && let Target::Memory(name) = &self.target
+            && read.apply(unit, name).is_some()
+        {
+            return Ok(());
+        }
         let value = self.expression.evaluate(engine, unit)?;
         self.assign(unit, value)
     }

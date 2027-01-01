@@ -842,6 +842,7 @@ dependencies = [
  "rayon",
  "rhai",
  "serde",
+ "smallvec",
  "thiserror 2.0.21",
  "toml",
  "tracing",

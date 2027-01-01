@@ -96,7 +96,7 @@ impl<'a> Striker<'a> {
     }
 
     /// The hits that strike in this tick, with what they do and where they are, the last ones of the swing first.
-    pub(super) fn hits(&self) -> impl Iterator<Item = (&'a StrikeDefinition, StrikerVolume)> {
+    pub(super) fn hits(&self) -> Vec<(&'a StrikeDefinition, StrikerVolume)> {
         let strikes = &self.profile.borg.strikes;
         let hits = self.swing.striking(self.profile.swing(&self.swing.name));
         let hits = hits.filter_map(|(hit, has_started)| {
@@ -105,7 +105,9 @@ impl<'a> Striker<'a> {
             volume.nearest_to = volume.nearest_to.filter(|_| !strike.pierces);
             Some((strike, volume))
         });
-        hits.collect::<Vec<_>>().into_iter().rev()
+        let mut hits = hits.collect::<Vec<_>>();
+        hits.reverse();
+        hits
     }
 
     fn volume(&self, hit: &SwingHit, has_started: bool) -> StrikerVolume {

@@ -17,12 +17,13 @@ use crate::unit::UnitState;
 pub(crate) struct UnitScope {
     scope: Scope<'static>,
     state: RunState,
+    pub(super) stages: super::planned::Copies,
 }
 
 impl fmt::Debug for UnitScope {
     /// Writes what changes, all of it.
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        let Self { scope, state: _ } = self;
+        let Self { scope, .. } = self;
         let values = scope.iter_raw().map(|(name, _, value)| (name, value));
         write_map(
             values.filter(|(name, _)| ![BORG, RULES].contains(name)),
@@ -45,6 +46,7 @@ impl UnitScope {
         Self {
             scope,
             state: RunState::new(&engine.engine),
+            stages: Default::default(),
         }
     }
 
@@ -101,6 +103,12 @@ impl UnitScope {
 
     /// Free values the scripts keep from one tick to the next.
     pub(crate) fn memory_mut(&mut self) -> &mut Map {
+        // Modification scripts may replace any or all of the map.
+        self.stages = Default::default();
+        self.values_mut()
+    }
+
+    fn values_mut(&mut self) -> &mut Map {
         self.scope
             .get_value_mut(MEMORY)
             .expect("no script can replace a constant")
@@ -110,7 +118,8 @@ impl UnitScope {
     pub(crate) fn remember(&mut self, name: &str, value: Dynamic) {
         // Long names exceed the inline capacity of Rhai keys on 32-bit
         // targets. Most assignments replace an existing value every tick.
-        let memory = self.memory_mut();
+        self.stages.invalidate(name);
+        let memory = self.values_mut();
         if let Some(slot) = memory.get_mut(name) {
             *slot = value;
         } else {

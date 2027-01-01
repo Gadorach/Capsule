@@ -66,9 +66,13 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   mission's teams and waves. There is no story progression, save system, garage,
   local multiplayer, networking, mods, launcher or editor in this frontend.
 - Rendering uses 960×544 vitaGL, CPU skinning, one surface texture per material,
-  a follow camera, and a compact HUD. Lighting, transparent scenery, effects,
-  projectile visuals and alternate colours are simplified. Some shots use
-  coloured markers. The font atlas is ASCII; names may show IDs or `?`.
+  a follow camera, and a compact HUD. Shots use disc models, scene pieces,
+  beams, links and trails. The renderer groups repeated pieces by texture and
+  blend mode, including jet flames, muzzle flashes and impacts. Each frame
+  allows 12,000 vertices for decorative pieces after projectiles and jets.
+  Lighting, blend modes, trail curves, transparency ordering and alternate
+  colours are simplified. Shots with no visual definition have no marker.
+  The font atlas is ASCII; names may show IDs or `?`.
 - The Vita mixes banked one-shot effects and the starting ADX track of a
   mission when available. Voices, held sounds and music changes are incomplete.
   The host checker and preview mix into memory silently.
@@ -78,15 +82,18 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   skip intermediate snapshots; each simulation tick still runs in order.
   Heavy simulation can still slow game time. Audio output has its own thread.
   For the stock battle rules, the Vita evaluates common per-unit calculations
-  in Rust, including attack ranges, recovery, gauges and movement. It checks
-  all three update tables against the bundled rules before enabling this path.
-  Different tables and unsupported cases use the original scripts. The AI
-  still makes a decision every eligible tick.
+  in Rust, including attack ranges, recovery, weapon charges and movement.
+  It checks all three update tables against the bundled rules before enabling
+  this path. Attack plan expressions are checked individually. Unchanged
+  stages reuse their existing copies until a script or transition replaces
+  them. Different expressions and unsupported cases use the original scripts.
+  The AI still makes a decision every eligible tick.
   The executable requests a 192 MiB newlib heap, a 4 MiB game stack and a
   3 MiB stack per simulation worker.
-  Fighter meshes are released as units leave, and projectile graphics load
-  on first use. This can cause brief pauses. If less than 32 MiB of heap
-  remains at a loading checkpoint, the app returns a low-memory error. Large
+  Fighter meshes are released as units leave. Common effects load at battle
+  startup; other projectile scenes load on first use and are released after
+  300 unused display frames. Loading can cause brief pauses. If less than
+  32 MiB of heap remains at a loading checkpoint, the app returns a low-memory error. Large
   missions and repeated loads still need memory and timing tests on Vita.
 
 ## Build a VPK
@@ -135,6 +142,19 @@ The second command compares intermediate simulation digests across groups of
 fighters and stages. Re-run it after changing any stock rule or its Rust
 implementation. Host timings are useful for comparison; measure actual ticks/s
 on the console at the same CPU clock, worker count and active unit count.
+
+`barrage` repeatedly fires, jumps and uses special attacks in the opening
+mission for up to 1,200 ticks. It defaults to Gatling Gunner (`pl0102`).
+It compares peak shot count, hits and final simulation state across the
+scripted and native paths, and groups simulation timing by projectile count.
+With the preview feature and `CAPSULE_CAPTURE=1`, it also renders sampled
+frames and saves local `barrage-*.ppm` captures when a new peak is reached.
+
+```sh
+cargo run --release --locked -p capsule_vita -- barrage /path/to/game.iso battle.cvdata
+SDL_VIDEODRIVER=offscreen CAPSULE_CAPTURE=1 CAPSULE_PLAYER=pl062a \
+  cargo run --release --locked -p capsule_vita --features preview -- barrage /path/to/game.iso battle.cvdata
+```
 
 On Linux with SDL2 and OpenGL development headers:
 
@@ -245,7 +265,11 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
 - **Offline:** The first 20 seconds of each battle are captured in memory.
   The trace includes display waits, asset loading, drawing, presentation,
   ticks per displayed frame, per-tick phase averages, AI movement, battle
-  standstill and CPU MHz.
+  standstill and CPU MHz. `Projectiles` counts all active simulation shots,
+  including those outside the view. `Visual pieces`, `FX vertices`, `FX draws`
+  and `Omitted FX` distinguish requested graphics, submitted geometry, draw
+  calls and over-budget decorations. `FX us` is the CPU portion of `Draw`
+  used to prepare and submit effects; GPU execution may finish later.
   Pause or finish to save `ux0:data/capsule/battle.vptrace`. Copy the file
   before starting another match. Open it with the upstream profiler GUI or
   `python3 "$VITADEBUGGER_DIR/profiler/tools/vitaprofiler_trace.py" view battle.vptrace`.

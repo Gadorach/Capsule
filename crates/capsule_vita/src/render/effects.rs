@@ -1,0 +1,570 @@
+//! Bake scene pieces in local space. All instances of the same surface can
+//! share a draw even when their position, scale, glow and opacity differ.
+use super::{Batch, Texture, Vertex};
+use crate::visuals::{Piece, Visuals};
+use capsule_content::{asset::AssetReference, library::ContentLibrary};
+use capsule_model::{
+    material::{BlendMode, ColourCombine, ColourSource, TextureCoordinates},
+    scene::{PieceMoment, SceneFile},
+};
+use glam::{Mat4, Vec2, Vec3};
+use std::collections::{BTreeMap, VecDeque};
+
+unsafe extern "C" {
+    fn effect_pass(mode: i32);
+}
+
+// Reserve the budget for shots and boosters first. Only decorative particles
+// can be dropped; hit detection and the lifetime of every effect are unchanged.
+const DECORATIVE_VERTICES: usize = 12_000;
+const CACHED_MOMENTS: usize = 4;
+// Keep scenes between bursts, but release fighters' private effects after
+// their wave is over. Shared scenes and trail textures stay loaded.
+const IDLE_FRAMES: u16 = 300;
+
+#[derive(Default, Clone, Copy)]
+pub struct Stats {
+    pub draws: usize,
+    pub vertices: usize,
+    pub omitted: usize,
+    pub us: u64,
+}
+
+fn pass(blend: BlendMode) -> u8 {
+    match blend {
+        BlendMode::Opaque => 0,
+        BlendMode::Additive => 2,
+        BlendMode::Sum => 3,
+        _ => 1,
+    }
+}
+
+struct Surface {
+    pass: u8,
+    texture: u32,
+    vertices: Vec<Vertex>,
+    indices: Vec<u16>,
+}
+
+#[derive(Default)]
+struct Shape {
+    surfaces: Vec<Surface>,
+    radius: f32,
+    vertices: usize,
+}
+
+struct Art {
+    idle: Option<u16>,
+    scene: SceneFile,
+    textures: Vec<Texture>,
+    meshes: Vec<Vec<usize>>,
+    // Most projectile pieces use one of two team colours indefinitely.
+    shapes: BTreeMap<Option<usize>, VecDeque<(u32, Shape)>>,
+}
+
+impl Art {
+    fn new(mut scene: SceneFile) -> Self {
+        let mut meshes = vec![Vec::new(); scene.pieces.len()];
+        for (i, m) in scene.model.meshes.iter().enumerate() {
+            if let Some(indices) = meshes.get_mut(m.part) {
+                indices.push(i);
+            }
+        }
+        let textures = scene
+            .model
+            .textures
+            .iter_mut()
+            .map(|image| {
+                let texture = Texture::new(image.width, image.height, &image.pixels);
+                image.pixels = Vec::new();
+                texture
+            })
+            .collect();
+        Self {
+            idle: Some(0),
+            scene,
+            textures,
+            meshes,
+            shapes: BTreeMap::new(),
+        }
+    }
+
+    fn picture(&self, index: usize) -> Option<(u32, Vec2)> {
+        let slot = self.scene.picture_position(index)?;
+        Some((
+            self.textures.get(slot)?.0,
+            self.scene.model.textures.get(slot)?.counted_size(),
+        ))
+    }
+
+    fn shape(&mut self, piece: &Piece) -> &Shape {
+        let anim = piece
+            .index
+            .and_then(|i| self.scene.pieces.get(i))
+            .and_then(|p| p.animations.first());
+        let frame = match anim {
+            None => 0.,
+            Some(a) if piece.repeats && a.length > 0. => piece.frame % a.length,
+            Some(_) => piece.frame,
+        };
+        let key = frame.to_bits();
+        let variants = self.shapes.entry(piece.index).or_default();
+        if let Some(i) = variants.iter().position(|(k, _)| *k == key) {
+            return &variants[i].1;
+        }
+        if variants.len() >= CACHED_MOMENTS {
+            variants.pop_front();
+        }
+        let shape = bake(&self.scene, &self.meshes, &self.textures, piece.index, frame);
+        variants.push_back((key, shape));
+        &variants.back().unwrap().1
+    }
+}
+
+fn bake(
+    scene: &SceneFile,
+    meshes: &[Vec<usize>],
+    textures: &[Texture],
+    index: Option<usize>,
+    frame: f32,
+) -> Shape {
+    let model = &scene.model;
+    let mut shape = Shape::default();
+    let piece = index.and_then(|i| scene.pieces.get(i));
+    if index.is_some() && piece.is_none() {
+        return shape;
+    }
+    let animation = piece.and_then(|p| p.animations.first());
+    let mut joints = Vec::new();
+    let mut visible = Vec::new();
+    let mut first = 0;
+    if let Some(part) = piece {
+        first = part.first_joint;
+        let pose = part.pose(&PieceMoment {
+            animation: animation.map(|a| (a, frame)),
+            ..Default::default()
+        });
+        let Some(root) = pose.joints.first() else {
+            return shape;
+        };
+        let inverse = root.inverse();
+        if !inverse.is_finite() {
+            return shape;
+        }
+        visible = pose.visible;
+        joints.extend(part.skeleton.skin(&pose.joints).map(|j| inverse * j.skin));
+    }
+    let changed = animation
+        .map(|a| a.changed_vertices(&model.meshes, frame))
+        .unwrap_or_default();
+    let mut add = |i: usize| {
+        let mesh = &model.meshes[i];
+        if mesh.indices.is_empty()
+            || mesh
+                .indices
+                .iter()
+                .any(|&v| v as usize >= mesh.vertices.len() || v >= 65535)
+        {
+            return;
+        }
+        if piece.is_some()
+            && !visible
+                .get(mesh.joint.wrapping_sub(first))
+                .copied()
+                .unwrap_or(false)
+        {
+            return;
+        }
+        let Some(base) = model.materials.get(mesh.material) else {
+            return;
+        };
+        let sampled = animation
+            .and_then(|a| a.material(mesh.material))
+            .map(|a| a.sample(frame, base));
+        let mat = sampled.as_ref().unwrap_or(base);
+        if mat.blend == BlendMode::Unseen {
+            return;
+        }
+        let layer = mat
+            .layers
+            .iter()
+            .find(|l| l.coordinates == TextureCoordinates::Surface);
+        let texture = layer.and_then(|l| textures.get(l.texture)).map_or(0, |t| t.0);
+        let source = changed
+            .iter()
+            .find(|(m, _)| *m == i)
+            .map_or(mesh.vertices.as_slice(), |(_, v)| v.as_slice());
+        if source.len() != mesh.vertices.len() || source.len() > 65535 {
+            return;
+        }
+        let vertices = source
+            .iter()
+            .map(|v| {
+                let mut position = v.position;
+                if piece.is_some() {
+                    position = Vec3::ZERO;
+                    for (&joint, &weight) in v.joints.iter().zip(&v.weights) {
+                        if weight != 0.
+                            && let Some(place) = joints.get((joint as usize).wrapping_sub(first))
+                        {
+                            position += place.transform_point3(v.position) * weight;
+                        }
+                    }
+                }
+                shape.radius = shape.radius.max(position.length());
+                let mut rgb = match mat.colour_source {
+                    ColourSource::Material => mat.diffuse,
+                    ColourSource::Vertex => v.colour.truncate(),
+                    ColourSource::Both => mat.diffuse * v.colour.truncate(),
+                };
+                if layer.is_some_and(|l| l.colour == ColourCombine::Replace) {
+                    rgb = Vec3::ONE;
+                }
+                let alpha = match mat.alpha_source {
+                    ColourSource::Material => mat.alpha,
+                    ColourSource::Vertex => v.colour.w,
+                    ColourSource::Both => mat.alpha * v.colour.w,
+                };
+                let uv = layer.map_or(v.coordinates, |l| l.placement.transform_point2(v.coordinates));
+                Vertex {
+                    xyz: position.into(),
+                    uv: uv.into(),
+                    colour: rgb.extend(alpha).to_array().map(|x| (255. * x) as u8),
+                }
+            })
+            .collect();
+        shape.vertices += source.len();
+        shape.surfaces.push(Surface {
+            pass: pass(mat.blend),
+            texture,
+            vertices,
+            indices: mesh.indices.iter().map(|&n| n as u16).collect(),
+        });
+    };
+    if let Some(part) = index {
+        for &i in &meshes[part] {
+            add(i);
+        }
+    } else {
+        for i in 0..model.meshes.len() {
+            add(i);
+        }
+    }
+    shape
+}
+
+#[derive(Default)]
+struct Groups {
+    batches: BTreeMap<(u8, u32), Vec<Batch>>,
+    stats: Stats,
+}
+
+impl Groups {
+    fn begin(&mut self) {
+        self.stats = Stats::default();
+        for batch in self.batches.values_mut().flatten() {
+            batch.vertices.clear();
+            batch.indices.clear();
+        }
+    }
+
+    fn reserve(&mut self, mode: u8, texture: u32, count: usize) -> &mut Batch {
+        self.stats.vertices += count;
+        let buffers = self.batches.entry((mode, texture)).or_default();
+        let slot = buffers
+            .iter()
+            .position(|b| b.vertices.len() + count <= u16::MAX as usize)
+            .unwrap_or_else(|| {
+                buffers.push(Batch {
+                    texture,
+                    ..Default::default()
+                });
+                buffers.len() - 1
+            });
+        &mut buffers[slot]
+    }
+
+    fn instance(&mut self, shape: &Shape, piece: &Piece) {
+        for surface in &shape.surfaces {
+            let mode = if surface.pass == 0 && piece.opacity < 1. {
+                1
+            } else {
+                surface.pass
+            };
+            let batch = self.reserve(mode, surface.texture, surface.vertices.len());
+            let start = batch.vertices.len() as u16;
+            let opacity = piece.opacity.clamp(0., 1.);
+            let glow = piece.glow.to_array().map(|c| (255. * c) as u8);
+            if opacity == 1.0 && glow == [0; 3] {
+                batch.vertices.extend(surface.vertices.iter().map(|&v| Vertex {
+                    xyz: piece.transform.transform_point3(v.xyz.into()).into(),
+                    ..v
+                }));
+            } else {
+                batch.vertices.extend(surface.vertices.iter().map(|&v| {
+                    let mut colour = v.colour;
+                    for k in 0..3 {
+                        colour[k] = colour[k].saturating_add(glow[k]);
+                        if mode == 3 {
+                            colour[k] = (colour[k] as f32 * opacity) as u8;
+                        }
+                    }
+                    colour[3] = (colour[3] as f32 * opacity) as u8;
+                    Vertex {
+                        xyz: piece.transform.transform_point3(v.xyz.into()).into(),
+                        colour,
+                        ..v
+                    }
+                }));
+            }
+            batch.indices.extend(surface.indices.iter().map(|i| start + *i));
+        }
+    }
+
+    fn flush(&mut self, camera: Mat4) {
+        // The UI pass resets the projection; restore depth writes here for
+        // the next clear. No GL calls take place on the simulation workers.
+        unsafe { super::transform(camera.to_cols_array().as_ptr(), 1) }
+        let mut current = None;
+        for (&(mode, _), buffers) in &self.batches {
+            for batch in buffers.iter().filter(|b| !b.indices.is_empty()) {
+                if current != Some(mode) {
+                    unsafe { effect_pass(mode.into()) }
+                    current = Some(mode);
+                }
+                batch.draw();
+                self.stats.draws += 1;
+            }
+        }
+        if current.is_some() {
+            unsafe { effect_pass(-1) }
+        }
+    }
+}
+
+pub(super) struct Effects {
+    scenes: BTreeMap<AssetReference, Art>,
+    ribbons: Vec<(u32, Vec<[Vec2; 2]>)>,
+    groups: Groups,
+}
+
+impl Effects {
+    pub fn new(lib: &ContentLibrary, scene: &crate::game::Match) -> anyhow::Result<Self> {
+        let mut effects = Self {
+            scenes: BTreeMap::new(),
+            ribbons: Vec::new(),
+            groups: Groups::default(),
+        };
+        // Decode the shared effect archive once while the loading screen is
+        // visible. All of the standard impacts, jets and beams reuse it.
+        for asset in lib.effects.values().filter_map(|fx| fx.scene.as_ref()) {
+            effects.load(lib, asset)?;
+        }
+        for ribbon in &scene.battle.rules().definition().trails.pictures {
+            let picture = &ribbon.picture;
+            effects.load(lib, &picture.scene)?;
+            let (texture, size) = effects.scenes[&picture.scene]
+                .picture(picture.piece)
+                .unwrap_or((0, Vec2::ONE));
+            effects.ribbons.push((
+                texture,
+                ribbon
+                    .rows
+                    .iter()
+                    .map(|row| row.map(|p| Vec2::from(p) / size))
+                    .collect(),
+            ));
+        }
+        for art in effects.scenes.values_mut() {
+            art.idle = None;
+        }
+        checkpoint!("Preloaded {} effect scenes", effects.scenes.len());
+        Ok(effects)
+    }
+
+    fn load(&mut self, lib: &ContentLibrary, key: &AssetReference) -> anyhow::Result<()> {
+        if let Some(art) = self.scenes.get_mut(key) {
+            if let Some(idle) = &mut art.idle {
+                *idle = 0;
+            }
+        } else {
+            crate::game::check_memory()?;
+            self.scenes
+                .insert(key.clone(), Art::new(lib.model::<SceneFile>(key)?));
+        }
+        Ok(())
+    }
+
+    pub fn load_visible(&mut self, lib: &ContentLibrary, visuals: &Visuals) -> anyhow::Result<()> {
+        self.scenes.retain(|key, art| {
+            let Some(idle) = &mut art.idle else { return true };
+            if *idle < IDLE_FRAMES {
+                *idle += 1;
+                return true;
+            }
+            if visuals.files.contains(key) {
+                return true;
+            }
+            for texture in &art.textures {
+                if texture.0 != 0 {
+                    for mode in 0..=3 {
+                        self.groups.batches.remove(&(mode, texture.0));
+                    }
+                }
+            }
+            false
+        });
+        for key in &visuals.files {
+            self.load(lib, key)?;
+        }
+        Ok(())
+    }
+
+    pub fn draw(&mut self, visuals: &Visuals, camera: Mat4) -> Stats {
+        let out = &mut self.groups;
+        out.begin();
+        let mut remaining = DECORATIVE_VERTICES;
+        // Conservative clipping in homogeneous space, including long beams.
+        let planes = [
+            camera.row(3) + camera.row(0),
+            camera.row(3) - camera.row(0),
+            camera.row(3) + camera.row(1),
+            camera.row(3) - camera.row(1),
+            camera.row(3) + camera.row(2),
+        ]
+        .map(|p| p / p.truncate().length());
+        for (n, piece) in visuals.pieces.iter().enumerate() {
+            if piece.opacity <= 0. || !piece.transform.is_finite() {
+                continue;
+            }
+            let Some(scene) = self.scenes.get_mut(&visuals.files[piece.source]) else {
+                continue;
+            };
+            if let Some(area) = piece.area {
+                if n >= visuals.decorative_from {
+                    if remaining < 4 {
+                        out.stats.omitted += 1;
+                        continue;
+                    }
+                    remaining -= 4;
+                }
+                let Some((texture, grid)) = scene.picture(0) else {
+                    continue;
+                };
+                let size = Vec2::from(area.size.map(|v| v as f32));
+                let uv = Vec2::from(area.corner.map(|v| v as f32)) / grid;
+                let step = size / grid;
+                let batch = out.reserve(1, texture, 4);
+                let start = batch.vertices.len();
+                batch.quad(
+                    [-size.x * 0.5, size.y * 0.5, size.x, -size.y],
+                    [uv.x, uv.y, step.x, step.y],
+                    [255, 255, 255, (255. * piece.opacity) as u8],
+                );
+                for v in &mut batch.vertices[start..] {
+                    v.xyz = piece.transform.transform_point3(v.xyz.into()).into();
+                }
+                continue;
+            }
+            let shape = scene.shape(piece);
+            let axes = piece.transform.matrix3;
+            let radius = shape.radius
+                * (axes.x_axis.length_squared()
+                    + axes.y_axis.length_squared()
+                    + axes.z_axis.length_squared())
+                .sqrt();
+            let centre = Vec3::from(piece.transform.translation).extend(1.);
+            if planes.iter().any(|p| p.dot(centre) < -radius) {
+                continue;
+            }
+            if n >= visuals.decorative_from {
+                if shape.vertices > remaining {
+                    out.stats.omitted += 1;
+                    continue;
+                }
+                remaining -= shape.vertices;
+            }
+            out.instance(shape, piece);
+        }
+        for trail in &visuals.trails {
+            let places = &visuals.places[trail.places.clone()];
+            if places.len() < 2 || places.len() > 32767 {
+                continue;
+            }
+            let texture = trail.picture.and_then(|i| self.ribbons.get(i));
+            let batch = out.reserve(pass(trail.blend), texture.map_or(0, |t| t.0), places.len() * 2);
+            let colour = trail.colour.map(|c| (c * 255.) as u8);
+            for (i, points) in places.iter().enumerate() {
+                let first = batch.vertices.len() as u16;
+                let row = texture
+                    .and_then(|(_, rows)| rows.get(i * rows.len().saturating_sub(1) / (places.len() - 1)));
+                for (side, point) in points.iter().enumerate() {
+                    let uv = row.map_or(Vec2::ZERO, |r| r[side]);
+                    batch.vertices.push(Vertex {
+                        xyz: (*point).into(),
+                        uv: uv.into(),
+                        colour,
+                    });
+                }
+                if i > 0 {
+                    batch
+                        .indices
+                        .extend([first - 2, first - 1, first, first - 1, first + 1, first]);
+                }
+            }
+        }
+        out.flush(camera);
+        out.stats
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use capsule_model::{scene::PictureAnchor, texture::TextureImage};
+    use glam::Affine3A;
+
+    #[test]
+    fn instances_share_a_draw_and_keep_their_transforms_and_opacity() {
+        let scene = SceneFile::from_picture(TextureImage::white(), 1., PictureAnchor::Middle);
+        let shape = bake(&scene, &[vec![0]], &[], Some(0), 0.);
+        assert_eq!(shape.vertices, 4);
+        let mut groups = Groups::default();
+        let mut piece = Piece {
+            source: 0,
+            index: Some(0),
+            transform: Affine3A::IDENTITY,
+            frame: 0.,
+            repeats: false,
+            opacity: 0.5,
+            glow: Vec3::ZERO,
+            area: None,
+        };
+        groups.instance(&shape, &piece);
+        piece.transform = Affine3A::from_translation(Vec3::X * 7.);
+        groups.instance(&shape, &piece);
+        let batch = &groups.batches[&(1, 0)][0];
+        assert_eq!(batch.vertices.len(), 8);
+        assert_eq!(batch.vertices[4].xyz[0] - batch.vertices[0].xyz[0], 7.);
+        assert_eq!(batch.vertices[0].colour[3], 127);
+        assert_eq!(&batch.indices[6..], &[4, 5, 6, 4, 6, 7]);
+        groups.begin();
+        assert!(groups.batches[&(1, 0)][0].indices.is_empty());
+    }
+
+    #[test]
+    fn batches_split_before_an_index_would_wrap() {
+        let mut groups = Groups::default();
+        let first = groups.reserve(2, 1, 65534);
+        first.vertices.resize(
+            65534,
+            Vertex {
+                xyz: [0.; 3],
+                uv: [0.; 2],
+                colour: [0; 4],
+            },
+        );
+        assert!(groups.reserve(2, 1, 4).vertices.is_empty());
+        assert_eq!(groups.batches[&(2, 1)].len(), 2);
+    }
+}

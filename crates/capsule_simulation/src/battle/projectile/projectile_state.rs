@@ -558,6 +558,9 @@ impl Projectile {
 
     /// Takes what has been seen of what it does since the last call.
     pub(in crate::battle) fn take_sights(&mut self) -> Vec<ProjectileSight> {
+        if self.effects.is_empty() {
+            return std::mem::take(&mut self.sights);
+        }
         let placement = self.placement();
         let effects = std::mem::take(&mut self.effects).into_iter();
         let shown = effects.map(|effect| ProjectileSight::Shown { effect, placement });

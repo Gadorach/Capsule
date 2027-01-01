@@ -15,6 +15,7 @@ mod foes;
 mod footings;
 mod force;
 mod ground;
+pub mod jet;
 mod late_sounds;
 mod mind;
 mod obstacle;

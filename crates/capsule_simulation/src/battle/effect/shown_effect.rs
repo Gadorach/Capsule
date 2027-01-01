@@ -264,6 +264,14 @@ impl ShownEffect {
     /// What is seen of it, `share` of a tick after the previous one.
     #[must_use]
     pub fn sights(&self, viewer: Viewer, share: f32) -> Vec<EffectSight> {
+        let mut sights = Vec::new();
+        self.append_sights(viewer, share, &mut sights);
+        sights
+    }
+
+    /// Appends the visible pieces to a reusable buffer without allocating
+    /// a separate list for each effect in a volley.
+    pub fn append_sights(&self, viewer: Viewer, share: f32, sights: &mut Vec<EffectSight>) {
         let pose = self.previous_pose.towards(self.pose, share);
         let turn = if self.definition.faces_camera {
             let way = (viewer.eye - pose.place).normalize_or(Vec3::Z);
@@ -273,7 +281,6 @@ impl ShownEffect {
         };
         let age = self.previous_age + (self.age - self.previous_age) * share;
         let size = self.previous_size + (self.size - self.previous_size) * share;
-        let mut sights = Vec::new();
         for (piece, turns) in self.definition.pieces.iter().zip(&self.turns) {
             let copies = turns.iter().enumerate().map(|(position, &turns)| PieceCopy {
                 piece,
@@ -298,7 +305,6 @@ impl ShownEffect {
         sights.extend(gathers.flat_map(|(gather, definition)| gather.sights(definition, &scene)));
         let whirls = self.whirls.iter().zip(&self.definition.whirls);
         sights.extend(whirls.flat_map(|(whirl, definition)| whirl.sights(definition, &scene)));
-        sights
     }
 
     /// Where a point is at some moment since the previous tick.

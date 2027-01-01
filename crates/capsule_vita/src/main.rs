@@ -12,6 +12,8 @@ mod pipeline;
 mod remote;
 #[cfg(any(target_os = "vita", feature = "preview"))]
 mod render;
+#[cfg(any(target_os = "vita", feature = "preview", test))]
+mod visuals;
 use capsule_content::library::ContentPaths;
 use std::path::{Path, PathBuf};
 
@@ -69,7 +71,7 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<_> = std::env::args_os().collect();
     anyhow::ensure!(
         args.len() == 4,
-        "Usage: capsule_vita prepare|check|sweep|bench DISC CACHE"
+        "Usage: capsule_vita prepare|check|sweep|bench|barrage DISC CACHE"
     );
     let paths = paths(PathBuf::from(&args[2]), "content");
     let cache = Path::new(&args[3]);
@@ -82,7 +84,7 @@ fn main() -> anyhow::Result<()> {
         return Ok(());
     }
     anyhow::ensure!(
-        args[1] == "check" || args[1] == "sweep" || args[1] == "bench",
+        args[1] == "check" || args[1] == "sweep" || args[1] == "bench" || args[1] == "barrage",
         "Unknown command"
     );
     let game = game::Game::load(paths, cache)?;
@@ -92,6 +94,9 @@ fn main() -> anyhow::Result<()> {
         game.stages.len(),
         game.missions.len()
     );
+    if args[1] == "barrage" {
+        return barrage(&game);
+    }
     if args[1] == "bench" {
         use capsule_simulation::battle::UnitThreads;
         anyhow::ensure!(game::parallel_available(), "Failed to start simulation worker");
@@ -209,6 +214,101 @@ fn main() -> anyhow::Result<()> {
         anyhow::ensure!(hits > 0, "No combat occurred");
         anyhow::ensure!(scene.battle.outcome().is_some(), "Battle did not finish");
         anyhow::ensure!(effects > 0, "No disc sound effects decoded");
+    }
+    Ok(())
+}
+
+#[cfg(not(target_os = "vita"))]
+fn barrage_command(i: u32) -> capsule_simulation::input::UnitCommand {
+    capsule_simulation::input::UnitCommand {
+        attack: i % 120 < 105,
+        special: i % 240 >= 185,
+        jump: i % 180 < 70,
+        ..Default::default()
+    }
+}
+
+#[cfg(not(target_os = "vita"))]
+fn barrage(game: &game::Game) -> anyhow::Result<()> {
+    use capsule_simulation::battle::UnitThreads;
+    let mut choice = game.defaults();
+    choice.mission = Some(0);
+    let player = std::env::var("CAPSULE_PLAYER").unwrap_or_else(|_| "pl0102".into());
+    choice.player = game
+        .roster
+        .iter()
+        .position(|p| p.as_str() == player)
+        .ok_or_else(|| anyhow::anyhow!("unknown fighter"))?;
+    anyhow::ensure!(game::parallel_available(), "simulation worker");
+    let mut expected = None;
+    #[cfg(feature = "preview")]
+    let render = std::env::var_os("CAPSULE_CAPTURE").is_some();
+    for (native, mode) in [
+        (false, UnitThreads::One),
+        (true, UnitThreads::One),
+        (true, UnitThreads::Several),
+    ] {
+        let mut scene = game.start_with_updates(choice, 284_857_219, native)?;
+        scene.battle.set_threads(mode);
+        let mut groups = [(0u64, 0u64, 0u64, 0u64); 5];
+        let mut peak = 0;
+        let mut hits = 0;
+        #[cfg(feature = "preview")]
+        let mut preview = if render && mode == UnitThreads::Several {
+            Some(app::BarragePreview::new(game, &mut scene)?)
+        } else {
+            None
+        };
+        for i in 0..1200 {
+            let command = barrage_command(i);
+            let start = diagnostics::micros();
+            scene.tick(command)?;
+            let elapsed = diagnostics::micros() - start;
+            let count = scene.battle.projectiles().len();
+            hits += scene.battle.hits().len();
+            peak = peak.max(count);
+            let bucket = match count {
+                0 => 0,
+                1..=3 => 1,
+                4..=7 => 2,
+                8..=15 => 3,
+                _ => 4,
+            };
+            let group = &mut groups[bucket];
+            group.0 += 1;
+            group.1 += elapsed;
+            group.2 += count as u64;
+            group.3 += scene.battle.effects().len() as u64;
+            #[cfg(feature = "preview")]
+            if let Some(preview) = &mut preview {
+                preview.sample(game, &scene)?;
+            }
+            if scene.battle.outcome().is_some() {
+                break;
+            }
+        }
+        let digest = scene.battle.digest();
+        anyhow::ensure!(
+            *expected.get_or_insert((digest, peak, hits)) == (digest, peak, hits),
+            "Barrage changed with rule evaluation or worker count"
+        );
+        anyhow::ensure!(peak > 0, "No projectiles were fired");
+        println!(
+            "{player} native={native} parallel={} peak={peak} hits={hits} {} digest={:x}",
+            mode == UnitThreads::Several,
+            scene.timing,
+            digest
+        );
+        for (n, elapsed, shots, effects) in groups {
+            if n > 0 {
+                println!(
+                    "{n} samples shots={:.1} effects={:.1} us/tick={}",
+                    shots as f64 / n as f64,
+                    effects as f64 / n as f64,
+                    elapsed / n
+                );
+            }
+        }
     }
     Ok(())
 }

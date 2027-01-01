@@ -99,6 +99,11 @@ struct FrameTimes {
     drawing: u64,
     present: u64,
     slowest: u64,
+    peak_shots: usize,
+    peak_pieces: usize,
+    effects: u64,
+    fx_draws: u64,
+    omitted: usize,
 }
 
 impl FrameTimes {
@@ -121,8 +126,8 @@ impl FrameTimes {
         #[cfg(not(target_os = "vita"))]
         let clock = "";
         log.record(format_args!(
-            "Perf active={active} shots={} fps={} tps={} skipped_frames={} us/frame: wait={} assets={} draw={} present={} worst={} | {} work_us/tick={} stationary_ai={} steering_ai={} frozen={}{clock}",
-            scene.shots.len(),
+            "Perf active={active} shots={} fps={} tps={} skipped_frames={} us/frame: wait={} assets={} draw={} present={} worst={} | {} work_us/tick={} stationary_ai={} steering_ai={} frozen={}{clock} peak_shots={} peak_pieces={} fx_us={} fx_draws={} omitted_fx={}",
+            scene.shots,
             n * 1_000_000 / elapsed,
             sim.ticks * 1_000_000 / elapsed,
             sim.ticks.saturating_sub(n),
@@ -135,7 +140,12 @@ impl FrameTimes {
             (scene.work_us - self.work_start) / sim.ticks.max(1),
             scene.idle_ai,
             scene.steering_ai,
-            u8::from(scene.frozen)
+            u8::from(scene.frozen),
+            self.peak_shots,
+            self.peak_pieces,
+            self.effects / n,
+            self.fx_draws / n,
+            self.omitted
         ));
     }
 }
@@ -317,7 +327,7 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     crate::diagnostics::request_clocks();
     let mut scene = game.start(choice, micros())?;
     checkpoint!("Uploading stage");
-    let mut world = World::new(&mut scene);
+    let mut world = World::new(&mut scene, &game.library)?;
     checkpoint!("Starting audio");
     let mut audio = crate::audio::Audio::new(&game.library, scene.music);
     crate::pipeline::run(&mut scene, &mut audio, menu.parallel, |exchange, available| {
@@ -428,6 +438,21 @@ fn display(
             trace.step(3, 0);
             ui.begin();
             world.draw(&scene, ui);
+            let stats_fx = world.stats;
+            times.peak_shots = times.peak_shots.max(scene.shots);
+            times.peak_pieces = times.peak_pieces.max(scene.visuals.pieces.len());
+            times.effects += stats_fx.us;
+            times.fx_draws += stats_fx.draws as u64;
+            times.omitted += stats_fx.omitted;
+            #[cfg(vita_debugger)]
+            trace.graphics([
+                scene.shots,
+                scene.visuals.pieces.len(),
+                stats_fx.vertices,
+                stats_fx.draws,
+                stats_fx.omitted,
+                stats_fx.us as usize,
+            ]);
             let elapsed = now.saturating_sub(sample_start);
             if overlay && elapsed >= 1_000_000 {
                 stats = format!(
@@ -490,12 +515,72 @@ fn display(
 }
 
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
+pub struct BarragePreview {
+    world: World,
+    ui: Ui,
+    frame: Frame,
+    history: crate::visuals::History,
+    peaks: [usize; 4],
+}
+
+#[cfg(all(feature = "preview", not(target_os = "vita")))]
+impl BarragePreview {
+    pub fn new(game: &Game, scene: &mut crate::game::Match) -> Result<Self> {
+        ensure!(unsafe { open_screen() } != 0, "Could not open display");
+        Ok(Self {
+            world: World::new(scene, &game.library)?,
+            ui: Ui::new(),
+            frame: Frame::default(),
+            history: Default::default(),
+            peaks: [0; 4],
+        })
+    }
+    pub fn sample(&mut self, game: &Game, scene: &crate::game::Match) -> Result<()> {
+        self.frame.capture(scene, &mut self.history);
+        let v = &self.frame.visuals;
+        let counts = [
+            self.frame.shots,
+            v.jets,
+            v.beams,
+            v.pieces.len() - v.decorative_from,
+        ];
+        let ticks = scene.timing.ticks;
+        let peaks = std::array::from_fn::<_, 4, _>(|i| counts[i] > self.peaks[i]);
+        if ticks % 30 != 0 && !peaks.contains(&true) {
+            return Ok(());
+        }
+        self.world.load_visible(&self.frame, &game.library)?;
+        self.ui.begin();
+        self.world.draw(&self.frame, &mut self.ui);
+        let stats = self.world.stats;
+        println!(
+            "tick={ticks} shots={} jets={} beams={} decorative={} vertices={} draws={} omitted={}",
+            counts[0], counts[1], counts[2], counts[3], stats.vertices, stats.draws, stats.omitted
+        );
+        self.ui.flush();
+        for (i, name) in ["shots", "jets", "beams", "particles"].iter().enumerate() {
+            if peaks[i] {
+                self.peaks[i] = counts[i];
+                capture_pixels(&format!("barrage-{name}.ppm"))?;
+            }
+        }
+        unsafe { crate::render::present() }
+        Ok(())
+    }
+}
+
+#[cfg(all(feature = "preview", not(target_os = "vita")))]
 fn screenshot(ui: &Ui, name: &str) -> Result<()> {
+    ui.flush();
+    capture_pixels(name)
+}
+
+#[cfg(all(feature = "preview", not(target_os = "vita")))]
+fn capture_pixels(name: &str) -> Result<()> {
     use std::io::Write;
     unsafe extern "C" {
         fn capture(pixels: *mut u8);
     }
-    ui.flush();
     let mut pixels = vec![0u8; 960 * 544 * 3];
     unsafe { capture(pixels.as_mut_ptr()) }
     let mut out = std::fs::File::create(name)?;

@@ -2,11 +2,11 @@ use capsule_content::definition::common::DefinitionId;
 use capsule_model::motion::Stride;
 use capsule_model::skeleton::{HeldPart, Pose};
 use capsule_simulation::battle::BattleUnit;
+use capsule_simulation::battle::jet::{FlamePoser, PosedFlame};
 use capsule_simulation::unit::{PartSurface, VeiledPart};
 use glam::Vec3;
 
 use super::camera::CameraLook;
-use super::jet::{FlamePoser, PosedFlame};
 use super::loaded_model::LoadedModel;
 use super::posed_figure::visible_parts;
 use super::shadow::PosedShadow;

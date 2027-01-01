@@ -11,7 +11,6 @@ mod battle_view;
 mod camera;
 mod effect;
 mod force_loader;
-mod jet;
 mod loaded_forces;
 mod loaded_model;
 mod loaded_scene;

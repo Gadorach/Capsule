@@ -1,4 +1,4 @@
-//! What is seen of the jets of the units.
+//! Placement of the jets of the units, shared by the battle frontends.
 
 mod flame_poser;
 mod posed_flame;

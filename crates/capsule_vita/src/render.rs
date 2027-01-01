@@ -12,6 +12,7 @@ use glam::{
     camera::rh::{proj::opengl, view},
 };
 use std::collections::BTreeMap;
+mod effects;
 
 pub type Colour = [u8; 4];
 pub const WHITE: Colour = [245, 249, 255, 255];
@@ -266,10 +267,12 @@ pub struct World {
     units: BTreeMap<DefinitionId, (Object, Model)>,
     props: BTreeMap<AssetReference, Object>,
     obstacles: Vec<(AssetReference, usize, Option<usize>)>,
+    effects: effects::Effects,
+    pub stats: effects::Stats,
 }
 
 impl World {
-    pub fn new(scene: &mut Match) -> Self {
+    pub fn new(scene: &mut Match, lib: &ContentLibrary) -> anyhow::Result<Self> {
         let mut stage = Object::new(&mut scene.stage);
         for batch in &mut stage.batches {
             batch.make_static();
@@ -297,12 +300,14 @@ impl World {
                 (def.scene.clone(), def.piece, def.base)
             })
             .collect();
-        Self {
+        Ok(Self {
             stage,
             units,
             props,
             obstacles,
-        }
+            effects: effects::Effects::new(lib, scene)?,
+            stats: Default::default(),
+        })
     }
 
     pub fn load_visible(&mut self, frame: &Frame, lib: &ContentLibrary) -> anyhow::Result<()> {
@@ -321,19 +326,7 @@ impl World {
                 self.units.insert(id.clone(), (Object::new(&mut model), model));
             }
         }
-        let models = frame
-            .shots
-            .iter()
-            .filter_map(|shot| shot.model.as_ref().map(|(key, _)| key));
-        let pieces = frame.pieces.iter().filter_map(|p| p.scene.as_ref());
-        for asset in models.chain(pieces) {
-            if !self.props.contains_key(asset) {
-                crate::game::check_memory()?;
-                let mut model = lib.model::<Model>(asset)?;
-                self.props.insert(asset.clone(), Object::new(&mut model));
-            }
-        }
-        Ok(())
+        self.effects.load_visible(lib, &frame.visuals)
     }
 
     pub fn draw(&mut self, scene: &Frame, ui: &mut Ui) {
@@ -384,35 +377,9 @@ impl World {
                 );
             }
         }
-        for shot in &scene.shots {
-            let mut drawn = false;
-            if let Some((key, placement)) = &shot.model
-                && let Some(object) = self.props.get(key)
-            {
-                let matrix = camera * Mat4::from(*placement);
-                unsafe { transform(matrix.to_cols_array().as_ptr(), 1) }
-                for batch in &object.batches {
-                    batch.draw();
-                    drawn = true;
-                }
-            }
-            for piece in &scene.pieces[shot.pieces.clone()] {
-                if let Some(asset) = &piece.scene {
-                    if let Some(object) = self.props.get(asset) {
-                        drawn |= object.piece(piece.index, piece.transform, camera);
-                    }
-                } else if let Some((object, _)) = self.units.get(&shot.owner) {
-                    drawn |= object.piece(piece.index, piece.transform, camera);
-                }
-            }
-            if !drawn && let Some(p) = project(shot.position) {
-                ui.rect(
-                    [p.x - 5., p.y - 5., 10., 10.],
-                    if shot.friendly { BLUE } else { RED },
-                );
-                ui.rect([p.x - 2., p.y - 2., 4., 4.], WHITE);
-            }
-        }
+        let start = crate::diagnostics::micros();
+        self.stats = self.effects.draw(&scene.visuals, camera);
+        self.stats.us = crate::diagnostics::micros() - start;
         if let Some(target) = scene.target.and_then(project) {
             for s in [-1., 1.] {
                 ui.rect([target.x + s * 23. - 1., target.y - 11., 3., 22.], GOLD);

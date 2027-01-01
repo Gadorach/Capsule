@@ -140,8 +140,85 @@ fn upper(unit: &UnitState) -> bool {
     unit.upper.as_ref().is_some_and(|layer| !layer.action.is_empty())
 }
 
-fn empty_charges(scope: &UnitScope) -> Option<bool> {
-    Some(scope.memory().get("charges")?.as_map_ref().ok()?.is_empty())
+fn charging(scope: &UnitScope, field: &str) -> Option<bool> {
+    let charges = scope.memory().get("charges")?.as_map_ref().ok()?;
+    for charge in charges.values() {
+        if charge.as_map_ref().ok()?.get(field)?.as_bool().ok()? {
+            return Some(true);
+        }
+    }
+    Some(false)
+}
+
+fn released(scope: &UnitScope, name: &str) -> Option<Dynamic> {
+    let charges = scope.memory().get("charges")?.as_map_ref().ok()?;
+    let Some(charge) = charges.get(name) else {
+        return Some(Dynamic::FALSE);
+    };
+    Some(
+        charge
+            .as_map_ref()
+            .ok()?
+            .get("is_released")?
+            .as_bool()
+            .ok()?
+            .into(),
+    )
+}
+
+// Preserve the script's map schema: attack plans, effects and AI all read it.
+// Work on a private copy so an unexpected value can fall back to Rhai.
+fn weapon_charges(scope: &UnitScope, borg: &BorgDefinition) -> Option<Dynamic> {
+    let state = scope.unit();
+    let step = state.tempo * state.elapsed_ticks as f32;
+    let previous = scope.memory().get("charges")?.as_map_ref().ok()?;
+    let mut next = Map::new();
+    for (name, charged, held) in [
+        ("shot", "shot_charged", scope.input().attack),
+        ("special", "special_charged", scope.input().special),
+    ] {
+        let Some(full) = borg.weapons.get(name).and_then(|w| w.charge) else {
+            continue;
+        };
+        let old = previous.get(name)?.as_map_ref().ok()?;
+        if old.len() != 6 {
+            return None;
+        }
+        let mut ticks = old.get("held_ticks")?.as_float().ok()?;
+        let mut gathered = old.get("gathered")?.as_float().ok()?;
+        let kept = state.layer().role.starts_with(charged) || listed(scope, "closed", charged)?;
+        let released = !kept && !held && difference(gathered, full) > -f32::EPSILON;
+        let mut gathering = false;
+        let mut ready = false;
+        if kept {
+            ticks = 0.0;
+            gathered = 0.0;
+        } else if !held {
+            ticks = 0.0;
+            gathered = (gathered - 2.0 * step).max(0.0);
+        } else if difference(10.0, ticks) > f32::EPSILON {
+            ticks += state.elapsed_ticks as f32;
+        } else {
+            gathered = (gathered + if state.is_bursting { 10.0 * step } else { step }).min(full);
+            gathering = true;
+            ready = difference(gathered, full) > -f32::EPSILON;
+        }
+        let duration = if ready {
+            old.get("full_ticks")?.as_int().ok()?.checked_add(1)?
+        } else {
+            0
+        };
+        let values = Map::from([
+            ("held_ticks".into(), ticks.into()),
+            ("gathered".into(), gathered.into()),
+            ("is_gathering".into(), gathering.into()),
+            ("is_full".into(), ready.into()),
+            ("is_released".into(), released.into()),
+            ("full_ticks".into(), duration.into()),
+        ]);
+        next.insert(name.into(), Dynamic::from_map(values));
+    }
+    Some(Dynamic::from_map(next))
 }
 
 fn tick_value(name: &str) -> Option<Evaluate> {
@@ -279,12 +356,7 @@ fn tick_value(name: &str) -> Option<Evaluate> {
                     .into(),
             )
         },
-        "memory.charges" => |_, b| {
-            let charges = ["shot", "special"]
-                .iter()
-                .any(|key| b.weapons.get(*key).is_some_and(|w| w.charge.is_some()));
-            (!charges).then(|| Dynamic::from_map(Map::new()))
-        },
+        "memory.charges" => weapon_charges,
         "memory.closed_next" => |_, b| {
             // Each of the optional closure rules can add entries, in order.
             let conditional = [
@@ -311,15 +383,54 @@ fn tick_value(name: &str) -> Option<Evaluate> {
             );
             Some(Dynamic::from_array(buttons))
         },
-        "memory.is_charged" => |s, _| empty_charges(s)?.then_some(Dynamic::FALSE),
-        "memory.releases_shot" | "memory.has_special" => |s, _| empty_charges(s)?.then_some(Dynamic::FALSE),
-        "held_sound" => {
-            |s, b| (b.sounds.power.is_none() && empty_charges(s)?).then(|| Dynamic::from_array(Array::new()))
-        }
-        "effect_frames" => |s, _| empty_charges(s)?.then(|| Dynamic::from_map(Map::new())),
+        "memory.is_charged" => |s, _| Some(charging(s, "is_full")?.into()),
+        "memory.releases_shot" => |s, _| released(s, "shot"),
+        "memory.has_special" => |s, _| released(s, "special"),
+        "held_sound" => |s, b| {
+            let mut held = Array::new();
+            if charging(s, "is_gathering")? {
+                held.push("charge".into());
+            }
+            if let Some(name) = &b.sounds.power
+                && number(s, "power")? > f32::EPSILON
+            {
+                held.push(name.clone().into());
+            }
+            Some(Dynamic::from_array(held))
+        },
+        "effect_frames" => |s, _| {
+            let mut frames = Map::new();
+            let charges = s.memory().get("charges")?.as_map_ref().ok()?;
+            for (name, charge) in charges.iter() {
+                let ticks = charge.as_map_ref().ok()?.get("full_ticks")?.as_int().ok()?;
+                let frame = if ticks > 0 {
+                    1.1 + 0.1 * ((ticks - 1) % 50) as f32
+                } else {
+                    0.0
+                };
+                frames.insert(format!("{name}_charge").into(), Dynamic::from_float(frame));
+            }
+            Some(Dynamic::from_map(frames))
+        },
         "effect" => |s, _| {
-            (!flag(s, "shines")? && !flag(s, "shone")? && !flag(s, "meets_edge")? && empty_charges(s)?)
-                .then(|| Dynamic::from_array(Array::new()))
+            let mut shown = Array::new();
+            let shines = flag(s, "shines")?;
+            if shines {
+                shown.push("power_glints".into());
+            }
+            if shines != flag(s, "shone")? && !s.unit().is_bursting {
+                shown.push("power_flash".into());
+            }
+            if flag(s, "meets_edge")? {
+                shown.extend([Dynamic::from("edge_hit"), Dynamic::from("edge_side")]);
+            }
+            let charges = s.memory().get("charges")?.as_map_ref().ok()?;
+            for (name, charge) in charges.iter() {
+                if charge.as_map_ref().ok()?.get("is_gathering")?.as_bool().ok()? {
+                    shown.push(format!("{name}_charge").into());
+                }
+            }
+            Some(Dynamic::from_array(shown))
         },
         "memory.is_behind_target" => |s, b| {
             let u = s.unit();

@@ -32,6 +32,8 @@ pub(in crate::battle) struct HitSearch<'a> {
 struct Attempt<'a> {
     source: StrikeSource,
     striker: Striker<'a>,
+    // Guard and body passes use the exact same swept volumes.
+    hits: Vec<(&'a StrikeDefinition, StrikerVolume)>,
     struck: BTreeSet<Struck>,
     /// Distance to what has stopped it, if anything has.
     stopped_at: Option<f32>,
@@ -40,7 +42,7 @@ struct Attempt<'a> {
 impl Attempt<'_> {
     /// Whether one of its hits touches the decor of the stage.
     fn reaches_decor(&self) -> bool {
-        self.striker.hits().any(|(strike, _)| strike.reaches_decor)
+        self.hits.iter().any(|(strike, _)| strike.reaches_decor)
     }
 }
 
@@ -71,15 +73,6 @@ impl<'a> HitSearch<'a> {
         (units, projectiles, obstacles): (&'a [BattleUnit], &'a [Projectile], &'a [Obstacle]),
         decor: &'a [StandingDecor],
     ) -> Self {
-        let bodies = units.iter().enumerate();
-        let bodies = bodies.flat_map(|(index, unit)| Strikable::of_unit(UnitId(index), unit));
-        let shells = projectiles
-            .iter()
-            .flat_map(|projectile| Strikable::of_projectile(projectile, &units[projectile.owner.0]));
-        let obstacles_there = obstacles.iter().enumerate();
-        let obstacles_there = obstacles_there
-            .filter(|(_, obstacle)| obstacle.is_there())
-            .map(|(index, obstacle)| Strikable::of_obstacle(index, obstacle));
         Self {
             rules,
             teams,
@@ -87,21 +80,42 @@ impl<'a> HitSearch<'a> {
             projectiles,
             obstacles,
             decor,
-            strikables: bodies.chain(shells).chain(obstacles_there).collect(),
+            strikables: Vec::new(),
         }
     }
 
     /// Every hit of the tick, what guards something being struck before what it guards.
     pub(in crate::battle) fn find(mut self) -> Vec<FoundHit> {
         let mut attempts = self.attempts();
+        if attempts.is_empty() {
+            return Vec::new();
+        }
+        let units = self.units;
+        let bodies = units
+            .iter()
+            .enumerate()
+            .flat_map(|(index, unit)| Strikable::of_unit(UnitId(index), unit));
+        let shells = self
+            .projectiles
+            .iter()
+            .flat_map(|shot| Strikable::of_projectile(shot, &units[shot.owner.0]));
+        let obstacles = self
+            .obstacles
+            .iter()
+            .enumerate()
+            .filter(|(_, o)| o.is_there())
+            .map(|(index, o)| Strikable::of_obstacle(index, o));
+        self.strikables.extend(bodies.chain(shells).chain(obstacles));
         if attempts.iter().any(Attempt::reaches_decor) {
             let decor = self.decor.iter().enumerate();
             let decor = decor.map(|(index, decor)| Strikable::of_decor(index, decor));
             self.strikables.extend(decor);
         }
         let mut found = Vec::new();
-        for attempt in &mut attempts {
-            self.strike(attempt, true, &BTreeSet::new(), &mut found);
+        if self.strikables.iter().any(|s| s.guards) {
+            for attempt in &mut attempts {
+                self.strike(attempt, true, &BTreeSet::new(), &mut found);
+            }
         }
         let guarded = found.iter().map(|hit| hit.struck).collect();
         for attempt in &mut attempts {
@@ -134,10 +148,12 @@ impl<'a> HitSearch<'a> {
             .chain(projectiles)
             .map(|(source, striker)| Attempt {
                 source,
+                hits: striker.hits(),
                 striker,
                 struck: BTreeSet::new(),
                 stopped_at: None,
             })
+            .filter(|attempt| !attempt.hits.is_empty())
             .collect();
         attempts.sort_by_key(|attempt| (attempt.striker.attacker, Reverse(attempt.striker.swing.rank())));
         attempts
@@ -151,7 +167,7 @@ impl<'a> HitSearch<'a> {
         guarded: &BTreeSet<Struck>,
         found: &mut Vec<FoundHit>,
     ) {
-        for (strike, volume) in attempt.striker.hits() {
+        for &(strike, ref volume) in &attempt.hits {
             if guards && volume.strikes_only_units {
                 continue;
             }
@@ -160,8 +176,8 @@ impl<'a> HitSearch<'a> {
                 .iter()
                 .filter(|strikable| strikable.guards == guards)
                 .filter(|strikable| volume.strikes_only_units || !guarded.contains(&strikable.struck))
-                .filter(|strikable| self.can_be_struck(attempt, strikable, (strike, &volume)))
-                .filter_map(|strikable| touch(&attempt.striker, &volume, strikable))
+                .filter(|strikable| self.can_be_struck(attempt, strikable, (strike, volume)))
+                .filter_map(|strikable| touch(&attempt.striker, volume, strikable))
                 .collect();
             if let Some(start) = volume.nearest_to {
                 touches.retain(|touch| attempt.stopped_at.is_none_or(|limit| touch.distance < limit));
@@ -188,7 +204,7 @@ impl<'a> HitSearch<'a> {
                         Some(_) => touch.contact - volume.centre,
                         None => Vec3::ZERO,
                     },
-                    report: self.report(attempt, strike, &volume, &touch),
+                    report: self.report(attempt, strike, volume, &touch),
                 });
             }
         }
