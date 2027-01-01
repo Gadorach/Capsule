@@ -44,6 +44,15 @@ impl Decode for Model {
 }
 
 impl Model {
+    /// Load a read-only disc model, coalescing CMPR images that point to
+    /// the same bytes. Texture numbers are local to this rendering copy.
+    ///
+    /// # Errors
+    /// Fails if the model or its surfaces cannot be decoded.
+    pub fn archive_shared_images(content: &[u8]) -> Result<Self, DecodeError> {
+        ModelDecoder::shared_images(&Archive::whole(content)?)?.finish()
+    }
+
     /// Memory its surfaces and its images take, in bytes, the rest being small beside them.
     #[must_use]
     pub fn byte_count(&self) -> usize {

@@ -122,6 +122,107 @@ mod tests {
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn profile_fighter_loading() -> Result<()> {
+        use capsule_disc::container::{PzzDirectory, decompress};
+        use capsule_model::source::{Decode, SourceFile};
+        use std::time::{Duration, Instant};
+
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let assets = &game.library.assets;
+        let disc = assets.disc();
+        let mut bytes = [0u64; 5];
+        let mut spent = [Duration::ZERO; 4];
+        let mut files = BTreeSet::new();
+        for id in &game.roster {
+            let borg = game.index.borg(id)?;
+            let key = &borg.appearances[&borg.default_colour];
+            let Some(index) = key.entry else { continue };
+            if !files.insert((key.file.clone(), index)) {
+                continue;
+            }
+            let archive = disc
+                .archives
+                .iter()
+                .find_map(|a| a.entry(key.file.as_str()))
+                .context("archive")?;
+            let start = Instant::now();
+            let header = disc.image.read(archive.offset, PzzDirectory::SIZE as u64)?;
+            let entry = PzzDirectory::parse(&header, archive.size as usize)?.entry(index)?;
+            let stored = disc
+                .image
+                .read(archive.offset + entry.offset as u64, entry.size as u64)?;
+            spent[0] += start.elapsed();
+            let start = Instant::now();
+            let data = if entry.compressed {
+                decompress(&stored)?
+            } else {
+                stored
+            };
+            spent[1] += start.elapsed();
+            let start = Instant::now();
+            let file = SceneFile::decode(&SourceFile::alone(&data))?;
+            spent[2] += start.elapsed();
+            let start = Instant::now();
+            let shared = SceneFile::archive_shared_images(&data)?;
+            spent[3] += start.elapsed();
+            let check = |old: usize, new: usize| {
+                assert!(
+                    file.model.textures[old] == shared.model.textures[new],
+                    "{id} texture {old}"
+                );
+            };
+            assert_eq!(file.model.materials.len(), shared.model.materials.len());
+            for (old, new) in file.model.materials.iter().zip(&shared.model.materials) {
+                assert_eq!(old.layers.len(), new.layers.len());
+                for (a, b) in old.layers.iter().zip(&new.layers) {
+                    check(a.texture, b.texture);
+                }
+            }
+            let images = |scene: &SceneFile| {
+                scene
+                    .pieces
+                    .iter()
+                    .flat_map(|p| &p.animations)
+                    .flat_map(|a| &a.materials)
+                    .flat_map(|m| &m.layers)
+                    .flat_map(|layer| &layer.image.keys)
+                    .map(|k| k.value as usize)
+                    .collect::<Vec<_>>()
+            };
+            let old = images(&file);
+            let new = images(&shared);
+            assert_eq!(old.len(), new.len());
+            for (a, b) in old.into_iter().zip(new) {
+                check(a, b);
+            }
+            bytes[0] += archive.size;
+            bytes[1] += (header.len() + entry.size) as u64;
+            bytes[2] += data.len() as u64;
+            bytes[3] += file
+                .model
+                .textures
+                .iter()
+                .map(|t| t.pixels.len() as u64)
+                .sum::<u64>();
+            bytes[4] += shared
+                .model
+                .textures
+                .iter()
+                .map(|t| t.pixels.len() as u64)
+                .sum::<u64>();
+        }
+        assert!(!files.is_empty() && bytes[1] < bytes[0] && bytes[4] < bytes[3]);
+        println!(
+            "{} fighter models: bytes [whole, selected, expanded, RGBA, shared] {bytes:?}; host [read, expand, decode, shared] {spent:?}",
+            files.len()
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn four_fighter_course_matches_scripted_movement() -> Result<()> {
         let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
         let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;

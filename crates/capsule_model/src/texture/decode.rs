@@ -95,6 +95,16 @@ pub(crate) fn decode(
     decode_stored(data, &stored, &colours)
 }
 
+/// Several image descriptors can point to one set of texels. Only share
+/// unpaletted CMPR images of identical dimensions in a read-only model.
+pub(crate) fn compressed_image(archive: &Archive, image: usize) -> Option<(usize, u32)> {
+    let data = archive.data();
+    if data.u32(image + IMAGE_FORMAT).ok()? != FORMAT_COMPRESSED {
+        return None;
+    }
+    Some((archive.pointer(image)?, data.u32(image + IMAGE_WIDTH).ok()?))
+}
+
 /// Decodes the pixels of a texture, `palette` holding the colours an indexed one refers to.
 pub(super) fn decode_stored(
     data: ByteView,
@@ -115,6 +125,11 @@ pub(super) fn decode_stored(
         let tile = ByteView::new(data.slice(texels + tile_index * layout.size, layout.size)?);
         let left = tile_index % columns * layout.width;
         let top = tile_index / columns * layout.height;
+        if format == FORMAT_COMPRESSED && left + 8 <= width && top + 8 <= height {
+            let start = (top * width + left) * PIXEL_SIZE;
+            decode_compressed_tile(tile.data(), &mut pixels[start..], width * PIXEL_SIZE);
+            continue;
+        }
         for y in 0..layout.height.min(height - top) {
             for x in 0..layout.width.min(width - left) {
                 let texel = read_texel(tile, format, y * layout.width + x, (x, y), palette)?;
@@ -124,6 +139,28 @@ pub(super) fn decode_stored(
         }
     }
     Ok(TextureImage::new(width as u32, height as u32, pixels))
+}
+
+/// Four 4×4 blocks per GameCube CMPR tile. Decode the two endpoints and
+/// their mixes once per block. The scalar reader handles partial edge tiles.
+fn decode_compressed_tile(tile: &[u8], pixels: &mut [u8], stride: usize) {
+    for (i, block) in tile.as_chunks::<BLOCK_SIZE>().0.iter().enumerate() {
+        let colours = CompressedBlock {
+            first: u16::from_be_bytes([block[0], block[1]]),
+            second: u16::from_be_bytes([block[2], block[3]]),
+        };
+        let palette = colours.palette();
+        let base = (i / 2 * stride + i % 2 * PIXEL_SIZE) * BLOCK_EDGE;
+        for (y, &indices) in block[BLOCK_INDICES..].iter().enumerate() {
+            let start = base + y * stride;
+            let row = &mut pixels[start..start + BLOCK_EDGE * PIXEL_SIZE];
+            let indices = usize::from(indices);
+            row[..4].copy_from_slice(&palette[indices >> 6]);
+            row[4..8].copy_from_slice(&palette[(indices >> 4) & 3]);
+            row[8..12].copy_from_slice(&palette[(indices >> 2) & 3]);
+            row[12..].copy_from_slice(&palette[indices & 3]);
+        }
+    }
 }
 
 /// The number of a texel that has half of a byte.
@@ -218,6 +255,32 @@ mod tests {
         let texture = decode_file(&image(16, 4, FORMAT_I8, &texels)).expect("valid texture");
         assert_eq!(texture.pixels[..4], [0x11; 4]);
         assert_eq!(texture.pixels[8 * 4..][..4], [0x22; 4]);
+    }
+
+    #[test]
+    fn compressed_tiles_match_individual_texels_including_transparency_and_edges() {
+        let mut seed = 42u32;
+        let data: Vec<_> = (0..9 * TILE_SIZE)
+            .map(|_| {
+                seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+                (seed >> 24) as u8
+            })
+            .collect();
+        for (width, height) in [(8, 8), (16, 24), (19, 17), (3, 8)] {
+            let image = StoredImage {
+                width,
+                height,
+                format: FORMAT_COMPRESSED,
+                texels: 0,
+            };
+            let pixels = decode_stored(ByteView::new(&data), &image, &[]).unwrap().pixels;
+            for (i, actual) in pixels.chunks_exact(PIXEL_SIZE).enumerate() {
+                let (x, y) = (i % width, i / width);
+                let tile = (y / 8 * width.div_ceil(8) + x / 8) * TILE_SIZE;
+                let expected = read_compressed_texel(ByteView::new(&data[tile..]), (x % 8, y % 8)).unwrap();
+                assert_eq!(actual, expected);
+            }
+        }
     }
 
     #[test]

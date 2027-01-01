@@ -35,6 +35,18 @@ impl<'a> ModelDecoder<'a> {
         archive: &'a Archive<'a>,
         includes: impl Fn(usize) -> bool,
     ) -> Result<Self, DecodeError> {
+        Self::decode(archive, includes, false)
+    }
+
+    pub(crate) fn shared_images(archive: &'a Archive<'a>) -> Result<Self, DecodeError> {
+        Self::decode(archive, |_| true, true)
+    }
+
+    fn decode(
+        archive: &'a Archive<'a>,
+        includes: impl Fn(usize) -> bool,
+        share: bool,
+    ) -> Result<Self, DecodeError> {
         let scene = archive
             .symbols()
             .iter()
@@ -52,6 +64,9 @@ impl<'a> ModelDecoder<'a> {
             }
         }
         let mut materials = MaterialDecoder::new(archive);
+        if share {
+            materials.shared_images = Some(Default::default());
+        }
         let meshes = MeshDecoder {
             archive,
             skeleton: &skeleton,

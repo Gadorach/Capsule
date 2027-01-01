@@ -507,12 +507,22 @@ impl Effects {
         if !reserves.is_empty() {
             let mut bytes = 0;
             let mut count = 0;
+            #[cfg(vita_debugger)]
+            let (mut decode_us, mut upload_us) = (0, 0);
             for key in reserves.iter().take(16) {
                 #[cfg(target_os = "vita")]
                 if crate::diagnostics::heap_mb() < 64 {
                     break;
                 }
-                let file = lib.model::<SceneFile>(key)?;
+                #[cfg(vita_debugger)]
+                let start = crate::diagnostics::micros();
+                let file = crate::game::fighter_scene(lib, key)?;
+                #[cfg(vita_debugger)]
+                let decoded = crate::diagnostics::micros();
+                #[cfg(vita_debugger)]
+                {
+                    decode_us += decoded - start;
+                }
                 let size = file.model.textures.iter().map(|t| t.pixels.len()).sum::<usize>();
                 if bytes + size > 40 * 1024 * 1024 {
                     continue;
@@ -526,6 +536,10 @@ impl Effects {
                 art.idle = None;
                 art.prepare_fighter();
                 effects.scenes.insert(key.clone(), art);
+                #[cfg(vita_debugger)]
+                {
+                    upload_us += crate::diagnostics::micros() - decoded;
+                }
                 bytes += size;
                 count += 1;
             }
@@ -533,6 +547,11 @@ impl Effects {
                 "Reserve GPU uploads: {count}/{} ({} KiB)",
                 reserves.len(),
                 bytes / 1024
+            );
+            #[cfg(vita_debugger)]
+            checkpoint!(
+                "Reserve preparation: read_decode_us={decode_us} upload_us={upload_us} free_vram_kib={}",
+                unsafe { graphics_free() } / 1024
             );
         }
         Ok(effects)
@@ -546,7 +565,7 @@ impl Effects {
         } else {
             crate::game::check_memory()?;
             self.scenes
-                .insert(key.clone(), Art::new(lib.model::<SceneFile>(key)?));
+                .insert(key.clone(), Art::new(crate::game::fighter_scene(lib, key)?));
             self.loads += 1;
         }
         Ok(())

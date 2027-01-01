@@ -33,6 +33,19 @@ pub(super) struct CompressedBlock {
 }
 
 impl CompressedBlock {
+    /// All four choices for a complete block. Constant weights keep the
+    /// divisions by two and eight cheap on CPUs without integer division.
+    pub(super) fn palette(self) -> [Rgba; 4] {
+        let (a, b) = (rgb565(self.first), rgb565(self.second));
+        let mix = |weights| std::array::from_fn(|i| mixed(a[i], b[i], weights));
+        if self.first > self.second {
+            [a, b, mix(FOUR_MIXES[2]), mix(FOUR_MIXES[3])]
+        } else {
+            let half = mix(HALVES);
+            [a, b, half, [half[0], half[1], half[2], 0]]
+        }
+    }
+
     /// The colour of the pixels that have a number.
     pub(super) fn colour(self, index: usize) -> Rgba {
         let mix = self.mixes().get(index).copied();
@@ -198,6 +211,7 @@ mod tests {
         let ends = [0x0000, 0xffff, 0xf800, 0x1234, 0x07c1, 0x8410, 0x8411];
         for (first, second) in ends.iter().flat_map(|first| ends.map(|second| (*first, second))) {
             let block = CompressedBlock { first, second };
+            assert_eq!(block.palette(), [0, 1, 2, 3].map(|i| block.colour(i)));
             for shown in 1..1_usize << 4 {
                 let indices = (0..4).filter(|index| shown >> index & 1 == 1);
                 let colours: Vec<_> = indices.map(|index| block.colour(index)).collect();

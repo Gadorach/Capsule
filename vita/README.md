@@ -267,6 +267,17 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   material tint does not darken the texture a second time. A final RGB
   replacement also bypasses lighting. Directional shading remains a
   baked approximation, and partial reflection blends are simplified.
+- When a model or animation is in a PZZ archive, Capsule caches the
+  2 KiB directory and reads the requested sectors directly. It expands
+  the member in disc byte order and converts CMPR textures one block
+  at a time. Stock fighter models often describe the same pixels many
+  times. Battle and menu rendering share one upload per set of identical
+  CMPR data and dimensions within each model. Edited and repainted assets
+  retain their original image indices. The disc and v3 cache stay unchanged.
+  Challenge prepares reserves in squad order before the VS screen, one
+  from each commander in turn. A limit of 16 additional appearances and
+  40 MiB of reserve textures applies. The loader also checks heap and
+  graphics memory; an unprepared fighter still loads on arrival.
 - Shots use disc models, scene pieces,
   beams, links and trails. The renderer groups repeated pieces by texture and
   blend mode, including jet flames, muzzle flashes and impacts. Cached effect
@@ -607,6 +618,11 @@ one-based round), `CAPSULE_PLAYER=pl0102`, `CAPSULE_SEED=105` and
 `CAPSULE_TICKS=1800`. This draws both teams from the course tables.
 It checks the simulation digest every 60 ticks and at each replacement.
 `CAPSULE_PHASES=1` prints the four simulation phase timings for each tick.
+With `CAPSULE_DISC` and `CAPSULE_CACHE` set, the ignored host test
+`profile_fighter_loading` reports whole archive bytes, selected sectors,
+expanded model bytes and decoded texture bytes. Its CPU measurements
+exclude GPU uploads. Capsule Debug logs reserve preparation and upload
+times separately on the console.
 
 ```sh
 cargo run --release --locked -p capsule_vita -- barrage /path/to/game.iso battle.cvdata

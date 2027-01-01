@@ -89,6 +89,7 @@ pub(crate) struct MaterialDecoder<'a> {
     pub(crate) textures: Vec<TextureImage>,
     material_positions: HashMap<Option<usize>, usize>,
     texture_positions: HashMap<TextureSource, usize>,
+    pub(crate) shared_images: Option<HashMap<(usize, u32), usize>>,
 }
 
 impl<'a> MaterialDecoder<'a> {
@@ -99,6 +100,7 @@ impl<'a> MaterialDecoder<'a> {
             textures: Vec::new(),
             material_positions: HashMap::new(),
             texture_positions: HashMap::new(),
+            shared_images: None,
         }
     }
 
@@ -269,9 +271,24 @@ impl<'a> MaterialDecoder<'a> {
         if let Some(&position) = self.texture_positions.get(&source) {
             return Ok(position);
         }
+        let shared = self.shared_images.as_mut().and_then(|images| {
+            if source.palette.is_some() {
+                return None;
+            }
+            let key = crate::texture::compressed_image(self.archive, source.image)?;
+            Some(images.entry(key))
+        });
+        if let Some(std::collections::hash_map::Entry::Occupied(entry)) = &shared {
+            let position = *entry.get();
+            self.texture_positions.insert(source, position);
+            return Ok(position);
+        }
         self.textures
             .push(decode(self.archive, source.image, source.palette)?);
         let position = self.textures.len() - 1;
+        if let Some(entry) = shared {
+            entry.or_insert(position);
+        }
         self.texture_positions.insert(source, position);
         Ok(position)
     }

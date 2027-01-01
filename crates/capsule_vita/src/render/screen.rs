@@ -752,7 +752,7 @@ impl FigureData {
             .and_then(|scene| scene.model.textures.into_iter().next());
         let colour = variant.unwrap_or(&definition.default_colour).to_owned();
         let asset = definition.appearances.get(&colour).context("Missing model")?;
-        let model = game.library.model::<Model>(asset)?;
+        let model = crate::game::fighter_model(&game.library, asset)?;
         // A displayed borg never runs the combat action graph. Preserve
         // ancillary clips referenced by routines, but skip attack sequences.
         definition.sequences.retain(|name, _| {

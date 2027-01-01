@@ -365,7 +365,7 @@ impl Game {
                         .model
                         .skeleton
                 } else if form == id && prepared.len() < 6 && room_to_prepare() {
-                    let scene = lib.model::<SceneFile>(asset)?;
+                    let scene = fighter_scene(lib, asset)?;
                     let skeleton = scene.model.skeleton.clone();
                     let size = scene.model.textures.iter().map(|t| t.pixels.len()).sum::<usize>();
                     if texture_bytes + size <= 8 * 1024 * 1024 {
@@ -374,7 +374,7 @@ impl Game {
                     }
                     skeleton
                 } else {
-                    lib.model::<Model>(asset)?.skeleton
+                    fighter_model(lib, asset)?.skeleton
                 };
                 let profile = UnitProfile::load(&mut animations, form.clone(), borg, skeleton)
                     .with_context(|| format!("Fighter profile {form}"))?;
@@ -479,7 +479,7 @@ impl Game {
                 if game.models.contains_key(&asset) {
                     continue;
                 }
-                let Ok(file) = lib.model::<SceneFile>(&asset) else {
+                let Ok(file) = fighter_scene(lib, &asset) else {
                     continue;
                 };
                 let size = file.model.textures.iter().map(|t| t.pixels.len()).sum::<usize>();
@@ -527,6 +527,35 @@ pub fn check_memory() -> Result<()> {
     Ok(())
 }
 
+// The stock PZZs often have many descriptors for the same texture. Keep
+// original texture indices whenever edits or replacements can address them.
+fn stock_fighter(lib: &ContentLibrary, asset: &AssetReference) -> Result<bool> {
+    let name = asset.file.as_str();
+    Ok(asset.entry.is_some()
+        && name.starts_with("pl")
+        && name.ends_with(".pzz")
+        && asset.dye.is_none()
+        && lib.assets.is_only_on_disc(&asset.file)
+        && lib.assets.edits(asset)?.is_empty()
+        && !lib.repaints.values().any(|r| r.scene.is_file_of(asset)))
+}
+
+pub fn fighter_scene(lib: &ContentLibrary, asset: &AssetReference) -> Result<SceneFile> {
+    if stock_fighter(lib, asset)? {
+        return SceneFile::archive_shared_images(&lib.assets.read(asset)?)
+            .with_context(|| format!("Loading {asset}"));
+    }
+    Ok(lib.model(asset)?)
+}
+
+pub fn fighter_model(lib: &ContentLibrary, asset: &AssetReference) -> Result<Model> {
+    if stock_fighter(lib, asset)? {
+        return Model::archive_shared_images(&lib.assets.read(asset)?)
+            .with_context(|| format!("Loading {asset}"));
+    }
+    Ok(lib.model(asset)?)
+}
+
 // A fighter's private effects are pieces of its appearance. Use the same
 // archive entry for the body and the shots, including alternate colours.
 pub fn appearance(unit: &capsule_simulation::battle::BattleUnit) -> Option<&AssetReference> {
@@ -548,7 +577,7 @@ impl Match {
                 continue;
             }
             check_memory()?;
-            self.models.insert(asset.clone(), lib.model(asset)?);
+            self.models.insert(asset.clone(), fighter_scene(lib, asset)?);
         }
         Ok(())
     }

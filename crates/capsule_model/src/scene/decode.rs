@@ -32,6 +32,24 @@ impl Decode for SceneFile {
 }
 
 impl SceneFile {
+    /// Decode a read-only scene with local texture numbers shared across
+    /// surfaces and animation keys. Do not apply edits by original index.
+    ///
+    /// # Errors
+    /// Fails if the scene or any of its pieces cannot be decoded.
+    pub fn archive_shared_images(content: &[u8]) -> Result<Self, DecodeError> {
+        let archive = Archive::whole(content)?;
+        let mut model = ModelDecoder::shared_images(&archive)?;
+        let pieces = (0..model.parts.len())
+            .map(|part| decode_piece(&mut model, part))
+            .collect::<Result<_, _>>()?;
+        Ok(Self {
+            pieces,
+            camera: SceneCamera::read(&archive, model.scene)?,
+            model: model.finish()?,
+        })
+    }
+
     /// Reads selected pieces from a disc archive, without model edits.
     /// Piece and joint numbers are preserved. Other pieces are empty;
     /// materials, meshes and texture numbers are local to the selection.

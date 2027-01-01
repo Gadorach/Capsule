@@ -13,7 +13,7 @@ mod stored_image;
 mod texture_image;
 mod texture_wrap;
 
-pub(crate) use decode::decode;
+pub(crate) use decode::{compressed_image, decode};
 pub(crate) use encode::encode;
 pub(crate) use packed_channel::PackedChannel;
 pub use picture_file::PictureFile;
