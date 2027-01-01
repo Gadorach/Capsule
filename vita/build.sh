@@ -9,11 +9,25 @@ export RUSTC_WRAPPER="$PWD/vita/rustc.sh"
 export CAPSULE_BUILD="${CAPSULE_BUILD:-$(git rev-parse --short HEAD 2>/dev/null || echo local)}"
 target=armv7-sony-vita-newlibeabihf
 out="${CARGO_TARGET_DIR:-target}/$target/release"
+title=Capsule
+id=CAPS00001
+package=Capsule.vpk
+if [[ -n "${VITADEBUGGER_DIR:-}" ]]; then
+  title="Capsule Debug"
+  id=CAPSDBG01
+  package=Capsule-Debug.vpk
+  out="$out/debugger"
+  mkdir -p "$out"
+else
+  unset VITADEBUGGER_DIR
+fi
 cargo build --locked --release -Zbuild-std=std,panic_abort --target "$target" -p capsule_vita \
   --config 'profile.release.package.capsule_vita.debug=1'
+elf="${CARGO_TARGET_DIR:-target}/$target/release/capsule_vita.elf"
+if [[ "$id" == CAPSDBG01 ]]; then cp "$elf" "$out/capsule_vita.elf"; fi
 vita-elf-create "$out/capsule_vita.elf" "$out/capsule.velf"
 vita-make-fself -s "$out/capsule.velf" "$out/eboot.bin"
-vita-mksfoex -s TITLE_ID=CAPS00001 "Capsule" "$out/param.sfo"
+vita-mksfoex -s TITLE_ID="$id" "$title" "$out/param.sfo"
 vita-pack-vpk -s "$out/param.sfo" -b "$out/eboot.bin" \
   -a LICENSE=LICENSE \
   -a vita/licenses=licenses \
@@ -21,5 +35,5 @@ vita-pack-vpk -s "$out/param.sfo" -b "$out/eboot.bin" \
   -a content/assets/boogaloo_license.txt=content/assets/boogaloo_license.txt \
   -a vita/sce_sys/icon0.png=sce_sys/icon0.png \
   -a vita/sce_sys/livearea=sce_sys/livearea \
-  "$out/Capsule.vpk"
-echo "$out/Capsule.vpk"
+  "$out/$package"
+echo "$out/$package"

@@ -1,0 +1,205 @@
+// Development builds only. Remote access is enabled explicitly from the menu.
+#include <psp2/net/net.h>
+#include <psp2/net/net_syscalls.h>
+#include <psp2/net/netctl.h>
+#include <psp2/sysmodule.h>
+#include <psp2/kernel/processmgr.h>
+#include <psp2/kernel/threadmgr.h>
+#include <uvdb.h>
+#include <vitaprofiler_stream.h>
+#include <stdio.h>
+#include <string.h>
+#include <stdatomic.h>
+
+static unsigned char net_pool[1024 * 1024] __attribute__((aligned(64)));
+static int module_up, net_up, ctl_up, gdb_started;
+static atomic_int logging;
+static SceNetInAddr allowed;
+
+// The upstream GDB server listens on every interface. Reject unexpected
+// clients before any RSP traffic. An IP filter still requires a trusted LAN.
+extern int __real_sceNetSyscallAccept(int, void *, void *);
+int __wrap_sceNetSyscallAccept(int socket, void *addr, void *len) {
+    (void)addr;
+    (void)len;
+    SceNetSockaddrIn peer = {0};
+    unsigned int size = sizeof(peer);
+    int client = __real_sceNetSyscallAccept(socket, &peer, &size);
+    if (client >= 0 && (size < 8 || peer.sin_family != SCE_NET_AF_INET ||
+        !allowed.s_addr || peer.sin_addr.s_addr != allowed.s_addr)) {
+        sceNetSyscallClose(client);
+        return -1;
+    }
+    return client;
+}
+
+void capsule_live_log(const char *data, size_t length) {
+    if (!atomic_load(&logging)) return;
+    char line[960];
+    if (length >= sizeof(line)) length = sizeof(line) - 1;
+    memcpy(line, data, length);
+    line[length] = '\0';
+    uvdb_debugnet_write(UVDB_LOG_INFO, line);
+}
+
+// May be retried while waiting for Wi-Fi. host is a validated private IPv4.
+int capsule_network(const char *host, char *ip) {
+    if (gdb_started || atomic_load(&logging)) return -1;
+    if (!module_up) {
+        int rc = sceSysmoduleLoadModule(SCE_SYSMODULE_NET);
+        if (rc < 0) return rc;
+        module_up = 1;
+    }
+    if (!net_up) {
+        SceNetInitParam init = {.memory=net_pool, .size=sizeof(net_pool)};
+        int rc = sceNetInit(&init);
+        if (rc < 0) return rc;
+        net_up = 1;
+    }
+    if (!ctl_up) {
+        int rc = sceNetCtlInit();
+        if (rc < 0) return rc;
+        ctl_up = 1;
+    }
+    int state = 0;
+    SceNetCtlInfo info = {0};
+    for (int i = 0; i < 50; i++) {
+        if (sceNetCtlInetGetState(&state) == 0 && state == SCE_NETCTL_STATE_CONNECTED) break;
+        sceKernelDelayThread(100000);
+    }
+    if (state != SCE_NETCTL_STATE_CONNECTED ||
+        sceNetCtlInetGetInfo(SCE_NETCTL_INFO_GET_IP_ADDRESS, &info) < 0) return 1;
+    if (sceNetInetPton(SCE_NET_AF_INET, host, &allowed) != 1) return -1;
+    memcpy(ip, info.ip_address, 15);
+    ip[15] = '\0';
+    return 0;
+}
+
+int capsule_remote_start(const char *host, int debug) {
+    if (debug) {
+        struct uvdb_config config = {.port=1234, .max_packet_buffer=256*1024};
+        if (uvdb_configure(&config) != 0 || uvdb_register_thread("Capsule game") != 0)
+            return -1;
+        if (uvdb_start_server() != 0) return -2;
+        gdb_started = 1;
+        // Wait only for local initialization, never for a network client.
+        for (int i = 0; i < 100; ++i) {
+            enum uvdb_state state = uvdb_get_state();
+            if (state == UVDB_STATE_CONNECTED || state == UVDB_STATE_LISTENING) break;
+            if (state == UVDB_STATE_ERROR || i == 99) {
+                uvdb_stop_server();
+                return -3;
+            }
+            sceKernelDelayThread(10000);
+        }
+    } else {
+        struct uvdb_debugnet_config config = {
+            .server_ip=host, .port=18194, .level=UVDB_LOG_INFO
+        };
+        if (uvdb_debugnet_start(&config) != 0) {
+            uvdb_debugnet_stop();
+            return -4;
+        }
+        atomic_store(&logging, 1);
+    }
+    return 0;
+}
+
+void capsule_remote_stop(void) {
+    if (atomic_exchange(&logging, 0) && uvdb_debugnet_stop() != 0) return;
+    if (gdb_started) {
+        if (uvdb_stop_server() != 0) return;
+        uvdb_unregister_thread();
+        uvdb_shutdown();
+        gdb_started = 0;
+    }
+    if (ctl_up) { sceNetCtlTerm(); ctl_up = 0; }
+    if (net_up && sceNetTerm() < 0) return;
+    net_up = 0;
+    if (module_up) { sceSysmoduleUnloadModule(SCE_SYSMODULE_NET); module_up = 0; }
+}
+
+// Record a bounded sequence in memory. Flush only after pausing or leaving
+// battle, never on the render path. No network or KuBridge needed for this.
+enum { FRAME, SIM, ASSETS, DRAW, PRESENT, UNITS, COUNT };
+static const char *const labels[COUNT] = {
+    "Frame", "Simulation + audio", "Asset loading", "Draw", "Present", "Active units"
+};
+static struct vp_context profiler;
+static struct vp_slot slots[16384];
+static struct vp_name_dictionary names;
+static struct vp_name_entry entries[32];
+static char text[1024];
+static uint32_t ids[COUNT];
+static uint64_t start;
+static struct vp_zone_scope zone;
+static int capturing, in_zone;
+
+void capsule_trace_start(void) {
+    struct vp_name_dictionary_config cfg = {
+        .entries=entries, .entry_capacity=32, .text=text, .text_capacity=sizeof(text)
+    };
+    if (vp_vita_init(&profiler,slots,16384) != VP_RESULT_OK) return;
+    if (vp_name_dictionary_init(&names,&cfg) != VP_RESULT_OK) {
+        vp_deinit(&profiler);
+        return;
+    }
+    for (int i=0;i<COUNT;i++) {
+        if (vp_name_dictionary_register(&names,labels[i],&ids[i]) != VP_RESULT_OK) goto fail;
+    }
+    if (vp_name_dictionary_seal(&names) != VP_RESULT_OK) goto fail;
+    start = sceKernelGetProcessTimeWide();
+    capturing = 1;
+    return;
+fail:
+    vp_name_dictionary_deinit(&names);
+    vp_deinit(&profiler);
+}
+
+void capsule_trace_step(int section, int active) {
+    if (capturing != 1) return;
+    if (in_zone) vp_zone_end(&profiler,&zone);
+    in_zone = 0;
+    if (section == SIM) {
+        if (sceKernelGetProcessTimeWide() - start >= 20000000) {
+            capturing = 2;
+            return;
+        }
+        vp_frame_mark(&profiler,ids[FRAME]);
+        vp_counter(&profiler,ids[UNITS],active);
+    }
+    if (section >= SIM && section <= PRESENT)
+        in_zone = vp_zone_begin(&profiler,ids[section],&zone) == VP_RESULT_OK;
+}
+
+static int write_trace(void *file, const uint8_t *bytes, size_t len) {
+    return fwrite(bytes, 1, len, file) == len ? 0 : -1;
+}
+
+int capsule_trace_save(void) {
+    if (!capturing) return 0;
+    capsule_trace_step(0,0);
+    capturing = 0;
+    static uint8_t dictionary[4096];
+    struct vp_stream_writer writer = {0};
+    FILE *file = fopen("ux0:data/capsule/battle.vptrace","wb");
+    int result = -1;
+    if (file) {
+        struct vp_stream_writer_config config = {
+            .context=&profiler, .names=&names, .write=write_trace, .write_user=file,
+            .dictionary_buffer=dictionary, .dictionary_buffer_capacity=sizeof(dictionary)
+        };
+        if (vp_stream_writer_init(&writer,&config) == VP_RESULT_OK &&
+            vp_stream_writer_begin(&writer,start) == VP_RESULT_OK) {
+            size_t drained = 0;
+            int rc;
+            do { rc = vp_stream_writer_drain(&writer,256,&drained); }
+            while (rc == VP_RESULT_OK && drained != 0);
+            if (rc == VP_RESULT_OK && vp_stream_writer_close(&writer) == VP_RESULT_OK) result = 1;
+        }
+        if (fclose(file)) result = -1;
+    }
+    vp_name_dictionary_deinit(&names);
+    vp_deinit(&profiler);
+    return result;
+}

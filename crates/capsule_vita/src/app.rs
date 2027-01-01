@@ -299,6 +299,8 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     let mut accumulated = 0;
     let mut paused = false;
     let mut pending = 0;
+    #[cfg(vita_debugger)]
+    let trace = crate::remote::Trace::start();
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     let mut frame = 0;
     loop {
@@ -308,6 +310,10 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         }
         if pad.pressed & START != 0 {
             paused = !paused;
+            #[cfg(vita_debugger)]
+            if paused {
+                trace.save();
+            }
             checkpoint!("Pause: {paused}");
             scene.battle.forget_presses();
             pending = 0;
@@ -354,6 +360,11 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
                 checkpoint!("Performance overlay: {overlay}");
             }
             let (due, dropped) = due_ticks(&mut accumulated, now.saturating_sub(last));
+            #[cfg(vita_debugger)]
+            trace.step(
+                1,
+                scene.battle.units().filter(|(_, u)| !u.state().is_gone).count(),
+            );
             times.dropped += dropped;
             pending |= pad.pressed;
             for _ in 0..due {
@@ -369,8 +380,12 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
                 }
             }
             let after_sim = micros();
+            #[cfg(vita_debugger)]
+            trace.step(2, 0);
             scene.load_visible(&game.library)?;
             let after_load = micros();
+            #[cfg(vita_debugger)]
+            trace.step(3, 0);
             ui.begin();
             world.draw(&mut scene, ui);
             let elapsed = now.saturating_sub(sample_start);
@@ -400,8 +415,12 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             }
             ui.flush();
             let after_draw = micros();
+            #[cfg(vita_debugger)]
+            trace.step(4, 0);
             unsafe { crate::render::present() }
             let done = micros();
+            #[cfg(vita_debugger)]
+            trace.step(0, 0);
             times.frames += 1;
             times.simulation += after_sim - now;
             times.assets += after_load - after_sim;
@@ -413,6 +432,10 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
                 log_start = done;
                 times = FrameTimes::default();
                 scene.timing = Default::default();
+            }
+            #[cfg(vita_debugger)]
+            if scene.battle.outcome().is_some() {
+                trace.save();
             }
             if first_frame {
                 checkpoint!("First battle frame presented");
@@ -456,6 +479,47 @@ fn report(error: &anyhow::Error, pad: &mut Pad, ui: &mut Ui) {
     }
 }
 
+#[cfg(vita_debugger)]
+fn choose_remote(remote: &mut crate::remote::Remote, ui: &mut Ui, pad: &mut Pad) -> Result<()> {
+    let peer = crate::remote::Remote::peer()?;
+    loop {
+        ui.begin();
+        ui.text(54., 45., 52., "VitaDebugger", BLUE);
+        ui.text(
+            54.,
+            129.,
+            32.,
+            &format!("PC: {peer}     /     Trusted private Wi-Fi only"),
+            WHITE,
+        );
+        ui.text(
+            54.,
+            178.,
+            26.,
+            "No authentication or encryption. Quit the app to disconnect.",
+            GOLD,
+        );
+        ui.text(54., 248., 30., "Cross   Send live performance logs only", WHITE);
+        ui.text(
+            54.,
+            298.,
+            30.,
+            "Triangle   Start GDB  /  Requires KuBridge loaded",
+            WHITE,
+        );
+        ui.text(54., 382., 26., "Circle   Cancel", BLUE);
+        ui.finish();
+        pad.read();
+        if pad.pressed & CIRCLE != 0 {
+            return Ok(());
+        }
+        if pad.pressed & (CROSS | TRIANGLE) != 0 {
+            ui.message("VitaDebugger", "Starting Wi-Fi session...");
+            return remote.start(peer, pad.pressed & TRIANGLE != 0);
+        }
+    }
+}
+
 pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
     ensure!(unsafe { open_screen() } != 0, "Could not open display");
     checkpoint!("Creating UI and uploading font");
@@ -486,6 +550,8 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
         row: 0,
         parallel: true,
     };
+    #[cfg(vita_debugger)]
+    let mut remote = crate::remote::Remote::default();
     checkpoint!(
         "Menu ready: {} fighters, {} stages, {} missions",
         game.roster.len(),
@@ -497,8 +563,26 @@ pub fn run(paths: ContentPaths, cache: &Path) -> Result<()> {
         if pad.pressed & (SELECT | QUIT) != 0 {
             break;
         }
+        #[cfg(vita_debugger)]
+        if pad.pressed & SQUARE != 0 && remote.status.is_none() {
+            if let Err(error) = choose_remote(&mut remote, &mut ui, &mut pad) {
+                report(&error, &mut pad, &mut ui);
+            }
+            continue;
+        }
         menu.change(&game, pad.pressed);
         menu.draw(&game, &mut ui);
+        #[cfg(vita_debugger)]
+        ui.text(
+            50.,
+            409.,
+            24.,
+            remote
+                .status
+                .as_deref()
+                .unwrap_or("Square   VitaDebugger   /   Offline"),
+            GOLD,
+        );
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var_os("CAPSULE_CAPTURE").is_some() {
             screenshot(&ui, "menu.ppm")?;

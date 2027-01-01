@@ -6,6 +6,8 @@ mod app;
 mod audio;
 mod cache;
 mod game;
+#[cfg(vita_debugger)]
+mod remote;
 #[cfg(any(target_os = "vita", feature = "preview"))]
 mod render;
 use capsule_content::library::ContentPaths;

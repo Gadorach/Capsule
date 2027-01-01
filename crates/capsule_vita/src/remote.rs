@@ -1,0 +1,90 @@
+//! Opt-in application debugger and local frame capture for developer VPKs.
+use anyhow::{Context, Result, ensure};
+use std::{ffi::CString, net::Ipv4Addr};
+
+unsafe extern "C" {
+    fn capsule_network(peer: *const std::ffi::c_char, ip: *mut u8) -> i32;
+    fn capsule_remote_start(peer: *const std::ffi::c_char, debug: i32) -> i32;
+    fn capsule_remote_stop();
+    fn capsule_trace_start();
+    fn capsule_trace_step(section: i32, units: i32);
+    fn capsule_trace_save() -> i32;
+}
+
+/// Lifetime of the menu and all its battles. Networking is off until selected.
+#[derive(Default)]
+pub struct Remote {
+    pub status: Option<String>,
+}
+
+impl Remote {
+    pub fn peer() -> Result<Ipv4Addr> {
+        let text =
+            std::fs::read_to_string("ux0:data/capsule/debug-pc.txt").context("Missing debug-pc.txt")?;
+        let peer: Ipv4Addr = text.trim().parse()?;
+        ensure!(peer.is_private(), "Use a private IPv4 address for the PC");
+        Ok(peer)
+    }
+
+    pub fn start(&mut self, peer: Ipv4Addr, gdb: bool) -> Result<()> {
+        ensure!(
+            self.status.is_none() && peer.is_private(),
+            "Invalid debug session"
+        );
+        let host = CString::new(peer.to_string())?;
+        let mut ip = [0u8; 16];
+        // The bridge accepts one IPv4 string and writes at most 16 bytes.
+        let rc = unsafe { capsule_network(host.as_ptr(), ip.as_mut_ptr()) };
+        ensure!(rc == 0, "Wi-Fi unavailable (0x{rc:08x}). Connect and retry.");
+        let end = ip.iter().position(|b| *b == 0).context("Invalid address")?;
+        let local: Ipv4Addr = std::str::from_utf8(&ip[..end])?.parse()?;
+        ensure!(
+            local.is_private() && local != peer,
+            "Check Vita and PC LAN addresses"
+        );
+        checkpoint!("VitaDebugger: Vita {local}, PC {peer}, GDB={gdb}");
+        let rc = unsafe { capsule_remote_start(host.as_ptr(), i32::from(gdb)) };
+        ensure!(
+            rc == 0,
+            "VitaDebugger error {rc}. Check KuBridge for GDB. Restart Capsule Debug to retry."
+        );
+        let status = if gdb {
+            format!("GDB   {local}:1234")
+        } else {
+            format!("Logs   {local}  >  {peer}")
+        };
+        checkpoint!("VitaDebugger active: {status}");
+        self.status = Some(status);
+        Ok(())
+    }
+}
+
+impl Drop for Remote {
+    fn drop(&mut self) {
+        // The menu exits only after the audio worker has joined.
+        unsafe { capsule_remote_stop() }
+    }
+}
+
+pub struct Trace;
+impl Trace {
+    pub fn start() -> Self {
+        unsafe { capsule_trace_start() }
+        Self
+    }
+    pub fn step(&self, section: i32, units: usize) {
+        unsafe { capsule_trace_step(section, units as i32) }
+    }
+    pub fn save(&self) {
+        match unsafe { capsule_trace_save() } {
+            1 => checkpoint!("Saved battle.vptrace"),
+            -1 => checkpoint!("Could not save battle.vptrace"),
+            _ => {}
+        }
+    }
+}
+impl Drop for Trace {
+    fn drop(&mut self) {
+        self.save();
+    }
+}

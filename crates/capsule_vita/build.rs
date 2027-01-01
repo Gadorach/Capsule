@@ -1,5 +1,7 @@
 fn main() {
     let vita = std::env::var("CARGO_CFG_TARGET_OS").unwrap() == "vita";
+    println!("cargo:rustc-check-cfg=cfg(vita_debugger)");
+    println!("cargo:rerun-if-env-changed=VITADEBUGGER_DIR");
     if !vita && !cfg!(feature = "preview") {
         return;
     }
@@ -9,8 +11,47 @@ fn main() {
     if vita {
         build.define("VITA", None);
         println!("cargo:rustc-link-arg=-Wl,--defsym=__sce_headroom=0x10000");
+        if let Some(root) = std::env::var_os("VITADEBUGGER_DIR") {
+            let root = std::path::PathBuf::from(root)
+                .canonicalize()
+                .expect("VITADEBUGGER_DIR");
+            let profiler = root.join("profiler/build/vita");
+            for path in [
+                root.join("libuvdb.a"),
+                profiler.join("libvitaprofiler.a"),
+                root.join("uvdb.h"),
+                root.join("profiler/include"),
+            ] {
+                println!("cargo:rerun-if-changed={}", path.display());
+            }
+            println!("cargo:rerun-if-changed=debugger.c");
+            println!("cargo:rustc-cfg=vita_debugger");
+            println!("cargo:rustc-link-search=native={}", root.display());
+            println!("cargo:rustc-link-search=native={}", profiler.display());
+            println!("cargo:rustc-link-arg=-Wl,--wrap=sceNetSyscallAccept");
+            build
+                .define("CAPSULE_DEBUGGER", None)
+                .include(&root)
+                .include(root.join("profiler/include"))
+                .file("debugger.c");
+        }
     }
     build.compile("platform");
+    if vita && std::env::var_os("VITADEBUGGER_DIR").is_some() {
+        for library in [
+            "uvdb",
+            "vitaprofiler",
+            "kubridge_stub_weak",
+            "SceNet_stub",
+            "SceNetPs_stub",
+            "SceNetCtl_stub",
+            "SceKernelModulemgr_stub",
+            "SceProcessmgr_stub",
+            "pthread",
+        ] {
+            println!("cargo:rustc-link-lib={library}");
+        }
+    }
     let libraries = if vita {
         "vitaGL stdc++ SceLibKernel_stub SceAppMgr_stub SceAppUtil_stub mathneon c \
          SceCommonDialog_stub m SceGxm_stub SceDisplay_stub SceSysmodule_stub \

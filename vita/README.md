@@ -166,3 +166,42 @@ rebuilding. The short Git revision (or `CAPSULE_BUILD` override) is recorded
 in the log. For an address in the executable, use `arm-vita-eabi-addr2line
 -f -C -e capsule_vita.elf ADDRESS` with the address adjusted to the ELF's
 link-time base. The `.elf` does not need to be copied to the Vita.
+
+### Optional Capsule Debug build
+
+The separate developer app (`CAPSDBG01`) links the application-only libraries
+from [VitaDebugger](https://github.com/zm2283145/VitaDebugger). It shares the
+disc and cache with Capsule. The ordinary build has no remote debugger.
+Use this build locally; VitaDebugger has no project-wide redistribution licence.
+Tested build inputs: VitaDebugger `75432c06511bdaff4f5a236adcdad17e1bbf60dd`
+and VitaSDK's `kubridge` import stubs. After the usual SDK setup:
+
+```sh
+export VITADEBUGGER_DIR="$HOME/VitaDebugger"  # local checkout of the above revision
+vdpm install kubridge
+make -C "$VITADEBUGGER_DIR" KUBRIDGE_DIR="$VITASDK/arm-vita-eabi/include"
+make -C "$VITADEBUGGER_DIR/profiler" vita-check
+RUSTUP_TOOLCHAIN=nightly-2026-12-31 bash vita/build.sh
+```
+
+Install `debugger/Capsule-Debug.vpk` and keep `debugger/capsule_vita.elf`
+on the PC. This uses the standalone profiler and application GDB server,
+without VitaDebugger's kernel companion. GDB requires a compatible KuBridge
+already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
+
+- **Offline:** The first 20 seconds of each battle are captured in memory.
+  Pause or finish to save `ux0:data/capsule/battle.vptrace`. Copy the file
+  before starting another match. Open it with the upstream profiler GUI or
+  `python3 "$VITADEBUGGER_DIR/profiler/tools/vitaprofiler_trace.py" view battle.vptrace`.
+- **Remote:** Write the PC's private IPv4 address as plain text in
+  `ux0:data/capsule/debug-pc.txt`. On the selection screen press Square, then
+  Cross to send live logs to that PC (UDP 18194), or Triangle for GDB
+  (TCP 1234). The Vita's IP appears on the menu. Quit before switching modes.
+  The GDB accept filter permits the configured PC address only. Neither
+  transport is authenticated or encrypted. Use a trusted private LAN only,
+  never forward these ports, and close Capsule Debug after use.
+- For logs use `python3 "$VITADEBUGGER_DIR/tools/debugnet_listener.py" --bind PC_IP --source VITA_IP`.
+  For GDB use `arm-vita-eabi-gdb -nx path/to/debugger/capsule_vita.elf`
+  and `target remote VITA_IP:1234`. Detach before quitting. The app-only
+  debugger does not stop all threads together. For reliable timing, use
+  offline capture or live logs without GDB stops.

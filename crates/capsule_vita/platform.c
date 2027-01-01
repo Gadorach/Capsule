@@ -29,6 +29,10 @@ uint32_t heap_remaining(void) {
 // Each checkpoint is a separate write and close so it survives a later crash.
 // The caller passes a bounded UTF-8 buffer, not necessarily NUL-terminated.
 void write_checkpoint(const char *message, size_t length) {
+#ifdef CAPSULE_DEBUGGER
+    extern void capsule_live_log(const char *, size_t);
+    capsule_live_log(message, length);
+#endif
     SceUID file = sceIoOpen(LOG_FILE, SCE_O_CREAT | SCE_O_WRONLY | SCE_O_APPEND, 0666);
     if (file < 0) return;
     sceIoWrite(file, message, length);
