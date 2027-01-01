@@ -18,9 +18,17 @@ impl BattleUnit {
 
     /// Does what its borg does besides its actions, which sees what its upper body does.
     pub(super) fn follow_routines(&mut self, rules: &BattleRules) -> Result<(), BattleError> {
-        for routine in self.routines.clone() {
-            self.with_upper(|scope| routine.tick.apply(&rules.engine, scope))?;
+        if self.routines.is_empty() {
+            return Ok(());
         }
+        let borg = &self.spawn.profile.borg;
+        self.scope.unit_mut().acts_with_upper = true;
+        let result = self
+            .routines
+            .iter()
+            .try_for_each(|routine| routine.follow(&rules.engine, &mut self.scope, borg));
+        self.scope.unit_mut().acts_with_upper = false;
+        result?;
         Ok(())
     }
 
