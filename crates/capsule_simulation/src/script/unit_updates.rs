@@ -318,7 +318,71 @@ fn tick_value(name: &str) -> Option<Evaluate> {
                 .into(),
             )
         },
-        "memory.step_facing" => |s, _| (s.unit().speed <= 0.0).then(|| s.unit().facing.degrees().into()),
+        "memory.step_facing" => |s, b| {
+            let u = s.unit();
+            if u.speed <= 0.0 {
+                return Some(u.facing.degrees().into());
+            }
+            let lead = number(s, "step_lead")?;
+            let target = if !b.movement.dash.faces_ahead {
+                number(s, "step_heading")? - lead
+            } else if difference(lead, 180.).abs() <= f32::EPSILON {
+                s.input().view.degrees()
+            } else {
+                return Some(s.input().view.degrees().into());
+            };
+            // Match turn()'s conversion of both script arguments to headings.
+            let facing = Heading::from_degrees(u.facing.degrees());
+            let turn = facing.turn_to(Heading::from_degrees(target));
+            Some(facing.turned(turn * 0.2).degrees().into())
+        },
+        "heading" => |s, _| {
+            let u = s.unit();
+            let heading = if flag(s, "is_at_edge")? {
+                u.rebound?
+            } else {
+                u.heading
+            };
+            Some(heading.degrees().into())
+        },
+        "joint_sizes" => |s, b| {
+            (s.unit().joint_sizes.is_empty() && !b.extra.contains_key("blades"))
+                .then(|| Dynamic::from_map(Map::new()))
+        },
+        "interruption" => |s, _| {
+            Some(if flag(s, "finds_balance")? {
+                "fall".into()
+            } else if flag(s, "is_thrown_again")? {
+                "knockdown".into()
+            } else {
+                s.unit().interruption.clone().unwrap_or_default().into()
+            })
+        },
+        "sound" => |s, _| (!flag(s, "meets_edge")?).then_some(Dynamic::UNIT),
+        "rumble" => |s, _| (!s.unit().explodes).then_some(Dynamic::UNIT),
+        "glow" => |s, _| {
+            Some(if s.unit().explodes {
+                "hit".into()
+            } else if s.unit().is_bursting && !flag(s, "was_bursting")? {
+                "burst".into()
+            } else {
+                Dynamic::UNIT
+            })
+        },
+        "next_glow" => |s, _| {
+            Some(if s.unit().is_defeated {
+                "defeated".into()
+            } else {
+                Dynamic::UNIT
+            })
+        },
+        "back_glow" => |s, _| {
+            Some(match (flag(s, "is_charged")?, flag(s, "was_charged")?) {
+                (true, false) => "charged".into(),
+                (false, true) => "charge_end".into(),
+                _ => Dynamic::UNIT,
+            })
+        },
         "waist_turn" => |s, _| Some((s.unit().waist.yaw * number(s, "waist_return")?).into()),
         "waist_pitch" => |s, _| Some((-s.unit().waist.pitch * number(s, "waist_return")?).into()),
         "is_mirrored" => |s, _| {
@@ -708,6 +772,44 @@ fn follow_value(name: &str) -> Option<Evaluate> {
 
 fn time_value(name: &str) -> Option<Evaluate> {
     Some(match name {
+        "clip_tempo" => |s, _| {
+            s.memory()
+                .get("size_level")?
+                .as_map_ref()
+                .ok()?
+                .get("tempo")
+                .cloned()
+        },
+        "stride" => |s, _| {
+            s.memory()
+                .get("size_level")?
+                .as_map_ref()
+                .ok()?
+                .get("stride")
+                .cloned()
+        },
+        "memory.left_guard" => |s, _| {
+            let key = if counter(s, "guard_ticks")? == 60 {
+                "full_poise"
+            } else {
+                "left_guard"
+            };
+            s.memory().get(key).cloned()
+        },
+        "memory.combo" => |s, _| {
+            if flag(s, "recovers")? {
+                Some(Dynamic::from_float(0.))
+            } else {
+                s.memory().get("combo").cloned()
+            }
+        },
+        "memory.combo_hits" => |s, _| {
+            if flag(s, "recovers")? {
+                Some(Dynamic::from_int(0))
+            } else {
+                s.memory().get("combo_hits").cloned()
+            }
+        },
         "memory.gauge_rest" => |s, _| {
             let last = number(s, "last_gauge")?;
             Some(
