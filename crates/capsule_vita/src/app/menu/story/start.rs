@@ -2,6 +2,7 @@
 //! choice-menu timing. Select keeps Mission Test independent of the save.
 use super::*;
 use crate::render::letters::Letters;
+pub(in crate::app::menu) mod full;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) enum Start {
@@ -27,6 +28,22 @@ struct Panel {
     #[serde(flatten)]
     part: Part,
     opening: u32,
+}
+impl Panel {
+    fn motion(&self, scene: &capsule_model::scene::SceneFile) -> Vec<Affine3A> {
+        let piece = &scene.pieces[self.part.piece];
+        (0..=self.opening)
+            .map(|frame| {
+                piece
+                    .pose(&capsule_model::scene::PieceMoment {
+                        animation: piece.animations.first().map(|a| (a, frame as f32)),
+                        translation: Some(self.part.place.into()),
+                        ..Default::default()
+                    })
+                    .joints[0]
+            })
+            .collect()
+    }
 }
 #[derive(Deserialize)]
 struct Gear {
@@ -130,20 +147,7 @@ impl Board {
         let settings: Settings = toml::Value::Table(game.table("choice_menu")?.values.clone()).try_into()?;
         let scene = screen::scene(&game.library, "story01_mdl.arc")?;
         ensure!(scene.pieces.len() > 10, "Story menu art");
-        let motion = [&settings.panel, &layout.levels.panel].map(|panel| {
-            let piece = &scene.pieces[panel.part.piece];
-            (0..=panel.opening)
-                .map(|frame| {
-                    piece
-                        .pose(&capsule_model::scene::PieceMoment {
-                            animation: piece.animations.first().map(|a| (a, frame as f32)),
-                            translation: Some(panel.part.place.into()),
-                            ..Default::default()
-                        })
-                        .joints[0]
-                })
-                .collect()
-        });
+        let motion = [&settings.panel, &layout.levels.panel].map(|panel| panel.motion(&scene));
         let art = Pieces::new(scene, |piece| match piece {
             0 => settings.panel.opening as usize + 1,
             3..=5 => 3,

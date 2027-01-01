@@ -241,6 +241,11 @@ impl Menu {
             return Ok(false);
         }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("full_stock") {
+            story::start::full::exercise(game, ui, &mut audio)?;
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("rewards") {
             story::rewards::capture(game, ui)?;
             return Ok(false);

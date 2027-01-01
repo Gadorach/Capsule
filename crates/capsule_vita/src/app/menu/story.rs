@@ -99,6 +99,27 @@ impl Session {
         audio: &mut Audio<'_>,
         force: bool,
     ) -> Result<Action> {
+        // Resolve any interrupted result before starting a new run or
+        // loading the town. The garage and town each have large scenes.
+        let rewarding = self.after.is_some().then_some(ui.frames);
+        if let Some((_, _, awards)) = self.after.as_mut() {
+            if !rewards::show(game, &awards.drops, pad, ui, audio)? {
+                return Ok(Action::Quit);
+            }
+            awards.drops.clear();
+        }
+        if !start::full::resolve(game, &mut self.campaign, &mut self.store, pad, ui, audio)? {
+            return Ok(Action::Quit);
+        }
+        if let Some(start) = rewarding
+            && !self.campaign.replaying()
+        {
+            self.campaign.records.ticks = self
+                .campaign
+                .records
+                .ticks
+                .saturating_add(ui.frames.wrapping_sub(start));
+        }
         if force {
             if !garage::edit(game, pad, ui, audio, &mut self.campaign)? {
                 return Ok(Action::Quit);
@@ -174,9 +195,6 @@ impl Session {
         map.start(game, s, initial);
         if let Some((index, won, awards)) = self.after.take() {
             let mission = &game.library.missions[&game.missions[index]];
-            if !rewards::show(game, &awards.drops, pad, ui, audio)? {
-                return Ok(Action::Quit);
-            }
             if !s.replaying()
                 && !map.dialogue(
                     game,

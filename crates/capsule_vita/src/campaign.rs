@@ -18,15 +18,15 @@ pub use save::Store;
 pub(crate) use save::save_root;
 pub use stock::{COLOURS, Stock};
 
-/// A receipt for an inventory change, never part of the saved stock.
+/// A reward to show, either received or waiting for a place in stock.
 /// A final crystal and the borg it completes have separate presentations.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Reward {
     pub borg: Id,
     pub colour: String,
     pub kind: RewardKind,
 }
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub enum RewardKind {
     Whole,
     Part(u32),
@@ -60,6 +60,11 @@ struct Progress {
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Campaign {
     pub stock: Stock,
+    // The completed battle is saved before the player gets to make room.
+    // Preserve the actual draws, including the distinction between ordinary
+    // Story rewards and those from a Special replay.
+    #[serde(default, skip_serializing_if = "std::collections::VecDeque::is_empty")]
+    unplaced: std::collections::VecDeque<stock::PendingReward>,
     pub begun: bool,
     pub over: bool,
     /// The last victory is already saved; resume its presentation without
@@ -109,6 +114,7 @@ impl Campaign {
     pub fn new(game: &Game, seed: u32) -> Result<Self> {
         let mut story = Self {
             stock: Stock::new(game)?,
+            unplaced: Default::default(),
             begun: false,
             over: false,
             pending_ending: None,
@@ -157,6 +163,7 @@ impl Campaign {
         self.restart(game, (self.level + 1).min(7))
     }
     pub fn restart(&self, game: &Game, level: u32) -> Result<Self> {
+        ensure!(self.unplaced.is_empty(), "Pending battle rewards");
         ensure!(
             level <= self.clears().min(7) && !self.replaying(),
             "Difficulty locked"

@@ -1,5 +1,6 @@
 //! Reward scenes use a single clock for the camera, set and followers.
-//! All inventory updates have already happened when a receipt arrives.
+//! Showing an item never mutates inventory. A reward that doesn't fit
+//! gets its own storage decision after the reveal.
 use super::*;
 use crate::{
     campaign::{Reward, RewardKind},

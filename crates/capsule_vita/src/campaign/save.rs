@@ -133,6 +133,7 @@ impl Store {
 impl Campaign {
     fn validate(&self, game: &Game) -> Result<()> {
         ensure!(self.stock.valid(game), "Invalid Story inventory");
+        self.check_pending(game)?;
         if let Some(id) = &self.pending_ending {
             ensure!(
                 self.over
@@ -185,6 +186,41 @@ impl Campaign {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn a_full_inventory_recovers_the_draw_once_even_after_an_interrupted_decision() -> Result<()> {
+        let game = super::super::tests::game()?;
+        let root = std::env::temp_dir().join(format!(
+            "capsule-full-{}-{}",
+            std::process::id(),
+            crate::diagnostics::micros()
+        ));
+        std::fs::create_dir(&root)?;
+        let load = || Store::load(&game, Some(root.clone()));
+        let mut story = Campaign::new(&game, 71)?;
+        story.begun = true;
+        story.fill_for_reward(&game, false)?;
+        let (mut store, _) = load()?;
+        store.write(&game, &story)?;
+        let mut restored = load()?.1.unwrap();
+        assert_eq!(restored.pending_reward(), story.pending_reward());
+        assert!(restored.restart(&game, 0).is_err());
+        let last = restored.stock.units.len() - 1;
+        assert!(restored.stock.discard(&game, last));
+        restored.resolve_reward(&game, true)?;
+        assert!(restored.resolve_reward(&game, true).is_err());
+        assert_eq!(restored.records.borgs, 1);
+        assert_eq!(restored.stock.units[last].borg.as_str(), "pl0100");
+        store.write(&game, &restored)?;
+        assert!(load()?.1.unwrap().pending_reward().is_none());
+        std::fs::write(store.path(0), FORMAT)?;
+        let recovered = load()?.1.unwrap();
+        assert_eq!(recovered.pending_reward(), story.pending_reward());
+        assert_eq!(recovered.records.borgs, 0);
+        assert_eq!(recovered.stock.units[last].borg.as_str(), "pl0000");
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn replay_saves_inventory_without_overwriting_campaign_progress() -> Result<()> {

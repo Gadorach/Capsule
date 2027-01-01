@@ -409,10 +409,36 @@ pub(super) fn edit_with_limit(
     c: &mut Campaign,
     limit: u32,
 ) -> Result<bool> {
+    open(game, pad, ui, audio, c, limit, false)
+}
+
+pub(super) fn make_room(
+    game: &Game,
+    pad: &mut Pad,
+    ui: &mut Ui,
+    audio: &mut Audio<'_>,
+    c: &mut Campaign,
+    parts: bool,
+) -> Result<bool> {
+    open(game, pad, ui, audio, c, c.energy, parts)
+}
+
+fn open(
+    game: &Game,
+    pad: &mut Pad,
+    ui: &mut Ui,
+    audio: &mut Audio<'_>,
+    c: &mut Campaign,
+    limit: u32,
+    crystals: bool,
+) -> Result<bool> {
     ui.message("Force Edit", "Loading the box and the force ring...");
     audio.music(&game.library, 6, 1.);
     let desk = Desk::load(game, limit)?;
     let mut hand = Hand::default();
+    if crystals && !desk.browse(game, c, &mut hand, lists::Page::Crystals, pad, ui, audio)? {
+        return Ok(false);
+    }
     if c.begun && c.builds_force && !c.learned_force && c.level == 0 {
         let mut lesson = lesson::Lesson::force(game)?;
         for _ in 0..40 {

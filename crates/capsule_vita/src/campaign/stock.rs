@@ -7,9 +7,136 @@ const CRYSTALS: usize = 1000;
 const FORCES: usize = 20;
 const SLOTS: usize = 30;
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(super) struct PendingReward {
+    reward: Reward,
+    records: bool,
+}
+
+impl Reward {
+    fn parts(&self, game: &Game) -> Result<u32> {
+        ensure!(
+            game.index.entries.contains_key(&self.borg) && COLOURS.contains(&self.colour.as_str()),
+            "Unknown reward"
+        );
+        match self.kind {
+            RewardKind::Whole => Ok(1),
+            RewardKind::Part(part) => {
+                let recipe = game
+                    .table("borg_recipes")?
+                    .values
+                    .get(self.borg.as_str())
+                    .and_then(toml::Value::as_table)
+                    .context("Missing reward recipe")?;
+                let parts = number(recipe, "parts");
+                ensure!(
+                    (2..=5).contains(&parts) && (1..=parts as u32).contains(&part),
+                    "Invalid reward crystal"
+                );
+                Ok(parts as u32)
+            }
+            _ => anyhow::bail!("Invalid pending reward"),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn actual_replay_drop_survives_restoring_story_without_changing_records() -> Result<()> {
+        let game = super::super::tests::game()?;
+        let mut s = Campaign::new(&game, 43)?;
+        let id = &game.missions[0];
+        s.level = 2;
+        s.cleared.entry(0).or_default().insert(id.clone());
+        s.start_replay(&game, 0)?;
+        s.fill_for_reward(&game, true)?;
+        s.resolve_reward(&game, false)?;
+        let recipes = &game.table("borg_recipes")?.values;
+        let borg = recipes
+            .iter()
+            .find(|(_, recipe)| {
+                recipe.get("parts").and_then(toml::Value::as_integer) == Some(2)
+                    && recipe["points"][0].as_integer().is_some_and(|n| n > 0)
+            })
+            .context("Two-part reward")?
+            .0
+            .parse::<Id>()?;
+        s.stock.points.push((borg.clone(), "normal".into(), u32::MAX));
+        let before = s.records.clone();
+        let awards = s.finish(&game, id, true, &[0], &[])?;
+        assert!(awards.drops.is_empty());
+        let draw = s.pending_reward().unwrap().clone();
+        assert_eq!(draw.borg, borg);
+        assert!(matches!(draw.kind, RewardKind::Part(1 | 2)));
+        assert_eq!(s.stock.points[0].2, 0);
+        s.end_replay();
+        let mut restored: Campaign = rmp_serde::from_slice(&rmp_serde::to_vec_named(&s)?)?;
+        restored.check_pending(&game)?;
+        assert_eq!(restored.pending_reward(), Some(&draw));
+        restored.stock.crystals.pop();
+        restored.resolve_reward(&game, true)?;
+        assert!(restored.pending_reward().is_none());
+        assert_eq!(restored.records, before);
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn full_storage_keeps_reward_order_and_finishes_sets_after_making_room() -> Result<()> {
+        let game = super::super::tests::game()?;
+        let mut campaign = Campaign::new(&game, 12)?;
+        let stock = &mut campaign.stock;
+        let borg: Id = "pl0000".parse()?;
+        for _ in stock.units.len()..CAPACITY {
+            stock.receive(&game, borg.clone(), "normal")?;
+        }
+        assert_eq!((stock.box_ids.len(), stock.stored.len()), (BOX, 2000));
+        let recipes = &game.table("borg_recipes")?.values;
+        let pair: Id = recipes
+            .iter()
+            .find(|(_, v)| v.get("parts").and_then(toml::Value::as_integer) == Some(2))
+            .context("Two crystals")?
+            .0
+            .parse()?;
+        stock.crystals = vec![(pair.clone(), "normal".into(), 1); CRYSTALS];
+        let mut shown = Vec::new();
+        for (id, kind) in [
+            (pair.clone(), RewardKind::Part(2)),
+            (borg.clone(), RewardKind::Whole),
+        ] {
+            campaign.battle_reward(
+                &game,
+                Reward {
+                    borg: id,
+                    colour: "normal".into(),
+                    kind,
+                },
+                &mut shown,
+            )?;
+        }
+        assert!(shown.is_empty() && !campaign.has_room());
+        assert!(campaign.resolve_reward(&game, true).is_err());
+        assert_eq!(campaign.pending_reward().unwrap().kind, RewardKind::Part(2));
+        campaign.stock.crystals.pop();
+        assert!(campaign.has_room() && campaign.resolve_reward(&game, true)?.is_empty());
+        assert_eq!(campaign.stock.crystals.len(), CRYSTALS);
+        assert!(!campaign.has_room());
+        assert_eq!(campaign.pending_reward().unwrap().kind, RewardKind::Whole);
+        campaign.resolve_reward(&game, false)?;
+        assert!(campaign.pending_reward().is_none());
+        assert_eq!((campaign.records.parts, campaign.records.borgs), (1, 0));
+        assert!(campaign.stock.discard(&game, CAPACITY - 1));
+        let drops = campaign.rewards(&game, &game.missions[0], &[])?;
+        assert_eq!(drops.len(), 1);
+        assert_eq!(drops[0].kind, RewardKind::Combined(2));
+        assert_eq!(campaign.stock.units.last().unwrap().borg, pair);
+        assert_eq!(campaign.stock.crystals.len(), CRYSTALS - 2);
+        assert!(campaign.stock.valid(&game));
+        Ok(())
+    }
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn force_management_tracks_each_copy_and_preserves_history() -> Result<()> {
@@ -438,28 +565,165 @@ impl Stock {
             self.crystals.push((id.clone(), colour.into(), part));
             gains.push(reward(RewardKind::Part(part)));
         }
+        self.combine(game, &id, colour, parts, &mut gains)?;
+        Ok(gains)
+    }
+    fn combine(
+        &mut self,
+        game: &Game,
+        id: &Id,
+        colour: &str,
+        parts: u32,
+        gains: &mut Vec<Reward>,
+    ) -> Result<()> {
+        ensure!((2..=5).contains(&parts), "Invalid crystal count");
         while self.units.len() < CAPACITY {
             let Some(mut positions) = (1..=parts)
                 .map(|p| {
                     self.crystals
                         .iter()
-                        .position(|(b, c, n)| *b == id && c == colour && *n == p)
+                        .position(|(b, c, n)| b == id && c == colour && *n == p)
                 })
                 .collect::<Option<Vec<_>>>()
             else {
                 break;
             };
             self.receive(game, id.clone(), colour)?;
-            gains.push(reward(RewardKind::Combined(parts)));
+            gains.push(Reward {
+                borg: id.clone(),
+                colour: colour.into(),
+                kind: RewardKind::Combined(parts),
+            });
             positions.sort_unstable();
             for i in positions.into_iter().rev() {
                 self.crystals.remove(i);
             }
         }
-        Ok(gains)
+        Ok(())
+    }
+    // A complete set can wait when the box and warehouse are both full.
+    // Check again on the next victory even if it drops a different borg.
+    fn complete_sets(&mut self, game: &Game, gains: &mut Vec<Reward>) -> Result<()> {
+        if self.units.len() >= CAPACITY || self.crystals.len() < 2 {
+            return Ok(());
+        }
+        let recipes = &game.table("borg_recipes")?.values;
+        let mut sets = BTreeMap::new();
+        for (id, colour, part) in &self.crystals {
+            if let Some(i) = COLOURS.iter().position(|&c| c == colour)
+                && (1..=5).contains(part)
+            {
+                *sets.entry((id.clone(), i)).or_insert(0u32) |= 1 << (part - 1);
+            }
+        }
+        for ((id, i), mask) in sets {
+            if self.units.len() == CAPACITY {
+                break;
+            }
+            let Some(recipe) = recipes.get(id.as_str()).and_then(toml::Value::as_table) else {
+                continue;
+            };
+            let n = number(recipe, "parts") as u32;
+            if (2..=5).contains(&n) && mask & ((1 << n) - 1) == (1 << n) - 1 {
+                self.combine(game, &id, COLOURS[i], n, gains)?;
+            }
+        }
+        Ok(())
+    }
+    fn fits(&self, reward: &Reward) -> bool {
+        match reward.kind {
+            RewardKind::Part(_) => self.crystals.len() < CRYSTALS,
+            _ => self.units.len() < CAPACITY,
+        }
     }
 }
 impl Campaign {
+    #[cfg(any(test, all(feature = "preview", not(target_os = "vita"))))]
+    pub(crate) fn fill_for_reward(&mut self, game: &Game, crystal: bool) -> Result<()> {
+        let (borg, kind) = if crystal {
+            let pair = game
+                .table("borg_recipes")?
+                .values
+                .iter()
+                .find(|(_, recipe)| recipe.get("parts").and_then(toml::Value::as_integer) == Some(2))
+                .context("No two-part recipe")?
+                .0
+                .parse::<Id>()?;
+            self.stock.crystals = vec![(pair.clone(), "normal".into(), 1); CRYSTALS];
+            (pair, RewardKind::Part(1))
+        } else {
+            for _ in self.stock.units.len()..CAPACITY {
+                self.stock.receive(game, "pl0000".parse()?, "normal")?;
+            }
+            ("pl0100".parse()?, RewardKind::Whole)
+        };
+        self.battle_reward(
+            game,
+            Reward {
+                borg,
+                kind,
+                colour: "normal".into(),
+            },
+            &mut vec![],
+        )?;
+        ensure!(!self.has_room(), "Reward should not fit");
+        Ok(())
+    }
+
+    pub(super) fn check_pending(&self, game: &Game) -> Result<()> {
+        ensure!(
+            self.unplaced.len() <= self.stock.points.len() + 1,
+            "Too many pending rewards"
+        );
+        for entry in &self.unplaced {
+            entry.reward.parts(game)?;
+        }
+        Ok(())
+    }
+    pub fn pending_reward(&self) -> Option<&Reward> {
+        self.unplaced.front().map(|item| &item.reward)
+    }
+    pub fn has_room(&self) -> bool {
+        self.pending_reward().is_none_or(|item| self.stock.fits(item))
+    }
+    fn battle_reward(&mut self, game: &Game, item: Reward, gains: &mut Vec<Reward>) -> Result<()> {
+        if !self.unplaced.is_empty() || !self.stock.fits(&item) {
+            self.unplaced.push_back(PendingReward {
+                reward: item,
+                records: !self.replaying(),
+            });
+        } else {
+            gains.extend(self.place(game, &item)?);
+        }
+        Ok(())
+    }
+    fn place(&mut self, game: &Game, item: &Reward) -> Result<Vec<Reward>> {
+        let part = match item.kind {
+            RewardKind::Part(n) => n,
+            _ => 0,
+        };
+        self.stock
+            .gain(game, item.borg.clone(), &item.colour, part, item.parts(game)?)
+    }
+    pub fn resolve_reward(&mut self, game: &Game, keep: bool) -> Result<Vec<Reward>> {
+        let entry = self.unplaced.front().context("No pending reward")?.clone();
+        let mut made = Vec::new();
+        if keep {
+            ensure!(self.has_room(), "Reward still needs a place");
+            made = self.place(game, &entry.reward)?;
+        }
+        if self.unplaced.len() == 1 {
+            self.stock.complete_sets(game, &mut made)?;
+        }
+        if entry.records {
+            self.records.gain(&made);
+        }
+        self.unplaced.pop_front();
+        // The reward itself was shown before asking. Only the combinations
+        // that became possible after visiting Force Edit still need a scene.
+        made.retain(|item| matches!(item.kind, RewardKind::Combined(_)));
+        Ok(made)
+    }
     pub(super) fn gift(&mut self, game: &Game, step: &StoryStep) -> Result<Vec<Reward>> {
         let v = &step.values;
         let id = text(v, "borg");
@@ -515,7 +779,12 @@ impl Campaign {
             let parts = number(recipe, "parts") as u32;
             let part = if parts > 1 { self.draw(parts) + 1 } else { 0 };
             self.stock.points[i].2 = 0;
-            gains.extend(self.stock.gain(game, borg, &colour, part, parts)?);
+            let kind = if parts > 1 {
+                RewardKind::Part(part)
+            } else {
+                RewardKind::Whole
+            };
+            self.battle_reward(game, Reward { borg, colour, kind }, &mut gains)?;
         }
         if !self.replaying()
             && self.level >= 2
@@ -530,13 +799,21 @@ impl Campaign {
                 .take(if self.level >= 4 { 2 } else { 1 })
             {
                 if !self.stock.owns(borg, colour) {
-                    gains.extend(
-                        self.stock
-                            .gain(game, borg.parse()?, COLOURS[colour as usize], 0, 1)?,
-                    );
+                    self.battle_reward(
+                        game,
+                        Reward {
+                            borg: borg.parse()?,
+                            colour: COLOURS[colour as usize].into(),
+                            kind: RewardKind::Whole,
+                        },
+                        &mut gains,
+                    )?;
                     break;
                 }
             }
+        }
+        if self.unplaced.is_empty() {
+            self.stock.complete_sets(game, &mut gains)?;
         }
         Ok(gains)
     }

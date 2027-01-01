@@ -175,6 +175,12 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   completed sets of two to five parts and the leader's upgrade. A final
   crystal and its completed borg get separate scenes. Gifts appear at
   their own point in the dialogue. Skipping a reveal leaves stock intact.
+  If a battle reward won't fit in the box and warehouse (200 + 2,000
+  borgs) or the 1,000 crystal slots, the first choice leaves it behind.
+  Choose the second option to make room in Force Edit. Returning without
+  space asks again. Pending battle rewards survive a restart, including
+  their original colours and crystal numbers. Complete sets that need
+  a free borg slot are checked again on the next win.
 - Entering a location separates the town over 32 frames. Special arenas use
   their own map viewpoints. The last location entered is marked in white
   when the cursor moves away. Briefings use the disc's board, stage,
@@ -461,6 +467,8 @@ pages, idle and victory poses for owned and encountered borgs.
 `CAPSULE_CAPTURE=garage` renders the force menus and inventory lists and
 exercises copying, renaming, disbanding, sorted pickup, warehouse moves
 and crystal discard with an in-memory inventory.
+`CAPSULE_CAPTURE=full_stock` fills the box and warehouse, declines a
+reward, then opens the full crystal list and makes room for a new part.
 `CAPSULE_CAPTURE=options` checks volume steps and mono output, runs the
 staff roll to its end and tests cancelling back to Option.
 `CAPSULE_CAPTURE=film` plays all 1,400 pictures of the disc ending with
