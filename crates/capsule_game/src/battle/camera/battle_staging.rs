@@ -1,16 +1,11 @@
 use capsule_content::definition::EndDefinition;
 use capsule_screen::battle::BattleShot;
 use capsule_simulation::battle::{Battle, BattleOutcome, BattleUnit, LastBlow};
+use capsule_simulation::roving::{RovingCamera, RovingScene};
 use capsule_simulation::unit::UnitId;
 use fastrand::Rng;
 
-use super::{
-    BlowCamera, CameraLook, CameraRig, OrbitCamera, OrbitOrder, RovingCamera, RovingScene, RovingSubject,
-    ShownUnit,
-};
-
-/// Stances of a unit that something hits or that lies on the ground.
-const HURT_STANCES: [&str; 2] = ["hurt", "down"];
+use super::{BlowCamera, CameraLook, CameraRig, OrbitCamera, OrbitOrder, ShownUnit};
 
 /// The cameras a screen has put in place of those of the players.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -97,7 +92,10 @@ impl BattleStaging {
                     }
                 }
             }
-            Self::Roving(camera) => camera.advance(&staged.roving_scene(), chance),
+            Self::Roving(camera) => camera.advance(
+                &RovingScene::of(staged.battle, staged.rig.definition.size_share),
+                chance,
+            ),
         }
     }
 
@@ -117,7 +115,9 @@ impl BattleStaging {
             Self::Players => None,
             Self::Blow { camera, .. } => Some(vec![camera.look()]),
             Self::Units(cameras) => Some(cameras.iter().map(OrbitCamera::look).collect()),
-            Self::Roving(camera) => camera.look().map(|look| vec![look]),
+            Self::Roving(camera) => camera
+                .look()
+                .map(|look| vec![CameraLook::new(look.eye, look.focus)]),
         }
     }
 }
@@ -137,32 +137,6 @@ impl StagedBattle<'_> {
             focus_height: borg.camera.height,
             nearest: borg.camera.minimum_distance,
         })
-    }
-
-    fn roving_scene(&self) -> RovingScene<'_> {
-        let units: Vec<_> = self.battle.units().collect();
-        let place_of = |unit: UnitId| units.iter().position(|(id, _)| *id == unit);
-        let subjects = units.iter().map(|(_, unit)| {
-            let state = unit.state();
-            let body = &unit.profile().borg.body;
-            let target = state.target.as_ref();
-            RovingSubject {
-                position: state.position,
-                centre: unit.target_point(),
-                facing: state.facing,
-                height: body.height * body.scale,
-                camera: unit.profile().borg.camera,
-                size: 1.0 + (state.shown_size() - 1.0) * self.rig.definition.size_share,
-                target: target.and_then(|target| Some((place_of(target.as_unit()?)?, target.point))),
-                is_there: BattleUnit::is_fighting(unit),
-                is_free: state.arrival.is_none() && !state.is_carried,
-                is_hurt: HURT_STANCES.contains(&state.body.stance.as_str()),
-            }
-        });
-        RovingScene {
-            arena: self.battle.arena(),
-            subjects: subjects.collect(),
-        }
     }
 
     fn blow_camera(&self) -> Option<BattleStaging> {

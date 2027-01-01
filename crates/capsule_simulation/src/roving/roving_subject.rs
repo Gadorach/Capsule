@@ -1,5 +1,5 @@
+use crate::angle::Heading;
 use capsule_content::definition::borg::BorgCamera;
-use capsule_simulation::angle::Heading;
 use glam::Vec3;
 
 /// A unit a camera that goes around by itself can show.

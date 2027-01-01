@@ -1,10 +1,18 @@
 use capsule_content::definition::{DrawnTurn, RovingDefinition, RovingShot, ShotDistance};
-use capsule_simulation::angle::Heading;
 use fastrand::Rng;
 use glam::{Quat, Vec3};
 
 use super::{RovingScene, RovingSubject, RovingWay};
-use crate::battle::camera::CameraLook;
+use crate::angle::Heading;
+
+/// Camera endpoints for one simulation tick, before renderer interpolation.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RovingLook {
+    /// Position of the camera.
+    pub eye: Vec3,
+    /// Point the camera is looking at.
+    pub focus: Vec3,
+}
 
 /// Horizontal distance under which a direction means nothing.
 const SHORTEST_DISTANCE: f32 = 0.001;
@@ -27,7 +35,7 @@ pub struct RovingCamera {
     height: f32,
     focus: Vec3,
     /// The last picture that shows the unit.
-    look: Option<CameraLook>,
+    look: Option<RovingLook>,
 }
 
 impl RovingCamera {
@@ -46,7 +54,7 @@ impl RovingCamera {
     }
 
     /// Where the camera is, or nothing before it has seen a unit.
-    pub fn look(&self) -> Option<CameraLook> {
+    pub fn look(&self) -> Option<RovingLook> {
         self.look.clone()
     }
 
@@ -77,7 +85,10 @@ impl RovingCamera {
         };
         self.is_lost = eye.is_none();
         if let Some(eye) = eye {
-            self.look = Some(CameraLook::new(eye, self.focus));
+            self.look = Some(RovingLook {
+                eye,
+                focus: self.focus,
+            });
         }
     }
 
@@ -293,10 +304,10 @@ fn tilted(side: Heading, pitch: f32) -> Vec3 {
 
 #[cfg(test)]
 mod tests {
+    use crate::arena::{Arena, ArenaMargins, ArenaSurfaces};
     use capsule_content::definition::borg::{BorgCamera, EndView};
     use capsule_content::definition::{BesideShot, StageBounds, StillShot};
     use capsule_model::collision::CollisionMesh;
-    use capsule_simulation::arena::{Arena, ArenaMargins, ArenaSurfaces};
 
     use super::*;
 

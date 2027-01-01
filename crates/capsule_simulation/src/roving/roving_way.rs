@@ -1,4 +1,4 @@
-use capsule_simulation::angle::Heading;
+use crate::angle::Heading;
 use glam::Vec3;
 
 /// How a camera that goes around by itself moves during a shot.

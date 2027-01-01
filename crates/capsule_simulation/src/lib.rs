@@ -9,5 +9,6 @@ pub mod battle;
 pub mod contact;
 pub mod input;
 mod luck;
+pub mod roving;
 pub mod script;
 pub mod unit;
