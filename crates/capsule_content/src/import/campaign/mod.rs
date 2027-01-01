@@ -25,7 +25,7 @@ use super::{
 use crate::asset::AssetSource;
 use crate::definition::{
     PaletteDefinition,
-    audio::VoiceDefinition,
+    audio::{RecordingDefinition, VoiceDefinition},
     campaign::{CommanderDefinition, EventDefinition},
     common::DefinitionId,
 };
@@ -42,6 +42,8 @@ pub struct CampaignData {
     pub voices: BTreeMap<DefinitionId, VoiceDefinition>,
     /// Ink and outline colours of the original lettering.
     pub palettes: BTreeMap<DefinitionId, PaletteDefinition>,
+    /// Short recordings played during reward reveals.
+    pub jingles: BTreeMap<DefinitionId, RecordingDefinition>,
 }
 
 impl CampaignData {
@@ -75,6 +77,7 @@ impl CampaignData {
             commanders: reader.commanders()?.into_iter().collect(),
             voices: sounds.voices()?.into_iter().collect(),
             palettes: reader.palette()?.into_iter().collect(),
+            jingles: sounds.jingles()?.into_iter().collect(),
         })
     }
 }

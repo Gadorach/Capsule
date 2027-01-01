@@ -10,6 +10,7 @@ mod desk;
 mod ending;
 mod lesson;
 mod menu;
+mod versus;
 use menu::Menu;
 
 fn capture(_ui: &Ui, _name: &str, _when: bool) -> Result<()> {
@@ -259,10 +260,13 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     checkpoint!("Preparing graphics and audio");
     let lib = &game.library;
     let music = scene.music;
+    let introduce = campaign.is_some() || choice.mission.is_none();
+    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+    let introduce = introduce || std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("versus");
     let (mut world, audio) = std::thread::scope(|scope| -> Result<_> {
         // DiscImage serialises reads. The GL context stays on this thread
         // while the loader prepares the audio mixer and sample banks.
-        let load = || crate::audio::Prepared::load(lib, music);
+        let load = || crate::audio::Prepared::battle(lib, music, introduce);
         let pending = std::thread::Builder::new()
             .stack_size(2 * 1024 * 1024)
             .spawn_scoped(scope, load);
@@ -286,6 +290,37 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         .map(|index| lesson::Lesson::mission(game, index))
         .transpose()?
         .flatten();
+    let intro = if introduce {
+        let name = if campaign.is_some() {
+            menu.story
+                .as_ref()
+                .and_then(|s| s.campaign.builds_force.then_some(s.campaign.name.as_str()))
+        } else {
+            menu.force().map(|s| s.forces[s.active].name.as_str())
+        };
+        match versus::Intro::load(game, &scene, choice, name) {
+            Ok(intro) => Some(intro),
+            Err(e) => {
+                checkpoint!("Battle introduction unavailable: {e:#}");
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let mut audio = audio.start(lib);
+    audio.levels(menu.music, menu.effects, menu.voices);
+    if let Some(mut intro) = intro {
+        if !intro.show(&world, pad, ui, &mut audio)? {
+            return Ok(false);
+        }
+    }
+    if introduce {
+        audio.fade();
+        if let Some(n) = music {
+            audio.music(lib, n, 1.);
+        }
+    }
     // The opening never waits on disc I/O or advances the battle clock.
     checkpoint!("Starting ready animation");
     {
@@ -302,8 +337,6 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             ui.finish();
         }
     }
-    let mut audio = audio.start(lib);
-    audio.levels(menu.music, menu.effects, menu.voices);
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     if matches!(std::env::var("CAPSULE_CAPTURE").as_deref(), Ok("finish" | "loss")) {
         ending::preview(&mut scene)?;

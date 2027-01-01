@@ -17,6 +17,18 @@ pub(super) struct Voices {
     load: mpsc::SyncSender<Request>,
     register: VoiceRegister,
 }
+impl Voices {
+    fn request(&self, file: &AssetName) -> Option<PendingSound> {
+        let (ready, sound) = PendingSound::new();
+        self.load
+            .try_send(Request {
+                file: file.clone(),
+                ready,
+            })
+            .ok()?;
+        Some(sound)
+    }
+}
 fn stream(lib: &ContentLibrary, file: AssetName) -> anyhow::Result<AdxStream> {
     let bytes = lib.assets.read(&AssetReference::whole(file))?;
     Ok(AdxStream::open(bytes.into(), None)?)
@@ -73,17 +85,9 @@ impl Audio<'_> {
         else {
             return false;
         };
-        let (ready, sound) = PendingSound::new();
-        if voices
-            .load
-            .try_send(Request {
-                file: line.file.clone(),
-                ready,
-            })
-            .is_err()
-        {
+        let Some(sound) = voices.request(&line.file) else {
             return false;
-        }
+        };
         // A finished track is already silent. Only channel ownership
         // matters here, since scripted lines always have top priority.
         let next = voices.register.speak(VoiceOrder {
@@ -97,6 +101,18 @@ impl Audio<'_> {
             volume: line.volume,
         }));
         true
+    }
+    pub fn jingle(&mut self, lib: &ContentLibrary, number: i64) {
+        let Some(record) = lib.jingles.values().find(|j| j.number == Some(number)) else {
+            return;
+        };
+        if let Some(sound) = self.voices.as_ref().and_then(|v| v.request(&record.file)) {
+            self.send(Cue::Voice(Speech {
+                channel: 1,
+                sound,
+                volume: record.volume,
+            }));
+        }
     }
     pub fn end_voices(&mut self, ticks: u32) {
         if let Some(voices) = self.voices.as_mut() {
@@ -141,6 +157,7 @@ mod tests {
             recordings.insert(file.clone());
         }
         assert!(recordings.len() > 100);
+        recordings.extend(lib.jingles.values().map(|j| j.file.clone()));
         for file in recordings {
             let header = *stream(&lib, file)?.header();
             assert!(header.frame_count > 0 && header.repeat.is_none());

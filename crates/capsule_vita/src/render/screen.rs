@@ -22,6 +22,8 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 pub const ASPECT: f32 = 960. / 544.;
+mod motion;
+pub use motion::Motion;
 pub fn camera(c: CameraMoment) -> Mat4 {
     // The room is thousands of units across. Keep enough depth precision
     // for the thin surfaces of the lettering and desk props on Vita.
@@ -490,6 +492,45 @@ impl Pieces {
     pub fn show(&self, id: usize, camera: Mat4) {
         self.draw(id, 0, self.place(id), camera, true);
     }
+
+    // The pre-battle rays share a small mesh. Submit all visible copies
+    // together instead of switching the transform for each one.
+    pub fn copies(&self, id: usize, places: &[Affine3A], camera: Mat4) {
+        let Some(layers) = self.parts.get(id).and_then(|p| p.looks.first()) else {
+            return;
+        };
+        unsafe { transform(camera.to_cols_array().as_ptr(), 0) }
+        for layer in layers {
+            let source = &layer.batch;
+            if source.vertices.is_empty() {
+                continue;
+            }
+            let mut batch = Batch {
+                texture: source.texture,
+                ..Default::default()
+            };
+            if layer.pass >= 2 {
+                unsafe { effect_pass(layer.pass.into()) }
+            }
+            for &p in places {
+                if batch.vertices.len() + source.vertices.len() > 65535 {
+                    break;
+                }
+                let start = batch.vertices.len() as u16;
+                batch
+                    .vertices
+                    .extend(source.vertices.iter().map(|v| super::Vertex {
+                        xyz: p.transform_point3(v.xyz.into()).into(),
+                        ..*v
+                    }));
+                batch.indices.extend(source.indices.iter().map(|i| start + *i));
+            }
+            batch.draw();
+            if layer.pass >= 2 {
+                unsafe { effect_pass(-1) }
+            }
+        }
+    }
 }
 
 unsafe extern "C" {
@@ -517,22 +558,28 @@ pub struct FigureData {
 
 impl FigureData {
     pub fn load(game: &Game, name: &str, opening: bool) -> Result<Self> {
+        Self::prepare(game, name, opening, None)
+    }
+    pub fn reward(game: &Game, name: &str, colour: &str) -> Result<Self> {
+        Self::prepare(game, name, false, Some(colour))
+    }
+    fn prepare(game: &Game, name: &str, opening: bool, reward: Option<&str>) -> Result<Self> {
         let id = name.parse()?;
         let mut definition = game.index.borg(&id)?;
         let label = definition
             .name_pictures
             .get("sheet")
-            .filter(|_| !opening && !game.index.entries[&id].name.is_ascii())
+            .filter(|_| !opening && reward.is_none() && !game.index.entries[&id].name.is_ascii())
             .and_then(|picture| game.library.model::<SceneFile>(picture).ok())
             .and_then(|scene| scene.model.textures.into_iter().next());
-        let colour = definition.default_colour.clone();
+        let colour = reward.unwrap_or(&definition.default_colour).to_owned();
         let asset = definition.appearances.get(&colour).context("Missing model")?;
         let model = game.library.model::<Model>(asset)?;
         // A displayed borg never runs the combat action graph. Preserve
         // ancillary clips referenced by routines, but skip attack sequences.
-        definition
-            .sequences
-            .retain(|name, _| name == "idle" || opening && name.starts_with("opening_"));
+        definition.sequences.retain(|name, _| {
+            name == "idle" || opening && name.starts_with("opening_") || reward.is_some() && name == "victory"
+        });
         let mut files = AnimationFiles::new(&game.library.assets);
         let profile = UnitProfile::load(&mut files, id, definition, model.skeleton.clone())?;
         let borg = ShownBorg::new(game.rules.clone(), Arc::new(profile), &colour, "idle")?;
@@ -685,6 +732,41 @@ pub fn picture(lib: &ContentLibrary, name: &str) -> Result<impl Fn() + use<>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn battle_and_reward_assets() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let (lib, _) = crate::cache::load(
+            crate::paths(disc.into(), "../../content"),
+            std::path::Path::new(&cache),
+        )?;
+        assert_eq!(lib.jingles.len(), 5);
+        for entry in 0..8 {
+            let f =
+                lib.model::<SceneFile>(&AssetReference::inside("gets.pzz".to_owned().try_into()?, entry))?;
+            if entry != 7 {
+                let camera = f.camera.context("Reward camera")?;
+                assert!(camera.animations[0].length > 660.);
+                for t in [0., 539., 606., 660.] {
+                    assert!(super::camera(camera.moment(0, t)).is_finite());
+                }
+            }
+        }
+        let f = scene(&lib, "brif00_mdl.arc")?;
+        assert!(f.pieces.len() >= 27);
+        assert!(f.pieces[26].animations[0].length >= 13.);
+        let item = scene(&lib, "it0006_mdl.arz")?;
+        let mesh = item.surface_of(6).context("Borg inside crystal")?;
+        assert!(item.model.materials[mesh.material].writes_depth);
+        let mut meshes = vec![vec![]; item.pieces.len()];
+        meshes[6].push(item.model.meshes.iter().position(|m| m.part == 6).unwrap());
+        let baked = effects::bake(&item, &meshes, |l| l.texture as u32, Some(6), 0.);
+        assert_eq!(baked.surfaces.len(), 1);
+        let tex = &item.model.textures[baked.surfaces[0].texture as usize];
+        assert!(tex.pixels.chunks_exact(4).any(|v| v[3] > 0));
+        Ok(())
+    }
     #[test]
     fn highlights_can_light_channels_absent_from_the_gear_paint() {
         let lights = [SceneLight {

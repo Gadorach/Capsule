@@ -60,6 +60,8 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Toggle single borg / saved forces in Versus, Challenge and Mission Test | Tap Select, then Left / Right on the first row (2000 GF limit) |
 | Move ten entries | L / R |
 | Start battle | Cross or Start |
+| Skip the VS introduction | Start or a face button |
+| Advance a reward reveal | Start to jump to the reveal, Start again to reach the final pose, Cross to continue |
 | Skip the last-blow camera / clear the win or loss banner / leave statistics | Cross or Start |
 | Move | Left stick |
 | Jump / attack / special / burst | Cross / Square / Circle / Triangle |
@@ -108,12 +110,20 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   text in the disc language. Illustrations fit the full 4:3 image. G RED
   teaches the first battle and the first visit to the unlocked garage. Start
   skips a lesson; advancing it does not trigger the next jump or attack.
-  Mission Test omits the lessons.
+  Mission Test omits the lessons and the VS introduction.
+- Story, Versus and Challenge introduce the deployed fighters over a
+  high view of the stage. The introduction reuses the battle's stage
+  buffers without advancing the simulation. Challenge shows the round.
+- Wins show the disc's reward sequences for a borg, a Data Crystal,
+  completed sets of two to five parts and the leader's upgrade. A final
+  crystal and its completed borg get separate scenes. Gifts appear at
+  their own point in the dialogue. Skipping a reveal leaves stock intact.
 - The destination screens are Vita adaptations. Map animation, briefings,
-  transitions and rewards are simplified. The credits sequence is incomplete.
+  transitions and some lighting and effects are simplified. The credits
+  sequence is incomplete.
   Versus lets you choose a fighter, opponent, stage and CPU level.
-  Challenge draws squads for the
-  three single-player courses. Collection previews a fighter. Option
+  Challenge draws squads for the three single-player courses.
+  Collection previews a fighter. Option
   changes audio levels and simulation workers and can replay the opening.
   Trade, multiplayer, mods, the launcher and desktop editor are unavailable.
 - The ending shows Finish, the last blow at reduced then normal speed, the
@@ -324,6 +334,9 @@ illustrations, briefing, a reordered force and its lesson. It also plays
 Mission 1 through the simulation in a temporary in-memory campaign.
 `CAPSULE_MISSION=1 CAPSULE_CAPTURE=lesson` captures the four battle
 panels and resumes play after the last one.
+Use `CAPSULE_CAPTURE=versus` to sample the VS introduction, optionally
+with `CAPSULE_MISSION=3`. `CAPSULE_CAPTURE=rewards` samples the seven
+reward scenes without changing inventory.
 Keep these snapshots private.
 
 ### Hardware test checklist

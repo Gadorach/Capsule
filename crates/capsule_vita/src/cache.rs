@@ -134,7 +134,7 @@ macro_rules! battle_data {
                 glows: Default::default(), portraits: Default::default(), retouches: Default::default(),
                 letterings: Default::default(), texts: Default::default(), screens: Default::default(),
                 events: campaign.events, commanders: campaign.commanders, palettes: campaign.palettes,
-                soundtracks: Default::default(), jingles: Default::default(),
+                soundtracks: Default::default(), jingles: campaign.jingles,
                 voices: campaign.voices, films: Default::default(), presences: Default::default(),
                 services: Default::default(), forms: Default::default(),
             };

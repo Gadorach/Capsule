@@ -15,6 +15,27 @@ mod stock;
 pub use save::Store;
 pub use stock::Stock;
 
+/// A receipt for an inventory change, never part of the saved stock.
+/// A final crystal and the borg it completes have separate presentations.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Reward {
+    pub borg: Id,
+    pub colour: String,
+    pub kind: RewardKind,
+}
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum RewardKind {
+    Whole,
+    Part(u32),
+    Combined(u32),
+    PowerUp,
+}
+pub type Gifts = BTreeMap<usize, Vec<Reward>>;
+pub struct Awards {
+    pub drops: Vec<Reward>,
+    pub gifts: Gifts,
+}
+
 pub fn number(values: &toml::Table, key: &str) -> i64 {
     values.get(key).and_then(|v| v.as_integer()).unwrap_or_default()
 }
@@ -269,14 +290,15 @@ impl Campaign {
             (p.open && !p.done && !e.values.contains_key("place")).then(|| id.clone())
         })
     }
-    pub fn event(&mut self, game: &Game, id: &Id) -> Result<()> {
-        self.steps(game, &game.library.events[id].steps)?;
+    pub fn event(&mut self, game: &Game, id: &Id) -> Result<Gifts> {
+        let gifts = self.steps(game, &game.library.events[id].steps)?;
         self.events.get_mut(id.as_str()).unwrap().done = true;
         self.refresh(game, false);
-        Ok(())
+        Ok(gifts)
     }
-    pub fn steps(&mut self, game: &Game, steps: &[StoryStep]) -> Result<()> {
-        for step in steps {
+    pub fn steps(&mut self, game: &Game, steps: &[StoryStep]) -> Result<Gifts> {
+        let mut gifts = Gifts::new();
+        for (index, step) in steps.iter().enumerate() {
             let v = &step.values;
             let place = number(v, "place") as usize;
             let energy = number(v, "energy") as u32;
@@ -308,13 +330,17 @@ impl Campaign {
                 "raise_energy" if self.energy < self.limit => self.energy = self.energy.max(energy),
                 "add_energy" => self.energy = (self.energy + energy).min(self.limit),
                 "close_event" => self.events.get_mut(text(v, "event")).context("Story event")?.done = true,
-                "give_borg" | "give_part" => self.gift(game, step)?,
-                "power_up" => self.stock.power_up(game)?,
+                "give_borg" | "give_part" => {
+                    gifts.insert(index, self.gift(game, step)?);
+                }
+                "power_up" => {
+                    gifts.insert(index, self.stock.power_up(game)?);
+                }
                 "ending" => self.over = true,
                 _ => {}
             }
         }
-        Ok(())
+        Ok(gifts)
     }
     pub fn finish(
         &mut self,
@@ -323,7 +349,7 @@ impl Campaign {
         won: bool,
         fought: &[usize],
         defeated: &[(Id, String)],
-    ) -> Result<()> {
+    ) -> Result<Awards> {
         ensure!(self.available(id), "Mission already resolved");
         self.battles += 1;
         let progress = self.missions.get_mut(id.as_str()).unwrap();
@@ -344,12 +370,14 @@ impl Campaign {
         for &i in fought {
             self.stock.units[i].teach(game, if won { 2 } else { 1 })?;
         }
-        if won {
-            self.rewards(game, id, defeated)?;
-        }
-        self.steps(game, steps)?;
+        let drops = if won {
+            self.rewards(game, id, defeated)?
+        } else {
+            vec![]
+        };
+        let gifts = self.steps(game, steps)?;
         self.time = (self.time + 1) % 3;
-        Ok(())
+        Ok(Awards { drops, gifts })
     }
     pub fn travel(&mut self, game: &Game, direction: usize) -> Result<bool> {
         let route = |field| -> Result<usize> {

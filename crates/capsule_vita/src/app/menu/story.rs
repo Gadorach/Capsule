@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    campaign::{Campaign, Store, number},
+    campaign::{Awards, Campaign, Gifts, Store, number},
     render::screen::{self, Pieces},
 };
 use capsule_content::{
@@ -10,6 +10,7 @@ use capsule_content::{
 use capsule_model::text::{TextFile, TextToken};
 use serde::Deserialize;
 mod conversation;
+pub(super) mod rewards;
 use conversation::{Line, Settings, WIDTHS};
 
 pub(super) enum Action {
@@ -23,7 +24,7 @@ pub(crate) struct Session {
     pub campaign: Campaign,
     battle: Option<usize>,
     resume: bool,
-    after: Option<(usize, bool, usize, usize)>,
+    after: Option<(usize, bool, Awards)>,
 }
 impl Session {
     pub(super) fn open(game: &Game) -> Result<Self> {
@@ -58,13 +59,8 @@ impl Session {
             .filter_map(|i| squad.get(i).copied())
             .collect();
         let mut next = self.campaign.clone();
-        next.finish(game, id, won, &fought, &scene.defeated)?;
-        self.after = Some((
-            index,
-            won,
-            self.campaign.stock.units.len(),
-            self.campaign.stock.crystals.len(),
-        ));
+        let awards = next.finish(game, id, won, &fought, &scene.defeated)?;
+        self.after = Some((index, won, awards));
         self.campaign = next;
         self.store.write(game, &self.campaign)
     }
@@ -180,8 +176,11 @@ impl Session {
         let mut input = Repeat::default();
         let mut selected = first.then_some(0usize);
         let mut tick = 0u32;
-        if let Some((index, won, units, parts)) = self.after.take() {
+        if let Some((index, won, awards)) = self.after.take() {
             let mission = &game.library.missions[&game.missions[index]];
+            if !rewards::show(game, &awards.drops, pad, ui, audio)? {
+                return Ok(Action::Quit);
+            }
             if !map.dialogue(
                 game,
                 s,
@@ -190,6 +189,7 @@ impl Session {
                 } else {
                     &mission.after_loss
                 },
+                &awards.gifts,
                 pad,
                 ui,
                 audio,
@@ -197,7 +197,7 @@ impl Session {
                 return Ok(Action::Quit);
             }
             self.store.write(game, s)?;
-            if s.stock.units.len() > units || s.stock.crystals.len() > parts || s.over {
+            if s.over {
                 loop {
                     pad.read();
                     if pad.pressed & QUIT != 0 {
@@ -207,28 +207,21 @@ impl Session {
                         break;
                     }
                     ui.begin();
+                    ui.centred(480., 60., 52., "Story complete!", GOLD);
                     ui.centred(
                         480.,
-                        60.,
-                        52.,
-                        if s.over {
-                            "Story complete!"
-                        } else {
-                            "Battle rewards"
-                        },
-                        GOLD,
+                        196.,
+                        38.,
+                        &format!("{} victories     {} defeats", s.battles - s.losses, s.losses),
+                        WHITE,
                     );
-                    for (i, unit) in s.stock.units[units..].iter().take(7).enumerate() {
-                        let name = &game.index.entries[&unit.borg].name;
-                        let name = if name.is_ascii() { name } else { unit.borg.as_str() };
-                        ui.centred(
-                            480.,
-                            150. + i as f32 * 36.,
-                            32.,
-                            &format!("{name}     {}     {} GF", unit.colour, unit.cost),
-                            WHITE,
-                        );
-                    }
+                    ui.centred(
+                        480.,
+                        268.,
+                        38.,
+                        &format!("{} borgs     {} points", s.stock.units.len(), s.score),
+                        WHITE,
+                    );
                     ui.centred(
                         480.,
                         433.,
@@ -243,18 +236,16 @@ impl Session {
                     ui.centred(480., 488., 25., "Cross   Continue", WHITE);
                     ui.finish();
                 }
-                if s.over {
-                    return Ok(Action::Back);
-                }
+                return Ok(Action::Back);
             }
         }
         let mut heard = None;
         loop {
             if let Some(id) = s.immediate(game) {
-                if !map.dialogue(game, s, &game.library.events[&id].steps, pad, ui, audio)? {
+                let gifts = s.event(game, &id)?;
+                if !map.dialogue(game, s, &game.library.events[&id].steps, &gifts, pad, ui, audio)? {
                     return Ok(Action::Quit);
                 }
-                s.event(game, &id)?;
                 self.store.write(game, s)?;
                 heard = None;
                 continue;
@@ -302,10 +293,10 @@ impl Session {
                     };
                     let id = &game.missions[index];
                     let m = &game.library.missions[id];
-                    if !map.dialogue(game, s, &m.before, pad, ui, audio)? {
+                    let gifts = s.steps(game, &m.before)?;
+                    if !map.dialogue(game, s, &m.before, &gifts, pad, ui, audio)? {
                         return Ok(Action::Quit);
                     }
-                    s.steps(game, &m.before)?;
                     let partners = s.partners(m);
                     let mut partner = partners.iter().position(|&n| n == s.ally).unwrap_or(0);
                     loop {
@@ -361,10 +352,10 @@ impl Session {
                 if let Some((id, place)) = s.waiting(game)
                     && place == s.place
                 {
-                    if !map.dialogue(game, s, &game.library.events[&id].steps, pad, ui, audio)? {
+                    let gifts = s.event(game, &id)?;
+                    if !map.dialogue(game, s, &game.library.events[&id].steps, &gifts, pad, ui, audio)? {
                         return Ok(Action::Quit);
                     }
-                    s.event(game, &id)?;
                     self.store.write(game, s)?;
                     heard = None;
                     continue;
@@ -813,6 +804,7 @@ impl Map {
         game: &Game,
         s: &mut Campaign,
         steps: &[StoryStep],
+        gifts: &Gifts,
         pad: &mut Pad,
         ui: &mut Ui,
         audio: &mut Audio<'_>,
@@ -824,7 +816,16 @@ impl Map {
         let mut tick = 0u32;
         let mut view = steps.iter().any(|s| s.act == "show");
         let mut skip = false;
-        for step in steps {
+        let mut music = None;
+        for (index, step) in steps.iter().enumerate() {
+            if let Some(items) = gifts.get(&index) {
+                if !rewards::show(game, items, pad, ui, audio)? {
+                    return Ok(false);
+                }
+                if let Some(n) = music {
+                    audio.music(&game.library, n, 1.);
+                }
+            }
             let v = &step.values;
             let seat = number(v, "seat") as usize;
             if step.act == "ask_name" {
@@ -855,7 +856,11 @@ impl Map {
                     }
                     skip = b & START != 0;
                 }
-                "scene_music" => audio.music(&game.library, number(v, "music") as u32, 1.),
+                "scene_music" => {
+                    let n = number(v, "music") as u32;
+                    music = Some(n);
+                    audio.music(&game.library, n, 1.);
+                }
                 "show" if seat < 4 => {
                     let figure = number(v, "figure") as usize;
                     speakers[seat] = figure;

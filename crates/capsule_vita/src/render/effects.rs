@@ -176,9 +176,20 @@ pub(super) fn bake(
 pub(super) fn bake_at(
     scene: &SceneFile,
     meshes: &[Vec<usize>],
+    texture_for: impl FnMut(&TextureLayer) -> u32,
+    index: Option<usize>,
+    frames: [f32; 3],
+) -> Shape {
+    bake_pose(scene, meshes, texture_for, index, frames, None)
+}
+
+pub(super) fn bake_pose(
+    scene: &SceneFile,
+    meshes: &[Vec<usize>],
     mut texture_for: impl FnMut(&TextureLayer) -> u32,
     index: Option<usize>,
     [frame, look, morph]: [f32; 3],
+    posed: Option<&capsule_model::scene::PiecePose>,
 ) -> Shape {
     let model = &scene.model;
     let mut shape = Shape::default();
@@ -188,14 +199,20 @@ pub(super) fn bake_at(
     }
     let animation = piece.and_then(|p| p.animations.first());
     let mut joints = Vec::new();
-    let mut visible = Vec::new();
+    let mut visible: &[bool] = &[];
+    let sampled;
     let mut first = 0;
     if let Some(part) = piece {
         first = part.first_joint;
-        let pose = part.pose(&PieceMoment {
-            animation: animation.map(|a| (a, frame)),
-            ..Default::default()
-        });
+        let pose = if let Some(pose) = posed {
+            pose
+        } else {
+            sampled = part.pose(&PieceMoment {
+                animation: animation.map(|a| (a, frame)),
+                ..Default::default()
+            });
+            &sampled
+        };
         let Some(root) = pose.joints.first() else {
             return shape;
         };
@@ -203,7 +220,7 @@ pub(super) fn bake_at(
         if !inverse.is_finite() {
             return shape;
         }
-        visible = pose.visible;
+        visible = &pose.visible;
         joints.extend(part.skeleton.skin(&pose.joints).map(|j| inverse * j.skin));
     }
     let changed = animation
@@ -288,7 +305,7 @@ pub(super) fn bake_at(
         let mut indices: Vec<u16> = mesh.indices.iter().map(|&n| n as u16).collect();
         // The pose and material are now baked into this cached frame. Share
         // corners before charging the decorative budget for each instance.
-        if vertices.len() > 4 {
+        if posed.is_none() && vertices.len() > 4 {
             super::compact_vertices(&mut vertices, &mut indices, |_| (), |_| {});
         }
         shape.vertices += vertices.len();

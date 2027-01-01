@@ -100,6 +100,19 @@ pub struct Prepared {
 }
 
 impl Prepared {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub fn battle(lib: &ContentLibrary, music: Option<u32>, intro: bool) -> Self {
+        if !intro {
+            return Self::load(lib, music);
+        }
+        let mut audio = Self::load(lib, Some(5));
+        if let Some(n) = music
+            && let Some(data) = music_bytes(lib, n)
+        {
+            audio.tracks.insert(n, data);
+        }
+        audio
+    }
     pub fn load(lib: &ContentLibrary, music: Option<u32>) -> Self {
         let mut banks = HashMap::new();
         let read = |name: &AssetName| lib.assets.read(&AssetReference::whole(name.clone())).ok();

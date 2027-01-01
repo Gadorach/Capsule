@@ -428,6 +428,18 @@ pub struct World {
 }
 
 impl World {
+    // The introduction reuses the uploaded terrain. Draw no sky, fighters,
+    // obstacles or camera veil, and leave the battle's camera untouched.
+    pub fn overview(&self, camera: Mat4, sky: usize) {
+        unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
+        let mut layer = 0;
+        for b in self.stage.batches.iter().filter(|b| b.part != sky) {
+            b.draw_layer(&mut layer);
+        }
+        if layer != 0 {
+            unsafe { terrain_layer(0) }
+        }
+    }
     pub fn new(scene: &mut Match, lib: &ContentLibrary) -> anyhow::Result<Self> {
         let veil = veil::Veil::new(&lib.stages[&scene.stage_id], &scene.stage, &scene.battle);
         let mut stage = Object::new(&mut scene.stage);

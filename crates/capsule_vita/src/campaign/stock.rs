@@ -16,9 +16,19 @@ mod tests {
         let game = super::super::tests::game()?;
         let mut s = Stock::new(&game)?;
         let borg: Id = "pl0000".parse()?;
+        let mut receipts = Vec::new();
         for part in [1, 1, 2] {
-            s.gain(&game, borg.clone(), "normal", part, 2)?;
+            receipts.extend(s.gain(&game, borg.clone(), "normal", part, 2)?);
         }
+        assert_eq!(
+            receipts.iter().map(|r| r.kind).collect::<Vec<_>>(),
+            [
+                RewardKind::Part(1),
+                RewardKind::Part(1),
+                RewardKind::Part(2),
+                RewardKind::Combined(2)
+            ]
+        );
         assert_eq!(s.units.len(), 4);
         assert_eq!(s.crystals, [(borg, "normal".to_owned(), 1)]);
         s.units[3].teach(&game, 10)?;
@@ -37,6 +47,32 @@ mod tests {
         assert_eq!(s.paid(300), [1, 3]);
         assert_eq!(s.forces[0].slots.len(), 30);
         assert!(s.valid(&game));
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn story_gifts_have_their_own_place_in_the_dialogue() -> Result<()> {
+        let game = super::super::tests::game()?;
+        let mut s = Campaign::new(&game, 5)?;
+        let steps = &game.library.missions[&"mission_024".parse()?].after_win;
+        let awards = s.steps(&game, steps)?;
+        let step = steps
+            .iter()
+            .position(|s| s.act == "power_up")
+            .context("Power up")?;
+        assert_eq!(awards[&step][0].kind, RewardKind::PowerUp);
+        assert_eq!(awards[&step][0].borg.as_str(), "pl0629");
+        assert_eq!(s.stock.units[0].borg, awards[&step][0].borg);
+        assert_eq!(s.stock.slots(), [0]);
+        let steps = &game.library.missions[&"mission_174".parse()?].after_win;
+        let gifts = s.steps(&game, steps)?;
+        let step = steps
+            .iter()
+            .position(|s| s.act == "give_borg")
+            .context("Borg gift")?;
+        assert_eq!(gifts[&step][0].kind, RewardKind::Whole);
+        assert_eq!(s.stock.units.last().unwrap().colour, gifts[&step][0].colour);
         Ok(())
     }
 }
@@ -240,18 +276,34 @@ impl Stock {
         self.units.push(unit);
         Ok(())
     }
-    pub(super) fn power_up(&mut self, game: &Game) -> Result<()> {
+    pub(super) fn power_up(&mut self, game: &Game) -> Result<Vec<Reward>> {
         if let Some(unit) = self.units.iter_mut().find(|u| u.borg.as_str() == "pl0615") {
             *unit = Owned::new(game, "pl0629".parse()?, &unit.colour)?;
+            return Ok(vec![Reward {
+                borg: unit.borg.clone(),
+                colour: unit.colour.clone(),
+                kind: RewardKind::PowerUp,
+            }]);
         }
-        Ok(())
+        Ok(vec![])
     }
-    fn gain(&mut self, game: &Game, id: Id, colour: &str, part: u32, parts: u32) -> Result<()> {
+    fn gain(&mut self, game: &Game, id: Id, colour: &str, part: u32, parts: u32) -> Result<Vec<Reward>> {
+        let mut gains = vec![];
+        let reward = |kind| Reward {
+            borg: id.clone(),
+            colour: colour.to_owned(),
+            kind,
+        };
         if parts <= 1 {
-            return self.receive(game, id, colour);
+            if self.units.len() < CAPACITY {
+                self.receive(game, id.clone(), colour)?;
+                gains.push(reward(RewardKind::Whole));
+            }
+            return Ok(gains);
         }
         if self.crystals.len() < CRYSTALS {
             self.crystals.push((id.clone(), colour.into(), part));
+            gains.push(reward(RewardKind::Part(part)));
         }
         while self.units.len() < CAPACITY {
             let Some(mut positions) = (1..=parts)
@@ -265,16 +317,17 @@ impl Stock {
                 break;
             };
             self.receive(game, id.clone(), colour)?;
+            gains.push(reward(RewardKind::Combined(parts)));
             positions.sort_unstable();
             for i in positions.into_iter().rev() {
                 self.crystals.remove(i);
             }
         }
-        Ok(())
+        Ok(gains)
     }
 }
 impl Campaign {
-    pub(super) fn gift(&mut self, game: &Game, step: &StoryStep) -> Result<()> {
+    pub(super) fn gift(&mut self, game: &Game, step: &StoryStep) -> Result<Vec<Reward>> {
         let v = &step.values;
         let id = text(v, "borg");
         let colour = *COLOURS.get(number(v, "colour") as usize).context("Gift colour")?;
@@ -294,7 +347,8 @@ impl Campaign {
         }
         self.stock.gain(game, id.parse()?, colour, part, parts)
     }
-    pub(super) fn rewards(&mut self, game: &Game, id: &Id, defeated: &[(Id, String)]) -> Result<()> {
+    pub(super) fn rewards(&mut self, game: &Game, id: &Id, defeated: &[(Id, String)]) -> Result<Vec<Reward>> {
+        let mut gains = vec![];
         let recipes = &game.table("borg_recipes")?.values;
         for (borg, colour) in defeated {
             if !recipes.contains_key(borg.as_str()) {
@@ -328,7 +382,7 @@ impl Campaign {
             let parts = number(recipe, "parts") as u32;
             let part = if parts > 1 { self.draw(parts) + 1 } else { 0 };
             self.stock.points[i].2 = 0;
-            self.stock.gain(game, borg, &colour, part, parts)?;
+            gains.extend(self.stock.gain(game, borg, &colour, part, parts)?);
         }
         if self.level >= 2
             && matches!(
@@ -342,12 +396,14 @@ impl Campaign {
                 .take(if self.level >= 4 { 2 } else { 1 })
             {
                 if !self.stock.owns(borg, colour) {
-                    self.stock
-                        .receive(game, borg.parse()?, COLOURS[colour as usize])?;
+                    gains.extend(
+                        self.stock
+                            .gain(game, borg.parse()?, COLOURS[colour as usize], 0, 1)?,
+                    );
                     break;
                 }
             }
         }
-        Ok(())
+        Ok(gains)
     }
 }
