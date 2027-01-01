@@ -11,8 +11,38 @@ unsafe extern "C" {
     fn capsule_trace_graphics(values: *const u32);
     fn capsule_trace_jobs(values: *const u32);
     fn capsule_trace_slow(values: *const u64);
+    fn capsule_trace_move(values: *const u64, labels: *const u8);
     fn capsule_trace_sample(phases: *const u64, ticks: u64, stationary: i32, steering: i32, frozen: i32);
     fn capsule_trace_save(source: i32) -> i32;
+}
+
+/// Sample long individual moves even after the frame capture has ended.
+/// Fixed-width fields keep the worker path free of allocation and I/O.
+pub fn movement(
+    start: u64,
+    tick: u64,
+    id: capsule_simulation::unit::UnitId,
+    unit: &capsule_simulation::battle::BattleUnit,
+) {
+    let elapsed = crate::diagnostics::micros().saturating_sub(start);
+    if elapsed < 8000 {
+        return;
+    }
+    let state = unit.state();
+    let layer = state.upper.as_ref().unwrap_or(&state.body);
+    let values = [start, tick, elapsed, id.index() as u64, layer.ticks as u64];
+    let mut labels = [0u8; 96];
+    let names = [
+        unit.profile().id.as_str(),
+        state.body.action.as_str(),
+        layer.action.as_str(),
+        layer.role.as_str(),
+    ];
+    for (slot, text) in labels.chunks_exact_mut(24).zip(names) {
+        let n = text.len().min(slot.len() - 1);
+        slot[..n].copy_from_slice(&text.as_bytes()[..n]);
+    }
+    unsafe { capsule_trace_move(values.as_ptr(), labels.as_ptr()) }
 }
 
 /// Lifetime of the menu and all its battles.

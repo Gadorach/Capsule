@@ -27,7 +27,12 @@ impl Battle {
     /// Makes the units act.
     ///
     /// A unit changes nothing but itself here, so that they can all act at the same time.
-    pub(super) fn move_units(&mut self, commands: Vec<Option<UnitCommand>>) -> Vec<ActedUnit> {
+    pub(super) fn move_units<Mark>(
+        &mut self,
+        commands: Vec<Option<UnitCommand>>,
+        mark: impl Fn() -> Mark + Sync,
+        moved: impl Fn(Mark, UnitId, &super::BattleUnit) + Sync,
+    ) -> Vec<ActedUnit> {
         let (rules, arena, profiles) = (&self.rules, &self.arena, &self.profiles);
         let least_bulk = rules.definition.least_carrying_bulk;
         let carriers = self.units.iter().enumerate();
@@ -43,7 +48,12 @@ impl Battle {
                 unit: UnitId(index),
             };
             let acts = !unit.state().is_gone && !unit.is_still;
-            acts.then(|| unit.advance(rules, &ground, profiles, command))
+            acts.then(|| {
+                let start = mark();
+                let result = unit.advance(rules, &ground, profiles, command);
+                moved(start, ground.unit, unit);
+                result
+            })
         })
     }
 

@@ -721,7 +721,9 @@ impl Match {
         let mut last = crate::diagnostics::micros();
         #[cfg(vita_debugger)]
         let jobs = crate::diagnostics::Decisions::default();
-        self.battle.advance_profiled(
+        #[cfg(vita_debugger)]
+        let tick = self.timing.ticks + 1;
+        self.battle.advance_with_jobs(
             commands,
             |phase| {
                 let now = crate::diagnostics::micros();
@@ -735,6 +737,14 @@ impl Match {
             |_entering| {
                 #[cfg(vita_debugger)]
                 jobs.mark(_entering);
+            },
+            || {
+                #[cfg(vita_debugger)]
+                return crate::diagnostics::micros();
+            },
+            |_start, _id, _unit| {
+                #[cfg(vita_debugger)]
+                crate::remote::movement(_start, tick, _id, _unit);
             },
         )?;
         self.timing.ticks += 1;

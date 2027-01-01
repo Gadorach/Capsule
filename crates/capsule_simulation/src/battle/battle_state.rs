@@ -350,8 +350,24 @@ impl Battle {
     pub fn advance_profiled(
         &mut self,
         command: impl Fn(UnitId) -> UnitCommand,
+        completed: impl FnMut(BattlePhase),
+        decision: impl Fn(bool) + Sync,
+    ) -> Result<(), BattleError> {
+        self.advance_with_jobs(command, completed, decision, || (), |_, _, _| {})
+    }
+
+    /// Like [`Self::advance_profiled`], recording a worker-local mark before
+    /// each moving unit and passing it back just after that unit acts.
+    ///
+    /// # Errors
+    /// Fails when a script fails.
+    pub fn advance_with_jobs<Mark>(
+        &mut self,
+        command: impl Fn(UnitId) -> UnitCommand,
         mut completed: impl FnMut(BattlePhase),
         decision: impl Fn(bool) + Sync,
+        mark: impl Fn() -> Mark + Sync,
+        moved: impl Fn(Mark, UnitId, &BattleUnit) + Sync,
     ) -> Result<(), BattleError> {
         let is_over = self.outcome.is_some();
         let is_running = self.begin_tick()?;
@@ -371,7 +387,7 @@ impl Battle {
         let decisions = self.think(decision)?;
         completed(BattlePhase::Think);
         let commands = self.commands(&decisions, command);
-        let orders = self.move_units(commands);
+        let orders = self.move_units(commands, mark, moved);
         completed(BattlePhase::Move);
         let shots = self.follow_units(orders)?;
         let crowd = Crowd {

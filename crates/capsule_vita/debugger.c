@@ -184,6 +184,27 @@ void capsule_trace_slow(const uint64_t *values) {
     slow_count = n + 1;
 }
 
+// Workers may finish at the same time. Drop a contended sample instead
+// of waiting for the other core. GDB reads these only while stopped.
+static volatile struct {
+    uint64_t start, tick, elapsed, unit, action_tick;
+    char borg[24], body[24], action[24], role[24];
+} slow_moves[64];
+static volatile uint32_t move_count;
+static atomic_flag move_writer = ATOMIC_FLAG_INIT;
+
+void capsule_trace_move(const uint64_t *values, const unsigned char *labels) {
+    if (atomic_flag_test_and_set(&move_writer)) return;
+    uint32_t n = move_count;
+    _Static_assert(sizeof slow_moves[0] == 5 * sizeof(uint64_t) + 96, "movement trace layout");
+    volatile unsigned char *row = (volatile unsigned char *)&slow_moves[n % 64];
+    const unsigned char *numbers = (const unsigned char *)values;
+    for (unsigned i = 0; i < 40; ++i) row[i] = numbers[i];
+    for (unsigned i = 0; i < 96; ++i) row[40 + i] = labels[i];
+    move_count = n + 1;
+    atomic_flag_clear(&move_writer);
+}
+
 void capsule_trace_start(void) {
     struct vp_name_dictionary_config cfg = {
         .entries=entries, .entry_capacity=32, .text=text, .text_capacity=sizeof(text)

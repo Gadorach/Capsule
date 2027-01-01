@@ -846,6 +846,12 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   refer to the latest tick; compare to AI phase time on single-tick
   frames. Preemptions are sampled every eighth draw (`UINT32_MAX` otherwise).
   This table is separate from the saved trace.
+  `slow_moves` retains the last 64 individual fighter updates taking at
+  least 8 ms, even outside the frame trace. Inspect `move_count` in GDB
+  and read row `(move_count - 1) % 64` for the latest sample. It records
+  process time, simulation tick, elapsed microseconds, unit index, action
+  tick, fighter ID, body action, acting layer's action and role. Simultaneous
+  writers may drop a sample. Pause the game before inspecting this table.
   Pause or finish to save `ux0:data/capsule/battle.vptrace`. Copy the file
   before starting another match. Open it with the upstream profiler GUI or
   `python3 "$VITADEBUGGER_DIR/profiler/tools/vitaprofiler_trace.py" view battle.vptrace`.
