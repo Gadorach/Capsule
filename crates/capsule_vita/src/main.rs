@@ -240,8 +240,19 @@ fn barrage_command(i: u32) -> capsule_simulation::input::UnitCommand {
 
 #[cfg(not(target_os = "vita"))]
 fn barrage(game: &game::Game) -> anyhow::Result<()> {
-    use capsule_simulation::battle::UnitThreads;
+    use capsule_simulation::battle::{BattleEvent, UnitThreads};
     let beam = std::env::var_os("CAPSULE_BEAM").is_some();
+    let seed = std::env::var("CAPSULE_SEED")
+        .ok()
+        .map(|s| s.parse::<u64>())
+        .transpose()?
+        .unwrap_or(284_857_219);
+    let ticks = std::env::var("CAPSULE_TICKS")
+        .ok()
+        .map(|s| s.parse::<u32>())
+        .transpose()?
+        .unwrap_or(1200);
+    anyhow::ensure!(ticks > 0, "CAPSULE_TICKS must be positive");
     let mut choice = game.defaults();
     choice.mission = Some(0);
     let player =
@@ -261,7 +272,7 @@ fn barrage(game: &game::Game) -> anyhow::Result<()> {
         (true, UnitThreads::One),
         (true, parallel_mode()),
     ] {
-        let mut scene = game.start_with_updates(choice, 284_857_219, native)?;
+        let mut scene = game.start_with_updates(choice, seed, native)?;
         scene.battle.set_threads(mode);
         let mut groups = [(0u64, 0u64, 0u64, 0u64); 5];
         let mut peak = 0;
@@ -276,7 +287,7 @@ fn barrage(game: &game::Game) -> anyhow::Result<()> {
         } else {
             None
         };
-        for i in 0..1200 {
+        for i in 0..ticks {
             let command = if beam {
                 capsule_simulation::input::UnitCommand {
                     special: i % 300 < 165,
@@ -289,6 +300,16 @@ fn barrage(game: &game::Game) -> anyhow::Result<()> {
             let start = diagnostics::micros();
             scene.tick(command)?;
             let elapsed = diagnostics::micros() - start;
+            let arrivals = scene
+                .battle
+                .events()
+                .iter()
+                .filter(|e| matches!(e, BattleEvent::Arrived { .. }))
+                .count();
+            if arrivals > 0 {
+                println!("Wave tick={} arrivals={arrivals} us={elapsed}", i + 1);
+                checks.push((i, scene.battle.digest()));
+            }
             let count = scene.battle.projectiles().len();
             hits += scene.battle.hits().len();
             if beam {

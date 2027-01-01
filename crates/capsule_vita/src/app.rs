@@ -107,6 +107,7 @@ struct FrameTimes {
     fighters: u64,
     rigid_draws: u64,
     cpu_vertices: u64,
+    hud: u64,
 }
 
 impl FrameTimes {
@@ -129,7 +130,7 @@ impl FrameTimes {
         #[cfg(not(target_os = "vita"))]
         let clock = "";
         log.record(format_args!(
-            "Perf active={active} shots={} fps={} tps={} skipped_frames={} us/frame: wait={} assets={} draw={} present={} worst={} | {} work_us/tick={} stationary_ai={} steering_ai={} frozen={}{clock} peak_shots={} peak_pieces={} fx_us={} fx_draws={} omitted_fx={} fighters_us={} rigid_draws={} cpu_vertices={}",
+            "Perf active={active} shots={} fps={} tps={} skipped_frames={} us/frame: wait={} assets={} draw={} present={} worst={} | {} work_us/tick={} stationary_ai={} steering_ai={} frozen={}{clock} peak_shots={} peak_pieces={} fx_us={} fx_draws={} omitted_fx={} fighters_us={} rigid_draws={} cpu_vertices={} hud_us={}",
             scene.shots,
             n * 1_000_000 / elapsed,
             sim.ticks * 1_000_000 / elapsed,
@@ -151,7 +152,8 @@ impl FrameTimes {
             self.omitted,
             self.fighters / n,
             self.rigid_draws / n,
-            self.cpu_vertices / n
+            self.cpu_vertices / n,
+            self.hud / n
         ));
     }
 }
@@ -334,6 +336,16 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     let mut scene = game.start(choice, micros())?;
     checkpoint!("Uploading stage");
     let mut world = World::new(&mut scene, &game.library)?;
+    // Present the opening view while audio is loading. This also warms the
+    // panel's draw paths before starting either the battle or its profiler.
+    {
+        let mut opening = Frame::default();
+        opening.capture(&scene, &mut Default::default());
+        world.load_visible(&opening, &game.library)?;
+        ui.begin();
+        world.draw(&opening);
+        ui.finish();
+    }
     checkpoint!("Starting audio");
     let mut audio = crate::audio::Audio::new(&game.library, scene.music);
     crate::pipeline::run(&mut scene, &mut audio, menu.workers, |exchange, available| {
@@ -400,7 +412,12 @@ fn display(
                 BattleOutcome::Won(_) => "Defeat",
                 _ => "Draw",
             };
-            ui.message(title, "Cross   Return to battle selection");
+            ui.begin();
+            world.draw(&scene);
+            ui.rect([255., 349., 450., 68.], DARK);
+            ui.text(425., 350., 33., title, GOLD);
+            ui.text(316., 385., 24., "Cross   Return to battle selection", WHITE);
+            ui.finish();
             if pad.pressed & CROSS != 0 {
                 checkpoint!("Battle result: {outcome:?}");
                 return Ok(true);
@@ -443,7 +460,8 @@ fn display(
             #[cfg(vita_debugger)]
             trace.step(3, 0);
             ui.begin();
-            world.draw(&scene, ui);
+            world.draw(&scene);
+            times.hud += world.hud_us;
             times.fighters += world.fighters.us;
             times.rigid_draws += world.fighters.rigid_draws as u64;
             times.cpu_vertices += world.fighters.cpu_vertices as u64;
@@ -466,7 +484,22 @@ fn display(
                 world.fighters.us as usize,
                 world.fighters.rigid_draws,
                 world.fighters.cpu_vertices,
+                world.hud_us as usize,
+                scene.arrivals,
             ]);
+            #[cfg(vita_debugger)]
+            if scene.arrivals != 0 || world.scene_loads() != 0 {
+                log.record(format_args!(
+                    "Wave tick={} arrivals={} loads={} wait_us={} asset_us={} hud_us={} | {}",
+                    scene.timing.ticks,
+                    scene.arrivals,
+                    world.scene_loads(),
+                    after_sim - now,
+                    after_load - after_sim,
+                    world.hud_us,
+                    scene.timing.since(previous)
+                ));
+            }
             let elapsed = now.saturating_sub(sample_start);
             if overlay && elapsed >= 1_000_000 {
                 stats = format!(
@@ -485,8 +518,8 @@ fn display(
                 sample_start = now;
             }
             if overlay {
-                ui.rect([12., 12., 425., 34.], DARK);
-                ui.text(22., 15., 24., &stats, GOLD);
+                ui.rect([310., 3., 345., 26.], DARK);
+                ui.text(316., 5., 20., &stats, GOLD);
             }
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             if std::env::var_os("CAPSULE_CAPTURE").is_some() {
@@ -585,15 +618,15 @@ impl BarragePreview {
         ];
         let ticks = scene.timing.ticks;
         let peaks = std::array::from_fn::<_, 4, _>(|i| counts[i] > self.peaks[i]);
-        if !self.every_tick && ticks % 30 != 0 && !peaks.contains(&true) {
+        if !self.every_tick && self.frame.arrivals == 0 && ticks % 30 != 0 && !peaks.contains(&true) {
             return Ok(());
         }
         self.world.load_visible(&self.frame, &game.library)?;
         self.ui.begin();
-        self.world.draw(&self.frame, &mut self.ui);
+        self.world.draw(&self.frame);
         let stats = self.world.stats;
         println!(
-            "tick={ticks} shots={} jets={} beams={} decorative={} vertices={} draws={} omitted={} loads={} fighters_us={} rigid_draws={} cpu_vertices={}",
+            "tick={ticks} shots={} jets={} beams={} decorative={} vertices={} draws={} omitted={} loads={} fighters_us={} rigid_draws={} cpu_vertices={} hud_us={} arrivals={}",
             counts[0],
             counts[1],
             counts[2],
@@ -604,7 +637,9 @@ impl BarragePreview {
             self.world.scene_loads(),
             self.world.fighters.us,
             self.world.fighters.rigid_draws,
-            self.world.fighters.cpu_vertices
+            self.world.fighters.cpu_vertices,
+            self.world.hud_us,
+            self.frame.arrivals
         );
         self.ui.flush();
         for (i, name) in ["shots", "jets", "beams", "particles"].iter().enumerate() {

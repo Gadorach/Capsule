@@ -66,6 +66,7 @@ struct Jets {
 // These belong to consecutive ticks, independent of which frame the renderer consumes.
 #[derive(Default)]
 pub struct History {
+    pub panel: crate::pipeline::panel::Panel,
     jets: Vec<Jets>,
     sights: Vec<EffectSight>,
 }

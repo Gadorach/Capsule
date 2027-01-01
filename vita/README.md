@@ -66,8 +66,20 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   Mission battle uses the selected fighter in the first player's slot and the
   mission's teams and waves. There is no story progression, save system, garage,
   local multiplayer, networking, mods, launcher or editor in this frontend.
-- Rendering uses 960×544 vitaGL, one surface texture per material,
-  a follow camera, and a compact HUD. Shots use disc models, scene pieces,
+- Rendering uses 960×544 vitaGL and a follow camera. The camera tracks
+  elevation using the borg's aim angles and pulls back when the player
+  and target would no longer fit vertically. Changing elevation leaves
+  the movement heading alone. A switch to a target behind the camera still
+  takes time to turn.
+- Each view checks the sight line to its own player and nearby scenery
+  between that player and their locked enemy. Blocking stage pieces become
+  translucent black silhouettes. Destructible obstacles fade between 50%
+  and 25% opacity. NPC locks cannot trigger the effect. The near range
+  beyond the player is one normal camera distance, scaled by borg height.
+  Late terrain layers, including shadows, use a separate depth-tested pass
+  with depth writes off. The renderer supports a separate terrain opacity
+  mask; most other materials use one surface texture.
+- Shots use disc models, scene pieces,
   beams, links and trails. The renderer groups repeated pieces by texture and
   blend mode, including jet flames, muzzle flashes and impacts. Cached effect
   meshes share identical corners before counting each instance against the
@@ -78,6 +90,16 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   meshes reuse identical corners and are skinned on the CPU. A failed GPU
   buffer upload also falls back to CPU skinning. The font atlas is ASCII;
   names may show IDs or `?`.
+- The single-view battle HUD reads `ckpt00_mdl.arc` from the player's disc.
+  It shows team energy, HP, ammunition, reload and charge, boost or air
+  jumps, burst, target range and health, allied marks, threat arrows, combos,
+  empty-weapon warnings, the timer in timed battles and battle banners.
+  The weapon chambers show Square (attack) and Circle (special) using
+  generated Vita glyphs that stay upright as the chamber rims turn.
+  The panel keeps the original proportions and anchors its corners to the
+  wider screen. It samples changing gauges at fixed increments and simplifies
+  lighting and transitions. Commander names, reserve portraits, the original
+  pause menu and the results sequence are not implemented.
 - The Vita mixes banked one-shot effects and the starting ADX track of a
   mission when available. Voices, held sounds and music changes are incomplete.
   The host checker and preview mix into memory silently.
@@ -99,15 +121,20 @@ Use Circle to leave a menu; Select alone has no action on the selection screen.
   expressions are checked individually. Unchanged
   stages reuse their existing copies until a script or transition replaces
   them. Different expressions and unsupported cases use the original scripts.
-  The AI still makes a decision every eligible tick.
+  The AI still makes a decision every eligible tick. When the fighter mind
+  and its helpers match the stock scripts, each AI unit copies only the
+  decision timer rows for its commander and skill.
   The executable requests a 192 MiB newlib heap, a 4 MiB game stack and a
   3 MiB stack per simulation worker.
   The loading screen primes the textured and untextured effect shaders.
   Common effects load at battle startup. Fighters and their projectiles
-  share one decoded scene and one set of textures per appearance. Fighter
-  scenes stay loaded while the fighter or its effects are visible and for
-  300 unused display frames afterwards. A new fighter or an external scene
-  can still pause rendering while it loads. If less than 32 MiB of heap
+  share one decoded scene and one set of textures per appearance. The loader
+  keeps the opening fighters and prepares up to six default appearances
+  (8 MiB of decoded texture data) and six sets of wave script constants when
+  at least 80 MiB of heap is available. These stay resident until teardown.
+  Additional scenes stay loaded while visible and for 300 unused display
+  frames afterwards. Unprepared fighters, alternate colours and external
+  scenes can still cause a loading pause. If less than 32 MiB of heap
   remains at a loading checkpoint, the app returns a low-memory error. Large
   missions and repeated loads still need memory and timing tests on Vita.
 
@@ -186,6 +213,10 @@ With the preview feature and `CAPSULE_CAPTURE=1`, it also renders sampled
 frames and saves local `barrage-*.ppm` captures when a new peak is reached.
 Use `CAPSULE_CAPTURE=all` to draw and log every tick while still saving
 only peaks. This catches short bursts of `omitted` particles between samples.
+`CAPSULE_SEED` and `CAPSULE_TICKS` override the replay seed and duration.
+For an arrival test, use `CAPSULE_BEAM=1 CAPSULE_SEED=31330681 CAPSULE_TICKS=1900`.
+The checker compares battle state at each wave arrival and reports the tick
+cost. The preview also reports `arrivals` and `loads` on those ticks.
 `CAPSULE_BEAM=1` defaults to G BLACK, charges and releases its special
 repeatedly, and reports timing for ticks with both a ray and a hit. It
 checks the battle state at every such tick and every 60 ticks.
@@ -238,6 +269,9 @@ waiting for a fresh snapshot, including normal pacing. `draw` includes CPU
 skinning and GL submission, `present` includes any wait for the display.
 `fighters_us` measures the fighter portion of `draw`. `rigid_draws` and
 `cpu_vertices` count rigid draws and CPU-skinned vertices per frame.
+`hud_us` measures panel preparation and submission within `draw`. The debug
+log also records `Wave` lines with arrivals, scene loads and phase timings,
+including after the first 20 seconds. Arrivals refer to the displayed tick.
 `prep`, `ai`, `move` and `resolve` are average microseconds per simulation tick.
 `move` includes action scripts and poses. `work_us/tick` also includes sound
 events and snapshot capture. Simulation and drawing overlap, so their times
@@ -325,11 +359,12 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   used to prepare and submit effects; GPU execution may finish later.
   `Hit reports` counts the latest tick's hits and `Simulation workers`
   records the selected worker count after any pool startup fallback.
-  On a live GDB connection `job_stats[frame]` adds nine unsigned 32-bit
+  On a live GDB connection `job_stats[frame]` adds eleven unsigned 32-bit
   values for each zero-based frame: decisions, distinct AI workers,
   total decision time on the busiest worker, time before the first decision,
   time after the last decision, display thread preemptions during Draw,
-  fighter draw time, rigid draws and CPU-skinned vertices. Durations are
+  fighter draw time, rigid draws, CPU-skinned vertices, HUD draw time and
+  the number of units arriving on the latest tick. Durations are
   elapsed microseconds, including interruptions. The AI measurements
   refer to the latest tick; compare to AI phase time on single-tick
   frames. Preemptions are sampled every eighth draw (`UINT32_MAX` otherwise).

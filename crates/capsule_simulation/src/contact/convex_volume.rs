@@ -86,6 +86,20 @@ impl ConvexVolume {
         }
     }
 
+    /// Axis-aligned bounds including the rounded surface. Static scenery can
+    /// cache these to reject distant camera rays before a contact query.
+    #[must_use]
+    pub fn bounds(&self) -> (Vec3, Vec3) {
+        let mut low = self.start();
+        let mut high = low;
+        for &point in &self.points {
+            low = low.min(point);
+            high = high.max(point);
+        }
+        let margin = Vec3::splat(self.radius);
+        (low - margin, high + margin)
+    }
+
     /// Distance from its solid to its surface.
     pub(crate) const fn radius(&self) -> f32 {
         self.radius

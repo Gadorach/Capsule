@@ -11,38 +11,33 @@ use capsule_content::asset::AssetReference;
 use capsule_simulation::{
     battle::{BattleOutcome, UnitThreads},
     input::UnitCommand,
-    unit::UnitProfile,
 };
 use glam::{Affine3A, Vec3};
 use std::{
-    sync::{Arc, Condvar, Mutex},
+    sync::{Condvar, Mutex},
     time::Duration,
 };
+pub mod panel;
 
 pub struct Fighter {
-    pub profile: Arc<UnitProfile>,
     pub appearance: Option<AssetReference>,
     pub joints: Vec<Affine3A>,
     pub held: Vec<usize>,
-    pub player: bool,
-    pub friendly: bool,
-    pub health: f32,
-    pub maximum: f32,
-    pub marker: Vec3,
 }
 
 #[derive(Default)]
 pub struct Frame {
     pub focus: Vec3,
     pub eye: Vec3,
-    pub target: Option<Vec3>,
-    pub burst: f32,
-    pub clock: Option<u32>,
+    pub sight: Option<Sight>,
+    pub under_floor: bool,
+    pub panel: panel::Panel,
     pub units: Vec<Fighter>,
     pub obstacles: Vec<(usize, Affine3A, Option<Affine3A>)>,
     pub shots: usize,
     #[cfg(vita_debugger)]
     pub hits: usize,
+    pub arrivals: usize,
     #[cfg(vita_debugger)]
     pub decisions: [u32; 5],
     pub visuals: Visuals,
@@ -54,46 +49,64 @@ pub struct Frame {
     pub frozen: bool,
 }
 
+// Per viewport. Only the local player's own lock can extend the camera
+// sight line beyond that player; NPC targets never participate.
+#[derive(Clone, Copy)]
+pub struct Sight {
+    pub player: Vec3,
+    pub enemy: Option<Vec3>,
+    pub reach: f32,
+}
+
 impl Frame {
     pub(crate) fn capture(&mut self, scene: &Match, history: &mut History) {
         let battle = &scene.battle;
-        self.focus = scene.focus;
-        self.eye = scene.focus + (Vec3::Y * 0.36 - scene.view.vector()) * scene.distance * 1.5;
+        self.focus = scene.camera.focus;
+        self.eye = scene.camera.eye;
         let player = scene.player();
-        self.target = player.and_then(|id| battle.place_aimed_at(id));
-        self.burst = battle.teams().get(&0).map_or(0., |team| {
-            (team.burst.gathered / team.burst.full.max(1.)).clamp(0., 1.)
+        self.sight = player.and_then(|id| {
+            let unit = battle.unit(id)?;
+            let state = unit.state();
+            let enemy = state
+                .target
+                .and_then(|t| t.as_unit())
+                .and_then(|id| battle.unit(id))
+                .filter(|u| u.state().team != state.team && !u.state().is_gone && !u.state().is_defeated)
+                .map(|u| u.target_point());
+            Some(Sight {
+                player: unit.target_point(),
+                enemy,
+                reach: (unit.profile().borg.body.height * state.size * 3.5).clamp(350., 1400.),
+            })
         });
-        self.clock = battle.clock().map(|c| c.ticks);
+        self.under_floor = battle.arena().is_under(self.eye);
+        // Marks are rebuilt each tick, so recycle this snapshot's storage
+        // and only copy the counters that persist between ticks.
+        history.panel.marks = std::mem::take(&mut self.panel.marks);
+        history.panel.advance(battle, player, scene.view);
+        let marks = std::mem::take(&mut history.panel.marks);
+        self.panel.clone_from(&history.panel);
+        self.panel.marks = marks;
         self.outcome = battle.outcome();
         self.timing = scene.timing;
         self.frozen = battle.stands_still() || battle.time_is_stopped();
         self.idle_ai = 0;
         self.steering_ai = 0;
         let mut count = 0;
-        for (id, unit) in battle.units() {
+        for (_, unit) in battle.units() {
             let state = unit.state();
             if state.is_gone {
                 continue;
             }
             if count == self.units.len() {
                 self.units.push(Fighter {
-                    profile: unit.profile().clone(),
                     appearance: None,
                     joints: Vec::new(),
                     held: Vec::new(),
-                    player: false,
-                    friendly: false,
-                    health: 0.,
-                    maximum: 0.,
-                    marker: Vec3::ZERO,
                 });
             }
             let out = &mut self.units[count];
             count += 1;
-            if !Arc::ptr_eq(&out.profile, unit.profile()) {
-                out.profile = unit.profile().clone();
-            }
             let appearance = crate::game::appearance(unit);
             if out.appearance.as_ref() != appearance {
                 out.appearance = appearance.cloned();
@@ -101,11 +114,6 @@ impl Frame {
             out.joints.clear();
             out.joints.extend_from_slice(unit.pose().pose.joints());
             out.held.clone_from(&unit.pose().held_parts);
-            out.player = Some(id) == player;
-            out.friendly = state.team == 0;
-            out.health = state.health;
-            out.maximum = state.maximum_health;
-            out.marker = unit.target_point() + Vec3::Y * out.profile.borg.body.height * state.size * 0.75;
             if unit.spawn().mind.is_some() && unit.is_fighting() && state.arrival.is_none() {
                 self.idle_ai += usize::from(state.last_movement.length_squared() < 0.01);
                 self.steering_ai += usize::from(unit.input().moves);
@@ -122,6 +130,11 @@ impl Frame {
             self.obstacles.push((i, o.placement(1.), o.base_placement()));
         }
         self.shots = battle.projectiles().len();
+        self.arrivals = battle
+            .events()
+            .iter()
+            .filter(|e| matches!(e, capsule_simulation::battle::BattleEvent::Arrived { .. }))
+            .count();
         #[cfg(vita_debugger)]
         {
             self.hits = battle.hits().len();
@@ -335,14 +348,17 @@ mod tests {
                 ..Default::default()
             })?;
             frame.capture(&scene, &mut history);
-            let key = frame
-                .units
-                .iter()
-                .find(|unit| unit.player)
-                .context("player")?
-                .appearance
-                .as_ref()
-                .context("appearance")?;
+            let player = scene
+                .player()
+                .and_then(|id| scene.battle.unit(id))
+                .context("player")?;
+            let key = crate::game::appearance(player).context("appearance")?;
+            assert!(
+                frame
+                    .units
+                    .iter()
+                    .any(|unit| unit.appearance.as_ref() == Some(key))
+            );
             let art = scene.models.get(key).context("fighter was not preloaded")?;
             let visuals = &frame.visuals;
             for piece in &visuals.pieces[..visuals.decorative_from] {

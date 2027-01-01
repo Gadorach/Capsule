@@ -146,9 +146,10 @@ static int capturing, in_zone;
 // holds 32,400 events at 60 Hz. Only the display thread touches this table.
 // Columns: decisions, workers, busiest worker us, time before/after jobs
 // in the AI phase, display thread preemptions during Draw (or UINT32_MAX),
-// fighter draw us, rigid mesh draws and vertices skinned on the CPU.
+// fighter draw us, rigid mesh draws, CPU vertices, HUD draw us and arrivals.
 enum { JOB_FRAMES = 1216 };
-static volatile uint32_t job_stats[JOB_FRAMES][9];
+enum { JOB_COLUMNS = 11 };
+static volatile uint32_t job_stats[JOB_FRAMES][JOB_COLUMNS];
 static uint32_t job_frame, draw_preemptions;
 
 static uint32_t preemptions(void) {
@@ -236,7 +237,7 @@ void capsule_trace_sample(const uint64_t *phases, uint64_t ticks, int stationary
 void capsule_trace_graphics(const uint32_t *values) {
     if (capturing != 1) return;
     if (job_frame < JOB_FRAMES) {
-        for (unsigned i = 0; i < 3; ++i)
+        for (unsigned i = 0; i < JOB_COLUMNS - 6; ++i)
             job_stats[job_frame][6 + i] = values[COUNT - SHOTS + i];
     }
     for (int i = SHOTS; i < COUNT; i++)

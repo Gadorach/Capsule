@@ -4,7 +4,7 @@ use super::{Batch, Fighter, Frame, Object, Texture, Vertex};
 use crate::visuals::{Piece, Visuals};
 use capsule_content::{asset::AssetReference, library::ContentLibrary};
 use capsule_model::{
-    material::{BlendMode, ColourCombine, ColourSource, TextureCoordinates},
+    material::{BlendMode, ColourCombine, ColourSource, TextureCoordinates, TextureLayer},
     scene::{PieceMoment, SceneFile},
 };
 use glam::{Mat4, Vec2, Vec3};
@@ -40,6 +40,9 @@ pub(super) fn warm_up(texture: u32) {
         }
     }
     unsafe { effect_pass(-1) }
+    unsafe { super::silhouette(0.5, 1) }
+    quad.draw();
+    unsafe { super::silhouette(0., 0) }
 }
 
 #[derive(Default, Clone, Copy)]
@@ -59,16 +62,16 @@ fn pass(blend: BlendMode) -> u8 {
     }
 }
 
-struct Surface {
+pub(super) struct Surface {
     pass: u8,
-    texture: u32,
-    vertices: Vec<Vertex>,
-    indices: Vec<u16>,
+    pub(super) texture: u32,
+    pub(super) vertices: Vec<Vertex>,
+    pub(super) indices: Vec<u16>,
 }
 
 #[derive(Default)]
-struct Shape {
-    surfaces: Vec<Surface>,
+pub(super) struct Shape {
+    pub(super) surfaces: Vec<Surface>,
     radius: f32,
     vertices: usize,
 }
@@ -144,16 +147,22 @@ impl Art {
         if variants.len() >= CACHED_MOMENTS {
             variants.pop_front();
         }
-        let shape = bake(&self.scene, &self.meshes, &self.textures, piece.index, frame);
+        let shape = bake(
+            &self.scene,
+            &self.meshes,
+            |layer| self.textures.get(layer.texture).map_or(0, |t| t.0),
+            piece.index,
+            frame,
+        );
         variants.push_back((key, shape));
         &variants.back().unwrap().1
     }
 }
 
-fn bake(
+pub(super) fn bake(
     scene: &SceneFile,
     meshes: &[Vec<usize>],
-    textures: &[Texture],
+    mut texture_for: impl FnMut(&TextureLayer) -> u32,
     index: Option<usize>,
     frame: f32,
 ) -> Shape {
@@ -218,7 +227,7 @@ fn bake(
             .layers
             .iter()
             .find(|l| l.coordinates == TextureCoordinates::Surface);
-        let texture = layer.and_then(|l| textures.get(l.texture)).map_or(0, |t| t.0);
+        let texture = layer.map_or(0, &mut texture_for);
         let source = changed
             .iter()
             .find(|(m, _)| *m == i)
@@ -420,6 +429,9 @@ impl Effects {
         // Loading a private shot during combat used to decode this file again.
         for (key, file) in std::mem::take(&mut scene.models) {
             let art = effects.scenes.entry(key).or_insert_with(|| Art::new(file));
+            // Prepared waves may enter minutes later. The idle timer only
+            // applies to additional appearances loaded during the fight.
+            art.idle = None;
             art.prepare_fighter();
         }
         Ok(effects)
@@ -460,11 +472,11 @@ impl Effects {
             }
             false
         });
-        for unit in &frame.units {
+        for (index, unit) in frame.units.iter().enumerate() {
             let key = unit
                 .appearance
                 .as_ref()
-                .ok_or_else(|| anyhow::anyhow!("No model for {}", unit.profile.id))?;
+                .ok_or_else(|| anyhow::anyhow!("No appearance for visible fighter {index}"))?;
             self.load(lib, key)?;
         }
         for key in &visuals.files {
@@ -591,7 +603,7 @@ mod tests {
         mesh.vertices.push(mesh.vertices[0]);
         mesh.vertices.push(mesh.vertices[2]);
         mesh.indices = vec![0, 1, 2, 4, 5, 3];
-        let shape = bake(&scene, &[vec![0]], &[], Some(0), 0.);
+        let shape = bake(&scene, &[vec![0]], |_| 0, Some(0), 0.);
         assert_eq!(shape.vertices, 4);
         assert_eq!(shape.surfaces[0].indices, [0, 1, 2, 0, 2, 3]);
     }
@@ -599,7 +611,7 @@ mod tests {
     #[test]
     fn instances_share_a_draw_and_keep_their_transforms_and_opacity() {
         let scene = SceneFile::from_picture(TextureImage::white(), 1., PictureAnchor::Middle);
-        let shape = bake(&scene, &[vec![0]], &[], Some(0), 0.);
+        let shape = bake(&scene, &[vec![0]], |_| 0, Some(0), 0.);
         assert_eq!(shape.vertices, 4);
         let mut groups = Groups::default();
         let mut piece = Piece {

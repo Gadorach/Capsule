@@ -12,12 +12,13 @@ use capsule_simulation::arena::Arena;
 use capsule_simulation::battle::{Battle, BattleRules, Forces, Obstacle, draw_groups};
 use capsule_simulation::input::UnitCommand;
 use capsule_simulation::unit::{AnimationFiles, UnitId, UnitProfile};
-use glam::{Vec2, Vec3, Vec3Swizzles};
+use glam::{Vec2, Vec3Swizzles};
 use std::{
     collections::{BTreeMap, BTreeSet},
     path::Path,
     sync::Arc,
 };
+mod camera;
 
 // Standalone CPU benchmark. Interactive builds use a separate pool in pipeline.rs.
 #[cfg(not(target_os = "vita"))]
@@ -74,9 +75,10 @@ pub struct Match {
     pub models: BTreeMap<AssetReference, SceneFile>,
     pub props: BTreeMap<AssetReference, Model>,
     pub stage: Model,
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub stage_id: Id,
     pub view: Heading,
-    pub focus: Vec3,
-    pub distance: f32,
+    pub camera: camera::Follow,
 }
 
 impl Game {
@@ -171,6 +173,8 @@ impl Game {
         let mut plan = self.plan(choice);
         draw_groups(&mut plan, &lib.groups, seed as usize);
         let stage = &lib.stages[&plan.stage];
+        #[cfg(any(target_os = "vita", feature = "preview"))]
+        let stage_id = plan.stage.clone();
         checkpoint!(
             "Loading stage {}, seed {seed}, mission {:?}",
             plan.stage,
@@ -207,6 +211,10 @@ impl Game {
             }
         }
         let mut loaded = BTreeSet::new();
+        // Decoding a default appearance already pays for the mesh and texture
+        // data to get its skeleton. Keep a bounded set for the first waves.
+        let mut prepared: BTreeMap<AssetReference, SceneFile> = BTreeMap::new();
+        let mut texture_bytes = 0usize;
         checkpoint!("Loading fighter profiles");
         let mut animations = AnimationFiles::new(&lib.assets);
         let fallback = battle.rules().definition().force.last_resort.clone();
@@ -222,9 +230,20 @@ impl Game {
                 check_memory()?;
                 let borg = self.index.borg(form)?;
                 let asset = borg.appearances.get(&borg.default_colour).context("No model")?;
-                // Deployment needs all profiles for scoring, but later waves don't
-                // need to keep meshes and texture pixels resident.
-                let skeleton = lib.model::<Model>(asset)?.skeleton;
+                let skeleton = if let Some(scene) = prepared.get(asset) {
+                    scene.model.skeleton.clone()
+                } else if form == id && prepared.len() < 6 && room_to_prepare() {
+                    let scene = lib.model::<SceneFile>(asset)?;
+                    let skeleton = scene.model.skeleton.clone();
+                    let size = scene.model.textures.iter().map(|t| t.pixels.len()).sum::<usize>();
+                    if texture_bytes + size <= 8 * 1024 * 1024 {
+                        prepared.insert(asset.clone(), scene);
+                        texture_bytes += size;
+                    }
+                    skeleton
+                } else {
+                    lib.model::<Model>(asset)?.skeleton
+                };
                 let profile = UnitProfile::load(&mut animations, form.clone(), borg, skeleton)?;
                 battle.add_profiles([Arc::new(profile)]);
             }
@@ -235,6 +254,10 @@ impl Game {
         let music = plan.music;
         checkpoint!("Deploying battle ({} profiles)", loaded.len());
         battle.deploy(Forces { plan, mind, seed })?;
+        if native && room_to_prepare() {
+            let ready = battle.prepare_wave_units(6);
+            checkpoint!("Prepared private script values for {ready} wave arrivals");
+        }
         let mut scene: Model = lib.model(&stage.model)?;
         scene
             .meshes
@@ -245,18 +268,26 @@ impl Game {
             decisions: [0; 5],
             music,
             battle,
-            models: BTreeMap::new(),
+            models: prepared,
             props,
             stage: scene,
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            stage_id,
             view: Heading::default(),
-            focus: Vec3::ZERO,
-            distance: 480.,
+            camera: Default::default(),
         };
-        game.load_visible(lib)?;
-        checkpoint!("Battle loaded; {} active models", game.models.len());
+        game.load_fighters(lib)?;
+        checkpoint!("Battle loaded; {} prepared appearances", game.models.len());
         game.follow(true);
         Ok(game)
     }
+}
+
+fn room_to_prepare() -> bool {
+    #[cfg(target_os = "vita")]
+    return crate::diagnostics::heap_mb() >= 80;
+    #[cfg(not(target_os = "vita"))]
+    true
 }
 
 pub fn check_memory() -> Result<()> {
@@ -283,13 +314,7 @@ pub fn appearance(unit: &capsule_simulation::battle::BattleUnit) -> Option<&Asse
 }
 
 impl Match {
-    /// Load graphics for new arrivals and release those of departed fighters.
-    pub fn load_visible(&mut self, lib: &ContentLibrary) -> Result<()> {
-        self.models.retain(|id, _| {
-            self.battle
-                .units()
-                .any(|(_, u)| !u.state().is_gone && appearance(u) == Some(id))
-        });
+    fn load_fighters(&mut self, lib: &ContentLibrary) -> Result<()> {
         for (_, unit) in self.battle.units().filter(|(_, u)| !u.state().is_gone) {
             let asset = appearance(unit).context("No model")?;
             if self.models.contains_key(asset) {
@@ -298,6 +323,18 @@ impl Match {
             check_memory()?;
             self.models.insert(asset.clone(), lib.model(asset)?);
         }
+        Ok(())
+    }
+
+    /// The host checker only keeps the currently visible fighters.
+    #[cfg(not(target_os = "vita"))]
+    pub fn load_visible(&mut self, lib: &ContentLibrary) -> Result<()> {
+        self.models.retain(|id, _| {
+            self.battle
+                .units()
+                .any(|(_, u)| !u.state().is_gone && appearance(u) == Some(id))
+        });
+        self.load_fighters(lib)?;
         for shot in self.battle.projectiles() {
             let Some(def) = shot.definition() else { continue };
             let pieces = def.pieces().filter_map(|p| p.scene.as_ref());
@@ -339,9 +376,10 @@ impl Match {
                 };
             }
         }
-        self.distance = (unit.profile().borg.body.height * unit.state().size * 3.5).clamp(350., 1400.);
-        let focus = origin + self.view.vector() * self.distance * 0.5;
-        self.focus = if snap { focus } else { self.focus.lerp(focus, 0.25) };
+        let borg = &unit.profile().borg;
+        let distance = (borg.body.height * unit.state().size * 3.5).clamp(350., 1400.);
+        self.camera
+            .follow(origin, target, self.view, distance, &borg.camera, snap);
     }
 
     pub fn tick(&mut self, mut command: UnitCommand) -> Result<()> {

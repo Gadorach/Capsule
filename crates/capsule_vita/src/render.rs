@@ -4,22 +4,26 @@ use crate::pipeline::{Fighter, Frame};
 use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use capsule_content::asset::AssetReference;
 use capsule_content::library::ContentLibrary;
-use capsule_model::material::{ColourCombine, ColourSource, TextureCoordinates};
+use capsule_model::material::{
+    AlphaCombine, BlendMode, ColourCombine, ColourSource, DrawTurn, TextureCoordinates,
+};
 use capsule_model::model::Model;
+use capsule_model::texture::TextureWrap;
 use glam::{
-    Affine3A, Mat4, Vec2, Vec3,
+    Affine3A, Mat4, Vec3,
     camera::rh::{proj::opengl, view},
 };
 use std::collections::{BTreeMap, HashMap};
 mod effects;
+mod hud;
 mod skin;
+mod veil;
 use skin::Skin;
 
 pub type Colour = [u8; 4];
 pub const WHITE: Colour = [245, 249, 255, 255];
 pub const BLUE: Colour = [65, 225, 253, 255];
 pub const GOLD: Colour = [255, 198, 68, 255];
-pub const RED: Colour = [255, 91, 87, 255];
 pub const DARK: Colour = [11, 20, 35, 225];
 
 #[repr(C)]
@@ -65,6 +69,10 @@ unsafe extern "C" {
     fn release_texture(id: u32);
     fn begin_frame();
     fn transform(matrix: *const f32, depth: i32);
+    fn silhouette(opacity: f32, cull: i32);
+    fn terrain_layer(mode: i32);
+    fn terrain_wrap(texture: u32, u: i32, v: i32);
+    fn terrain_mask(texture: u32, matrix: *const f32);
     fn triangles(texture: u32, vertices: *const Vertex, indices: *const u16, count: i32);
     fn upload_static(ids: *mut u32, vertices: *const Vertex, n: i32, indices: *const u16, count: i32) -> i32;
     fn release_static(ids: *mut u32);
@@ -105,9 +113,24 @@ struct Batch {
     texture: u32,
     part: usize,
     mesh: usize,
+    layer: i32,
+    mask: Option<Box<(u32, Mat4)>>,
 }
 
 impl Batch {
+    fn draw_layer(&self, current: &mut i32) {
+        if self.layer != *current {
+            unsafe { terrain_layer(self.layer) }
+            *current = self.layer;
+        }
+        if let Some((id, matrix)) = self.mask.as_deref() {
+            unsafe { terrain_mask(*id, matrix.to_cols_array().as_ptr()) }
+            self.draw();
+            unsafe { terrain_mask(0, std::ptr::null()) }
+        } else {
+            self.draw();
+        }
+    }
     fn make_static(&mut self) {
         if self.indices.is_empty() {
             return;
@@ -173,12 +196,70 @@ struct Object {
 
 impl Object {
     fn new(model: &mut Model) -> Self {
-        let textures: Vec<_> = model
+        let mut textures: Vec<_> = model
             .textures
-            .drain(..)
+            .iter()
             .map(|t| Texture::new(t.width, t.height, &t.pixels))
             .collect();
         let mut object = Self::with_textures(model, &textures);
+        let mut masks = BTreeMap::new();
+        for batch in &mut object.batches {
+            let mat = &model.materials[model.meshes[batch.mesh].material];
+            if mat.turn == DrawTurn::Last && !mat.writes_depth {
+                batch.layer = match mat.blend {
+                    BlendMode::Multiply => 2,
+                    BlendMode::MultiplyAlpha => 3,
+                    _ => 1,
+                };
+            }
+            let mut layers = mat
+                .layers
+                .iter()
+                .filter(|l| l.coordinates == TextureCoordinates::Surface);
+            let Some(colour) = layers.next() else { continue };
+            let mode = |wrap| match wrap {
+                TextureWrap::Repeat => 0,
+                TextureWrap::Clamp => 1,
+                TextureWrap::Mirror => 2,
+            };
+            let [u, v] = colour.wrap.map(mode);
+            unsafe { terrain_wrap(batch.texture, u, v) }
+            let Some(mask) = layers.find(|l| {
+                l.colour == ColourCombine::Keep && l.alpha == AlphaCombine::Blend && l.amount == 1.
+            }) else {
+                continue;
+            };
+            let uv = mask.placement * colour.placement.inverse();
+            if !uv.is_finite() {
+                continue;
+            }
+            let Some(tex) = model.textures.get(mask.texture) else {
+                continue;
+            };
+            let id = masks
+                .entry(mask.texture)
+                .or_insert_with(|| {
+                    let mut pixels = tex.pixels.clone();
+                    for pixel in pixels.chunks_exact_mut(4) {
+                        pixel[..3].fill(255);
+                    }
+                    let alpha = Texture::new(tex.width, tex.height, &pixels);
+                    let [u, v] = mask.wrap.map(mode);
+                    unsafe { terrain_wrap(alpha.0, u, v) }
+                    alpha
+                })
+                .0;
+            let [x, y, t] = [uv.matrix2.x_axis, uv.matrix2.y_axis, uv.translation];
+            let matrix = Mat4::from_cols(
+                x.extend(0.).extend(0.),
+                y.extend(0.).extend(0.),
+                glam::Vec4::Z,
+                t.extend(0.).extend(1.),
+            );
+            batch.mask = Some(Box::new((id, matrix)));
+        }
+        model.textures.clear();
+        textures.extend(masks.into_values());
         object._textures = textures;
         object
     }
@@ -237,6 +318,8 @@ impl Object {
                 texture,
                 vertices,
                 indices,
+                layer: 0,
+                mask: None,
             });
         }
         let roots = model
@@ -326,15 +409,19 @@ pub struct FighterStats {
 
 pub struct World {
     stage: Object,
+    veil: veil::Veil,
     props: BTreeMap<AssetReference, Object>,
     obstacles: Vec<(AssetReference, usize, Option<usize>)>,
     effects: effects::Effects,
+    hud: hud::Hud,
+    pub hud_us: u64,
     pub stats: effects::Stats,
     pub fighters: FighterStats,
 }
 
 impl World {
     pub fn new(scene: &mut Match, lib: &ContentLibrary) -> anyhow::Result<Self> {
+        let veil = veil::Veil::new(&lib.stages[&scene.stage_id], &scene.stage, &scene.battle);
         let mut stage = Object::new(&mut scene.stage);
         for batch in &mut stage.batches {
             batch.make_static();
@@ -360,9 +447,12 @@ impl World {
             .collect();
         Ok(Self {
             stage,
+            veil,
             props,
             obstacles,
             effects: effects::Effects::new(lib, scene)?,
+            hud: hud::Hud::load(lib)?,
+            hud_us: 0,
             stats: Default::default(),
             fighters: Default::default(),
         })
@@ -376,78 +466,84 @@ impl World {
         self.effects.loads
     }
 
-    pub fn draw(&mut self, scene: &Frame, ui: &mut Ui) {
+    pub fn draw(&mut self, scene: &Frame) {
         let eye = scene.eye;
         let camera = opengl::perspective(49f32.to_radians(), 960. / 544., 8., 100000.)
             * view::look_at_mat4(eye, scene.focus, Vec3::Y);
         unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
+        self.veil.update(scene);
         for batch in &self.stage.batches {
-            batch.draw();
+            if batch.layer == 0 && self.veil.stage(batch.part).is_none() {
+                batch.draw();
+            }
         }
-        let project = |position: Vec3| {
-            let clip = camera * position.extend(1.);
-            let p = clip.truncate() / clip.w;
-            (clip.w > 0. && p.x.abs() < 1. && p.y.abs() < 1.)
-                .then_some(Vec2::new((1. + p.x) * 480., (1. - p.y) * 272.))
-        };
-        for &(index, placement, base_place) in &scene.obstacles {
-            let (asset, piece, base) = &self.obstacles[index];
+        for &(index, placement, _) in &scene.obstacles {
+            let (asset, piece, _) = &self.obstacles[index];
             if let Some(object) = self.props.get(asset) {
-                object.piece(*piece, placement, camera);
-                if let Some((base, place)) = base.zip(base_place) {
-                    object.piece(base, place, camera);
+                if self.veil.obstacle(index).is_none() {
+                    object.piece(*piece, placement, camera);
                 }
             }
         }
         unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
+        let mut layer = 0;
+        for batch in &self.stage.batches {
+            if batch.layer != 0 && self.veil.stage(batch.part).is_none() {
+                batch.draw_layer(&mut layer);
+            }
+        }
+        for &(index, _, base_place) in &scene.obstacles {
+            let (asset, _, base) = &self.obstacles[index];
+            if let Some((piece, place)) = base.zip(base_place)
+                && let Some(object) = self.props.get(asset)
+            {
+                if layer != 1 {
+                    unsafe { terrain_layer(1) }
+                    layer = 1;
+                }
+                object.piece(piece, place, camera);
+            }
+        }
+        if layer != 0 {
+            unsafe {
+                terrain_layer(0);
+                transform(camera.to_cols_array().as_ptr(), 1)
+            }
+        }
         let start = crate::diagnostics::micros();
         self.fighters = FighterStats::default();
         for unit in &scene.units {
             self.effects.draw_unit(unit, camera, &mut self.fighters);
         }
         self.fighters.us = crate::diagnostics::micros() - start;
-        for unit in &scene.units {
-            let fraction = (unit.health / unit.maximum.max(1.)).clamp(0., 1.);
-            if unit.player {
-                ui.rect([20., 458., 284., 66.], DARK);
-                ui.text(
-                    32.,
-                    460.,
-                    28.,
-                    &format!("{}   HP {}", name(unit), unit.health.ceil()),
-                    WHITE,
-                );
-                ui.rect([32., 490., 260. * fraction, 11.], BLUE);
-                ui.rect([32., 507., 260. * scene.burst, 6.], GOLD);
-            } else if let Some(p) = project(unit.marker) {
-                ui.rect([p.x - 37., p.y - 1., 74., 8.], DARK);
-                ui.rect(
-                    [p.x - 36., p.y, 72. * fraction, 6.],
-                    if unit.friendly { BLUE } else { RED },
-                );
-            }
-        }
         let start = crate::diagnostics::micros();
         self.stats = self.effects.draw(&scene.visuals, camera);
         self.stats.us = crate::diagnostics::micros() - start;
-        if let Some(target) = scene.target.and_then(project) {
-            for s in [-1., 1.] {
-                ui.rect([target.x + s * 23. - 1., target.y - 11., 3., 22.], GOLD);
-                ui.rect([target.x - 11., target.y + s * 23. - 1., 22., 3.], GOLD);
+        // Draw the black surfaces over the world with depth testing still
+        // active, so fighters in front keep their colour. The HUD comes last.
+        if self.veil.active {
+            unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
+            for batch in &self.stage.batches {
+                if let Some(cull) = self.veil.stage(batch.part) {
+                    unsafe { silhouette(0.5, cull) }
+                    batch.draw();
+                }
             }
+            for &(index, placement, _) in &scene.obstacles {
+                if let Some((opacity, cull)) = self.veil.obstacle(index) {
+                    let (asset, piece, _) = &self.obstacles[index];
+                    if let Some(object) = self.props.get(asset) {
+                        unsafe { silhouette(opacity, cull) }
+                        object.piece(*piece, placement, camera);
+                    }
+                }
+            }
+            unsafe { silhouette(0., 0) }
         }
-        if let Some(clock) = scene.clock {
-            ui.text(460., 12., 36., &clock.div_ceil(60).to_string(), WHITE);
-        }
+        let start = crate::diagnostics::micros();
+        self.hud.draw(scene, camera);
+        self.hud_us = crate::diagnostics::micros() - start;
     }
-}
-
-fn name(unit: &Fighter) -> &str {
-    unit.profile
-        .borg
-        .name
-        .in_languages(["en"])
-        .unwrap_or(unit.profile.id.as_str())
 }
 
 pub struct Ui {

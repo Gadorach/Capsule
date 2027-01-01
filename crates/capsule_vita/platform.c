@@ -226,6 +226,66 @@ GLuint upload(int width, int height, const uint8_t *pixels) {
 
 void release_texture(GLuint texture) { glDeleteTextures(1, &texture); }
 
+void terrain_wrap(GLuint texture, int u, int v) {
+    const GLint modes[] = {GL_REPEAT, GL_CLAMP_TO_EDGE, GL_MIRRORED_REPEAT};
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, modes[u]);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, modes[v]);
+}
+
+// Late terrain surfaces include shadows lying almost on top of the floor.
+// Keep the opaque depth buffer for the next layer and for the fighters.
+void terrain_layer(int mode) {
+    if (mode) {
+        glDepthMask(GL_FALSE);
+        glDepthFunc(GL_LEQUAL);
+        glEnable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(-1.f, -1.f);
+        glDisable(GL_ALPHA_TEST);
+    } else {
+        glDisable(GL_POLYGON_OFFSET_FILL);
+        glPolygonOffset(0.f, 0.f);
+        glDepthFunc(GL_LESS);
+        glDepthMask(GL_TRUE);
+        glEnable(GL_ALPHA_TEST);
+    }
+    if (mode == 2) glBlendFunc(GL_DST_COLOR, GL_ZERO);
+    else if (mode == 3) glBlendFunc(GL_DST_COLOR, GL_ONE_MINUS_SRC_ALPHA);
+    else glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+}
+
+// The second layer carries only opacity. Reuse the colour UV stream and
+// transform it into the mask's coordinates on texture unit one.
+static int mask_active;
+void terrain_mask(GLuint texture, const float *matrix) {
+    glActiveTexture(GL_TEXTURE1);
+    glClientActiveTexture(GL_TEXTURE1);
+    glMatrixMode(GL_TEXTURE);
+    mask_active = texture != 0;
+    if (mask_active) {
+        glEnable(GL_TEXTURE_2D);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        glLoadMatrixf(matrix);
+        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    } else {
+        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        glDisable(GL_TEXTURE_2D);
+        glLoadIdentity();
+    }
+    glMatrixMode(GL_MODELVIEW);
+    glClientActiveTexture(GL_TEXTURE0);
+    glActiveTexture(GL_TEXTURE0);
+}
+
+static void texture_coords(const void *uv) {
+    glTexCoordPointer(2, GL_FLOAT, sizeof(Vertex), uv);
+    if (mask_active) {
+        glClientActiveTexture(GL_TEXTURE1);
+        glTexCoordPointer(2, GL_FLOAT, sizeof(Vertex), uv);
+        glClientActiveTexture(GL_TEXTURE0);
+    }
+}
+
 void begin_frame(void) {
     glViewport(0, 0, 960, 544);
     glClearColor(0.05f, 0.09f, 0.16f, 1.f);
@@ -259,6 +319,36 @@ void effect_pass(int mode) {
     else glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 
+// Reuse the same vertex/index buffers when the local camera sees through
+// a piece. Only position is needed; the constant colour replaces its skin.
+static int silhouette_active;
+
+void silhouette(float opacity, int cull) {
+    if (opacity <= 0.f) {
+        silhouette_active = 0;
+        glDisable(GL_CULL_FACE);
+        glFrontFace(GL_CCW);
+        glColor4f(1.f, 1.f, 1.f, 1.f);
+        glEnableClientState(GL_COLOR_ARRAY);
+        glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+        return;
+    }
+    if (!silhouette_active) {
+        silhouette_active = 1;
+        glDisableClientState(GL_COLOR_ARRAY);
+        glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+        glDisable(GL_TEXTURE_2D);
+        glFrontFace(GL_CW);
+    }
+    glColor4f(0.f, 0.f, 0.f, opacity);
+    if (cull) {
+        glEnable(GL_CULL_FACE);
+        glCullFace(cull > 0 ? GL_BACK : GL_FRONT);
+    } else {
+        glDisable(GL_CULL_FACE);
+    }
+}
+
 static void select_texture(GLuint texture) {
     if (texture) {
         glEnable(GL_TEXTURE_2D);
@@ -269,10 +359,12 @@ static void select_texture(GLuint texture) {
 }
 
 void triangles(GLuint texture, const Vertex *v, const uint16_t *indices, int count) {
-    select_texture(texture);
     glVertexPointer(3, GL_FLOAT, sizeof(Vertex), &v->x);
-    glTexCoordPointer(2, GL_FLOAT, sizeof(Vertex), &v->u);
-    glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vertex), v->rgba);
+    if (!silhouette_active) {
+        select_texture(texture);
+        texture_coords(&v->u);
+        glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vertex), v->rgba);
+    }
     glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, indices);
 }
 
@@ -296,12 +388,14 @@ int upload_static(GLuint *ids, const Vertex *vertices, int n, const uint16_t *in
 void release_static(GLuint *ids) { glDeleteBuffers(2, ids); }
 
 void draw_static(GLuint texture, const GLuint *ids, int count) {
-    select_texture(texture);
     glBindBuffer(GL_ARRAY_BUFFER, ids[0]);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ids[1]);
     glVertexPointer(3, GL_FLOAT, sizeof(Vertex), (void *)offsetof(Vertex, x));
-    glTexCoordPointer(2, GL_FLOAT, sizeof(Vertex), (void *)offsetof(Vertex, u));
-    glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vertex), (void *)offsetof(Vertex, rgba));
+    if (!silhouette_active) {
+        select_texture(texture);
+        texture_coords((void *)offsetof(Vertex, u));
+        glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(Vertex), (void *)offsetof(Vertex, rgba));
+    }
     glDrawElements(GL_TRIANGLES, count, GL_UNSIGNED_SHORT, NULL);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
