@@ -13,6 +13,8 @@ vita-elf-create "$out/capsule_vita.elf" "$out/capsule.velf"
 vita-make-fself -s "$out/capsule.velf" "$out/eboot.bin"
 vita-mksfoex -s TITLE_ID=CAPS00001 "Capsule" "$out/param.sfo"
 vita-pack-vpk -s "$out/param.sfo" -b "$out/eboot.bin" \
+  -a LICENSE=LICENSE \
+  -a vita/licenses=licenses \
   -a content/regions=content/regions \
   -a content/assets/boogaloo_license.txt=content/assets/boogaloo_license.txt \
   -a vita/sce_sys/icon0.png=sce_sys/icon0.png \

@@ -89,7 +89,7 @@ The script builds `armv7-sony-vita-newlibeabihf`, generates a safe SELF, and
 prints the VPK path. The default is `target/armv7-sony-vita-newlibeabihf/release/Capsule.vpk`.
 `rustc.sh` enables nightly's ARM target-feature gate for `wide` only. The
 desktop texture upscaler and CPAL speaker backend are excluded from this build.
-Only region profiles, the font licence and LiveArea files accompany `eboot.bin`.
+Region profiles, licences and LiveArea files accompany `eboot.bin`.
 The indexed PNGs are checked in; `python vita/art.py` regenerates them using Pillow.
 
 ## Host verification
