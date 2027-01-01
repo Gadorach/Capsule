@@ -443,15 +443,24 @@ impl Game {
         #[cfg(any(target_os = "vita", feature = "preview"))]
         let commanders_speak = plan.commanders_speak;
         battle.deploy(Forces { plan, mind, seed })?;
-        if native && room_to_prepare() {
-            let ready = battle.prepare_wave_units(6);
-            checkpoint!("Prepared private script values for {ready} wave arrivals");
-            if squads {
-                let count = battle.prepare_reserves(if demo { 4 } else { 16 });
-                checkpoint!("Prepared private script values for {count} replacements");
+        if native {
+            let prepare_reserves = room_to_prepare();
+            if prepare_reserves {
+                let ready = battle.prepare_wave_units(6);
+                checkpoint!("Prepared private script values for {ready} wave arrivals");
+                if squads {
+                    let count = battle.prepare_reserves(if demo { 4 } else { 16 });
+                    checkpoint!("Prepared private script values for {count} replacements");
+                }
             }
-            let minds = battle.prepare_opening_minds();
-            checkpoint!("Prepared {minds} opening AI minds");
+            // A large demo roster can leave less than the reserve budget.
+            // Mind setup only needs the four opening fighters and shares
+            // their existing tables. Keep headroom for the upload and audio.
+            if prepare_reserves || (demo && room_for_opening_minds()) {
+                let minds = battle.prepare_opening_minds();
+                checkpoint!("Prepared {minds} opening AI minds");
+                check_memory()?;
+            }
         }
         let scene = match scenery {
             Some(scene) => scene,
@@ -570,6 +579,13 @@ impl Game {
 fn room_to_prepare() -> bool {
     #[cfg(target_os = "vita")]
     return crate::diagnostics::heap_mb() >= 80;
+    #[cfg(not(target_os = "vita"))]
+    true
+}
+
+fn room_for_opening_minds() -> bool {
+    #[cfg(target_os = "vita")]
+    return crate::diagnostics::heap_mb() >= 64;
     #[cfg(not(target_os = "vita"))]
     true
 }
@@ -761,7 +777,7 @@ impl Match {
 
     pub fn tick(&mut self, mut command: UnitCommand) -> Result<()> {
         #[cfg(any(target_os = "vita", feature = "preview"))]
-        self.opening.release(&mut self.battle, self.timing.ticks);
+        self.opening.before_actors(&mut self.battle, self.timing.ticks);
         command.view = self.view;
         let player = self.player();
         self.advance_units(|id| {
@@ -771,8 +787,6 @@ impl Match {
                 UnitCommand::default()
             }
         })?;
-        #[cfg(any(target_os = "vita", feature = "preview"))]
-        self.opening.advance(&self.battle);
         #[cfg(any(target_os = "vita", feature = "preview"))]
         for event in self.battle.events() {
             use capsule_simulation::battle::BattleEvent;

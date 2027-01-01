@@ -247,6 +247,17 @@ impl Input {
     fn sample(&mut self) -> UnitCommand {
         self.pending.take().unwrap_or(self.held)
     }
+
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    fn sample_opening(&mut self, opening: crate::game::Opening) -> UnitCommand {
+        if opening == crate::game::Opening::Released {
+            // A tap released during Ready must not be buffered into Fight.
+            self.pending = None;
+            self.held
+        } else {
+            self.sample()
+        }
+    }
 }
 
 #[derive(Default)]
@@ -365,10 +376,22 @@ impl Exchange {
                     return Ok(());
                 }
                 let reset = std::mem::take(&mut s.reset).then_some(s.parallel);
-                (s.input.sample(), reset)
+                #[cfg(any(target_os = "vita", feature = "preview"))]
+                let command = s.input.sample_opening(scene.opening);
+                #[cfg(not(any(target_os = "vita", feature = "preview")))]
+                let command = s.input.sample();
+                (command, reset)
             };
             if let Some(parallel) = reset {
-                scene.battle.forget_presses();
+                // The initial worker setup isn't a pause. A local opening
+                // already supplies neutral input up to the pad handoff.
+                #[cfg(any(target_os = "vita", feature = "preview"))]
+                let starting = scene.timing.ticks == 0 && !scene.opening.playing();
+                #[cfg(not(any(target_os = "vita", feature = "preview")))]
+                let starting = false;
+                if !starting {
+                    scene.battle.forget_presses();
+                }
                 scene
                     .battle
                     .set_threads(if parallel && rayon::current_num_threads() == 3 {
@@ -623,6 +646,26 @@ mod tests {
             exchange.pause(true, false);
             Ok(())
         })
+    }
+
+    #[test]
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    fn first_packet_discards_released_countdown_taps() {
+        use crate::game::Opening;
+        let mut input = Input::default();
+        input.submit(UnitCommand {
+            special: true,
+            jump: true,
+            ..Default::default()
+        });
+        input.submit(UnitCommand {
+            attack: true,
+            jump: true,
+            ..Default::default()
+        });
+        let first = input.sample_opening(Opening::Released);
+        assert!(first.attack && first.jump && !first.special);
+        assert!(!input.sample_opening(Opening::Playing(0)).special);
     }
 
     #[test]

@@ -171,7 +171,9 @@ mod tests {
         let mut frame = crate::pipeline::Frame::default();
         let mut history = Default::default();
         let mut repeated = false;
-        for seed in [476594483, 660985806, 828088058, 999239165, 1169261812, 1335461214] {
+        for seed in [
+            476594483, 660985806, 828088058, 999239165, 1169261812, 1335461214, 880452113, 1015821365,
+        ] {
             let plan = game.demonstration(seed)?;
             let mut reference = game.deploy_while(plan.clone(), seed, false, Some(&progress), || true)?;
             let mut scene = game.deploy_while(plan, seed, true, Some(&progress), || true)?;
