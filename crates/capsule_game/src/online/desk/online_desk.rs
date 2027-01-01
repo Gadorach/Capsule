@@ -26,7 +26,7 @@ use crate::activity::GameSession;
 use crate::background::Stopped;
 use crate::online::known_server::{meeting_place, server_address};
 use crate::online::room::{GatheredRoom, GatheringStep, RoomEnd, RoomStart};
-use crate::online::shared::{KnownContent, RoomOffer};
+use crate::online::shared::{KnownContent, RoomOffer, shared_parts};
 use crate::screen::ScreenView;
 use crate::settings::{AccountFile, OnlineSettings, StoredAccount, UserFolder};
 
@@ -594,7 +594,7 @@ impl OnlineDesk {
             seed: fastrand::u64(..),
             edition: library.assets.disc().image.game_id().to_owned(),
             voices: known.voices.clone(),
-            saved: RoomOffer::parts(session.own_saves(), &service.shares),
+            saved: shared_parts(session.own_saves(), &service.shares),
             gifts: self.chest.offered_gifts(),
             prizes: self.chest.offered_prizes(line.account.key.public()),
             note: self.note.clone(),

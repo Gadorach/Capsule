@@ -14,15 +14,17 @@ use capsule_simulation::{
 use glam::Vec2;
 use std::time::{Duration, Instant};
 
-// RoomOffer serializes the voices field as JSON inside SharedData. Measure
-// the Vita import separately from the full desktop library, then negotiate
-// the same per-clip maximum that both sides use to time dialogue.
+// The Vita has no screen runtime. Keep the room's named save parts as JSON
+// in this local test; never read an actual player's saved Story.
+type Offer = capsule_network::room::RoomOffer<
+    capsule_content::library::VoiceLengths,
+    std::collections::BTreeMap<String, serde_json::Value>,
+>;
 #[test]
 #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
 fn voice_timings_match_desktop_and_round_trip_between_editions() -> Result<()> {
     use capsule_audio::stream::recording_length;
     use capsule_content::library::{ContentLibrary, VoiceLengths};
-    use capsule_network::message::SharedData;
     let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
     let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
     let paths = crate::paths(disc.into(), "../../content");
@@ -34,25 +36,48 @@ fn voice_timings_match_desktop_and_round_trip_between_editions() -> Result<()> {
     };
     let own = measure(&vita);
     let desktop = measure(&ContentLibrary::load(&paths)?);
-    let encode = |times: &VoiceLengths| -> Result<VoiceLengths> {
-        let data = SharedData::pack(&serde_json::to_vec(times)?)?;
-        Ok(serde_json::from_slice(&data.unpack()?)?)
+    let bring = |lib: &ContentLibrary, voices: VoiceLengths, seed: u64| -> Result<Offer> {
+        let message = Offer {
+            seed,
+            edition: lib.assets.disc().image.game_id().to_owned(),
+            voices,
+            saved: Default::default(),
+            gifts: vec![],
+            prizes: vec![],
+            note: Default::default(),
+        }
+        .pack()?;
+        Ok(Offer::unpack(&message)?)
     };
+    let local = bring(&vita, own.clone(), 284_857_219)?;
     assert!(
-        encode(&own)? == desktop,
+        local.voices == desktop,
         "Vita and desktop disagree on clip durations"
     );
     let peer = std::env::var_os("CAPSULE_PEER_DISC").map_or_else(
-        || Ok(desktop),
+        || bring(&vita, desktop, 31_330_681),
         |disc| -> Result<_> {
             let other = ContentLibrary::load(&crate::paths(disc.into(), "../../content"))?;
-            Ok(measure(&other))
+            bring(&other, measure(&other), 31_330_681)
         },
     )?;
-    let agreed = own.clone().longest(&encode(&peer)?)?;
-    assert!(
-        agreed == peer.longest(&encode(&own)?)?,
-        "Voice timing depends on host"
+    let host = RoomPlace::HOST;
+    let guest = RoomPlace::try_from(1)?;
+    let agree = |a: &Offer, b: &Offer| -> Result<VoiceLengths> {
+        let room = Offer::agree([(guest, b), (host, a)], VoiceLengths::longest)?;
+        assert_eq!(room.seed, a.seed);
+        assert_eq!(room.edition, a.edition);
+        assert!(room.gifts.is_empty());
+        Ok(room.voices)
+    };
+    let agreed = agree(&local, &peer)?;
+    assert!(agreed == agree(&peer, &local)?, "Voice timing depends on host");
+    assert!(agreed == own.clone().longest(&peer.voices)?);
+    let missing = bring(&vita, VoiceLengths::default(), 0)?;
+    assert!(Offer::agree([(host, &local), (guest, &missing)], VoiceLengths::longest).is_err());
+    eprintln!(
+        "Room offers: {} and {}, both host orders",
+        local.edition, peer.edition
     );
     own.give(&mut vita);
     let clips = |lib: &ContentLibrary| {

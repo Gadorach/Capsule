@@ -12,7 +12,7 @@ use capsule_network::room::RoomPlace;
 use capsule_network::service::Contest;
 
 use super::{RoomOrigin, RoomStart};
-use crate::online::shared::{RoomContent, RoomOffer, RoomPast, note_value};
+use crate::online::shared::{RoomContent, RoomOffer, RoomPast, VoiceLengths, note_value};
 
 /// A game of the party before the player plays, while everybody brings what the others need.
 #[derive(Debug)]
@@ -119,17 +119,15 @@ impl GatheredRoom {
         trip: Duration,
         starters: Vec<Starter>,
     ) -> anyhow::Result<RoomStart> {
-        let host = starters.iter().find(|starter| starter.place == RoomPlace::HOST);
-        let host = &host.context("the game has no host")?.offer;
-        let mut voices = starters.iter().map(|starter| &starter.offer.voices);
-        let voices = voices.try_fold(host.voices.clone(), |longest, voices| longest.longest(voices));
+        let offers = starters.iter().map(|starter| (starter.place, &starter.offer));
+        let agreed = RoomOffer::agree(offers, VoiceLengths::longest)?;
         let mut content = RoomContent {
-            edition: host.edition.clone(),
-            voices: voices.context("the voices of everybody")?,
-            gifts: host.gifts.clone(),
+            edition: agreed.edition,
+            voices: agreed.voices,
+            gifts: agreed.gifts,
             prizes: Vec::new(),
         };
-        let seed = host.seed;
+        let seed = agreed.seed;
         let (mut saves, mut notes) = (BTreeMap::new(), BTreeMap::new());
         for Starter { place, key, offer } in starters {
             let prizes = offer.prizes.into_iter();

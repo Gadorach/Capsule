@@ -13,6 +13,6 @@ pub use known_content::KnownContent;
 pub use note_value::note_value;
 pub use player_tick::PlayerTick;
 pub use room_content::RoomContent;
-pub use room_offer::RoomOffer;
+pub use room_offer::{RoomOffer, shared_parts};
 pub use room_past::RoomPast;
 use shared_choices::shared_choices;

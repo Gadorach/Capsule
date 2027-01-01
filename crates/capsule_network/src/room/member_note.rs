@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-/// What a player shows the others of their party, which only the game reads.
+/// What a player shows the others of their party or room, which only the game reads.
 ///
 /// An empty one shows nothing, and every copy is the same text in memory.
 #[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

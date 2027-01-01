@@ -378,12 +378,17 @@ input, accepts the resend exactly once and agrees on the battle state every
 120 ticks. One battle uses the original scripts and one uses optimized rules.
 
 Another test compares the cached Vita import with the full desktop library.
-It packs the room's voice timings as JSON inside `SharedData` and checks
-that the longest duration of each clip is chosen in both host orders.
+Both use `RoomOffer` to pack the seed, edition, voice timings, shared save
+parts, gifts, prizes and player note as JSON inside `SharedData`. Both
+choose the host's seed and edition by room place and take the longest
+duration of each clip. The tests cover both host orders, missing or
+duplicate seats and incompatible clip lists. The desktop test sends a
+synthetic save through the portable JSON representation and back.
 `CAPSULE_PEER_DISC` is optional; omit it to compare the same edition.
 These checks open no network connection. The Vita executable still needs
-a multiplayer menu, transport, room setup and synchronization of desktop
-session clocks, screens, scripts and voice playback during play.
+a multiplayer menu, transport, a mapping from native saves to the shared
+screen data, and synchronization of desktop session clocks, screens,
+scripts and voice playback during play.
 
 ### Battle checks
 

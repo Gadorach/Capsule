@@ -1,77 +1,25 @@
-use capsule_network::message::{SharedData, SharedDataError};
-use capsule_network::party::MemberNote;
-use capsule_network::service::Prize;
 use capsule_screen::saved::{SavedData, SavedSlots};
-use serde::{Deserialize, Serialize};
-use thiserror::Error;
 
 use super::VoiceLengths;
 
-/// What a computer brings to the game that everybody shares.
-///
-/// The game starts from what comes back from here on every computer, the one that brings it too.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RoomOffer {
-    /// What the luck of the game comes from, when the computer has made the room.
-    pub seed: u64,
-    /// Edition of the game that the player has, whose rules are those of everybody when the computer has made the room.
-    pub edition: String,
-    /// How long the voices of the player last.
-    pub voices: VoiceLengths,
-    /// What the others need of what the player keeps.
-    pub saved: SavedData,
-    /// What the server gives to everybody, which counts when the computer has made the room.
-    pub gifts: Vec<Prize>,
-    /// What the player has won, whose files come from the server.
-    pub prizes: Vec<Prize>,
-    /// What the player shows the others.
-    pub note: MemberNote,
-}
+/// Desktop room offers use the screen runtime's shared save representation.
+pub type RoomOffer = capsule_network::room::RoomOffer<VoiceLengths, SavedData>;
 
-/// What a computer brings cannot be given or cannot be used.
-#[derive(Debug, Error)]
-pub enum OfferError {
-    /// It cannot be packed or unpacked.
-    #[error("cannot share the save")]
-    Data(#[from] SharedDataError),
-    /// It cannot be written or read.
-    #[error("cannot understand the save")]
-    Text(#[from] serde_json::Error),
-}
-
-impl RoomOffer {
-    /// Some parts of the save the player plays with, as they are now.
-    pub fn parts(saves: &SavedSlots, parts: &[String]) -> SavedData {
-        let (own, saved) = (saves.player.chosen(), SavedData::default());
-        for name in parts {
-            if let Some(part) = own.get(name) {
-                saved.set(name.clone(), part.flatten_clone());
-            }
+/// Some parts of the save the player plays with, as they are now.
+pub fn shared_parts(saves: &SavedSlots, parts: &[String]) -> SavedData {
+    let (own, saved) = (saves.player.chosen(), SavedData::default());
+    for name in parts {
+        if let Some(part) = own.get(name) {
+            saved.set(name.clone(), part.flatten_clone());
         }
-        saved
     }
-
-    /// Packs it for the other computers.
-    ///
-    /// # Errors
-    /// Fails when it takes too much room.
-    pub fn pack(&self) -> Result<SharedData, OfferError> {
-        Ok(SharedData::pack(&serde_json::to_vec(self)?)?)
-    }
-
-    /// Unpacks what a computer has brought.
-    ///
-    /// # Errors
-    /// Fails when it is not what a computer brings.
-    pub fn unpack(data: &SharedData) -> Result<Self, OfferError> {
-        Ok(serde_json::from_slice(&data.unpack()?)?)
-    }
+    saved
 }
 
 #[cfg(test)]
 mod tests {
-    use capsule_network::service::PrizeDigest;
+    use capsule_network::message::SharedData;
+    use capsule_network::room::{MemberNote, OfferError, Prize, PrizeDigest};
     use rhai::{Engine, INT};
 
     use super::*;
@@ -94,12 +42,20 @@ mod tests {
             seed: 7,
             edition: "GG4J08".to_owned(),
             voices: VoiceLengths::default(),
-            saved: RoomOffer::parts(&own.clone().into(), &parts),
+            saved: shared_parts(&own.clone().into(), &parts),
             gifts: vec![prize("comet")],
             prizes: vec![prize("eagle")],
             note: "[3]".parse().expect("a note"),
         };
-        let read = RoomOffer::unpack(&offer.pack().expect("a small save")).expect("a save");
+        let packed = offer.pack().expect("a small save");
+        type Portable = capsule_network::room::RoomOffer<
+            VoiceLengths,
+            std::collections::BTreeMap<String, serde_json::Value>,
+        >;
+        let portable = Portable::unpack(&packed).expect("read the desktop offer without the screen runtime");
+        assert_eq!(portable.saved["campaign"]["name"], "Ed");
+        assert!(!portable.saved.contains_key("options"));
+        let read = RoomOffer::unpack(&portable.pack().expect("portable offer")).expect("a save");
         assert_eq!(read.seed, 7);
         assert_eq!(read.edition, offer.edition);
         assert_eq!((&read.gifts, &read.prizes), (&offer.gifts, &offer.prizes));
