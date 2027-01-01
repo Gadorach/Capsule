@@ -121,6 +121,10 @@ pub(crate) struct Audience {
     pub fade: u32,
 }
 impl Audience {
+    pub(crate) fn subject(&self) -> Option<UnitId> {
+        self.camera.subject().map(UnitId::new)
+    }
+
     pub fn start(scene: &mut Match, seed: u64, fade_at: u64, fade: u32) -> Result<()> {
         #[derive(Deserialize)]
         struct Lens {
@@ -325,6 +329,10 @@ mod tests {
         Audience::start(&mut scene, 42, 3436, 60)?;
         assert!(scene.player().is_none());
         let mut eyes = BTreeSet::new();
+        let mut subjects = BTreeSet::new();
+        let mut locks = 0;
+        let mut frame = crate::pipeline::Frame::default();
+        let mut history = Default::default();
         for tick in 1..=3496 {
             scene.tick(UnitCommand::default())?;
             assert!(scene.camera.eye.is_finite() && scene.camera.focus.is_finite());
@@ -332,7 +340,29 @@ mod tests {
             if tick % 300 == 0 {
                 eyes.insert(scene.camera.eye.to_array().map(|v| v as i32));
             }
+            if tick % 10 == 1 {
+                frame.capture(&scene, &mut history);
+                let sight = frame.sight.context("Missing attract sight line")?;
+                if let Some(id) = scene.audience.as_ref().unwrap().subject() {
+                    let unit = scene.battle.unit(id).context("Missing camera subject")?;
+                    assert!(unit.is_fighting());
+                    subjects.insert(id);
+                    assert_eq!(sight.player, unit.target_point());
+                    let enemy = unit
+                        .state()
+                        .target
+                        .and_then(|t| t.as_unit())
+                        .and_then(|id| scene.battle.unit(id))
+                        .filter(|u| u.state().team != unit.state().team && u.is_fighting());
+                    assert_eq!(sight.enemy, enemy.map(|u| u.target_point()));
+                    locks += usize::from(sight.enemy.is_some());
+                } else {
+                    assert_eq!(sight.player, scene.camera.focus);
+                    assert_eq!(sight.enemy, None);
+                }
+            }
         }
+        assert!(subjects.len() > 1 && locks > 0);
         assert!(eyes.len() > 6 && !scene.audience.unwrap().waiting);
         Ok(())
     }

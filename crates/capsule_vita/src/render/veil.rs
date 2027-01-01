@@ -26,7 +26,7 @@ impl Solid {
     }
 }
 
-// Clip the extension to the local player's vicinity. A distant enemy
+// Clip the extension to the camera subject's vicinity. A distant enemy
 // standing next to a wall cannot make that wall transparent on our screen.
 struct Lines {
     eye: Vec3,
@@ -367,6 +367,28 @@ mod tests {
         f.eye.y = -50.;
         veil.update(&f);
         assert!(veil.stage(floor).is_some());
+
+        // The title demo has no player. Put its camera just above the
+        // floor and then behind the stairs, looking at the current fighter.
+        let mut plan = game.demonstration(42)?;
+        plan.stage = scene.stage_id.clone();
+        plan.obstacles = None;
+        let mut demo = game.deploy(plan, 42, true)?;
+        crate::game::demonstration::Audience::start(&mut demo, 42, 3436, 60)?;
+        assert!(demo.player().is_none());
+        let mut history = Default::default();
+        let mut veil = Veil::new(definition, &demo.stage, &demo.battle);
+        demo.camera.eye = Vec3::Y * 5.;
+        f.capture(&demo, &mut history);
+        assert!(f.sight.is_some() && !f.under_floor);
+        veil.update(&f);
+        assert!(veil.stage(floor).is_some());
+        let centre = f.sight.unwrap().player;
+        let wall = player - Vec3::Z * 200.;
+        demo.camera.eye = wall + (wall - centre).normalize_or_zero() * 80.;
+        f.capture(&demo, &mut history);
+        veil.update(&f);
+        assert!(veil.stage(3).is_some());
         Ok(())
     }
 }

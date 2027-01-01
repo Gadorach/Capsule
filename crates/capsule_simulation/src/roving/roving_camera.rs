@@ -59,6 +59,13 @@ impl RovingCamera {
         self.look.clone()
     }
 
+    /// Index in the roving scene for the current shot. While a new shot
+    /// is obstructed, the camera holds its previous focus instead.
+    #[must_use]
+    pub fn subject(&self) -> Option<usize> {
+        (self.way.is_some() && !self.is_lost).then_some(self.unit)
+    }
+
     /// Moves for one tick.
     /// Two ticks go by between a picture that is hidden and the next one.
     pub fn advance(&mut self, scene: &RovingScene, chance: &mut Rng) {
@@ -71,6 +78,7 @@ impl RovingCamera {
         }
         let subject = scene.subjects.get(self.unit).filter(|subject| subject.is_there);
         let Some(subject) = subject.filter(|_| !self.is_lost) else {
+            self.is_lost = true;
             self.ticks = 1;
             return;
         };
@@ -438,13 +446,17 @@ mod tests {
         };
         let mut camera = RovingCamera::new(definition(RovingShot::Still));
         let mut chance = Rng::with_seed(1);
+        assert_eq!(camera.subject(), None);
         camera.advance(&scene, &mut chance);
+        assert_eq!(camera.subject(), Some(1));
         let look = camera.look();
         scene.subjects[1].is_there = false;
         camera.advance(&scene, &mut chance);
+        assert_eq!(camera.subject(), None);
         assert_eq!((camera.unit, camera.look()), (1, look.clone()));
         camera.advance(&scene, &mut chance);
         assert_eq!(camera.unit, 0);
+        assert_eq!(camera.subject(), Some(0));
         assert_ne!(camera.look(), look);
     }
 

@@ -80,8 +80,7 @@ pub struct Frame {
     pub negative: bool,
 }
 
-// Per viewport. Only the local player's own lock can extend the camera
-// sight line beyond that player; NPC targets never participate.
+// Only the fighter this viewport follows can extend its sight line.
 #[derive(Clone, Copy)]
 pub struct Sight {
     pub player: Vec3,
@@ -90,7 +89,7 @@ pub struct Sight {
 }
 
 impl Frame {
-    /// A replay camera has its own subject, independent of the last lock.
+    /// A camera holding a fixed focus has no fighter lock to extend it.
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub fn follow_focus(&mut self, battle: &capsule_simulation::battle::Battle) {
         self.under_floor = battle.arena().is_under(self.eye);
@@ -110,14 +109,21 @@ impl Frame {
         self.focus = scene.camera.focus;
         self.eye = scene.camera.eye;
         let player = scene.player();
-        self.sight = player.and_then(|id| {
+        #[cfg(any(target_os = "vita", feature = "preview"))]
+        let subject = match &scene.audience {
+            Some(audience) => audience.subject(),
+            None => player,
+        };
+        #[cfg(not(any(target_os = "vita", feature = "preview")))]
+        let subject = player;
+        self.sight = subject.and_then(|id| {
             let unit = battle.unit(id)?;
             let state = unit.state();
             let enemy = state
                 .target
                 .and_then(|t| t.as_unit())
                 .and_then(|id| battle.unit(id))
-                .filter(|u| u.state().team != state.team && !u.state().is_gone && !u.state().is_defeated)
+                .filter(|u| u.state().team != state.team && u.is_fighting())
                 .map(|u| u.target_point());
             Some(Sight {
                 player: unit.target_point(),
@@ -125,6 +131,16 @@ impl Frame {
                 reach: (unit.profile().borg.body.height * state.size * 3.5).clamp(350., 1400.),
             })
         });
+        // A roving shot can hold its last picture between subjects. Keep
+        // checking the eye and focus, without borrowing another CPU's lock.
+        #[cfg(any(target_os = "vita", feature = "preview"))]
+        if scene.audience.is_some() && self.sight.is_none() {
+            self.sight = Some(Sight {
+                player: self.focus,
+                enemy: None,
+                reach: 0.,
+            });
+        }
         self.under_floor = battle.arena().is_under(self.eye);
         // Marks are rebuilt each tick, so recycle this snapshot's storage
         // and only copy the counters that persist between ticks.

@@ -274,8 +274,10 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   stairs and walls, are tested even when they lack a camera volume.
   The sky and shadow decals do not trigger transparency. Blocking stage pieces become
   translucent black silhouettes. Destructible obstacles fade between 50%
-  and 25% opacity. NPC locks cannot trigger the effect. The near range
-  beyond the player is one normal camera distance, scaled by borg height.
+  and 25% opacity. In attract mode the fighter in the current camera shot
+  takes the player's place for these checks. Only that fighter's lock counts.
+  Between shots the camera checks its own focus and near plane. The near
+  range beyond the fighter is one normal camera distance, scaled by borg height.
   Late terrain layers, including shadows, use a separate depth-tested pass
   with depth writes off. The renderer supports a separate terrain opacity
   mask; most other materials use one surface texture. The disc's colour
