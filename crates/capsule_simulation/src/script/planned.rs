@@ -6,6 +6,7 @@ use capsule_content::definition::{DefinitionKind, action::Assignments};
 use rhai::{Dynamic, INT, Map};
 use std::sync::LazyLock;
 mod motion;
+mod progress;
 
 #[derive(Clone, Copy)]
 pub(super) enum Read {
@@ -197,7 +198,7 @@ pub(super) fn reader(source: &AssignmentSource<'_>, name: &str, text: &str) -> O
             (!flag(s.memory(), "changes")? && !s.unit().has_just_touched()).then_some(Dynamic::UNIT)
         }),
         "calls" | "stops_time" => Read::Value(|s| (!flag(s.memory(), "changes")?).then_some(Dynamic::UNIT)),
-        _ => return None,
+        _ => Read::Value(progress::reader(name)?),
     };
     static PLAN: LazyLock<Option<Plan>> = LazyLock::new(|| {
         toml::from_str(include_str!(
@@ -382,6 +383,10 @@ fn way_out(s: &UnitScope) -> Option<Dynamic> {
             || flag(&e, "repeated")? && !unit.layer().sequence.has_repeated
             || flag(&e, "blended")? && unit.layer().animation.is_blending()
             || flag(&e, "specials")? && !s.input().special_pressed
+            || flag(&e, "jumps")? && !s.input().jump_asked
+            || flag(&e, "moves")?
+                && !s.input().moves_anew()
+                && !(flag(&stage, "lets_act")? && s.input().moves)
             || flag(&e, "lifted")? && !flag(m, "was_lifted")?
             || flag(&e, "descends")? && unit.vertical_speed > -f32::EPSILON
             || flag(&e, "blind")? && flag(m, "follows")?
@@ -416,11 +421,11 @@ fn way_out(s: &UnitScope) -> Option<Dynamic> {
         }
         if !flag(&e, "before_clip")?
             && let Ok(wanted) = e.get("mark")?.as_immutable_string_ref()
-            && matches!(wanted.as_str(), "positive" | "negative" | "none")
+            && matches!(wanted.as_str(), "positive" | "negative" | "none" | "any")
         {
             let signs = m.get("signs")?.as_map_ref().ok()?;
             let actual = signs.get("mark")?.as_immutable_string_ref().ok()?;
-            if actual.as_str() != wanted.as_str() {
+            if actual.as_str() != wanted.as_str() && (wanted.as_str() != "any" || actual.as_str() == "none") {
                 continue;
             }
         }
@@ -497,6 +502,34 @@ fn is_late(s: &UnitScope) -> Option<Dynamic> {
 mod tests {
     use super::*;
     use crate::{script::ScriptEngine, unit::UnitState};
+
+    #[test]
+    fn shot_readers_only_replace_matching_stock_expressions() {
+        let key = capsule_content::layer::DefinitionKey {
+            kind: DefinitionKind::Action,
+            id: "planned_shot".parse().unwrap(),
+        };
+        let source = AssignmentSource {
+            definition: &key,
+            part: "tick",
+            subject: crate::script::AssignmentSubject::Unit,
+        };
+        let text = "if memory.begins { 1 } else { memory.course_ticks + 1 }";
+        let Some(Read::Value(read)) = reader(&source, "memory.course_ticks", text) else {
+            panic!("missing stock counter");
+        };
+        assert!(reader(&source, "memory.course_ticks", "memory.course_ticks + 2").is_none());
+        let engine = ScriptEngine::new();
+        let mut s = UnitScope::new(&engine, UnitState::default(), Dynamic::UNIT, Dynamic::UNIT);
+        assert!(read(&s).is_none());
+        s.remember("begins", Dynamic::TRUE);
+        assert_eq!(read(&s).unwrap().as_int(), Ok(1));
+        s.remember("begins", Dynamic::FALSE);
+        s.remember("course_ticks", Dynamic::from_int(15));
+        assert_eq!(read(&s).unwrap().as_int(), Ok(16));
+        s.remember("course_ticks", Dynamic::from_int(INT::MAX));
+        assert!(read(&s).is_none());
+    }
 
     #[test]
     fn repeated_stages_keep_inherited_exits_unless_they_supply_their_own() {

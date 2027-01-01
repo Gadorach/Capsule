@@ -223,6 +223,51 @@ mod tests {
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn held_shots_and_falling_shots_match_scripted_actions() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let mut choice = game.defaults();
+        choice.player = game
+            .roster
+            .iter()
+            .position(|id| id.as_str() == "pl0000")
+            .context("Ninja Borg")?;
+        choice.challenge = Some((0, 2));
+        let seed = 1_420_640_971;
+        let mut scripted = game.start_with_updates(choice, seed, false)?;
+        let mut native = game.start(choice, seed)?;
+        let mut actions = BTreeSet::new();
+        for tick in 0..2200 {
+            let command = crate::barrage_command(tick);
+            scripted.tick(command)?;
+            native.tick(command)?;
+            let mut starts = false;
+            for (_, fighter) in native.battle.units() {
+                let state = fighter.state();
+                let layer = state.upper.as_ref().unwrap_or(&state.body);
+                if fighter.profile().id.as_str() == "pl0000" && layer.action.starts_with("planned_") {
+                    actions.insert(layer.action.clone());
+                    starts |= layer.ticks <= 1;
+                }
+            }
+            if starts || tick % 30 == 29 || tick == 2199 {
+                assert_eq!(
+                    native.battle.digest(),
+                    scripted.battle.digest(),
+                    "Shot tick {}",
+                    tick + 1
+                );
+            }
+        }
+        for expected in ["planned_shot", "planned_falling_shot"] {
+            assert!(actions.contains(expected), "Missing {expected}: {actions:?}");
+        }
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn four_fighter_course_matches_scripted_movement() -> Result<()> {
         let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
         let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;

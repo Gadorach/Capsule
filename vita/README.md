@@ -365,6 +365,10 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   expressions are checked individually. Unchanged
   stages reuse their existing copies until a script or transition replaces
   them. Different expressions and unsupported cases use the original scripts.
+  During sustained fire the common aim, button, animation, sound, volley
+  and movement calculations run in Rust. Each still writes its result in
+  script order. A blocked exit can be discarded early; the script decides
+  which exit to take when a shot can repeat, end or change stages.
   Actions share a table of transitions indexed by the current stance.
   Automatic endings run separately. Stock rules can reject an unavailable
   command before looking up the next action; ties still favour the action's
