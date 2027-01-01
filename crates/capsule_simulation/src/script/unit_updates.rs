@@ -449,18 +449,29 @@ fn tick_value(name: &str) -> Option<Evaluate> {
             )
         },
         "memory.charges" => weapon_charges,
-        "memory.closed_next" => |_, b| {
+        "memory.closed_next" => |s, b| {
             // Each of the optional closure rules can add entries, in order.
             let conditional = [
                 "always_closed",
-                "closed_with_double",
                 "closed_without",
                 "closed_when_lost",
                 "closed_during",
                 "closed_while_powered",
                 "closed_while_stopped",
             ];
-            (!conditional.iter().any(|k| b.extra.contains_key(*k))).then(|| Dynamic::from_array(Vec::new()))
+            if conditional.iter().any(|k| b.extra.contains_key(*k)) {
+                return None;
+            }
+            if s.unit().double.is_some()
+                && let Some(names) = b.extra.get("closed_with_double")
+            {
+                let names = names
+                    .as_array()?
+                    .iter()
+                    .map(|v| Some(Dynamic::from(rhai::ImmutableString::from(v.as_str()?))));
+                return Some(Dynamic::from_array(names.collect::<Option<_>>()?));
+            }
+            Some(Dynamic::from_array(Vec::new()))
         },
         "memory.unusable" => |s, b| {
             if b.extra.contains_key("answers_to") {

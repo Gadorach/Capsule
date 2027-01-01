@@ -24,11 +24,13 @@ pub(super) fn speed(s: &UnitScope) -> Option<Dynamic> {
         || present(&c, "drifts")?
         || present(&c, "bounces")?
         || present(&c, "run_share")?
-        || flag(m, "is_flying")?
         || present(&c, "seeks")?
         || s.unit().has_just_touched()
     {
         return None;
+    }
+    if flag(m, "is_flying")? {
+        return straight_flight(s, libm::cosf);
     }
     if (flag(&c, "drives")? && !flag(m, "is_driven")?) || flag(m, "is_close")? {
         return Some(speed.into());
@@ -49,6 +51,13 @@ pub(super) fn speed(s: &UnitScope) -> Option<Dynamic> {
     )
 }
 
+fn straight_flight(s: &UnitScope, component: fn(f32) -> f32) -> Option<Dynamic> {
+    if present(s.memory(), "flight_way")? {
+        return None;
+    }
+    Some((number(s, "flight_speed")? * component(number(s, "pitch")?.to_radians())).into())
+}
+
 pub(super) fn next_climb(s: &UnitScope) -> Option<Dynamic> {
     let m = s.memory();
     let climb = number(s, "climb")?;
@@ -67,7 +76,6 @@ pub(super) fn next_climb(s: &UnitScope) -> Option<Dynamic> {
     let c = m.get("course")?.as_map_ref().ok()?;
     if present(&c, "run_share")?
         || present(&c, "bounces")?
-        || flag(m, "is_flying")?
         || present(&c, "seeks")?
         || present(&c, "climbs")?
         || flag(&c, "limited")?
@@ -75,6 +83,9 @@ pub(super) fn next_climb(s: &UnitScope) -> Option<Dynamic> {
         || present(&c, "linked_lift")?
     {
         return None;
+    }
+    if flag(m, "is_flying")? {
+        return straight_flight(s, libm::sinf);
     }
     let near = if flag(&c, "near_damps_height")? {
         number(s, "near_share")?

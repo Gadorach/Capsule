@@ -44,15 +44,6 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
             s.memory().get("ends_late").cloned()
         },
         "stays_put" => |s| s.memory().get("stays").cloned(),
-        "memory.entry" => |s| {
-            s.memory()
-                .get(if flag(s.memory(), "changes")? {
-                    "way_out"
-                } else {
-                    "entry"
-                })
-                .cloned()
-        },
         "memory.is_fresh" => {
             |s| Some((flag(s.memory(), "is_new")? && !flag(s.memory(), "is_waiting")?).into())
         }
@@ -174,9 +165,56 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
                 ),
             ])))
         },
-        "memory.highest_flight" | "memory.flight_speed" => |s| {
-            absent(s, "course", "flight")?;
-            Some(0.0_f32.into())
+        "memory.highest_flight" => |s| {
+            let course = s.memory().get("course")?.as_map_ref().ok()?;
+            if !present(&course, "flight")? {
+                return Some(0_f32.into());
+            }
+            let flight = course.get("flight")?.as_map_ref().ok()?;
+            Some(
+                if present(&flight, "speed")? {
+                    scalar(&flight, "speed")?
+                } else {
+                    0.
+                }
+                .into(),
+            )
+        },
+        "memory.flight_speed" => |s| {
+            let m = s.memory();
+            let course = m.get("course")?.as_map_ref().ok()?;
+            if !present(&course, "flight")? {
+                return Some(0_f32.into());
+            }
+            let flight = course.get("flight")?.as_map_ref().ok()?;
+            if flag(m, "stays")? || present(&flight, "way_ticks")? && !flag(m, "begins")? {
+                return Some(number(s, "flight_speed")?.into());
+            }
+            None
+        },
+        "memory.turn_rate" => |s| {
+            let course = s.memory().get("course")?.as_map_ref().ok()?;
+            let borg = s.borg_value()?.read_lock::<Map>()?;
+            let aim = borg.get("aim")?.as_map_ref().ok()?;
+            let rate = match course.get("turn_speed")?.as_immutable_string_ref().ok()?.as_str() {
+                "aim" => scalar(&aim, "turn_rate")?,
+                "at_once" => 360.,
+                _ => scalar(&aim, "strike_turn_rate")?,
+            };
+            Some((rate * scalar(&course, "turn_share")? * number(s, "time")?).into())
+        },
+        "tilt" => |s| {
+            if present(s.memory(), "way_out")? {
+                return None;
+            }
+            Some(
+                if field(s, "course", "tilts")?.as_bool().ok()? {
+                    number(s, "pitch")?
+                } else {
+                    s.unit().tilt * 0.5
+                }
+                .into(),
+            )
         },
         "memory.speed_share" => |s| (!flag(s.memory(), "begins")?).then_some(1.0_f32.into()),
         "memory.thrust" => |s| no_impulse(s, "thrust"),
@@ -285,13 +323,60 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
             absent(s, "course", "sways")?;
             Some(0.0_f32.into())
         },
+        "memory.is_close" => |s| {
+            if !flag(s.memory(), "follows")? {
+                return Some(Dynamic::FALSE);
+            }
+            let c = s.memory().get("course")?.as_map_ref().ok()?;
+            let u = s.unit();
+            let way = u.way_from_start();
+            Some(
+                (difference(way.length() / u.size, scalar(&c, "stands_gap")?) < f32::EPSILON
+                    || difference(way.xz().length() / u.size, scalar(&c, "stands_within")?) < -f32::EPSILON)
+                    .into(),
+            )
+        },
         "memory.is_flying" => |s| {
-            absent(s, "course", "flight")?;
-            Some(Dynamic::FALSE)
+            let course = s.memory().get("course")?.as_map_ref().ok()?;
+            if !present(&course, "flight")? {
+                return Some(Dynamic::FALSE);
+            }
+            let flight = course.get("flight")?.as_map_ref().ok()?;
+            Some(
+                (s.unit().layer().sequence.aims && !flag(s.memory(), "is_fresh")?
+                    || !flag(&flight, "while_aiming")?)
+                .into(),
+            )
         },
         "memory.flight_way" => |s| {
-            absent(s, "course", "flight")?;
+            let course = s.memory().get("course")?.as_map_ref().ok()?;
+            if present(&course, "flight")? && present(&*course.get("flight")?.as_map_ref().ok()?, "steers")? {
+                return None;
+            }
             Some(Dynamic::UNIT)
+        },
+        "clip_moves_unit" => |s| {
+            let stage = s.memory().get("stage")?.as_map_ref().ok()?;
+            if !s.unit().layer().animation.moves_unit && !flag(&stage, "clip_moves")?
+                || flag(&stage, "clip_stays")?
+            {
+                return Some(Dynamic::FALSE);
+            }
+            if present(&stage, "root_signal")? {
+                return None;
+            }
+            let u = s.unit();
+            let way = if flag(&stage, "root_stops_late")? {
+                u.way_from_start()
+            } else {
+                u.way_from_feet()
+            };
+            Some(
+                (!flag(s.memory(), "follows")?
+                    || difference(way.xz().length() / u.size, scalar(&stage, "root_reach")?)
+                        >= -f32::EPSILON)
+                    .into(),
+            )
         },
         "drive" => |s| {
             let m = s.memory();
@@ -402,7 +487,13 @@ fn in_air(s: &UnitScope) -> Option<Dynamic> {
     let c = m.get("course")?.as_map_ref().ok()?;
     let motion = c.get("motion")?.as_immutable_string_ref().ok()?;
     match motion.as_str() {
-        "kept" if present(&c, "flight")? => None,
+        "kept"
+            if present(&c, "flight")?
+                && !equals(&c, "pitches", "never")?
+                && equals(m, "legs_action", "soar_dash")? =>
+        {
+            Some((flag(m, "is_in_air")? || number(s, "next_climb")? > f32::EPSILON).into())
+        }
         "kept" => match s.unit().layer().sequence.airborne {
             Some(value) => Some(value.into()),
             None => m.get("is_in_air").cloned(),

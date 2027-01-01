@@ -3,14 +3,21 @@
 use super::unit_updates::{difference, number};
 use super::{AssignmentSource, UnitScope};
 use capsule_content::definition::{DefinitionKind, action::Assignments};
+use glam::Vec3Swizzles;
 use rhai::{Dynamic, INT, Map};
 use std::sync::LazyLock;
+mod entry;
 mod motion;
 mod progress;
 
 #[derive(Clone, Copy)]
 pub(super) enum Read {
     Value(fn(&UnitScope) -> Option<Dynamic>),
+    Plan,
+    Stages,
+    InitialStage,
+    InitialCourse,
+    KeepEntry,
     Stage,
     LeftStage,
     Course,
@@ -20,6 +27,8 @@ pub(super) enum Read {
 // independent values; these indices only prove when a copy is already current.
 #[derive(Clone, Default)]
 pub(super) struct Copies {
+    plan: Option<(rhai::ImmutableString, bool)>,
+    stages_match_plan: bool,
     stage: Option<usize>,
     left: Option<usize>,
     course: Option<usize>,
@@ -28,7 +37,16 @@ pub(super) struct Copies {
 impl Copies {
     pub(super) fn invalidate(&mut self, name: &str) {
         match name {
-            "stages" => *self = Self::default(),
+            "plan" => {
+                self.plan = None;
+                self.stages_match_plan = false;
+            }
+            "stages" => {
+                self.stages_match_plan = false;
+                self.stage = None;
+                self.left = None;
+                self.course = None;
+            }
             "stage" => self.stage = None,
             "left_stage" => self.left = None,
             "course" => self.course = None,
@@ -38,9 +56,56 @@ impl Copies {
 }
 
 impl Read {
+    // Remember provenance only after the original script has successfully
+    // assigned a plan or its stages. All other writes invalidate it.
+    pub(super) fn assigned(self, s: &mut UnitScope) {
+        match self {
+            Self::Plan => {
+                let u = s.unit();
+                s.stages.plan = Some((u.layer().role.clone(), u.fights_mirrored));
+            }
+            Self::Stages => s.stages.stages_match_plan = s.stages.plan.is_some(),
+            _ => {}
+        }
+    }
+
     pub(super) fn copy_stage(self, s: &mut UnitScope, target: &str) -> Option<()> {
         match self {
             Self::Value(_) => return None,
+            Self::Plan => {
+                let u = s.unit();
+                let (role, mirrored) = s.stages.plan.as_ref()?;
+                return (role == &u.layer().role && *mirrored == u.fights_mirrored).then_some(());
+            }
+            Self::Stages => return s.stages.stages_match_plan.then_some(()),
+            Self::KeepEntry => {
+                return (!flag(s.memory(), "changes")? && s.memory().contains_key(target)).then_some(());
+            }
+            Self::InitialStage => {
+                let index = usize::try_from(s.memory().get("stage_number")?.as_int().ok()?).ok()?;
+                // On entry the script reads the unmerged stage. It will only
+                // match the tick's merged stage when there is no inheritance.
+                let value = {
+                    let stages = s.memory().get("stages")?.as_array_ref().ok()?;
+                    let raw = stages.get(index)?;
+                    if !raw.as_map_ref().ok()?.get("like")?.is_unit() {
+                        return None;
+                    }
+                    if s.stages.stage == Some(index) {
+                        return Some(());
+                    }
+                    raw.clone()
+                };
+                s.remember(target, value);
+                s.stages.stage = Some(index);
+            }
+            Self::InitialCourse => {
+                let index = s.stages.stage?;
+                if s.stages.course != Some(index) {
+                    s.remember(target, s.memory().get("stage")?.clone());
+                    s.stages.course = Some(index);
+                }
+            }
             Self::Stage => {
                 let index = usize::try_from(s.memory().get("stage_number")?.as_int().ok()?).ok()?;
                 if s.stages.stage != Some(index) {
@@ -100,6 +165,9 @@ pub(super) fn reader(source: &AssignmentSource<'_>, name: &str, text: &str) -> O
             .any(|(key, expression)| key == name && expression == text)
             .then_some(Read::Value(blow));
     }
+    if source.part == "enter" {
+        return entry::reader(name, text);
+    }
     if source.part != "tick" {
         return None;
     }
@@ -109,6 +177,7 @@ pub(super) fn reader(source: &AssignmentSource<'_>, name: &str, text: &str) -> O
         "memory.stage" => Read::Stage,
         "memory.left_stage" => Read::LeftStage,
         "memory.course" => Read::Course,
+        "memory.entry" => Read::KeepEntry,
         "memory.is_late" => Read::Value(is_late),
         "memory.way_out" => Read::Value(way_out),
         "memory.leaves_for" => Read::Value(|s| (!present(s.memory(), "way_out")?).then(|| "".into())),
@@ -273,10 +342,15 @@ fn way(s: &UnitScope) -> Option<Dynamic> {
     if !flag(m, "follows")? || way.as_str() == "range" {
         return m.get("range").cloned();
     }
-    if way.as_str() != "target" || present(&start, "leap")? {
+    if present(&start, "leap")? {
         return None;
     }
-    m.get("distances")?.as_map_ref().ok()?.get("way").cloned()
+    let name = match way.as_str() {
+        "target" => "way",
+        "gap" => "gap",
+        _ => return None,
+    };
+    m.get("distances")?.as_map_ref().ok()?.get(name).cloned()
 }
 
 fn glides_first(s: &UnitScope) -> Option<Dynamic> {
@@ -290,7 +364,12 @@ fn glides_first(s: &UnitScope) -> Option<Dynamic> {
     let exits = stage.get("exits")?.as_array_ref().ok()?;
     for exit in exits.iter() {
         if flag(&*exit.as_map_ref().ok()?, "aimed")? {
-            return None;
+            let glides = stage.get("glides_first")?;
+            return if glides.is_unit() {
+                Some((stage.get("turn_speed")?.as_immutable_string_ref().ok()?.as_str() != "aim").into())
+            } else {
+                Some(glides.as_bool().ok()?.into())
+            };
         }
     }
     Some(Dynamic::FALSE)
@@ -410,6 +489,26 @@ fn way_out(s: &UnitScope) -> Option<Dynamic> {
         }
         if present(&e, "finished_ticks")? && !flag(m, "is_over")? {
             continue;
+        }
+        // A flying strike can spend many ticks outside its closing range.
+        // Keep named limits and uncertain comparisons in the script.
+        if present(&e, "gap")? || present(&e, "reach")? {
+            if !flag(m, "follows")? || flag(m, "is_waiting")? {
+                continue;
+            }
+            if !unit.was_touching_target {
+                let way = unit.way_from_start();
+                if let Ok(gap) = e.get("gap")?.as_float()
+                    && difference(way.length() / unit.size, gap) > f32::EPSILON
+                {
+                    continue;
+                }
+                if let Ok(reach) = e.get("reach")?.as_float()
+                    && difference(way.xz().length() / unit.size, reach) > f32::EPSILON
+                {
+                    continue;
+                }
+            }
         }
         // A held beam waits for its minimum duration and the animation
         // mark. Never select an exit here: the script handles ties, named
@@ -558,12 +657,59 @@ mod tests {
             );
             scope.remember("stage_number", Dynamic::from_int(1));
             Read::Stage.copy_stage(&mut scope, "stage").unwrap();
+            // Re-entering reads the raw overlay before the first tick merges it.
+            assert!(Read::InitialStage.copy_stage(&mut scope, "stage").is_none());
             let merged = scope.memory()["stage"].as_map_ref().unwrap();
             assert_eq!(merged["glide"].as_float(), Ok(3.));
             assert_eq!(merged["sequence"].clone().into_string().unwrap(), "repeat");
             let exits = merged["exits"].as_array_ref().unwrap();
             assert_eq!(exits[0].clone().into_string().unwrap(), expected);
         }
+    }
+
+    #[test]
+    fn closing_range_preserves_contact_and_near_equality() {
+        use crate::unit::{Struck, Target, UnitId};
+        use capsule_content::definition::borg::attack::{PlanNumber, StageExit};
+        use glam::Vec3;
+        let engine = ScriptEngine::new();
+        let mut s = UnitScope::new(&engine, UnitState::default(), Dynamic::UNIT, Dynamic::UNIT);
+        s.unit_mut().body.ticks = 4;
+        s.unit_mut().size = 2.;
+        s.unit_mut().target = Some(Target {
+            what: Struck::Unit(UnitId::new(1)),
+            unit: UnitId::new(1),
+            point: Vec3::new(6., 8., 0.),
+            origin: Vec3::ZERO,
+            feet: Vec3::X * 6.,
+            height: 8.,
+            is_ally: false,
+        });
+        s.remember("follows", Dynamic::TRUE);
+        s.remember("is_waiting", Dynamic::FALSE);
+        let blocked = |s: &mut UnitScope, gap: Option<PlanNumber>, reach: Option<PlanNumber>| {
+            let exit = StageExit {
+                gap,
+                reach,
+                ..Default::default()
+            };
+            let exits = rhai::serde::to_dynamic([exit]).unwrap();
+            s.remember("stage", Map::from([("exits".into(), exits)]).into());
+            way_out(s).is_some_and(|v| v.is_unit())
+        };
+        let limit = |n| Some(PlanNumber::Exactly(n));
+        assert!(!blocked(&mut s, limit(5.), limit(3.)));
+        assert!(!blocked(&mut s, limit(5_f32.next_down()), None));
+        assert!(blocked(&mut s, limit(4.9), None));
+        assert!(blocked(&mut s, None, limit(2.9)));
+        assert!(!blocked(&mut s, Some(PlanNumber::Named("named".into())), None));
+        s.unit_mut().was_touching_target = true;
+        assert!(!blocked(&mut s, limit(1.), limit(1.)));
+        s.remember("is_waiting", Dynamic::TRUE);
+        assert!(blocked(&mut s, limit(1.), None));
+        s.remember("is_waiting", Dynamic::FALSE);
+        s.remember("follows", Dynamic::FALSE);
+        assert!(blocked(&mut s, None, limit(20.)));
     }
 
     #[test]

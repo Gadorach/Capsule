@@ -164,6 +164,7 @@ impl UnitScope {
 
     /// Replaces the borg of the unit.
     pub(crate) fn set_borg(&mut self, borg: Dynamic) {
+        self.stages = Default::default();
         // A constant cannot be replaced where it is.
         let _ = self.scope.remove::<Dynamic>(BORG);
         self.scope.push_constant_dynamic(BORG, borg);
@@ -172,6 +173,11 @@ impl UnitScope {
     /// The borg of the unit.
     pub(crate) fn borg(&self) -> Dynamic {
         self.scope.get(BORG).cloned().unwrap_or_default()
+    }
+
+    /// Borrow the current form's constants without copying its script maps.
+    pub(super) fn borg_value(&self) -> Option<&Dynamic> {
+        self.scope.get(BORG)
     }
 
     /// The rules of the battle.

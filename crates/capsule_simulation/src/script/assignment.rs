@@ -104,7 +104,13 @@ impl Assignment {
             }
         }
         let value = self.expression.evaluate(engine, unit)?;
-        self.assign(unit, value)
+        self.assign(unit, value)?;
+        if engine.native_updates
+            && let Some(read) = self.planned
+        {
+            read.assigned(unit);
+        }
+        Ok(())
     }
 
     pub(super) fn assign(&self, unit: &mut UnitScope, value: rhai::Dynamic) -> Result<(), ScriptError> {

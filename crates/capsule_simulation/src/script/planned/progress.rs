@@ -307,6 +307,12 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
             s.memory().get("leaves_for").cloned()
         },
         "memory.last_target_side" => |s| s.memory().get("target_side").cloned(),
+        "memory.sequence" => |s| {
+            continuing(s)?;
+            let borg = s.borg_value()?.read_lock::<Map>()?;
+            let attacks = borg.get("attacks")?.as_map_ref().ok()?;
+            (!attacks.contains_key("")).then(|| "".into())
+        },
         "memory.time" => |s| equals(s.memory(), "sequence", "")?.then(|| clip_time(s).into()),
         "memory.goes_on_alike" => |s| (s.unit().layer().sequence.mark >= 0).then_some(Dynamic::FALSE),
         "sequence" => |s| s.memory().get("sequence").cloned(),
@@ -355,6 +361,8 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
             ])))
         },
         "memory.is_lifted_by_link" => |s| s.memory().get("was_linked").cloned(),
+        "memory.is_marked" => |s| pace_signal(s, false),
+        "memory.is_linked" => |s| pace_signal(s, true),
         "memory.was_linked" => |s| s.memory().get("is_linked").cloned(),
         "memory.linked_ticks" => |s| elapsed(s, "linked_ticks", "is_new", flag(s.memory(), "is_linked")?),
         "memory.marked_ticks" => |s| elapsed(s, "marked_ticks", "is_new", flag(s.memory(), "is_marked")?),
@@ -466,6 +474,22 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
         },
         _ => return travel::reader(name),
     })
+}
+
+fn pace_signal(s: &UnitScope, link: bool) -> Option<Dynamic> {
+    let m = s.memory();
+    let said = m.get("said")?.as_map_ref().ok()?;
+    if integer(&said, if link { "link" } else { "mark" })? == 0 {
+        return Some(Dynamic::FALSE);
+    }
+    let stage = m.get("stage")?.as_map_ref().ok()?;
+    let pace = stage.get("pace")?.as_map_ref().ok()?;
+    if link && !present(&pace, "linked")? {
+        return Some(Dynamic::FALSE);
+    }
+    let key = if link { "linked_ticks" } else { "marked_ticks" };
+    // Mixed integer/float duration comparisons stay in the script.
+    (!present(&pace, key)? || flag(m, "is_new")?).then_some(Dynamic::TRUE)
 }
 
 fn pace(s: &UnitScope) -> Option<Dynamic> {
