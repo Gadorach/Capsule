@@ -813,12 +813,21 @@ mod tests {
         }
         for i in [58, 101] {
             let piece = &scene.pieces[i];
-            let open = piece.pose(&capsule_model::scene::PieceMoment {
-                animation: Some((&piece.animations[0], 20.)),
-                ..Default::default()
-            });
-            assert!(piece.place().matrix3.y_axis.length() < 0.001);
-            assert!(open.joints[0].matrix3.y_axis.length() > 0.9);
+            // The Japanese bind pose can be open. Both editions play the
+            // opening animation from frame zero, independently of that pose.
+            let height = |frame| {
+                let pose = piece.pose(&capsule_model::scene::PieceMoment {
+                    animation: Some((&piece.animations[0], frame)),
+                    ..Default::default()
+                });
+                pose.joints[0].matrix3.y_axis.length()
+            };
+            assert!(
+                height(20.) > 0.9 && height(0.) < height(20.),
+                "Board {i}: {} -> {}",
+                height(0.),
+                height(20.)
+            );
         }
         Ok(())
     }
