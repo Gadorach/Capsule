@@ -134,6 +134,55 @@ pub(super) fn turn(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
     )
 }
 
+pub(super) fn sway(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    let unit = s.unit();
+    let walking = matches!(unit.layer().role.as_str(), "walk" | "run");
+    let mut sways = s.memory().get("sways")?.as_map_ref().ok()?.clone();
+    let mut changes = SmallVec::<[(&String, PartChange); 6]>::new();
+    for (key, entries) in &mut sways {
+        let (name, part) = borg.parts.get_key_value(key.as_str())?;
+        let rules = part.extra.get("sways")?.as_array()?;
+        let mut states = entries.as_array_mut().ok()?;
+        if rules.len() != states.len() {
+            return None;
+        }
+        let mut rotation = part.rotation;
+        for (rule, state) in rules.iter().zip(states.iter_mut()) {
+            let rule = rule.as_table()?;
+            let mut state = state.as_map_mut().ok()?;
+            let legs = rule.get("walks")?.as_bool()?;
+            let mut turn = state.get("turn")?.as_float().ok()?;
+            if !legs || walking {
+                turn += state.get("speed")?.as_float().ok()? * unit.tempo;
+                let limit = scalar(rule.get("limit")?)?;
+                if difference(turn.abs(), limit) > f32::EPSILON {
+                    let speed = scalar(rule.get("speed")?)?;
+                    turn = if turn > f32::EPSILON { limit } else { -limit };
+                    *state.get_mut("speed")? = if turn > f32::EPSILON { -speed } else { speed }.into();
+                }
+            }
+            // Airborne legs straighten after the turn check, retaining the
+            // direction of the next step. Feelers keep moving in the air.
+            if legs && !unit.grounded {
+                turn = 0.;
+            }
+            *state.get_mut("turn")? = turn.into();
+            let axis = usize::try_from(rule.get("axis")?.as_integer()?).ok()?;
+            *rotation.get_mut(axis)? += turn * scalar(rule.get("side")?)?;
+        }
+        changes.push((
+            name,
+            PartChange {
+                rotation: Some(rotation.into()),
+                ..Default::default()
+            },
+        ));
+    }
+    s.remember("sways", sways.into());
+    commit(s, changes);
+    Some(())
+}
+
 pub(super) fn glide(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
     apply(
         s,
@@ -141,9 +190,6 @@ pub(super) fn glide(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
         |p| p.extra.contains_key("glides"),
         |s, part, previous| {
             let rule = part.extra.get("glides")?.as_table()?;
-            if rule.contains_key("sizes") {
-                return None;
-            }
             let mut change = previous.unwrap_or_default();
             let seq = &s.unit().layer().sequence;
             let away = i64::from(seq.weapon) == rule.get("weapon")?.as_integer()?
@@ -158,6 +204,23 @@ pub(super) fn glide(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
             };
             let place = change.translation.unwrap_or_else(|| part.translation.into());
             change.translation = Some(place + (goal - place) * scalar(rule.get("share")?)?);
+            if let Some(sizes) = rule.get("sizes") {
+                // The top returns to full size when the weapon changes. If
+                // several entries match, the last one wins.
+                change.size = Some(Vec3::ONE);
+                for entry in sizes.as_array()? {
+                    let weapons = entry.get("weapons")?.as_array()?;
+                    if weapons
+                        .iter()
+                        .any(|w| w.as_integer() == Some(i64::from(seq.weapon)))
+                    {
+                        let [x, y, z] = entry.get("size")?.as_array()?.as_slice() else {
+                            return None;
+                        };
+                        change.size = Some(Vec3::new(scalar(x)?, scalar(y)?, scalar(z)?));
+                    }
+                }
+            }
             Some(change)
         },
     )

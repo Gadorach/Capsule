@@ -29,6 +29,25 @@ pub(crate) struct Duel {
 }
 
 impl Duel {
+    /// Identical starting positions and inputs for comparing the script and
+    /// the native readers, including projectiles that follow live joints.
+    pub(crate) fn scripted_and_native(
+        library: &ContentLibrary,
+        borg: &DefinitionId,
+        distance: f32,
+    ) -> [Self; 2] {
+        let mut rules =
+            capsule_simulation::battle::BattleRules::compile(library, library.rules.keys().next().unwrap())
+                .unwrap();
+        assert!(rules.optimize_unit_updates());
+        let reference = battle(library);
+        let native = Battle::new(rules, reference.arena().clone());
+        [reference, native].map(|mut battle| {
+            let fighter = crate::support::spawn(library, &mut battle, borg);
+            Self::between(battle, fighter, distance)
+        })
+    }
+
     pub(crate) fn new(library: &ContentLibrary, borg: &DefinitionId, distance: f32) -> Self {
         Self::with(&mut Spawner::new(library), borg, distance)
     }

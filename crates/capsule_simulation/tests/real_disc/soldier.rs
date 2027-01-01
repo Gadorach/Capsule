@@ -92,17 +92,9 @@ fn each_of_its_kind_strikes_three_times_in_its_own_way() {
 
 #[test]
 fn ground_blasts_match_the_script_through_the_entire_wave() {
-    use capsule_simulation::battle::{Battle, BattleRules};
-    use std::sync::Arc;
     for library in libraries() {
-        let mut rules = BattleRules::compile(library, library.rules.keys().next().unwrap()).unwrap();
-        assert!(rules.optimize_unit_updates());
-        let reference = battle(library);
-        let native = Battle::new(Arc::new(rules), reference.arena().clone());
-        let [mut reference, mut native] = [reference, native].map(|mut battle| {
-            let fighter = spawn(library, &mut battle, &"pl062a".parse().unwrap());
-            Duel::between(battle, fighter, NEAR)
-        });
+        let [mut reference, mut native] =
+            Duel::scripted_and_native(library, &"pl062a".parse().unwrap(), NEAR);
         let mut peak = 0;
         for tick in 0..240 {
             let command = |_| UnitCommand {

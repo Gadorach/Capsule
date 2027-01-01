@@ -33,6 +33,8 @@ fn compare(
         routine.tick.apply(engine, scope).unwrap();
     }
     assert_eq!(scope.unit().part_changes, native.unit().part_changes);
+    assert_eq!(scope.unit().shots, native.unit().shots);
+    assert_eq!(scope.unit().missed_ammunition, native.unit().missed_ammunition);
     assert_eq!(
         scope.unit().layer().sequence.weapon,
         native.unit().layer().sequence.weapon
@@ -42,6 +44,111 @@ fn compare(
         routine.tick.apply(engine, scope).unwrap();
     }
     used
+}
+
+#[test]
+fn wire_waits_through_attacks_and_tracks_the_launched_end() {
+    let (engine, routine, borg, mut s) = setup(
+        "planted_wire",
+        include_str!("../../../../../content/definitions/routines/planted_wire.toml"),
+        r#"
+        [extra.wire]
+        shot = "wire"
+        ammunition = "special"
+        wait = 4
+        "#,
+    );
+    routine.start.apply(&engine, &mut s).unwrap();
+    s.remember("recovery", 0_i64.into());
+    s.remember("wire_wait", 2_f32.into());
+    s.unit_mut().tempo = 0.5;
+    s.unit_mut().body.stance = "shooting".into();
+    assert!(compare(&engine, &routine, &borg, &mut s));
+    assert_eq!(s.memory()["wire_wait"].as_float(), Ok(2.));
+    s.unit_mut().body.stance = "standing".into();
+    s.unit_mut().body.role = "shot_charged_in_air".into();
+    s.unit_mut().launched.push("wire".into());
+    let start = rhai::Map::from([("calls".into(), "wire".into())]);
+    s.remember("stage", rhai::Map::from([("start".into(), start.into())]).into());
+    assert!(compare(&engine, &routine, &borg, &mut s));
+    assert_eq!(s.memory()["wire_is_thrown"].as_bool(), Ok(true));
+    s.unit_mut().body.role = "idle".into();
+    assert!(compare(&engine, &routine, &borg, &mut s));
+    assert_eq!(s.memory()["wire_wait"].as_float(), Ok(1.));
+    s.unit_mut().launched.clear();
+    assert!(compare(&engine, &routine, &borg, &mut s));
+    assert_eq!(s.memory()["wire_is_thrown"].as_bool(), Ok(false));
+    s.input_mut().special_pressed = true;
+    s.remember("recovery", 1_i64.into());
+    assert!(!compare(&engine, &routine, &borg, &mut s));
+}
+
+#[test]
+fn swaying_legs_straighten_in_the_air_while_feelers_keep_turning() {
+    let (engine, routine, borg, mut s) = setup(
+        "swaying_parts",
+        include_str!("../../../../../content/definitions/routines/swaying_parts.toml"),
+        r#"
+        [parts.legs]
+        part = 1
+        joint = 1
+        extra = { sways = [{ axis = 1, speed = 14.0625, limit = 15.0, side = -1.0, walks = true }] }
+        [parts.feeler]
+        part = 2
+        joint = 1
+        rotation = [2.0, 1.0, 0.0]
+        extra = { sways = [{ axis = 0, speed = 0.17578125, limit = 5.0, side = 1.0, walks = false }, { axis = 1, speed = 0.263671875, limit = 5.0, side = -1.0, walks = false }] }
+        "#,
+    );
+    routine.start.apply(&engine, &mut s).unwrap();
+    for tick in 0..160 {
+        let unit = s.unit_mut();
+        unit.tempo = if tick < 64 { 1. } else { 0.5 };
+        unit.grounded = !(16..49).contains(&tick);
+        unit.body.role = if tick < 40 {
+            "run"
+        } else if tick < 64 {
+            "idle"
+        } else {
+            "walk"
+        }
+        .into();
+        assert!(compare(&engine, &routine, &borg, &mut s));
+        if !s.unit().grounded {
+            assert_eq!(s.unit().part_changes["legs"].rotation, Some(glam::Vec3::ZERO));
+        }
+    }
+}
+
+#[test]
+fn gliding_parts_reset_size_when_the_weapon_changes() {
+    let (engine, routine, borg, mut s) = setup(
+        "gliding_parts",
+        include_str!("../../../../../content/definitions/routines/gliding_parts.toml"),
+        r#"
+        [parts.top]
+        part = 1
+        joint = 7
+        [parts.top.extra.glides]
+        weapon = 1
+        equipment = 1
+        share = 0.25
+        to = [-100.0, 0.0, 0.0]
+        sizes = [{weapons=[3], size=[0.5,0.5,0.5]}, {weapons=[3], size=[0.6,1.0,0.6]}]
+        "#,
+    );
+    routine.start.apply(&engine, &mut s).unwrap();
+    s.unit_mut().body.sequence.equipment = 1;
+    for weapon in [1, 1, 3, 3, 1, 0] {
+        s.unit_mut().body.sequence.weapon = weapon;
+        assert!(compare(&engine, &routine, &borg, &mut s));
+        let size = if weapon == 3 {
+            glam::Vec3::new(0.6, 1., 0.6)
+        } else {
+            glam::Vec3::ONE
+        };
+        assert_eq!(s.unit().part_changes["top"].size, Some(size));
+    }
 }
 
 #[test]

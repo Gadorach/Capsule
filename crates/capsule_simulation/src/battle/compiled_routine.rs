@@ -67,6 +67,10 @@ impl CompiledRoutine {
                 include_str!("../../../../content/definitions/routines/kept_weapon.toml"),
                 kept_weapon,
             )),
+            "planted_wire" => Some((
+                include_str!("../../../../content/definitions/routines/planted_wire.toml"),
+                planted_wire,
+            )),
             "ring_of_blades" => Some((
                 include_str!("../../../../content/definitions/routines/ring_of_blades.toml"),
                 parts::ring,
@@ -86,6 +90,10 @@ impl CompiledRoutine {
             "gliding_parts" => Some((
                 include_str!("../../../../content/definitions/routines/gliding_parts.toml"),
                 parts::glide,
+            )),
+            "swaying_parts" => Some((
+                include_str!("../../../../content/definitions/routines/swaying_parts.toml"),
+                parts::sway,
             )),
             _ => None,
         };
@@ -110,6 +118,49 @@ impl CompiledRoutine {
         }
         self.tick.apply(engine, scope)
     }
+}
+
+// The special button can spend ammunition and change recovery. Leave those
+// ticks to the script. Between presses, even a wire that's no longer in
+// the air must update its cooldown and clear the previous throw.
+fn planted_wire(scope: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    if scope.input().special_pressed {
+        return None;
+    }
+    let unit = scope.unit();
+    let attacks = matches!(unit.body.stance.as_str(), "attacking" | "shooting" | "striking")
+        || unit.upper.as_ref().is_some_and(|layer| !layer.action.is_empty());
+    let memory = scope.memory();
+    let wait = memory.get("wire_wait")?.as_float().ok()?;
+    let left = if attacks {
+        wait
+    } else {
+        (wait - unit.tempo).max(0.)
+    };
+    let shot = borg.extra.get("wire")?.get("shot")?.as_str()?;
+    let throws = if unit.layer().role.starts_with("shot_charged") {
+        let stage = memory.get("stage")?.as_map_ref().ok()?;
+        let start = stage.get("start")?.as_map_ref().ok()?;
+        let calls = start.get("calls")?;
+        !calls.is_unit() && calls.as_immutable_string_ref().ok()?.as_str() == shot
+    } else {
+        false
+    };
+    let thrown = unit.launched.iter().any(|name| name == shot)
+        && (memory.get("wire_is_thrown")?.as_bool().ok()? || throws);
+    memory.get("recovery")?;
+    scope.remember("wire_attacks", attacks.into());
+    scope.remember("wire_left", left.into());
+    scope.remember("wire_is_thrown", thrown.into());
+    scope.remember("wire_is_asked", Dynamic::FALSE);
+    scope.remember("wire_wait", left.into());
+    scope.remember("wire_grows", Dynamic::FALSE);
+    // The fire writer appends an order even for the empty name.
+    scope
+        .unit_mut()
+        .shots
+        .push(crate::unit::ShotOrder::now("".into()));
+    Some(())
 }
 
 // Sequences can leave the previous weapon in place. The script remembers

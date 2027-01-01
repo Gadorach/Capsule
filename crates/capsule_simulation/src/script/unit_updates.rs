@@ -247,6 +247,116 @@ fn weapon_charges(scope: &UnitScope, borg: &BorgDefinition) -> Option<Dynamic> {
     Some(Dynamic::from_map(next))
 }
 
+fn closed_next(s: &UnitScope, borg: &BorgDefinition) -> Option<Dynamic> {
+    let unit = s.unit();
+    let mut closed = Array::new();
+    let append = |closed: &mut Array, names: &toml::Value| {
+        for name in names.as_array()? {
+            closed.push(Dynamic::from(name.as_str()?.to_owned()));
+        }
+        Some(())
+    };
+    if let Some(names) = borg.extra.get("always_closed") {
+        append(&mut closed, names)?;
+    }
+    if unit.double.is_some()
+        && let Some(names) = borg.extra.get("closed_with_double")
+    {
+        append(&mut closed, names)?;
+    }
+    // Rhai iterates maps in key order. A missing part and a separate empty
+    // ammunition slot can close the same button twice, which the digest sees.
+    for (key, all) in [("closed_without", false), ("closed_when_lost", true)] {
+        let Some(rules) = borg.extra.get(key) else {
+            continue;
+        };
+        let mut rules = rules.as_table()?.iter().collect::<smallvec::SmallVec<[_; 4]>>();
+        rules.sort_unstable_by_key(|(name, _)| *name);
+        for (name, needs) in rules {
+            let mut lost = true;
+            for needed in needs.as_array()? {
+                let needed = needed.as_str()?;
+                let missing = unit.missing_parts().any(|part| part == needed);
+                lost &= missing;
+                if !all && (missing || unit.ammunition.get(needed).is_some_and(|v| v.count == 0)) {
+                    closed.push(Dynamic::from(name.clone()));
+                }
+            }
+            if all && lost {
+                closed.push(Dynamic::from(name.clone()));
+            }
+        }
+    }
+    if let Some(during) = borg.extra.get("closed_during")
+        && let Some(names) = during.as_table()?.get(unit.layer().role.as_str())
+    {
+        append(&mut closed, names)?;
+    }
+    if let Some(names) = borg.extra.get("closed_while_powered")
+        && number(s, "power")? > f32::EPSILON
+    {
+        append(&mut closed, names)?;
+    }
+    if unit.time_is_stopped
+        && let Some(names) = borg.extra.get("closed_while_stopped")
+    {
+        append(&mut closed, names)?;
+    }
+    Some(Dynamic::from_array(closed))
+}
+
+#[cfg(test)]
+#[test]
+fn closure_order_and_duplicate_buttons_match_the_script() {
+    use crate::unit::still_borg::STILL_BORG;
+    let settings = r#"
+        [extra]
+        always_closed = ["near"]
+        closed_without = { special = ["arm", "gun"], shot = ["gun"] }
+        closed_when_lost = { both = ["arm", "gun"] }
+        closed_during = { run = ["dash"] }
+        closed_while_powered = ["power"]
+        closed_while_stopped = ["time"]
+    "#;
+    let borg: BorgDefinition = toml::from_str(&format!("{STILL_BORG}\n{settings}")).unwrap();
+    let engine = ScriptEngine::new();
+    let mut scope = UnitScope::new(
+        &engine,
+        UnitState::default(),
+        rhai::serde::to_dynamic(&borg).unwrap(),
+        Dynamic::UNIT,
+    );
+    let stock: Stock =
+        toml::from_str(include_str!("../../../../content/definitions/rules/battle.toml")).unwrap();
+    let (field, text) = stock
+        .tick
+        .0
+        .iter()
+        .find(|(key, _)| key == "memory.closed_next")
+        .unwrap();
+    let place = super::ScriptPlace {
+        definition: capsule_content::layer::DefinitionKey {
+            kind: capsule_content::definition::DefinitionKind::Rules,
+            id: "battle".parse().unwrap(),
+        },
+        field: field.clone(),
+    };
+    let expression = engine
+        .expression(text, place, super::AssignmentSubject::Unit)
+        .unwrap();
+    scope.unit_mut().body.role = "run".into();
+    scope.unit_mut().time_is_stopped = true;
+    scope.remember("power", 1_f32.into());
+    for part in ["arm", "gun"] {
+        scope.unit_mut().lose_part(part.into());
+        let expected = expression.evaluate(&engine, &mut scope).unwrap();
+        assert_eq!(
+            format!("{expected:?}"),
+            format!("{:?}", closed_next(&scope, &borg).unwrap())
+        );
+    }
+}
+
 fn tick_value(name: &str) -> Option<Evaluate> {
     Some(match name {
         "burst_call" => |s, _| {
@@ -449,30 +559,8 @@ fn tick_value(name: &str) -> Option<Evaluate> {
             )
         },
         "memory.charges" => weapon_charges,
-        "memory.closed_next" => |s, b| {
-            // Each of the optional closure rules can add entries, in order.
-            let conditional = [
-                "always_closed",
-                "closed_without",
-                "closed_when_lost",
-                "closed_during",
-                "closed_while_powered",
-                "closed_while_stopped",
-            ];
-            if conditional.iter().any(|k| b.extra.contains_key(*k)) {
-                return None;
-            }
-            if s.unit().double.is_some()
-                && let Some(names) = b.extra.get("closed_with_double")
-            {
-                let names = names
-                    .as_array()?
-                    .iter()
-                    .map(|v| Some(Dynamic::from(rhai::ImmutableString::from(v.as_str()?))));
-                return Some(Dynamic::from_array(names.collect::<Option<_>>()?));
-            }
-            Some(Dynamic::from_array(Vec::new()))
-        },
+        "memory.closed" => |s, _| s.memory().get("closed_next").cloned(),
+        "memory.closed_next" => closed_next,
         "memory.unusable" => |s, b| {
             if b.extra.contains_key("answers_to") {
                 return None;

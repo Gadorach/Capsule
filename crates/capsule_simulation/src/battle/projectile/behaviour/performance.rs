@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use glam::Vec3;
-use rhai::ImmutableString;
+use rhai::{Dynamic, ImmutableString};
 
 use super::compiled_phase::Stock;
 use super::{CompiledBehaviour, CompiledPhase};
@@ -132,7 +132,7 @@ impl Performance<'_> {
         let shot = self.scope.projectile();
         Some(match phase.stock? {
             Stock::Wire => !shot.is_called,
-            Stock::Swelling => true,
+            Stock::Swelling | Stock::FloatingBomb => true,
             Stock::GroundBlast => {
                 let next = self.blast_time()?;
                 let extra = shot.extra.as_map_ref().ok()?;
@@ -238,7 +238,26 @@ impl Performance<'_> {
                 shot.resize(shot.size() * 0.8);
                 Some(())
             }
-            Stock::Keeper | Stock::Wire => None,
+            Stock::Wire => {
+                // Only a renewed wire changes its bends or restarts the sound.
+                let shot = self.scope.projectile();
+                if shot.is_renewed {
+                    return None;
+                }
+                let place = shot.at_home(shot.definition()?.offset.into());
+                let extra = shot.extra.as_map_ref().ok()?;
+                let clearance = extra.get("clearance")?.as_float().ok()?;
+                let sound = extra.get("held_sound")?.as_immutable_string_ref().ok()?.clone();
+                let height = self.scope.stage().floor(place, 0.) + clearance * shot.scale();
+                drop(extra);
+                *self.scope.own_mut().get_mut("height")? = height.into();
+                let shot = self.scope.projectile_mut();
+                shot.position = place;
+                shot.sounds.push(crate::unit::UnitSound::Held(sound));
+                Some(())
+            }
+            Stock::FloatingBomb => waiting_bomb(self.scope),
+            Stock::Keeper => None,
         }
     }
 
@@ -253,6 +272,54 @@ impl Performance<'_> {
         projectile.conduct.ticks = 0;
         phase.enter.apply(self.engine, self.scope)
     }
+}
+
+// Once struck or lit, the original script owns the fuse and explosion.
+// Until then, remove last tick's bob before adding this tick's displacement
+// so a pull can still move the resting position.
+fn waiting_bomb(scope: &mut UnitScope) -> Option<()> {
+    let shot = scope.projectile();
+    let own = scope.own();
+    let ticks = shot.conduct.ticks;
+    let extra = shot.extra.as_map_ref().ok()?;
+    if shot.has_struck
+        || own.get("lit")?.as_int().ok()? != 0
+        || i64::from(ticks) >= extra.get("ticks")?.as_int().ok()?
+        || extra.get("lighting_ticks")?.as_int().ok()? < 0
+    {
+        return None;
+    }
+    let growing = extra.get("growing_ticks")?.as_int().ok()?;
+    let period = extra.get("throbbing_ticks")?.as_int().ok()?;
+    if growing <= 0 || period <= 0 {
+        return None;
+    }
+    let size = own.get("size")?.as_float().ok()? * ((ticks as f32 + 1.) / growing as f32).min(1.);
+    let share = (ticks as f32 / period as f32) % 2.;
+    let team = own.get("team")?.as_float().ok()?;
+    let frame = team
+        + if crate::script::difference(share, 1.) > f32::EPSILON {
+            2. - share
+        } else {
+            share
+        };
+    let place = shot.position - own.get("sway")?.clone().try_cast::<Vec3>()?;
+    let angle = ticks as f32 * extra.get("sway_step")?.as_float().ok()?;
+    let bob = extra.get("sway")?.as_float().ok()? * libm::sinf(angle.to_radians());
+    let sway = Vec3::new(0., if own.get("bobs")?.as_bool().ok()? { bob } else { 0. }, 0.);
+    let light = 0. * extra.get("glow")?.as_float().ok()?;
+    drop(extra);
+    let own = scope.own_mut();
+    own.insert("place".into(), Dynamic::from(place));
+    own.insert("sway".into(), Dynamic::from(sway));
+    own.insert("light".into(), light.into());
+    own.insert("bursts".into(), Dynamic::FALSE);
+    let shot = scope.projectile_mut();
+    shot.resize(size);
+    shot.pieces.set_main_frame(frame);
+    shot.position = place + sway;
+    shot.look.glow = Vec3::splat(light);
+    Some(())
 }
 
 // Read the presentation tracks by reference. Leave malformed tracks

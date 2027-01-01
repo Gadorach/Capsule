@@ -75,6 +75,22 @@ impl PieceState {
 pub(super) struct PieceStates(BTreeMap<String, PieceState>);
 
 impl PieceStates {
+    /// Equivalent to assigning just the main piece's colour frame.
+    pub(super) fn set_main_frame(&mut self, frame: f32) {
+        let piece = PieceState {
+            moment: Some(frame),
+            ..Default::default()
+        };
+        if self.0.len() == 1
+            && let Some(current) = self.0.get_mut("piece")
+        {
+            *current = piece;
+        } else {
+            self.0.clear();
+            self.0.insert("piece".to_owned(), piece);
+        }
+    }
+
     /// What a script asks for.
     pub(super) fn asked(value: Dynamic) -> Result<Self, &'static str> {
         let asked: Map = value.try_cast().ok_or(EXPECTED)?;

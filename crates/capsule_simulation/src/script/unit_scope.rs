@@ -157,6 +157,11 @@ impl UnitScope {
             .expect("something has been lent")
     }
 
+    /// The same stage the projectile's expressions query.
+    pub(crate) fn stage(&self) -> &Stage {
+        self.scope.get_value_ref(STAGE).expect("something has been lent")
+    }
+
     /// The values that what has been lent keeps.
     pub(crate) fn own(&self) -> &Map {
         self.scope.get_value_ref(OWN).expect("something has been lent")

@@ -520,6 +520,81 @@ fn is_there(duel: &Duel, name: &str) -> bool {
 }
 
 #[test]
+fn floating_bomb_motion_and_colour_match_through_the_fuse() {
+    for library in libraries() {
+        let [mut reference, mut native] = Duel::scripted_and_native(library, &"pl0f05".parse().unwrap(), FAR);
+        let mut coloured = 0;
+        for tick in 0..390 {
+            let command = |_| UnitCommand {
+                jump: tick < 20,
+                attack: tick == 26,
+                ..Default::default()
+            };
+            reference.run(1, command);
+            native.run(1, command);
+            assert_eq!(
+                reference.battle.digest(),
+                native.battle.digest(),
+                "bomb tick {tick}"
+            );
+            for (a, b) in reference
+                .battle
+                .projectiles()
+                .iter()
+                .zip(native.battle.projectiles())
+            {
+                let shown: Vec<_> = a.pieces(0.5).collect();
+                coloured += usize::from(shown.iter().any(|piece| piece.moment.is_some()));
+                assert_eq!(shown, b.pieces(0.5).collect::<Vec<_>>(), "bomb tick {tick}");
+            }
+        }
+        assert!(coloured >= 300 && !is_there(&native, "shot"));
+    }
+}
+
+#[test]
+fn a_moving_wire_matches_the_script_through_renewal_and_release() {
+    for library in libraries() {
+        let id = "pl0103".parse().unwrap();
+        let [mut reference, mut native] = Duel::scripted_and_native(library, &id, FAR);
+        let walk = 2 * (WALK_TICKS + 1);
+        let release = walk + library.borgs[&id].weapons[SHOT].charge.unwrap() as u32 + CHARGE_MARGIN_TICKS;
+        let mut bent = false;
+        for tick in 0..release + 180 {
+            let command = |_| UnitCommand {
+                special: tick == 0 || tick == WALK_TICKS + 1,
+                stick: if tick < walk && tick % (WALK_TICKS + 1) != 0 {
+                    Vec2::X * WALK_TILT
+                } else {
+                    Vec2::ZERO
+                },
+                attack: (walk..release).contains(&tick),
+                ..Default::default()
+            };
+            reference.run(1, command);
+            native.run(1, command);
+            assert_eq!(
+                reference.battle.digest(),
+                native.battle.digest(),
+                "wire tick {tick}"
+            );
+            let wire = |d: &Duel| {
+                d.battle
+                    .projectiles()
+                    .iter()
+                    .find(|p| p.name == "wire")
+                    .and_then(|p| p.link(1.))
+                    .map(|(_, stretches)| stretches)
+            };
+            let expected = wire(&reference);
+            bent |= expected.as_ref().is_some_and(|stretches| stretches.len() > 1);
+            assert_eq!(wire(&native), expected, "wire geometry at tick {tick}");
+        }
+        assert!(bent && !is_there(&native, "wire"));
+    }
+}
+
+#[test]
 fn a_wire_pulls_its_prey_back_to_where_it_starts() {
     for library in libraries() {
         let mut duel = wire_duel(library, 2);

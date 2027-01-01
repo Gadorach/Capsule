@@ -35,7 +35,7 @@ impl ShotOrder {
     }
 
     /// What leaves at once.
-    pub(super) fn now(name: ImmutableString) -> Self {
+    pub(crate) fn now(name: ImmutableString) -> Self {
         Self {
             name,
             delay: 0.0,
