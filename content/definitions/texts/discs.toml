@@ -1,3 +1,4 @@
 # Names of the editions of the game, by the identifier of their disc.
+GG4E08 = { en = "US disc", fr = "Disque américain", de = "US-Disc", ja = "北米版" }
 GG4J08 = { en = "Japanese disc", fr = "Disque japonais", de = "Japanische Disc", ja = "日本版" }
 GG4P08 = { en = "European disc", fr = "Disque européen", de = "Europäische Disc", ja = "ヨーロッパ版" }

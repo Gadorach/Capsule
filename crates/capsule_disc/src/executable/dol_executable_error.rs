@@ -13,6 +13,9 @@ pub enum DolExecutableError {
     /// The executable's header is damaged.
     #[error("the executable's header is damaged")]
     DamagedHeader(#[source] OutOfBounds),
+    /// The executable does not match the tables of the selected release.
+    #[error("the executable does not match the supported retail release")]
+    UnexpectedExecutable,
     /// No section covers the address.
     #[error("{length} bytes at {address} are not part of the executable")]
     Unmapped {

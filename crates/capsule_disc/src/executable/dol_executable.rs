@@ -1,3 +1,5 @@
+use sha2::{Digest, Sha256};
+
 use super::{Address, DolExecutableError};
 use crate::bytes::{ByteView, OutOfBounds};
 use crate::image::DiscImage;
@@ -40,8 +42,18 @@ impl DolExecutable {
     /// # Errors
     /// Fails when the image cannot be read or the header is damaged.
     pub fn open(image: &DiscImage) -> Result<Self, DolExecutableError> {
+        Self::open_checked(image, None)
+    }
+
+    /// Optionally verify the SHA-256 of the header followed by the nonempty
+    /// sections in header order, without reading the executable a second time.
+    ///
+    /// # Errors
+    /// Fails on a read error, a damaged header or an unexpected executable.
+    pub fn open_checked(image: &DiscImage, sha256: Option<&str>) -> Result<Self, DolExecutableError> {
         let start = image.executable_offset();
         let header_bytes = image.read(start, HEADER_SIZE as u64)?;
+        let mut digest = sha256.map(|_| Sha256::new_with_prefix(&header_bytes));
         let header = ByteView::new(&header_bytes);
         let field = |table: usize, index: usize| {
             header
@@ -56,7 +68,21 @@ impl DolExecutable {
             }
             let offset = u64::from(field(SECTION_OFFSETS, index)?);
             let data = image.read(start + offset, u64::from(size))?;
+            if let Some(hash) = &mut digest {
+                hash.update(&data);
+            }
             sections.push((Address(field(SECTION_ADDRESSES, index)?), data));
+        }
+        if let (Some(hash), Some(expected)) = (digest, sha256) {
+            use std::fmt::Write;
+
+            let mut actual = String::with_capacity(64);
+            for byte in hash.finalize() {
+                write!(actual, "{byte:02x}").expect("writing to a string");
+            }
+            if actual != expected {
+                return Err(DolExecutableError::UnexpectedExecutable);
+            }
         }
         Ok(Self::new(sections))
     }

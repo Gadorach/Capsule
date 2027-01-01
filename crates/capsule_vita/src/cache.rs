@@ -122,7 +122,13 @@ macro_rules! battle_data {
                 "Regenerate battle.cvdata for this disc and build");
             let entries = Deserialize::deserialize(&mut input)?;
             checkpoint!("Loading region profile and archives");
-            let profile = RegionProfile::find(&paths.regions(), image.game_id())?;
+            // Existing Vita installs have only the PAL and Japanese profiles.
+            // Keep executable-only updates usable with a matching US cache.
+            let profile: RegionProfile = if image.game_id() == "GG4E08" {
+                toml::from_str(include_str!("../../../content/regions/gg4e08.toml"))?
+            } else {
+                RegionProfile::find(&paths.regions(), image.game_id())?
+            };
             let bindings: Bindings = toml::from_str(include_str!(concat!(env!("OUT_DIR"), "/campaign.toml")))?;
             let archives = profile.archives(&paths.languages)
                 .map(|name| AfsArchive::open(&image, name)).collect::<Result<_, _>>()?;

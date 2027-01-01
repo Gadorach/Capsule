@@ -1,0 +1,4 @@
+[votes]
+word = { side = -1.0, away = 10.3699 }
+# The US vote table already supplies the vertical offset.
+digit = { shift = [20.0, 0.0, 0.0] }

@@ -236,6 +236,31 @@ mod tests {
     }
 
     #[test]
+    fn a_matching_disc_id_does_not_hide_a_changed_executable() {
+        use crate::executable::{DolExecutable, DolExecutableError};
+
+        let mut bytes = disc();
+        let start = bytes.len();
+        bytes[EXECUTABLE_OFFSET_FIELD..EXECUTABLE_OFFSET_FIELD + 4]
+            .copy_from_slice(&(start as u32).to_be_bytes());
+        bytes.resize(start + 0x100, 0);
+        bytes[start..start + 4].copy_from_slice(&0x100_u32.to_be_bytes());
+        bytes[start + 0x90..start + 0x94].copy_from_slice(&4_u32.to_be_bytes());
+        bytes.extend(b"data");
+        let expected = "545fe3db8f84eb58cc62032b1a26f6edb0bfe490601d700b404a38aeeedbe20a";
+        let open = |bytes| DolExecutable::open_checked(&image(bytes).unwrap(), Some(expected));
+        open(bytes.clone()).unwrap();
+        for position in [start + 0x48, start + 0x100] {
+            let mut changed = bytes.clone();
+            changed[position] ^= 1;
+            assert!(matches!(
+                open(changed),
+                Err(DolExecutableError::UnexpectedExecutable)
+            ));
+        }
+    }
+
+    #[test]
     fn a_disc_that_stops_too_early_names_the_file() {
         let mut disc = disc();
         disc.pop();

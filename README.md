@@ -27,9 +27,7 @@ A PC port of **Gotcha Force** (GameCube, Capcom, 2003), with its engine rewritte
 
 - Windows 10 or 11, 64 bits
 - A graphics card that supports Vulkan or DirectX 12
-- A disc image of the Japanese (`GG4J08`) or European (`GG4P08`) edition, as ISO, GCM, CISO, GCZ or RVZ
-
-The American edition is not supported.
+- A disc image of the [US (`GG4E08`)](content/regions/README.md), Japanese (`GG4J08`) or European (`GG4P08`) edition, as ISO, GCM, CISO, GCZ or RVZ
 
 ## Playing
 

@@ -63,7 +63,8 @@ impl CampaignData {
         bindings: &CampaignBindings,
         audio: &AudioBindings,
     ) -> Result<Self, ImportError> {
-        let executable = DolExecutable::open(&assets.disc().image)?;
+        let executable =
+            DolExecutable::open_checked(&assets.disc().image, profile.executable_sha256.as_deref())?;
         let sounds = AudioImporter {
             assets,
             executable: &executable,

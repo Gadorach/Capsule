@@ -28,6 +28,8 @@ const PROFILE_EXTENSION: &str = "toml";
 pub struct RegionProfile {
     /// Identifier of the disc.
     pub game_id: String,
+    /// Expected SHA-256 of the DOL header and sections when the profile requires a specific build.
+    pub executable_sha256: Option<String>,
     /// Archive that holds the assets.
     pub archive: String,
     /// Archive that holds the assets of each language, the first one being used for the languages it lacks.

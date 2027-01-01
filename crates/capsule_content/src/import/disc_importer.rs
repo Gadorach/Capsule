@@ -60,7 +60,10 @@ impl DiscImporter<'_> {
     /// # Errors
     /// Fails when the disc is damaged or does not match the profile.
     pub fn import(&self) -> Result<Layer, ImportError> {
-        let executable = DolExecutable::open(&self.assets.disc().image)?;
+        let executable = DolExecutable::open_checked(
+            &self.assets.disc().image,
+            self.profile.executable_sha256.as_deref(),
+        )?;
         let mut layer = Layer::new(LAYER_NAME.to_owned());
 
         let common_colliders = self.assets.read(&self.bindings.borgs.common_colliders)?;

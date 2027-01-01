@@ -30,12 +30,13 @@ loading = { en = "Loading", fr = "Chargement", de = "Laden", ja = "ロード中"
 retry = { en = "Try again", fr = "Réessayer", de = "Erneut versuchen", ja = "もう一度" }
 failure = { en = "The game has stopped", fr = "Le jeu s'est arrêté", de = "Das Spiel wurde angehalten", ja = "ゲームが止まりました" }
 cannot_start = { en = "The game cannot start", fr = "Le jeu ne peut pas démarrer", de = "Das Spiel kann nicht starten", ja = "ゲームを開始できません" }
-disc_editions = { en = "Japanese or European disc", fr = "Disque japonais ou européen", de = "Japanische oder europäische Disc", ja = "日本版・ヨーロッパ版" }
+disc_editions = { en = "US, Japanese or European disc", fr = "Disque américain, japonais ou européen", de = "US-, japanische oder europäische Disc", ja = "北米版・日本版・ヨーロッパ版" }
 disc_formats = { en = "ISO, GCM, CISO, GCZ, RVZ", fr = "ISO, GCM, CISO, GCZ, RVZ", de = "ISO, GCM, CISO, GCZ, RVZ", ja = "ISO・GCM・CISO・GCZ・RVZ" }
 disc_unreadable = { en = "This file cannot be opened", fr = "Ce fichier ne peut pas être ouvert", de = "Diese Datei kann nicht geöffnet werden", ja = "ファイルを開けません" }
 disc_foreign = { en = "This is not a GameCube disc", fr = "Ce n'est pas un disque GameCube", de = "Das ist keine GameCube-Disc", ja = "ゲームキューブのディスクではありません" }
 disc_other_game = { en = "This is another game", fr = "C'est un autre jeu", de = "Das ist ein anderes Spiel", ja = "ほかのゲームです" }
 disc_other_edition = { en = "This edition is not supported", fr = "Cette édition n'est pas prise en charge", de = "Diese Ausgabe wird nicht unterstützt", ja = "このバージョンには対応していません" }
+disc_executable = { en = "Use an unmodified retail disc image", fr = "Utilisez une image du disque original non modifié", de = "Verwende ein unverändertes Original-Disc-Image", ja = "未改変の製品版ディスクイメージを使用してください" }
 disc_incomplete = { en = "This disc image is incomplete", fr = "Cette image de disque est incomplète", de = "Dieses Disc-Image ist unvollständig", ja = "ディスクイメージが不完全です" }
 disc_damaged = { en = "This disc image is damaged", fr = "Cette image de disque est abîmée", de = "Dieses Disc-Image ist beschädigt", ja = "ディスクイメージが壊れています" }
 disc_format = { en = "This format cannot be read", fr = "Ce format ne peut pas être lu", de = "Dieses Format kann nicht gelesen werden", ja = "この形式は読めません" }

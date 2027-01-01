@@ -9,8 +9,9 @@ diagnostic build. Multi-fighter performance needs further testing.
 
 1. Have [vitaGL's shader compiler dependency](https://github.com/Rinnegatamante/vitaGL#prerequisites)
    (`libshacccg.suprx`) installed on the Vita. It is not part of this package.
-2. Use your own European (`GG4P08`) or Japanese (`GG4J08`) disc image. The US
-   release is unsupported. An uncompressed ISO avoids decompression on the Vita.
+2. Use your own [US retail (`GG4E08`)](../content/regions/README.md),
+   European (`GG4P08`) or Japanese (`GG4J08`) disc image. An uncompressed
+   ISO avoids decompression on the Vita.
 3. On a PC, from the root of this checkout, use Rust 1.96 or newer and a C
    compiler to prepare the battle data. The PC does the memory-intensive import.
    Replace the example path with the path of your image. Use the same checkout
@@ -445,7 +446,7 @@ build, Python 3 and FFmpeg with `libx264` and `ffprobe` on PATH:
 ```sh
 export CAPSULE_MOVIE_DIR="$HOME/capsule-private/movies"
 cargo run --locked --release -p capsule_vita -- movies /path/to/game.iso /path/to/battle.cvdata
-dir="$CAPSULE_MOVIE_DIR/GG4P08" # GG4J08 for the Japanese edition
+dir="$CAPSULE_MOVIE_DIR/GG4P08" # GG4E08 for US, GG4J08 for Japan
 python3 vita/prepare_movies.py "$dir" "$dir"
 ```
 

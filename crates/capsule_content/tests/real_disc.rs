@@ -13,6 +13,7 @@ use capsule_content::definition::borg::combat::Reload;
 use capsule_content::definition::borg::tactics::{AttackKind, AttackPress};
 use capsule_content::definition::borg::{BorgDefinition, ClipDefinition};
 use capsule_content::definition::common::DefinitionId;
+use capsule_content::import::{ImportError, RegionProfile};
 use capsule_content::library::{ContentLibrary, ContentPaths, SharedContent};
 use capsule_content::modification::{
     CarriedModification, CarriedReach, ContentChoices, ModificationRole, ModificationSet,
@@ -67,6 +68,50 @@ fn paths_to(modifications: &str, choices: &ContentChoices, languages: &[&str]) -
             carried: Vec::new(),
         })
         .collect()
+}
+
+#[test]
+fn usa_profile_selects_one_english_archive_and_requires_the_retail_executable() {
+    let regions = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content/regions");
+    let profile = RegionProfile::find(&regions, "GG4E08").expect("USA profile");
+    assert!(profile.executable_sha256.is_some());
+    assert_eq!(
+        profile.archives(&["fr".into()]).collect::<Vec<_>>(),
+        ["afs_data.afs"]
+    );
+    assert_eq!(profile.audio.archive, "poq_adx_usa.afs");
+    assert_eq!(
+        profile.names.keys().map(String::as_str).collect::<Vec<_>>(),
+        ["en"]
+    );
+    assert_eq!(profile.letter_width, 0.5);
+    assert!(matches!(
+        RegionProfile::find(&regions, "GG4X08"),
+        Err(ImportError::UnknownDisc { .. })
+    ));
+}
+
+#[test]
+fn usa_disc_has_one_name_page_and_the_english_versus_grid() {
+    for library in libraries() {
+        if library.assets.disc().image.game_id() != "GG4E08" {
+            continue;
+        }
+        let table = |name: &str| &library.free_tables[&name.parse::<DefinitionId>().unwrap()];
+        let pages = &table("name_letters").rows;
+        assert_eq!(pages.len(), 1);
+        assert_eq!(pages[0]["text"]["en"].as_str().unwrap().chars().count(), 105);
+        let grid = &table("versus_letters").rows;
+        assert_eq!(grid.len(), 3);
+        for row in grid {
+            assert_eq!(row["text"]["en"].as_str().unwrap().chars().count(), 27);
+        }
+        assert_eq!(table("staff_roll").rows.len(), 131);
+        assert_eq!(table("final_music").rows[0]["music"].as_integer(), Some(31));
+        let kinds = &table("name_entry").values["kinds"];
+        assert_eq!(kinds["player"]["most_letters"].as_integer(), Some(12));
+        assert_eq!(kinds["force"]["most_letters"].as_integer(), Some(20));
+    }
 }
 
 #[test]
