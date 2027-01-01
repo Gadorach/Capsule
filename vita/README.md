@@ -307,6 +307,8 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   distinct reserve script maps and demos prepare four. A squad reuses
   its own read-only rules and fighter maps across replacements, including
   repeated fighters. Each arrival still starts with fresh AI and memory.
+  A demo with 64–79 MiB free can still prepare its opening AI while
+  leaving reserve maps for later. The 32 MiB low-memory guard still applies.
 - Shots use disc models, scene pieces,
   beams, links and trails. The renderer groups repeated pieces by texture and
   blend mode, including jet flames, muzzle flashes and impacts. Cached effect
@@ -362,10 +364,13 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   voice can interrupt it before playback.
   A temporary worker prepares audio while the display thread uploads the
   stage and HUD. If the worker cannot start, preparation runs sequentially.
-  Local battles wait for the last fighter to arrive. Missions show the
-  objective for 120 ticks, then all local fights show Get Ready for 90
-  ticks. Animation and speech run during the countdown. Both player and
-  CPU controls and the match timer start on Fight.
+  Local battles check readiness before updating fighters. The last arrival
+  is recognized on the next tick. A mission objective lasts 120 ticks and
+  Get Ready lasts 90. Animation and speech continue throughout. As in the
+  USA game, clearing the control lock and reading the first command take
+  separate ticks. Fight starts the match timer and both sides' controls.
+  A button held at that first read counts as a press; a tap released
+  during Get Ready does not carry over.
   The host checker and preview mix into memory silently.
 - The battle runs at up to 60 ticks per second. The default pool has two
   workers. A third is optional; it shares the Vita's three user cores with
@@ -388,15 +393,19 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   script values are unchanged. Different expressions and unsupported cases
   use the original scripts. Shots without active solids skip separation
   from bodies and scenery. They still travel, hit and interact with shields.
-  During sustained fire the common aim, button, animation, sound, volley
-  and movement calculations run in Rust. Each still writes its result in
+  On attack entry and during sustained fire the common aim, button,
+  animation, sound, volley and movement calculations run in Rust. Upper
+  body shots use the current leg animation and stance. Each calculation writes its result in
   script order. A blocked exit can be discarded early; the script decides
   which exit to take when a shot can repeat, end or change stages.
   Actions share a table of transitions indexed by the current stance.
   Automatic endings run separately. Stock rules can reject an unavailable
   command before looking up the next action; ties still favour the action's
-  own transitions. Floating bodies and weapon attachments without turn
-  tables also have native updates when their routines match the originals.
+  own transitions. Floating bodies and springing, turning and gliding
+  attachments also have native updates when their routines match the
+  originals. Scatter fragments keep the original random speed draw and
+  both collision checks. Stationary and wall-piercing projectiles test
+  the arena bounds directly.
   The AI still makes a decision every eligible tick. When the fighter mind
   and its helpers match the stock scripts, each AI unit copies only the
   decision timer rows for its commander and skill. Opening fighters prepare

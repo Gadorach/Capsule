@@ -339,16 +339,21 @@ impl Arena {
     /// What stops something that goes straight from `start` to `end`, if anything does.
     #[must_use]
     pub fn obstruction(&self, start: Vec3, end: Vec3) -> Option<Obstruction> {
+        if self.outside_shot_limits(end) {
+            return Some(Obstruction::Limits);
+        }
+        self.crossing(start, end).map(Obstruction::Stage)
+    }
+
+    /// Still shots and shots that cross walls only test the end point.
+    pub(crate) fn outside_shot_limits(&self, end: Vec3) -> bool {
         let ArenaMargins {
             shots, lowest_shot, ..
         } = self.surfaces.margins;
         let bounds = &self.surfaces.bounds;
         let minimum = (Vec3::from(bounds.minimum) - shots).with_y(lowest_shot);
         let maximum = Vec3::from(bounds.maximum) + shots;
-        if !(end.cmpge(minimum).all() && end.cmple(maximum).all()) {
-            return Some(Obstruction::Limits);
-        }
-        self.crossing(start, end).map(Obstruction::Stage)
+        !(end.cmpge(minimum).all() && end.cmple(maximum).all())
     }
 
     /// Where a straight line first goes through the stage, if it does.
@@ -421,6 +426,17 @@ mod tests {
     use super::*;
     use crate::arena::StandingPlatform;
     use crate::arena::test_arena::{room, two_floors, wall};
+
+    #[test]
+    fn still_shots_keep_the_same_limits_on_and_off_the_stage() {
+        let arena = two_floors();
+        for end in [Vec3::ZERO, Vec3::Y * 50., Vec3::X * 10000., Vec3::Y * -10000.] {
+            assert_eq!(
+                arena.outside_shot_limits(end),
+                arena.obstruction(end, end) == Some(Obstruction::Limits)
+            );
+        }
+    }
 
     #[test]
     fn what_is_between_two_floors_is_not_under_the_stage() {

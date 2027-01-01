@@ -10,6 +10,8 @@ pub(super) enum Stock {
     Shown,
     Keeper,
     Wire,
+    ScatterFlight,
+    ScatterShrink,
 }
 
 impl Stock {
@@ -27,6 +29,14 @@ impl Stock {
             ("laid_wire", "laid") => (
                 Self::Wire,
                 include_str!("../../../../../../content/definitions/behaviours/laid_wire.toml"),
+            ),
+            ("scattered_piece", "flies" | "shrinks") => (
+                if name == "flies" {
+                    Self::ScatterFlight
+                } else {
+                    Self::ScatterShrink
+                },
+                include_str!("../../../../../../content/definitions/behaviours/scattered_piece.toml"),
             ),
             _ => return None,
         };

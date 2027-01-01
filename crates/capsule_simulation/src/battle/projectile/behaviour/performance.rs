@@ -51,9 +51,7 @@ impl Performance<'_> {
             fly(stage.scope.projectile_mut());
             stage.follow_transitions(behaviour)?;
             if let Some(phase) = stage.phase(behaviour)
-                && !(stage.engine.native_updates
-                    && phase.stock == Some(Stock::Shown)
-                    && shown(stage.scope.projectile_mut()).is_some())
+                && !(stage.engine.native_updates && stage.tick_stock(phase).is_some())
             {
                 phase.tick.apply(stage.engine, stage.scope)?;
             }
@@ -133,6 +131,14 @@ impl Performance<'_> {
         let shot = self.scope.projectile();
         Some(match phase.stock? {
             Stock::Wire => !shot.is_called,
+            Stock::ScatterFlight => {
+                !(shot.has_struck
+                    || shot.has_met_wall
+                    || shot.is_outside
+                    || shot.is_swallowed
+                    || shot.is_over())
+            }
+            Stock::ScatterShrink => shot.size() >= 0.001,
             Stock::Shown => {
                 let extra = shot.extra.as_map_ref().ok()?;
                 rhai::INT::from(shot.conduct.ticks) <= extra.get("ticks")?.as_int().ok()?
@@ -143,6 +149,31 @@ impl Performance<'_> {
                 self.scope.unit().launched.contains(&name)
             }
         })
+    }
+
+    // Entry still samples the piece's private RNG. Keep both transition
+    // passes, including collisions on the very tick the piece starts fading.
+    fn tick_stock(&mut self, phase: &CompiledPhase) -> Option<()> {
+        match phase.stock? {
+            Stock::Shown => shown(self.scope.projectile_mut()),
+            Stock::ScatterFlight => {
+                let share = self.scope.own_mut().get("share")?.as_float().ok()?;
+                let shot = self.scope.projectile_mut();
+                let speeding = shot.extra.as_map_ref().ok()?.get("speeding")?.as_float().ok()?;
+                let next = shot.speed + speeding * share;
+                if !next.is_finite() || crate::script::difference(next, 0.05).abs() <= f32::EPSILON {
+                    return None;
+                }
+                shot.speed = next.max(0.05);
+                Some(())
+            }
+            Stock::ScatterShrink => {
+                let shot = self.scope.projectile_mut();
+                shot.resize(shot.size() * 0.8);
+                Some(())
+            }
+            Stock::Keeper | Stock::Wire => None,
+        }
     }
 
     fn enter(&mut self, behaviour: &CompiledBehaviour, name: ImmutableString) -> Result<(), ScriptError> {

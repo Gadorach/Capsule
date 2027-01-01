@@ -146,8 +146,7 @@ impl Projectile {
         match self.phase {
             ProjectilePhase::Flying if self.is_still => {
                 self.alter();
-                let obstruction = arena.obstruction(self.position, self.position);
-                self.is_outside = obstruction == Some(Obstruction::Limits);
+                self.is_outside = arena.outside_shot_limits(self.position);
             }
             ProjectilePhase::Flying => {
                 let turn = definition.homing.and_then(|homing| self.follow(&homing, target));
@@ -260,9 +259,13 @@ impl Projectile {
 
     /// Ends its flight when something is in the way or when it has lasted too long.
     fn meet(&mut self, arena: &Arena, definition: &ProjectileDefinition) {
-        let obstruction = arena.obstruction(self.previous, self.position);
-        let obstruction = obstruction
-            .filter(|obstruction| !definition.crosses_walls || *obstruction == Obstruction::Limits);
+        let obstruction = if definition.crosses_walls {
+            arena
+                .outside_shot_limits(self.position)
+                .then_some(Obstruction::Limits)
+        } else {
+            arena.obstruction(self.previous, self.position)
+        };
         self.has_met_wall = matches!(obstruction, Some(Obstruction::Stage(_)));
         self.is_outside = obstruction == Some(Obstruction::Limits);
         match obstruction {
