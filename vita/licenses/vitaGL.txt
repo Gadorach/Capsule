@@ -5,6 +5,9 @@ GNU Lesser General Public License version 3 or later
 The build was tested with the VitaSDK package built from:
 https://github.com/Rinnegatamante/vitaGL/tree/0346b5fb3c2dbaef4cc8ab55073a4bf8dbdd2c9c
 
+The startup mark uses the outline of vitagl.png from this revision,
+converted to black with transparency and scaled for the Vita display.
+
 The source of this frontend and instructions to rebuild against your own
 installation of vitaGL are available in the vita branch:
 https://github.com/Gadorach/Capsule/tree/vita

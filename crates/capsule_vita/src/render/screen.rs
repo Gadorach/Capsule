@@ -847,6 +847,43 @@ pub fn logos(lib: &ContentLibrary) -> Result<impl Fn() + use<>> {
     picture(lib, "titles.tpl")
 }
 
+fn vitagl_image() -> Result<capsule_model::texture::TextureImage> {
+    use capsule_model::source::{Decode, SourceFile};
+    Ok(capsule_model::texture::TextureImage::decode(&SourceFile::alone(
+        include_bytes!("../../../../vita/vitagl.png"),
+    ))?)
+}
+
+/// The mark is already sampled at display resolution, with transparent
+/// padding on every side. Keep the quad on pixel boundaries during fades.
+pub fn vitagl_logo() -> Result<impl FnMut(u8) + use<>> {
+    let image = vitagl_image()?;
+    let texture = Texture::new(image.width, image.height, &image.pixels);
+    let mut batch = Batch {
+        texture: texture.0,
+        ..Default::default()
+    };
+    let (w, h) = (image.width as f32, image.height as f32);
+    batch.quad(
+        [(960. - w) * 0.5, (544. - h) * 0.5, w, h],
+        [0., 0., 1., 1.],
+        [255; 4],
+    );
+    let projection = opengl::orthographic(0., 960., 544., 0., -1., 1.);
+    Ok(move |opacity| {
+        let _keep = &texture;
+        for v in &mut batch.vertices {
+            v.colour[3] = opacity;
+        }
+        unsafe {
+            transform(projection.to_cols_array().as_ptr(), 0);
+            effect_pass(1);
+        }
+        batch.draw();
+        unsafe { effect_pass(-1) }
+    })
+}
+
 /// The title demonstration has a small picture anchored to the lower
 /// left corner of the viewport, in the original 640 by 480 coordinates.
 pub fn demo_logo(
@@ -904,6 +941,21 @@ pub fn picture(lib: &ContentLibrary, name: &str) -> Result<impl Fn() + use<>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn startup_mark_is_black_with_transparent_antialiased_edges() -> Result<()> {
+        let image = vitagl_image()?;
+        assert_eq!([image.width, image.height], [456, 208]);
+        let mut alpha = [false; 256];
+        for (i, px) in image.pixels.chunks_exact(4).enumerate() {
+            assert_eq!(px[..3], [0; 3]);
+            alpha[px[3] as usize] = true;
+            if matches!(i % 456, 0 | 455) || matches!(i / 456, 0 | 207) {
+                assert_eq!(px[3], 0);
+            }
+        }
+        assert!(alpha[0] && alpha[255] && alpha.iter().filter(|&&present| present).count() > 100);
+        Ok(())
+    }
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn collection_figures_and_victories() -> Result<()> {
