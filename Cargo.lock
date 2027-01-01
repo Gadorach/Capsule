@@ -882,6 +882,7 @@ dependencies = [
  "glam 0.34.4",
  "postcard",
  "rayon",
+ "rhai",
  "rmp-serde",
  "serde",
  "serde_json",

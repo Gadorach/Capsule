@@ -14,6 +14,9 @@ use capsule_simulation::{
 use glam::Vec2;
 use std::time::{Duration, Instant};
 
+#[cfg(feature = "preview")]
+mod forces;
+
 // The Vita has no screen runtime. Keep the room's named save parts as JSON
 // in this local test; never read an actual player's saved Story.
 type Offer = capsule_network::room::RoomOffer<

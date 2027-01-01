@@ -384,6 +384,12 @@ choose the host's seed and edition by room place and take the longest
 duration of each clip. The tests cover both host orders, missing or
 duplicate seats and incompatible clip lists. The desktop test sends a
 synthetic save through the portable JSON representation and back.
+The Versus test converts an in-memory Vita inventory to the desktop save
+fields used by `brought_files.rhai`, sends it through the offer codec and
+runs the desktop scripts to check duplicate borgs, levels, copied lineups,
+the GF limit and a stored leader. The conversion is test-only. It covers
+the current campaign's played stages and earlier wins; older saves lack
+per-stage loss history from previous playthroughs.
 `CAPSULE_PEER_DISC` is optional; omit it to compare the same edition.
 These checks open no network connection. The Vita executable still needs
 a multiplayer menu, transport, a mapping from native saves to the shared

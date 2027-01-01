@@ -111,6 +111,29 @@ fn first_place() -> usize {
 }
 
 impl Campaign {
+    #[cfg(all(test, feature = "preview"))]
+    pub(crate) fn versus_stages(&self, game: &Game) -> Result<BTreeSet<u32>> {
+        let mut stages: BTreeSet<u32> = game.table("stock")?.values["first_stages"].clone().try_into()?;
+        // Old runs keep victories by level, but only the current run has
+        // individual mission loss counts.
+        let played = game.missions.iter().filter(|id| {
+            let progress = &self.missions[id.as_str()];
+            progress.wins > 0 || progress.losses > 0
+        });
+        for id in played.chain(self.cleared.values().flatten()) {
+            if let Some(n) = game
+                .library
+                .missions
+                .get(id)
+                .and_then(|m| game.library.stages.get(&m.battle.stage))
+                .and_then(|stage| stage.number)
+            {
+                stages.insert(n);
+            }
+        }
+        Ok(stages)
+    }
+
     pub fn new(game: &Game, seed: u32) -> Result<Self> {
         let mut story = Self {
             stock: Stock::new(game)?,

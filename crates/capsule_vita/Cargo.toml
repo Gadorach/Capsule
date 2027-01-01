@@ -35,6 +35,7 @@ fastrand = { workspace = true, optional = true }
 [dev-dependencies]
 capsule_network = { path = "../capsule_network", default-features = false }
 postcard.workspace = true
+rhai.workspace = true
 serde_json.workspace = true
 
 [build-dependencies]
