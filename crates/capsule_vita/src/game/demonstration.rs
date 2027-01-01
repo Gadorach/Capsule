@@ -177,6 +177,7 @@ mod tests {
         let mut repeated = false;
         for seed in [
             476594483, 660985806, 828088058, 999239165, 1169261812, 1335461214, 880452113, 1015821365,
+            43018655, 434257001, 696739180, 966685827, 1100738883,
         ] {
             let plan = game.demonstration(seed)?;
             let mut reference = game.deploy_while(plan.clone(), seed, false, Some(&progress), || true)?;
@@ -197,6 +198,14 @@ mod tests {
                 reference.tick(UnitCommand::default())?;
                 scene.tick(UnitCommand::default())?;
                 frame.capture(&scene, &mut history);
+                if seed == 696739180 && tick == 2774 && game.library.assets.disc().image.game_id() == "GG4P08"
+                {
+                    // This arrival was a cold read on the handheld with six
+                    // reserves uploaded. It is the seventh distinct model.
+                    let unit = scene.battle.unit(UnitId::new(2)).unwrap();
+                    assert_eq!(unit.profile().id.as_str(), "pl0901");
+                    assert_eq!(appearance(unit), Some(&scene.reserve_models[6].key));
+                }
                 if tick % 120 == 0 || tick == 3496 || frame.arrivals != 0 {
                     assert_eq!(
                         reference.battle.digest(),

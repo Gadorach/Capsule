@@ -304,8 +304,9 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   from each commander in turn. Up to 4 MiB of unpacked fighter archives
   can pass directly from skeleton loading to the graphics thread.
   The limits are 16 additional appearances and 40 MiB of reserve textures.
-  The loader also checks heap and
-  graphics memory; an unprepared fighter still loads on arrival.
+  The loader also checks heap and graphics memory; an unprepared fighter
+  still loads on arrival. Reserve uploads require 64 MiB free. The first
+  eight in attract mode can start with 62 MiB because there is no battle HUD.
   With at least 80 MiB of heap available, Challenge prepares up to 16
   distinct reserve script maps and demos prepare four. A squad reuses
   its own read-only rules and fighter maps across replacements, including

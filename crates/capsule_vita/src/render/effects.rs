@@ -24,6 +24,13 @@ const CACHED_MOMENTS: usize = 4;
 // their wave is over. Shared scenes and trail textures stay loaded.
 const IDLE_FRAMES: u16 = 300;
 
+// A demo has no battle HUD. Allow two extra MiB for its first two rounds
+// of replacements across the four squads, before sound and VS load.
+#[cfg(any(target_os = "vita", test))]
+fn reserve_heap_mb(demo: bool, index: usize) -> u32 {
+    if demo && index < 8 { 62 } else { 64 }
+}
+
 /// vitaGL builds fixed-function shader variants lazily. Submit a clipped
 /// quad with the same arrays and blend states as battle effects while the
 /// loading screen is up. Restore the UI state before drawing the next frame.
@@ -510,6 +517,7 @@ impl Effects {
         &mut self,
         lib: &ContentLibrary,
         reserves: Vec<crate::game::ReserveModel>,
+        demo: bool,
         mut running: impl FnMut() -> bool,
     ) -> anyhow::Result<()> {
         if !reserves.is_empty() {
@@ -519,14 +527,16 @@ impl Effects {
             let scheduled = reserves.len();
             #[cfg(vita_debugger)]
             let (mut decode_us, mut upload_us) = (0, 0);
-            for crate::game::ReserveModel { key, archive } in reserves {
+            for (index, crate::game::ReserveModel { key, archive }) in reserves.into_iter().enumerate() {
                 if !running() {
                     break;
                 }
                 #[cfg(target_os = "vita")]
-                if crate::diagnostics::heap_mb() < 64 {
+                if crate::diagnostics::heap_mb() < reserve_heap_mb(demo, index) {
                     break;
                 }
+                #[cfg(not(target_os = "vita"))]
+                let _ = (index, demo);
                 #[cfg(vita_debugger)]
                 let start = crate::diagnostics::micros();
                 let file = if let Some(data) = archive {
@@ -739,6 +749,15 @@ mod tests {
     use super::*;
     use capsule_model::{scene::PictureAnchor, texture::TextureImage};
     use glam::Affine3A;
+
+    #[test]
+    fn only_the_first_two_demo_reserves_per_squad_get_extra_headroom() {
+        assert_eq!(reserve_heap_mb(true, 6), 62);
+        assert_eq!(reserve_heap_mb(true, 7), 62);
+        assert_eq!(reserve_heap_mb(true, 8), 64);
+        assert_eq!(reserve_heap_mb(false, 0), 64);
+        assert_eq!(reserve_heap_mb(false, 7), 64);
+    }
 
     #[test]
     fn baked_effects_count_only_distinct_corners() {

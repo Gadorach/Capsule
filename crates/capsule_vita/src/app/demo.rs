@@ -128,7 +128,7 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
         checkpoint!("Demo: preparing graphics");
         crate::game::check_memory().context("Before demo graphics")?;
         let mut world = World::spectator(&mut scene, lib).context("Demo graphics")?;
-        world.preload_squads(&mut scene, lib, &mut loading)?;
+        world.preload_squads(&mut scene, lib, true, &mut loading)?;
         ensure!(!cancelled.load(Ordering::Relaxed), "Demo cancelled");
         checkpoint!("Demo: preparing sound after upload");
         crate::game::check_memory().context("Before demo sound")?;

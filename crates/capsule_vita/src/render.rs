@@ -679,7 +679,7 @@ impl World {
     }
     pub fn new(scene: &mut Match, lib: &ContentLibrary) -> anyhow::Result<Self> {
         let mut world = Self::spectator(scene, lib)?;
-        world.preload_squads(scene, lib, || true)?;
+        world.preload_squads(scene, lib, false, || true)?;
         world.hud = Some(hud::Hud::load(lib)?);
         Ok(world)
     }
@@ -687,10 +687,11 @@ impl World {
         &mut self,
         scene: &mut Match,
         lib: &ContentLibrary,
+        demo: bool,
         running: impl FnMut() -> bool,
     ) -> anyhow::Result<()> {
         self.effects
-            .preload(lib, std::mem::take(&mut scene.reserve_models), running)
+            .preload(lib, std::mem::take(&mut scene.reserve_models), demo, running)
     }
     pub fn reserve_icons(scene: &Match) -> std::collections::BTreeSet<usize> {
         let Some(id) = scene.player().filter(|&id| scene.battle.chosen(id).is_some()) else {
