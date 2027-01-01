@@ -9,7 +9,7 @@ use super::LinkError;
 use crate::meeting::MeetingPlace;
 
 /// What tells the connections of the game from others, its end being the version of the messages.
-pub const PROTOCOL: &[u8] = b"capsule/7";
+pub const PROTOCOL: &[u8] = crate::message::PEER_PROTOCOL;
 /// Milliseconds another computer says nothing before it is taken as gone.
 pub const SILENCE_TIME: u32 = 6_000;
 /// Time after which a computer hears from another one even when there is nothing to say.

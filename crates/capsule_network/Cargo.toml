@@ -12,18 +12,23 @@ publish.workspace = true
 default = ["transport"]
 # The same ordered peer messages, without the endpoint or credentials.
 peer-messages = ["dep:sha2", "dep:unicode-normalization"]
+accounts = ["peer-messages", "dep:argon2", "dep:ed25519-dalek"]
+# A direct connection using Iroh's QUIC state machine, without its socket runtime.
+direct = ["accounts", "dep:bytes", "dep:noq-proto"]
 transport = [
-    "peer-messages", "dep:argon2", "dep:ed25519-dalek", "dep:fastrand", "dep:iroh", "dep:iroh-dns",
+    "accounts", "dep:fastrand", "dep:iroh", "dep:iroh-dns",
     "dep:tokio", "dep:url",
 ]
 
 [dependencies]
 argon2 = { workspace = true, optional = true }
+bytes = { version = "1", optional = true }
 ed25519-dalek = { workspace = true, optional = true }
 fastrand = { workspace = true, optional = true }
 iroh = { workspace = true, optional = true }
 iroh-dns = { workspace = true, optional = true }
 miniz_oxide.workspace = true
+noq-proto = { version = "1.7", default-features = false, features = ["rustls-ring"], optional = true }
 postcard.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -41,6 +46,10 @@ fastrand.workspace = true
 [[test]]
 name = "players"
 required-features = ["transport"]
+
+[[test]]
+name = "direct"
+required-features = ["transport", "direct"]
 
 [lints]
 workspace = true

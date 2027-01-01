@@ -729,12 +729,14 @@ name = "capsule_network"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "bytes",
  "capsule_meeting",
  "ed25519-dalek",
  "fastrand",
  "iroh",
  "iroh-dns",
  "miniz_oxide 0.9.1",
+ "noq-proto",
  "postcard",
  "serde",
  "serde_json",

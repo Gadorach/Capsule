@@ -20,6 +20,9 @@ pub use shared_data::{SharedData, SharedDataError};
 pub use state_digest::StateDigest;
 pub use wire::{WireMessage, read, written};
 
+/// Protocol and message version of the connection between players.
+pub const PEER_PROTOCOL: &[u8] = b"capsule/7";
+
 #[cfg(feature = "peer-messages")]
 mod friend_message;
 #[cfg(feature = "peer-messages")]
@@ -38,7 +41,7 @@ mod peer_message;
 mod presence;
 #[cfg(feature = "peer-messages")]
 mod refusal;
-#[cfg(feature = "transport")]
+#[cfg(feature = "accounts")]
 mod sign_in_refusal;
 
 #[cfg(feature = "peer-messages")]
@@ -59,5 +62,5 @@ pub use peer_message::PeerMessage;
 pub use presence::Presence;
 #[cfg(feature = "peer-messages")]
 pub use refusal::Refusal;
-#[cfg(feature = "transport")]
+#[cfg(feature = "accounts")]
 pub use sign_in_refusal::SignInRefusal;

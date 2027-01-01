@@ -64,6 +64,21 @@ impl AccountKey {
         self.0.to_bytes()
     }
 
+    #[cfg(feature = "direct")]
+    pub(crate) fn signing_key(&self) -> &SigningKey {
+        &self.0
+    }
+
+    /// A fresh, unsaved identity for a disposable test server.
+    /// # Errors
+    /// Fails when the system cannot supply random bytes.
+    #[cfg(feature = "direct")]
+    pub fn temporary() -> Result<Self, crate::direct::Error> {
+        let mut seed = [0; KEY_BYTES];
+        crate::direct::random(&mut seed)?;
+        Ok(Self(SigningKey::from_bytes(&seed)))
+    }
+
     /// Agrees to be the friend of another player.
     #[must_use]
     pub fn vow(&self, friend: &PublicKey) -> Vow {

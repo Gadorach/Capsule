@@ -12,12 +12,14 @@
 
 #[cfg(feature = "peer-messages")]
 pub mod account;
+#[cfg(feature = "direct")]
+pub mod direct;
 #[cfg(feature = "transport")]
 pub mod directory;
 pub mod exchange;
 #[cfg(feature = "peer-messages")]
 pub mod fingerprint;
-#[cfg(feature = "transport")]
+#[cfg(feature = "accounts")]
 pub mod friend;
 #[cfg(feature = "transport")]
 pub mod game;
@@ -32,5 +34,5 @@ pub mod message;
 #[cfg(feature = "peer-messages")]
 pub mod party;
 pub mod room;
-#[cfg(feature = "transport")]
+#[cfg(feature = "accounts")]
 pub mod service;
