@@ -8,6 +8,12 @@ fn scalar(map: &Map, key: &str) -> Option<f32> {
     map.get(key)?.as_float().ok()
 }
 
+fn movement(s: &UnitScope, group: &str, key: &str) -> Option<f32> {
+    let borg = s.borg_value()?.read_lock::<Map>()?;
+    let movement = borg.get("movement")?.as_map_ref().ok()?;
+    scalar(&*movement.get(group)?.as_map_ref().ok()?, key)
+}
+
 pub(super) fn speed(s: &UnitScope) -> Option<Dynamic> {
     let m = s.memory();
     let c = m.get("course")?.as_map_ref().ok()?;
@@ -19,14 +25,17 @@ pub(super) fn speed(s: &UnitScope) -> Option<Dynamic> {
     if flag(m, "stays")? {
         return Some(speed.into());
     }
-    if flag(&c, "limited")?
-        || present(&c, "drifts")?
+    if present(&c, "drifts")?
         || present(&c, "bounces")?
         || present(&c, "run_share")?
         || present(&c, "seeks")?
         || s.unit().has_just_touched()
     {
         return None;
+    }
+    // The cap applies to incoming momentum before any launch impulse.
+    if flag(&c, "limited")? && s.unit().acceleration > f32::EPSILON {
+        speed = speed.min(movement(s, "limits", "speed")?);
     }
     let mut left_share = number(s, "speed_share")?;
     if flag(m, "sets_off")? {
@@ -86,7 +95,6 @@ pub(super) fn next_climb(s: &UnitScope) -> Option<Dynamic> {
         || present(&c, "bounces")?
         || present(&c, "seeks")?
         || present(&c, "climbs")?
-        || flag(&c, "limited")?
         || flag(&c, "touch_holds_up")?
         || present(&c, "linked_lift")?
     {
@@ -117,6 +125,11 @@ pub(super) fn next_climb(s: &UnitScope) -> Option<Dynamic> {
         number(s, "near_share")?
     } else {
         1.
+    };
+    let climb = if flag(&c, "limited")? {
+        climb.min(movement(s, "limits", "rise")?)
+    } else {
+        climb
     };
     let mut speed = climb * (number(s, "speed_share")? * number(s, "damping")? * near);
     if flag(m, "is_free")? && !flag(m, "was_free")? && flag(&c, "cuts_rise")? {
@@ -214,7 +227,6 @@ pub(super) fn facing(s: &UnitScope) -> Option<Dynamic> {
     let c = m.get("course")?.as_map_ref().ok()?;
     if scalar(&c, "spin")? != 0.
         || scalar(&c, "free_spin")? != 0.
-        || present(&c, "steers")?
         || scalar(&c, "straightens")? > 0.
         || flag(&c, "turns_one_way")?
     {
@@ -230,6 +242,24 @@ pub(super) fn facing(s: &UnitScope) -> Option<Dynamic> {
         if flag(&exit, "aimed")? && (flag(m, "shoots")? || flag(&exit, "moves_at_once")?) {
             facing = number(s, "wanted_facing")?;
         }
+    }
+    if present(&c, "steers")? {
+        if s.input().moves {
+            let steering = c.get("steers")?.as_map_ref().ok()?;
+            let times = steering.get("times")?.as_int().ok()?;
+            if !(1..=3).contains(&times) {
+                return None;
+            }
+            let like = steering.get("like")?.as_immutable_string_ref().ok()?;
+            let rate = movement(s, like.as_str(), "turn_rate")?;
+            let target = Heading::from_degrees(s.input().heading.degrees());
+            // Each script call converts back to degrees before the next turn.
+            for _ in 0..times {
+                let from = Heading::from_degrees(facing);
+                facing = from.turned(from.turn_to(target) * rate).degrees();
+            }
+        }
+        return Some(facing.into());
     }
     if !flag(m, "is_turning")? {
         return Some(facing.into());

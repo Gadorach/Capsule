@@ -37,6 +37,17 @@ fn absent(s: &UnitScope, map: &str, key: &str) -> Option<()> {
         .then_some(())
 }
 
+// Read the button extension table without cloning its list of gains.
+fn mash<T>(s: &UnitScope, missing: T, read: impl FnOnce(&Map) -> Option<T>) -> Option<T> {
+    let stage = s.memory().get("stage")?.as_map_ref().ok()?;
+    let value = stage.get("mash")?;
+    if value.is_unit() {
+        Some(missing)
+    } else {
+        read(&*value.as_map_ref().ok()?)
+    }
+}
+
 fn continuing(s: &UnitScope) -> Option<()> {
     (!flag(s.memory(), "changes")?).then_some(())
 }
@@ -201,13 +212,21 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
             ])))
         },
         "memory.new_presses" => |s| {
-            absent(s, "stage", "mash")?;
-            Some(Dynamic::from_int(s.input().presses.into()))
+            let all = INT::from(s.input().presses);
+            let presses = mash(s, all, |table| {
+                if !present(table, "button")? {
+                    Some(all)
+                } else if equals(table, "button", "special")? {
+                    Some(INT::from(s.input().special_pressed))
+                } else {
+                    Some(INT::from(s.input().attack_pressed))
+                }
+            })?;
+            Some(presses.into())
         },
-        "memory.is_new_count" => |s| {
-            absent(s, "stage", "mash")?;
-            Some(flag(s.memory(), "changes")?.into())
-        },
+        "memory.is_new_count" => {
+            |s| Some((flag(s.memory(), "changes")? && !mash(s, false, |t| flag(t, "goes_on"))?).into())
+        }
         "memory.had_gained" => |s| {
             Some(if flag(s.memory(), "is_new_count")? {
                 0.0_f32.into()
@@ -222,13 +241,32 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
                 s.memory().get("presses")?.clone()
             })
         },
-        "memory.most_gained" | "memory.extra_ticks" | "memory.extra_loops" => |s| {
-            absent(s, "stage", "mash")?;
-            Some(0.0_f32.into())
+        "memory.most_gained" => |s| Some(mash(s, 0., |t| scalar(t, "most"))?.into()),
+        "memory.extra_ticks" => |s| {
+            Some(if mash(s, true, |t| present(t, "loop_parts"))? {
+                0_f32.into()
+            } else {
+                s.memory().get("gained")?.clone()
+            })
         },
+        "memory.extra_loops" => |s| (!mash(s, false, |t| present(t, "loop_parts"))?).then_some(0_f32.into()),
         "memory.gained" => |s| {
-            absent(s, "stage", "mash")?;
-            s.memory().get("had_gained").cloned()
+            let before = number(s, "had_gained")?;
+            let presses = integer(s.memory(), "new_presses")?;
+            if presses == 0 {
+                return Some(before.into());
+            }
+            let gained = mash(s, before, |t| {
+                let gains = t.get("gains")?.as_array_ref().ok()?;
+                let gain = if gains.len() == 1 {
+                    gains[0].as_float().ok()? * presses as f32
+                } else {
+                    let previous = usize::try_from(integer(s.memory(), "had_presses")?).ok()?;
+                    gains.get(previous).or_else(|| gains.last())?.as_float().ok()?
+                };
+                Some((before + gain).min(number(s, "most_gained")?))
+            })?;
+            Some(gained.into())
         },
         "memory.presses" => |s| {
             let m = s.memory();
@@ -239,8 +277,16 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
             )
         },
         "memory.has_gained_all" => |s| {
-            absent(s, "stage", "mash")?;
-            Some(Dynamic::FALSE)
+            Some(
+                mash(s, false, |_| {
+                    let most = number(s, "most_gained")?;
+                    Some(
+                        difference(most, number(s, "had_gained")?) > f32::EPSILON
+                            && difference(number(s, "gained")?, most) > -f32::EPSILON,
+                    )
+                })?
+                .into(),
+            )
         },
         "memory.loops" => |s| elapsed(s, "loops", "changes", loops(s)),
         "memory.is_over" => |s| Some(s.unit().layer().sequence.is_finished.into()),

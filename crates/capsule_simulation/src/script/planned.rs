@@ -561,14 +561,30 @@ fn way_out(s: &UnitScope) -> Option<Dynamic> {
                 continue;
             }
         }
-        if let Ok(name) = e.get("times")?.as_immutable_string_ref() {
+        let times = e.get("times")?;
+        if let Ok(name) = times.as_immutable_string_ref() {
             let borg = s.borg_value()?.read_lock::<Map>()?;
             let extra = borg.get("extra")?.as_map_ref().ok()?;
             if m.get("repeats")?.as_int().ok()? >= extra.get(name.as_str())?.as_int().ok()? {
                 continue;
             }
+        } else if let Ok(limit) = times.as_float() {
+            let repeats = m.get("repeats")?.as_int().ok()?;
+            if (0..=16_777_216).contains(&repeats) && repeats as f32 >= limit {
+                continue;
+            }
         }
-        if present(&e, "finished_ticks")? && !flag(m, "is_over")? {
+        if let Ok(ticks) = e.get("finished_ticks")?.as_float()
+            && (!flag(m, "is_over")?
+                || difference(ticks + number(s, "extra_ticks")?, number(s, "finished_ticks")?) > f32::EPSILON)
+        {
+            continue;
+        }
+        // A dragon's breath counts the entire attack across stages. Button
+        // presses can extend it right up to the tick when it would end.
+        if let Ok(ticks) = e.get("attack_ticks")?.as_float()
+            && difference(ticks + number(s, "extra_ticks")?, number(s, "attack_time")?) > f32::EPSILON
+        {
             continue;
         }
         // A flying strike can spend many ticks outside its closing range.
@@ -854,6 +870,54 @@ mod tests {
         exit.stances.clear();
         exit.ticks = Some(PlanNumber::Named("unknown".into()));
         assert!(!blocked(&mut s, &[exit]));
+
+        let long = StageExit {
+            attack_ticks: Some(180.),
+            ..Default::default()
+        };
+        s.remember("extra_ticks", 3_f32.into());
+        s.remember("attack_time", 182_f32.into());
+        assert!(blocked(&mut s, std::slice::from_ref(&long)));
+        s.remember("attack_time", 183_f32.into());
+        assert!(!blocked(&mut s, &[long]));
+        let repeat = StageExit {
+            times: Some(PlanNumber::Exactly(4.)),
+            ..Default::default()
+        };
+        s.remember("repeats", 3_i64.into());
+        assert!(!blocked(&mut s, std::slice::from_ref(&repeat)));
+        s.remember("repeats", 4_i64.into());
+        assert!(blocked(&mut s, &[repeat]));
+    }
+
+    #[test]
+    fn presses_extend_attacks_by_button_or_by_press_number() {
+        use capsule_content::definition::borg::attack::AttackStage;
+        let engine = ScriptEngine::new();
+        let mut s = UnitScope::new(&engine, UnitState::default(), Dynamic::UNIT, Dynamic::UNIT);
+        let read = |s: &UnitScope, key| progress::reader(key).unwrap()(s).unwrap();
+        s.input_mut().presses = 3;
+        s.input_mut().special_pressed = true;
+        s.remember("changes", true.into());
+        s.remember("had_gained", 3_f32.into());
+        s.remember("had_presses", 4_i64.into());
+        for (table, count, resets, total) in [
+            ("gains=[2], most=8, goes_on=true", 3, false, 8.),
+            ("gains=[5,2,1], most=8", 3, true, 4.),
+            ("gains=[2], most=8, button='special'", 1, true, 5.),
+            ("gains=[2], most=8, button='attack'", 0, true, 3.),
+        ] {
+            let stage: AttackStage = toml::from_str(&format!("mash = {{ {table} }}")).unwrap();
+            s.remember("stage", rhai::serde::to_dynamic(stage).unwrap());
+            let presses = read(&s, "memory.new_presses");
+            assert_eq!(presses.as_int(), Ok(count));
+            assert_eq!(read(&s, "memory.is_new_count").as_bool(), Ok(resets));
+            s.remember("new_presses", presses);
+            s.remember("most_gained", read(&s, "memory.most_gained"));
+            s.remember("gained", read(&s, "memory.gained"));
+            assert_eq!(read(&s, "memory.extra_ticks").as_float(), Ok(total));
+            assert_eq!(read(&s, "memory.has_gained_all").as_bool(), Ok(total == 8.));
+        }
     }
 
     #[test]
