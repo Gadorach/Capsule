@@ -404,7 +404,9 @@ impl Desk {
                     camera,
                     false,
                 );
-                cursor = Some(touch::on_board(desk, xy));
+                if hand.is_some_and(|h| h.point().is_none()) {
+                    cursor = Some(touch::on_board(desk, xy));
+                }
             }
             if hand.is_some() && angle == 0. {
                 targets.push((xy - Vec2::Y * 10., Hit::Ring(i)));
@@ -442,8 +444,7 @@ impl Desk {
     ) {
         let drag = h.drag().and_then(|f| f.carried(stock));
         let held = drag.or_else(|| (!h.free()).then(|| h.item(stock)).flatten());
-        let point = h.point().map(|p| touch::on_board(camera, p)).or(target);
-        let Some(p) = point.filter(|p| p.is_finite()) else {
+        let Some(p) = target.filter(|p| p.is_finite()) else {
             return;
         };
         let height = if held.is_some() { 80. } else { 50. };

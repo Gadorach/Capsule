@@ -300,12 +300,12 @@ impl Desk {
         #[cfg(vita_debugger)]
         let ring = micros();
         screen::clear_depth();
-        self.draw_hand(s, h, pose, camera, wheel.or(pointer), icon);
         let cursor = h
             .point()
             .map(|p| touch::on_board(camera, p))
             .or(wheel)
             .or(pointer);
+        self.draw_hand(s, h, pose, camera, cursor, icon);
         self.panels(game, s, h, pose, cursor, cost, ui);
         #[cfg(vita_debugger)]
         self.board.sample([grid - begin, ring - grid, micros() - ring]);

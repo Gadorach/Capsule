@@ -508,7 +508,6 @@ pub(super) fn show(
             }
             return Ok(true);
         }
-        ui.begin();
         if let Some(figure) = preview.poll(e.roster) {
             if sheet.is_none() {
                 figure.borg.play("idle")?;
@@ -516,12 +515,15 @@ pub(super) fn show(
             }
             let sheet = sheet.as_mut().unwrap();
             sheet.input(pad, figure, audio)?;
+            ui.begin();
             sheet.draw(figure, ui)?;
+            ui.finish();
         } else {
             ensure!(!preview.failed, "Could not load {}", e.name);
-            ui.centred(480., 250., 32., "Loading borg data...", WHITE);
+            // Keep the collection board on screen while the worker reads
+            // the model. Circle can still cancel before the first pose.
+            std::thread::sleep(std::time::Duration::from_millis(2));
         }
-        ui.finish();
     }
 }
 

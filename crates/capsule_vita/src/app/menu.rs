@@ -1524,9 +1524,10 @@ impl Preview {
         self.failed || self.cache.last().is_some_and(|(id, _)| Some(*id) == self.index)
     }
     fn poll(&mut self, index: usize) -> Option<&mut Figure> {
-        self.poll_key(PreviewKey { index, colour: None })
+        // A request for the Collection sheet is already a definite choice.
+        self.poll_key(PreviewKey { index, colour: None }, true)
     }
-    fn poll_key(&mut self, index: PreviewKey) -> Option<&mut Figure> {
+    fn poll_key(&mut self, index: PreviewKey, immediate: bool) -> Option<&mut Figure> {
         if self.index != Some(index) {
             self.hide();
             self.index = Some(index);
@@ -1537,7 +1538,11 @@ impl Preview {
                 self.cache.push(cached);
             }
         }
-        self.age = self.age.wrapping_add(1);
+        self.age = if immediate && self.age < 7 {
+            7
+        } else {
+            self.age.wrapping_add(1)
+        };
         let cached = self.cache.last().is_some_and(|(id, _)| *id == index);
         if self.age == 7 && !cached && self.upload.is_none() {
             self.failed = self.send.send(Some(index)).is_err();
@@ -1572,7 +1577,7 @@ impl Preview {
             1
         } as f32
             * 0.013;
-        if let Some(f) = self.poll_key(key) {
+        if let Some(f) = self.poll_key(key, false) {
             let borg = &f.borg.unit().profile().borg;
             let centre = Vec3::Y * borg.body.height * 0.5;
             let distance = borg.body.height.max(borg.body.width).max(1.) * 3.65;
