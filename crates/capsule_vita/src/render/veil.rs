@@ -6,6 +6,12 @@ use capsule_content::definition::StageDefinition;
 use capsule_model::skeleton::Joint;
 use capsule_simulation::{battle::Battle, contact::ConvexVolume};
 use glam::Vec3;
+mod surfaces;
+use surfaces::Surfaces;
+
+// Radius enclosing the corners of the 8-unit near plane at the widest
+// battle field of view. The eye itself can still be outside a clipped wall.
+const NEAR: f32 = 11.;
 
 struct Solid {
     volume: ConvexVolume,
@@ -27,17 +33,31 @@ struct Lines {
     low: Vec3,
     high: Vec3,
     player: ConvexVolume,
+    near: ConvexVolume,
+    rays: [(Vec3, Vec3); 3],
     lock: Option<(ConvexVolume, ConvexVolume)>,
 }
 
 impl Lines {
     fn new(eye: Vec3, sight: Sight) -> Self {
         let p = sight.player;
-        let mut low = eye.min(p);
-        let mut high = eye.max(p);
+        let mut low = (eye - NEAR).min(p);
+        let mut high = (eye + NEAR).max(p);
+        let mut rays = [(eye, p); 3];
+        let near = ConvexVolume::new(
+            &capsule_content::definition::borg::combat::Volume {
+                joint: None,
+                centre: eye.into(),
+                shape: capsule_content::definition::borg::combat::Shape::Sphere { radius: NEAR },
+            },
+            &glam::Affine3A::IDENTITY,
+            1.,
+        );
         let lock = sight.enemy.filter(|&t| (t - eye).dot(p - eye) > 0.).map(|t| {
             let end = p + (t - p).clamp_length_max(sight.reach);
             let visible = eye + (t - eye).clamp_length_max(eye.distance(p) + sight.reach);
+            rays[1] = (eye, visible);
+            rays[2] = (p, end);
             low = low.min(end).min(visible);
             high = high.max(end).max(visible);
             (ConvexVolume::segment(eye, visible), ConvexVolume::segment(p, end))
@@ -47,6 +67,8 @@ impl Lines {
             low,
             high,
             player: ConvexVolume::segment(eye, p),
+            near,
+            rays,
             lock,
         }
     }
@@ -64,6 +86,13 @@ impl Lines {
                 && v.volume.contact(&ConvexVolume::point(self.eye)).is_some()
             {
                 return Some(-1);
+            }
+            if self.eye.cmpge(v.low - NEAR).all()
+                && self.eye.cmple(v.high + NEAR).all()
+                && v.volume.contact(&self.near).is_some()
+            {
+                // Near faces are partially clipped. Draw either side.
+                return Some(0);
             }
             hidden = hidden
                 || v.volume.contact(&self.player).is_some()
@@ -85,6 +114,7 @@ struct Obstacle {
 }
 
 pub(super) struct Veil {
+    surfaces: Surfaces,
     decor: Vec<(usize, Vec<Solid>)>,
     ground: Option<usize>,
     pieces: Vec<Option<i32>>,
@@ -139,6 +169,7 @@ impl Veil {
             obstacles.len()
         );
         Self {
+            surfaces: Surfaces::new(stage, model),
             decor,
             ground: stage.ground,
             pieces: vec![None; count],
@@ -153,6 +184,12 @@ impl Veil {
         self.active = false;
         let elapsed = scene.timing.ticks.saturating_sub(self.tick).min(64) as f32;
         self.tick = scene.timing.ticks;
+        if scene.under_floor
+            && let Some(slot) = self.ground.and_then(|i| self.pieces.get_mut(i))
+        {
+            *slot = Some(0);
+            self.active = true;
+        }
         let Some(sight) = scene.sight else {
             for o in &mut self.obstacles {
                 o.opacity = 1.;
@@ -168,12 +205,7 @@ impl Veil {
                 self.active = true;
             }
         }
-        if scene.under_floor
-            && let Some(slot) = self.ground.and_then(|i| self.pieces.get_mut(i))
-        {
-            *slot = Some(0);
-            self.active = true;
-        }
+        self.active |= self.surfaces.mark(&lines, &mut self.pieces);
         for &(index, placement, _) in &scene.obstacles {
             let o = &mut self.obstacles[index];
             // Sinking and returning obstacles translate with a fixed rotation.
@@ -254,6 +286,8 @@ mod tests {
         assert_eq!(own.blocked(&block(850.)), None);
         let other = Lines::new(eye, Sight { enemy: None, ..sight });
         assert_eq!(other.blocked(&block(180.)), None);
+        assert_eq!(other.blocked(&block(-380.)), Some(0));
+        assert_eq!(other.blocked(&block(-400.)), None);
         assert_eq!(own.blocked(&block(180.)), Some(1));
     }
 
@@ -267,5 +301,72 @@ mod tests {
             opacity = faded(opacity, false, 1.);
         }
         assert_eq!(opacity, 1.);
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn stair_risers_and_floor_use_only_this_views_rays() -> anyhow::Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").unwrap();
+        let cache = std::env::var_os("CAPSULE_CACHE").unwrap();
+        let game = crate::game::Game::load(
+            crate::paths(disc.into(), "../../content"),
+            std::path::Path::new(&cache),
+        )?;
+        let scene = game.start(game.defaults(), 42)?;
+        assert_eq!(scene.stage_id.as_str(), "st00");
+        let definition = &game.library.stages[&scene.stage_id];
+        // The four risers use an intensity image as a mix of blue and white.
+        // Neither the black texels nor their zero alpha describe the final wall.
+        for part in 3..=6 {
+            let material = scene
+                .stage
+                .meshes
+                .iter()
+                .filter(|m| m.part == part)
+                .map(|m| &scene.stage.materials[m.material])
+                .find(|m| m.blend == super::super::BlendMode::Opaque)
+                .unwrap();
+            let layer = &material.layers[0];
+            let texture = &scene.stage.textures[layer.texture];
+            let pixels =
+                super::super::TerrainImage::colour(layer.alpha).pixels(&texture.pixels, layer.recolouring);
+            assert!(pixels.chunks_exact(4).all(|p| p[3] == 255));
+            assert!(pixels.chunks_exact(4).any(|p| p == [74, 154, 229, 255]));
+            assert!(pixels.chunks_exact(4).any(|p| p == [255; 4]));
+        }
+        let mut veil = Veil::new(definition, &scene.stage, &scene.battle);
+        let floor = definition.ground.unwrap();
+        let mut f = Frame::default();
+        let player = Vec3::new(1800., 200., -1600.);
+        f.eye = player + Vec3::Z * 350.;
+        f.sight = Some(Sight {
+            player,
+            enemy: Some(player - Vec3::Z * 600.),
+            reach: 350.,
+        });
+        veil.update(&f);
+        assert!(veil.stage(3).is_some());
+        assert_eq!(veil.stage(floor), None);
+        f.sight.as_mut().unwrap().enemy = None;
+        veil.update(&f);
+        assert_eq!(veil.stage(3), None);
+        f.eye = player - Vec3::Z * 300.;
+        veil.update(&f);
+        assert!(veil.stage(3).is_some());
+        f.eye = Vec3::new(0., 300., 400.);
+        f.sight = Some(Sight {
+            player: Vec3::Y * 100.,
+            enemy: Some(Vec3::NEG_Y * 100.),
+            reach: 350.,
+        });
+        veil.update(&f);
+        assert!(veil.stage(floor).is_some());
+        f.sight.as_mut().unwrap().enemy = None;
+        veil.update(&f);
+        assert_eq!(veil.stage(floor), None);
+        f.eye.y = -50.;
+        veil.update(&f);
+        assert!(veil.stage(floor).is_some());
+        Ok(())
     }
 }

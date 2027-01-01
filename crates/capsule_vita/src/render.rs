@@ -5,7 +5,8 @@ use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use capsule_content::asset::AssetReference;
 use capsule_content::library::ContentLibrary;
 use capsule_model::material::{
-    AlphaCombine, BlendMode, ColourCombine, ColourSource, DrawTurn, TextureCoordinates,
+    AlphaCombine, BlendMode, ColourCombine, ColourSource, DrawTurn, Recolouring, TextureCoordinates,
+    TextureLayer,
 };
 use capsule_model::model::Model;
 use capsule_model::texture::TextureWrap;
@@ -258,32 +259,101 @@ struct Object {
     _textures: Vec<Texture>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum TerrainImage {
+    Colour,
+    IgnoreAlpha,
+    Mask,
+}
+
+impl TerrainImage {
+    fn colour(alpha: AlphaCombine) -> Self {
+        if alpha == AlphaCombine::Keep {
+            Self::IgnoreAlpha
+        } else {
+            Self::Colour
+        }
+    }
+
+    fn pixels(self, rgba: &[u8], equation: Option<Recolouring>) -> std::borrow::Cow<'_, [u8]> {
+        use std::borrow::Cow;
+        let mut pixels = Cow::Borrowed(rgba);
+        // The original alpha can select a colour even on an opaque face.
+        // Apply the disc equation before preparing the GL alpha channel.
+        if let Some(eq) = equation {
+            hud::recolour(pixels.to_mut(), eq);
+        }
+        match self {
+            Self::Colour => (),
+            Self::IgnoreAlpha if rgba.chunks_exact(4).all(|p| p[3] == 255) => (),
+            Self::IgnoreAlpha => pixels.to_mut().chunks_exact_mut(4).for_each(|p| p[3] = 255),
+            Self::Mask => pixels.to_mut().chunks_exact_mut(4).for_each(|p| p[..3].fill(255)),
+        }
+        pixels
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn scenery_keeps_material_alpha_without_erasing_a_shared_detail_mask() {
+    let source = [48, 96, 128, 0, 23, 127, 8, 200];
+    let solid = TerrainImage::colour(AlphaCombine::Keep).pixels(&source, None);
+    assert_eq!(&*solid, &[48, 96, 128, 255, 23, 127, 8, 255]);
+    let detail = TerrainImage::colour(AlphaCombine::Multiply).pixels(&source, None);
+    assert_eq!(&*detail, &source);
+    assert_eq!(
+        &*TerrainImage::Mask.pixels(&source, None),
+        &[255, 255, 255, 0, 255, 255, 255, 200]
+    );
+    use capsule_model::material::ColourInput::*;
+    let colour = Recolouring {
+        inputs: [Constant, Texture, TextureAlpha, Zero],
+        constant: Vec3::new(0.25, 0.5, 1.),
+        registers: [Vec3::ZERO; 2],
+        sign: 1.,
+        bias: 0.,
+        scale: 1.,
+        is_clamped: true,
+    };
+    let coloured = TerrainImage::IgnoreAlpha.pixels(&source, Some(colour));
+    assert_eq!(&coloured[..4], &[64, 128, 255, 255]);
+}
+
 impl Object {
     fn new(model: &mut Model) -> Self {
         let mut object = Self::assemble(model, |_| 0, lighting::Kind::Scenery);
         // Wrapping belongs to the GL texture. Shared image data can have
         // independent samplers on different stage surfaces or alpha masks.
         let mut textures = BTreeMap::new();
-        let mut upload = |index: usize, wrap: [TextureWrap; 2], mask: bool| {
-            let tex = model.textures.get(index)?;
-            let [u, v] = wrap.map(|mode| match mode {
+        let mut equations = Vec::new();
+        let mut upload = |layer: &TextureLayer, usage: TerrainImage| {
+            let tex = model.textures.get(layer.texture)?;
+            let [u, v] = layer.wrap.map(|mode| match mode {
                 TextureWrap::Repeat => 0,
                 TextureWrap::Clamp => 1,
                 TextureWrap::Mirror => 2,
             });
-            let texture = textures.entry((index, u, v, mask)).or_insert_with(|| {
-                let texture = if mask {
-                    let mut pixels = tex.pixels.clone();
-                    for pixel in pixels.chunks_exact_mut(4) {
-                        pixel[..3].fill(255);
-                    }
-                    Texture::new(tex.width, tex.height, &pixels)
-                } else {
-                    Texture::new(tex.width, tex.height, &tex.pixels)
-                };
-                unsafe { terrain_wrap(texture.0, u, v) }
-                texture
+            // GL_MODULATE multiplies alpha even when the material tells
+            // Capsule to keep it. The stair risers share an image with
+            // transparent details, so only fix the upload for that use.
+            let equation = layer.recolouring.filter(|_| usage != TerrainImage::Mask);
+            let key = equation.map(|eq| {
+                equations
+                    .iter()
+                    .position(|known| *known == eq)
+                    .unwrap_or_else(|| {
+                        equations.push(eq);
+                        equations.len() - 1
+                    })
             });
+            let texture = textures
+                .entry((layer.texture, u, v, usage, key))
+                .or_insert_with(|| {
+                    let pixels = usage.pixels(&tex.pixels, equation);
+                    let texture = Texture::new(tex.width, tex.height, &pixels);
+                    unsafe { terrain_wrap(texture.0, u, v) }
+                    texture
+                });
             Some(texture.0)
         };
         for batch in &mut object.batches {
@@ -300,7 +370,7 @@ impl Object {
                 .iter()
                 .filter(|l| l.coordinates == TextureCoordinates::Surface);
             let Some(colour) = layers.next() else { continue };
-            batch.texture = upload(colour.texture, colour.wrap, false).unwrap_or(0);
+            batch.texture = upload(colour, TerrainImage::colour(colour.alpha)).unwrap_or(0);
             let Some(mask) = layers.find(|l| {
                 l.colour == ColourCombine::Keep && l.alpha == AlphaCombine::Blend && l.amount == 1.
             }) else {
@@ -310,7 +380,7 @@ impl Object {
             if !uv.is_finite() {
                 continue;
             }
-            let Some(id) = upload(mask.texture, mask.wrap, true) else {
+            let Some(id) = upload(mask, TerrainImage::Mask) else {
                 continue;
             };
             let [x, y, t] = [uv.matrix2.x_axis, uv.matrix2.y_axis, uv.translation];
@@ -682,6 +752,7 @@ impl World {
     /// player's instruments and their texture allocations.
     pub fn spectator(scene: &mut Match, lib: &ContentLibrary) -> anyhow::Result<Self> {
         let veil = veil::Veil::new(&lib.stages[&scene.stage_id], &scene.stage, &scene.battle);
+        crate::game::check_memory()?;
         let mut stage = Object::new(&mut scene.stage);
         for batch in &mut stage.batches {
             batch.make_static();

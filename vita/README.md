@@ -269,13 +269,18 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   the movement heading alone. A switch to a target behind the camera still
   takes time to turn.
 - Each view checks the sight line to its own player and nearby scenery
-  between that player and their locked enemy. Blocking stage pieces become
+  between that player and their locked enemy. It checks the camera's near
+  plane even without a lock. Depth-writing surfaces, including floors,
+  stairs and walls, are tested even when they lack a camera volume.
+  The sky and shadow decals do not trigger transparency. Blocking stage pieces become
   translucent black silhouettes. Destructible obstacles fade between 50%
   and 25% opacity. NPC locks cannot trigger the effect. The near range
   beyond the player is one normal camera distance, scaled by borg height.
   Late terrain layers, including shadows, use a separate depth-tested pass
   with depth writes off. The renderer supports a separate terrain opacity
-  mask; most other materials use one surface texture.
+  mask; most other materials use one surface texture. The disc's colour
+  equations are applied before opacity. This keeps the blue-and-white
+  stair risers solid while preserving holes in other uses of an image.
 - Borg previews and battles use the last full-strength RGB blend on
   the surface. It replaces the material colour before lighting, so the
   material tint does not darken the texture a second time. A final RGB
@@ -357,7 +362,10 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   voice can interrupt it before playback.
   A temporary worker prepares audio while the display thread uploads the
   stage and HUD. If the worker cannot start, preparation runs sequentially.
-  The Ready animation begins after loading, before the first simulation tick.
+  Local battles wait for the last fighter to arrive. Missions show the
+  objective for 120 ticks, then all local fights show Get Ready for 90
+  ticks. Animation and speech run during the countdown. Both player and
+  CPU controls and the match timer start on Fight.
   The host checker and preview mix into memory silently.
 - The battle runs at up to 60 ticks per second. The default pool has two
   workers. A third is optional; it shares the Vita's three user cores with
@@ -376,7 +384,10 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   using the typed hit report and damage curves directly. Attack plan
   expressions are checked individually. Unchanged
   stages reuse their existing copies until a script or transition replaces
-  them. Different expressions and unsupported cases use the original scripts.
+  them. A repeated attack may reuse its plan if the role, side, form and
+  script values are unchanged. Different expressions and unsupported cases
+  use the original scripts. Shots without active solids skip separation
+  from bodies and scenery. They still travel, hit and interact with shields.
   During sustained fire the common aim, button, animation, sound, volley
   and movement calculations run in Rust. Each still writes its result in
   script order. A blocked exit can be discarded early; the script decides
@@ -858,12 +869,16 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   used to prepare and submit effects; GPU execution may finish later.
   `Hit reports` counts the latest tick's hits and `Simulation workers`
   records the selected worker count after any pool startup fallback.
-  On a live GDB connection `job_stats[frame]` adds eleven unsigned 32-bit
+  On a live GDB connection `job_stats[frame]` adds sixteen unsigned 32-bit
   values for each zero-based frame: decisions, distinct AI workers,
   total decision time on the busiest worker, time before the first decision,
   time after the last decision, display thread preemptions during Draw,
-  fighter draw time, rigid draws, CPU-skinned vertices, HUD draw time and
-  the number of units arriving on the latest tick. Durations are
+  fighter draw time, rigid draws, CPU-skinned vertices, HUD draw time,
+  the number of units arriving on the latest tick, then five timings
+  within Resolve: launches and unit requests, unit separation, projectile
+  movement and separation, stage limits and effects, and strikes and
+  explosions. Resolve also includes wave replacements and event handling.
+  Durations are
   elapsed microseconds, including interruptions. The AI measurements
   refer to the latest tick; compare to AI phase time on single-tick
   frames. Preemptions are sampled every eighth draw (`UINT32_MAX` otherwise).
@@ -874,7 +889,7 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   process time, simulation tick, elapsed microseconds, unit index, action
   tick, fighter ID, body action, acting layer's action and role. Simultaneous
   writers may drop a sample. Pause the game before inspecting this table.
-  Pause or finish to save `ux0:data/capsule/battle.vptrace`. Copy the file
+  Pause or leave the results to save `ux0:data/capsule/battle.vptrace`. Copy the file
   before starting another match. Open it with the upstream profiler GUI or
   `python3 "$VITADEBUGGER_DIR/profiler/tools/vitaprofiler_trace.py" view battle.vptrace`.
 - **Remote:** Write the PC's private IPv4 address as plain text in
