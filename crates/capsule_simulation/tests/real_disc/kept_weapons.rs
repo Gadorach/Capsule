@@ -16,7 +16,19 @@ const ATTACK_TICKS: u32 = 120;
 #[test]
 fn native_attachments_match_the_script_during_attacks_and_recovery() {
     for library in libraries() {
-        for borg in ["pl0300", "pl030b", "pl0301", "pl020a", "pl0003", "pl0615"] {
+        for borg in [
+            "pl0300",
+            "pl030b",
+            "pl0301",
+            "pl020a",
+            "pl0003",
+            "pl0615",
+            "pl0305",
+            "pl0309",
+            "pl030a",
+            "pl0e02",
+            "pl080a_as_pl080b",
+        ] {
             let [mut scripted, mut native] =
                 Duel::scripted_and_native(library, &borg.parse().unwrap(), 1600.);
             for tick in 0..360 {

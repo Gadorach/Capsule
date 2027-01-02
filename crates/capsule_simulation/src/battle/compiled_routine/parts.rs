@@ -42,6 +42,56 @@ fn scalar(value: &toml::Value) -> Option<f32> {
     v.is_finite().then_some(v)
 }
 
+// Armour that simply appears has no growth curve or equipment overrides.
+// Replace each size at its authored delay. Mixed sets still use the script.
+pub(super) fn appearing_armour(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    let armour = s.memory().get("armour")?.as_map_ref().ok()?;
+    if armour.len() != 2 {
+        return None;
+    }
+    let ticks = armour.get("ticks")?.as_float().ok()? + s.unit().tempo;
+    let old = armour.get("sizes")?.as_map_ref().ok()?;
+    let mut sizes = Map::new();
+    let mut changes = SmallVec::<[(&String, PartChange); 12]>::new();
+    for (name, part) in &borg.parts {
+        let Some(rule) = part.extra.get("armour") else {
+            continue;
+        };
+        let rule = rule.as_table()?;
+        if rule.get("comes")?.as_str()? != "appears"
+            || rule.contains_key("shown")
+            || rule.get("growing")?.as_integer()? <= 0
+        {
+            return None;
+        }
+        let delay = i16::try_from(rule.get("delay")?.as_integer()?).ok()?;
+        let size = if ticks - f32::from(delay.max(1)) > -f32::EPSILON {
+            1_f32
+        } else {
+            0.
+        };
+        sizes.insert(name.as_str().into(), Dynamic::from_array(vec![size.into(); 3]));
+        changes.push((
+            name,
+            PartChange {
+                size: Some(Vec3::splat(size)),
+                ..Default::default()
+            },
+        ));
+    }
+    if !old.keys().all(|name| sizes.contains_key(name)) {
+        return None;
+    }
+    drop(old);
+    drop(armour);
+    commit(s, changes);
+    s.remember(
+        "armour",
+        Map::from([("ticks".into(), ticks.into()), ("sizes".into(), sizes.into())]).into(),
+    );
+    Some(())
+}
+
 pub(super) fn hand(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
     let rule = borg.extra.get("usual_hand")?.as_table()?;
     let stays = if let Some(weapons) = rule.get("weapons") {

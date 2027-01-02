@@ -50,6 +50,38 @@ fn compare(
 }
 
 #[test]
+fn armour_appears_on_the_authored_tick_and_mixed_sets_fall_back() {
+    for comes in ["appears", "falls"] {
+        let (engine, routine, borg, mut s) = setup(
+            "armour_parts",
+            include_str!("../../../../../content/definitions/routines/armour_parts.toml"),
+            &format!(
+                r#"
+            [parts.chest]
+            part = 1
+            joint = 8
+            extra = {{ armour = {{ comes = "appears", delay = 0, growing = 6, stretch = 20.0 }} }}
+            [parts.shin]
+            part = 2
+            joint = 9
+            extra = {{ armour = {{ comes = "{comes}", delay = 3, growing = 6, stretch = 20.0 }} }}
+            "#
+            ),
+        );
+        routine.start.apply(&engine, &mut s).unwrap();
+        s.unit_mut().tempo = 0.5;
+        for tick in 1..=10 {
+            assert_eq!(compare(&engine, &routine, &borg, &mut s), comes == "appears");
+            if comes == "appears" {
+                let sizes = &s.unit().part_changes;
+                assert_eq!(sizes["chest"].size.unwrap().x, if tick >= 2 { 1. } else { 0. });
+                assert_eq!(sizes["shin"].size.unwrap().x, if tick >= 6 { 1. } else { 0. });
+            }
+        }
+    }
+}
+
+#[test]
 fn fixed_saucer_angles_keep_the_live_pose_and_turning_joints_use_the_script() {
     for moving in [false, true] {
         let (engine, routine, borg, mut s) = setup(

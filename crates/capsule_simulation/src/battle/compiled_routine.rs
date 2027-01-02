@@ -55,6 +55,10 @@ impl CompiledRoutine {
             AssignmentList::compile(engine, &source, assignments)
         };
         let stock: Option<(&str, Update)> = match id.as_str() {
+            "armour_parts" => Some((
+                include_str!("../../../../content/definitions/routines/armour_parts.toml"),
+                parts::appearing_armour,
+            )),
             "floating_body" => Some((
                 include_str!("../../../../content/definitions/routines/floating_body.toml"),
                 floating,
