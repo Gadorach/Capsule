@@ -39,6 +39,66 @@ const SCREEN: &str = "online_battle";
 pub const SEED: u64 = 284_857_219;
 pub const TICKS: u32 = 600;
 
+// The renderer draws the HUD from Frame, never from the Rhai board.
+// Keep the desktop's lead, banner, pause, results and every component
+// that can issue speech or sound. In particular both seats' threat and
+// ammunition state must advance in their original order, even off screen.
+fn native_panel(shelf: &SceneShelf, opening: &mut ScreenOpening) -> Result<bool> {
+    if opening.screen.as_str() != SCREEN
+        || !opening.edited.shared.is_empty()
+        || !opening.edited.screens.is_empty()
+    {
+        return Ok(false);
+    }
+    let library = shelf.library();
+    // Only specialise the single-screen Vita shelf assembled below.
+    // A full content library (including the desktop comparison) keeps
+    // the complete board.
+    if library.screens.len() != 1 {
+        return Ok(false);
+    }
+    macro_rules! stock {
+        ($($name:literal),+) => {
+            $(if library.scripts.get(&$name.parse()?).is_none_or(|s|
+                s.script.trim() != include_str!(concat!("../../../content/definitions/scripts/", $name, ".rhai")).trim()
+            ) {return Ok(false);})+
+        }
+    }
+    stock!(
+        "battle_panel",
+        "battle_lead",
+        "battle_reticle",
+        "battle_gauges",
+        "battle_timer",
+        "battle_boost",
+        "battle_health",
+        "battle_weapons",
+        "battle_combo",
+        "battle_plate",
+        "battle_reserve",
+        "battle_threats",
+        "battle_slide"
+    );
+    let id = "battle_panel".parse()?;
+    let panel = &library.scripts[&id].script;
+    let Some((before, rest)) = panel.split_once("fn panel_add(screen, name, settings, scene, seat) {") else {
+        return Ok(false);
+    };
+    let Some((middle, rest)) = rest.split_once("for position in 0..this.reticles.len() {") else {
+        return Ok(false);
+    };
+    let Some((_, after)) = rest.split_once("if !is_seen {") else {
+        return Ok(false);
+    };
+    let script = format!(
+        r#"{before}fn panel_add(screen, name, settings, scene, seat) {{
+        if !(name in ["threats", "alert", "burst"]) {{ return; }}
+        {middle}if !is_seen {{{after}"#
+    );
+    Arc::make_mut(&mut opening.edited).shared.insert(id, script);
+    Ok(true)
+}
+
 pub fn plan(game: &Game) -> Result<(capsule_content::definition::battle::BattlePlan, u64)> {
     // Most borgs cannot speak without a commander. Exercise speech and
     // cross-edition recording lengths as well as the battle itself.
@@ -279,6 +339,8 @@ impl Duel {
         let arguments = opening.arguments.clone();
         opening.battle = views.report(&scene, false)?;
         let clock = opening.clock.clone();
+        let native = native_panel(shelf, &mut opening)?;
+        checkpoint!("Room: native HUD only={native}");
         let screen = ScreenPlayer::open(shelf, opening)?;
         let voices = voices::Timeline::new(shelf.library(), &scene.battle, lengths, sounds);
         Ok(Self {

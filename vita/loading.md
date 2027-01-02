@@ -233,6 +233,24 @@ endpoint must match the PC in `debug-pc.txt`. The next server action
 consumes the buffer; the file configuration remains unchanged. Use a
 temporary server and only the trusted LAN.
 
+## Online battle profiling
+
+The handheld draws its own HUD from the battle snapshot. For the stock
+single-view room it skips constructing a second set of visual gauges and
+reticles in the desktop screen script. Both controllers still update the
+threat and ammunition scripts in the original order: their speech requests
+affect voice timing and the session digest. The burst gauge can request a
+sound, so it also stays active. The full library and edited scripts retain
+the original board. `two_players_wait_and_compare_scripted_and_native_battles`
+compares the two paths every tick, including the pause and resume.
+
+`debug.log` reports mean and peak times for input exchange, battle, screen
+and voices. Input includes waiting for the peer and checkpoint work.
+Use `room.vptrace` for display intervals, draw time and CPU clocks. Check
+the five session and battle digests against the peer and verify the footer
+before comparing performance. The 600-tick room test uses disposable
+accounts and a fixed plan. It does not exercise public matchmaking.
+
 ## Vita implementation
 
 The display thread uploads terrain once and uses it for VS and gameplay.

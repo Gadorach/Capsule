@@ -158,6 +158,7 @@ pub(super) fn run(
     let mut peak = 0;
     let mut peak_tick = 0;
     let mut peak_times = [0; 4];
+    let mut totals = [0u64; 4];
     let mut over_budget = 0;
     let mut status = String::new();
     #[cfg(vita_debugger)]
@@ -275,11 +276,15 @@ pub(super) fn run(
             }
             let us = micros() - start;
             total += us;
+            let [simulation, screen, voices] = duel.times;
+            let times = [us - simulation - screen - voices, simulation, screen, voices];
+            for (sum, time) in totals.iter_mut().zip(times) {
+                *sum += time;
+            }
             if us > peak {
                 peak = us;
                 peak_tick = tick;
-                let [simulation, screen, voices] = duel.times;
-                peak_times = [us - simulation - screen - voices, simulation, screen, voices];
+                peak_times = times;
             }
             over_budget += u32::from(us > 16_666);
             audio.play_room(&mut duel);
@@ -382,6 +387,10 @@ pub(super) fn run(
     checkpoint!(
         "{kind}: player={player} frames={frames} elapsed_us={display_us} fps={:.2}",
         f64::from(frames) * 1_000_000. / display_us.max(1) as f64
+    );
+    checkpoint!(
+        "{kind}: mean tick us [input, battle, screen, voices]={:?}",
+        totals.map(|n| n / u64::from(frames))
     );
     checkpoint!("{kind}: slowest tick us [input, battle, screen, voices]={peak_times:?}");
     checkpoint!(
