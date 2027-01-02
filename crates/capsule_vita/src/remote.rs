@@ -8,6 +8,7 @@ unsafe extern "C" {
     fn capsule_remote_start(peer: *const std::ffi::c_char, debug: i32) -> i32;
     fn capsule_remote_stop();
     fn capsule_demo_seed(automatic: u64) -> u64;
+    fn capsule_challenge_seed(automatic: u64) -> u64;
     fn capsule_trace_start(source: i32, seed: u64) -> i32;
     fn capsule_trace_step(section: i32, units: i32);
     fn capsule_trace_graphics(values: *const u32);
@@ -32,6 +33,10 @@ unsafe extern "C" {
 
 pub fn demo_seed(automatic: u64) -> u64 {
     unsafe { capsule_demo_seed(automatic) }
+}
+
+pub fn challenge_seed(automatic: u64) -> u64 {
+    unsafe { capsule_challenge_seed(automatic) }
 }
 
 pub fn contact(sample: &crate::diagnostics::volley::Contact) {

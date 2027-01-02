@@ -269,17 +269,18 @@ impl Game {
         demo_progress: Option<&std::sync::atomic::AtomicUsize>,
         running: impl Fn() -> bool,
     ) -> Result<Match> {
-        let start = self.begin_deployment(plan, seed, native, &running)?;
+        let (start, ()) = self.begin_deployment(plan, seed, native, &running, |_, _| ())?;
         self.deploy_fighters(start, demo_progress, running)
     }
 
-    pub(crate) fn begin_deployment(
+    pub(crate) fn begin_deployment<T>(
         &self,
         mut plan: BattlePlan,
         seed: u64,
         native: bool,
         running: impl Fn() -> bool,
-    ) -> Result<Deployment> {
+        on_plan: impl FnOnce(&BattlePlan, usize) -> T,
+    ) -> Result<(Deployment, T)> {
         let lib = &self.library;
         draw_groups(&mut plan, &lib.groups, seed as usize);
         let stage = &lib.stages[&plan.stage];
@@ -302,6 +303,9 @@ impl Game {
             }
             Arc::new(rules)
         };
+        // The roster and admission limit are now final. A display can
+        // begin decoding its miniatures in parallel with the stage.
+        let pending = on_plan(&plan, rules.definition().force.most_units);
         let mut scenery = None;
         if stage.decor.iter().any(|d| !d.strikable.is_empty()) && stock_model(lib, &stage.model)? {
             scenery = Some(terrain_model(lib, &stage.model, &stage.pieces)?);
@@ -329,14 +333,17 @@ impl Game {
                 battle.turn_obstacles(turns.clone());
             }
         }
-        Ok(Deployment {
-            plan,
-            battle,
-            terrain: scenery,
-            props,
-            seed,
-            native,
-        })
+        Ok((
+            Deployment {
+                plan,
+                battle,
+                terrain: scenery,
+                props,
+                seed,
+                native,
+            },
+            pending,
+        ))
     }
 
     pub(crate) fn deploy_fighters(
@@ -680,7 +687,7 @@ fn stock_fighter(lib: &ContentLibrary, asset: &AssetReference) -> Result<bool> {
     Ok(asset.entry.is_some() && name.starts_with("pl") && name.ends_with(".pzz") && stock_model(lib, asset)?)
 }
 
-fn stock_model(lib: &ContentLibrary, asset: &AssetReference) -> Result<bool> {
+pub(crate) fn stock_model(lib: &ContentLibrary, asset: &AssetReference) -> Result<bool> {
     Ok(asset.dye.is_none()
         && lib.assets.is_only_on_disc(&asset.file)
         && lib.assets.edits(asset)?.is_empty()

@@ -1068,6 +1068,10 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   `set language c` then `set variable demo_seed_once = 67643390` in GDB
   at the title requests that seed for the next demonstration only. Zero
   cancels the request. It has no effect on player battles or saves.
+  To repeat a Challenge draw, set `challenge_seed_once` before starting
+  the round, for example `set variable challenge_seed_once = 65339132`.
+  Use the same course, round, disc and force. This separate one-use value
+  never applies to Story, Versus, demos or rooms.
   For live inspection pause first. `profiler.enqueue_pos` is the next
   position while recording; `trace_events` retains the final count after
   closing. For each of the last 32,768 positions `p`, read `slots[p % 32768]`.

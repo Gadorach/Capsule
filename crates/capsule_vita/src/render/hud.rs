@@ -164,6 +164,10 @@ fn samples(piece: usize) -> (usize, f32) {
     }
 }
 
+fn used(piece: usize) -> bool {
+    matches!(piece, 0..=5 | 14..=29 | 32..=42 | 47..=58 | 60..=87 | 90..=91 | 96..=99 | 101..=110 | 114..=116)
+}
+
 // effects::bake removes the root transform. The pause board's entrance
 // animates that joint as well as the pieces attached to it.
 fn pause_places(scene: &SceneFile) -> [Vec<Affine3A>; 7] {
@@ -189,6 +193,65 @@ fn pause_places(scene: &SceneFile) -> [Vec<Affine3A>; 7] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn selected_panel_preserves_every_baked_frame() -> anyhow::Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").unwrap();
+        let cache = std::env::var_os("CAPSULE_CACHE").unwrap();
+        let (lib, _) = crate::cache::load(
+            crate::paths(disc.into(), "../../content"),
+            std::path::Path::new(&cache),
+        )?;
+        let full = super::super::screen::scene(&lib, "ckpt00_mdl.arc")?;
+        let panel = Hud::read(&lib)?;
+        assert_eq!(pause_places(&full), pause_places(&panel));
+        let map = |scene: &SceneFile| {
+            let mut meshes = vec![Vec::new(); scene.pieces.len()];
+            for (i, m) in scene.model.meshes.iter().enumerate() {
+                meshes[m.part].push(i);
+            }
+            meshes
+        };
+        let (all, selected) = (map(&full), map(&panel));
+        for id in (0..full.pieces.len()).filter(|&i| used(i)) {
+            let (end, steps) = samples(id);
+            for frame in 0..=end {
+                let draw = |scene: &SceneFile, meshes: &[Vec<usize>]| {
+                    let mut layers = vec![];
+                    let shape = effects::bake(
+                        scene,
+                        meshes,
+                        |layer| {
+                            layers.push((layer.texture, layer.recolouring));
+                            layers.len() as u32
+                        },
+                        Some(id),
+                        frame as f32 / steps,
+                    );
+                    (layers, shape.surfaces)
+                };
+                let (a, b) = draw(&full, &all);
+                let (x, y) = draw(&panel, &selected);
+                assert_eq!((a.len(), b.len()), (x.len(), y.len()), "{id}/{frame}");
+                for ((i, c), (j, d)) in a.into_iter().zip(x) {
+                    assert!(
+                        c == d && full.model.textures[i] == panel.model.textures[j],
+                        "image {id}/{frame}"
+                    );
+                }
+                for (s, t) in b.iter().zip(y) {
+                    assert_eq!(s.indices, t.indices);
+                    assert_eq!(s.pass, t.pass);
+                    assert_eq!(s.vertices.len(), t.vertices.len());
+                    for (v, w) in s.vertices.iter().zip(t.vertices) {
+                        assert_eq!((v.xyz, v.uv, v.colour), (w.xyz, w.uv, w.colour), "{id}/{frame}");
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
@@ -405,11 +468,14 @@ impl Hud {
         Ok(force.map(|name| write(name, 2)))
     }
 
-    pub fn load(lib: &ContentLibrary, refresh: impl FnMut() -> anyhow::Result<()>) -> anyhow::Result<Self> {
+    pub fn read(lib: &ContentLibrary) -> anyhow::Result<SceneFile> {
         crate::game::check_memory()?;
         let key = AssetReference::whole("ckpt00_mdl.arc".to_owned().try_into()?);
-        let mut scene = lib.model::<SceneFile>(&key)?;
-        Self::bake(&mut scene, refresh)
+        if crate::game::stock_model(lib, &key)? {
+            let pieces = (0..=116).filter(|&id| used(id)).collect();
+            return Ok(SceneFile::archive_pieces(&lib.assets.read(&key)?, &pieces)?);
+        }
+        Ok(lib.model(&key)?)
     }
 
     pub fn bake(
@@ -435,8 +501,7 @@ impl Hud {
             .unwrap_or(Vec3::new(-0.48, 0.65, 0.59));
         let mut meshes = vec![Vec::new(); scene.pieces.len()];
         for (i, m) in scene.model.meshes.iter_mut().enumerate() {
-            if !matches!(m.part, 0..=5 | 14..=29 | 32..=42 | 47..=58 | 60..=87 | 90..=91 | 96..=99 | 101..=110 | 114..=116)
-            {
+            if !used(m.part) {
                 continue;
             }
             meshes[m.part].push(i);
@@ -488,6 +553,10 @@ impl Hud {
             let mut variants = Vec::new();
             if !parts.is_empty() {
                 for frame in 0..=last {
+                    if crate::diagnostics::micros() - last_refresh >= 12_000 {
+                        refresh()?;
+                        last_refresh = crate::diagnostics::micros();
+                    }
                     variants.push(effects::bake(
                         scene,
                         &meshes,
@@ -498,10 +567,6 @@ impl Hud {
                 }
             }
             shapes.push(variants);
-            if crate::diagnostics::micros() - last_refresh >= 12_000 {
-                refresh()?;
-                last_refresh = crate::diagnostics::micros();
-            }
         }
         let arrow_sizes = std::array::from_fn(|i| {
             std::array::from_fn(|frame| {

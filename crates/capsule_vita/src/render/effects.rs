@@ -20,6 +20,7 @@ unsafe extern "C" {
 // can be dropped; hit detection and the lifetime of every effect are unchanged.
 const DECORATIVE_VERTICES: usize = 12_000;
 const CACHED_MOMENTS: usize = 4;
+const EFFECT_PASSES: std::ops::RangeInclusive<u8> = 0..=5;
 // Keep scenes between bursts, but release fighters' private effects after
 // their wave is over. Shared scenes and trail textures stay loaded.
 const IDLE_FRAMES: u16 = 300;
@@ -64,8 +65,8 @@ pub(super) fn warm_up(texture: u32) {
         super::begin_frame();
         super::transform(Mat4::IDENTITY.to_cols_array().as_ptr(), 1);
     }
-    for mode in 0..=5 {
-        unsafe { effect_pass(mode) }
+    for mode in EFFECT_PASSES {
+        unsafe { effect_pass(mode.into()) }
         for id in [0, texture] {
             quad.texture = id;
             quad.draw();
@@ -650,7 +651,7 @@ impl Effects {
             }
             for texture in &art.textures {
                 if texture.0 != 0 {
-                    for mode in 0..=3 {
+                    for mode in EFFECT_PASSES {
                         self.groups.batches.remove(&(mode, texture.0));
                     }
                 }

@@ -146,6 +146,14 @@ uint64_t capsule_demo_seed(uint64_t automatic) {
     return requested ? requested : automatic;
 }
 
+// Independent of title demos and never consulted by Story or a room.
+static volatile uint64_t challenge_seed_once;
+uint64_t capsule_challenge_seed(uint64_t automatic) {
+    uint64_t requested = challenge_seed_once;
+    challenge_seed_once = 0;
+    return requested ? requested : automatic;
+}
+
 // VitaProfiler's ring is the queue between the producers and the card
 // writer. Its capacity limits the backlog, not the length of the match.
 enum { FRAME, WAIT, ASSETS, DRAW, PRESENT, UNITS, PREP, THINK, MOVE, RESOLVE,

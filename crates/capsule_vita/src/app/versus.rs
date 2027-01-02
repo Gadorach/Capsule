@@ -258,21 +258,26 @@ pub(super) fn load_battle<'a>(
         let sound = std::thread::Builder::new()
             .stack_size(2 << 20)
             .spawn_scoped(scope, load_sound);
-        let art = std::thread::Builder::new()
-            .stack_size(2 << 20)
-            .spawn_scoped(scope, || Intro::prepare_art(game));
-        let mut start = game.begin_deployment(plan, seed, true, || true)?;
+        let (mut start, (seats, art)) = game.begin_deployment(
+            plan,
+            seed,
+            true,
+            || true,
+            |plan, limit| {
+                let seats = lineup(game, plan, limit);
+                let selected = icons_for(&seats, choice);
+                let art = std::thread::Builder::new()
+                    .stack_size(2 << 20)
+                    .spawn_scoped(scope, move || Intro::prepare_art(game, &selected));
+                (seats, art)
+            },
+        )?;
         let terrain = Terrain::briefing(&mut start, lib)?;
-        let seats = lineup(
-            game,
-            &start.plan,
-            start.battle.rules().definition().force.most_units,
-        );
         let art = match art {
             Ok(worker) => worker
                 .join()
                 .map_err(|_| anyhow::anyhow!("VS art loader failed"))?,
-            Err(_) => Intro::prepare_art(game),
+            Err(_) => Intro::prepare_art(game, &icons_for(&seats, choice)),
         };
         let worker =
             std::thread::Builder::new()
@@ -316,6 +321,8 @@ pub(super) fn load_battle<'a>(
                     cancelled.store(true, Ordering::Relaxed);
                     anyhow::bail!("Battle load cancelled");
                 }
+            } else {
+                std::thread::yield_now();
             }
             Ok(())
         };
@@ -404,13 +411,23 @@ pub(super) fn load_battle<'a>(
     if running() { result } else { Ok(None) }
 }
 
+fn icons_for(seats: &[Seat], choice: Selection) -> std::collections::BTreeSet<usize> {
+    seats
+        .iter()
+        .flat_map(|s| s.shown(choice.mission.is_some()))
+        .flatten()
+        .copied()
+        .collect()
+}
+
 impl Intro {
     pub fn load(game: &Game, scene: &Match, choice: Selection, name: Option<Letters>) -> Result<Self> {
         Self::from_seats(game, deployed(scene), choice, name)
     }
 
     fn from_seats(game: &Game, seats: Vec<Seat>, choice: Selection, name: Option<Letters>) -> Result<Self> {
-        Self::assemble(game, seats, choice, name, Self::prepare_art(game)?)
+        let art = Self::prepare_art(game, &icons_for(&seats, choice))?;
+        Self::assemble(game, seats, choice, name, art)
     }
 
     fn assemble(
@@ -418,7 +435,7 @@ impl Intro {
         seats: Vec<Seat>,
         choice: Selection,
         name: Option<Letters>,
-        mut art: Pieces,
+        (mut art, mut icons): (Pieces, Pieces),
     ) -> Result<Self> {
         let lib = &game.library;
         let layout: Layout = toml::Value::Table(game.table("battle_opening")?.values.clone()).try_into()?;
@@ -426,7 +443,6 @@ impl Intro {
         let mut sliders = Vec::new();
         let mut ordinal = [0usize; 2];
         let mut name_at = None;
-        let mut selected = std::collections::BTreeSet::new();
         for seat in seats {
             let team = seat.team;
             if team >= 2 {
@@ -502,10 +518,7 @@ impl Intro {
         }
         let name = name.zip(name_at);
         art.upload();
-        // The demo can already have 32 squad entries in memory here. Decode
-        // just the miniatures shown by this lineup, retaining disc piece IDs.
-        selected.extend(sliders.iter().filter(|s| s.miniature).map(|s| s.id));
-        let icons = Pieces::miniatures(lib, &selected)?;
+        icons.upload();
         sliders.sort_by(|a, b| a.base.z.total_cmp(&b.base.z));
         let round = choice.challenge.map(|(_, r)| r + 1);
         checkpoint!(
@@ -524,7 +537,7 @@ impl Intro {
             random: 1,
         })
     }
-    fn prepare_art(game: &Game) -> Result<Pieces> {
+    fn prepare_art(game: &Game, selected: &std::collections::BTreeSet<usize>) -> Result<(Pieces, Pieces)> {
         let mut file = screen::scene(&game.library, "brif00_mdl.arc")?;
         // The border and drop shadow are behind the painted letters.
         // Keep other mesh indices stable for animation tracks.
@@ -542,14 +555,15 @@ impl Intro {
             let z = |m: &capsule_model::mesh::Mesh| m.vertices.first().map_or(0., |v| v.position.z);
             z(a).total_cmp(&z(b))
         });
-        Ok(Pieces::prepare(file, |i| match i {
+        let art = Pieces::prepare(file, |i| match i {
             1 => 10,
             14 => 8,
             16 | 17 => 59,
             26 => 14,
             0 | 2..=7 | 15 | 18..=25 => 1,
             _ => 0,
-        }))
+        });
+        Ok((art, Pieces::prepare_miniatures(&game.library, selected)?))
     }
     fn move_rays(&mut self, camera: glam::Mat4) {
         for _ in 0..4 {
@@ -936,7 +950,9 @@ mod tests {
         let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
         saved_roster(&game)?;
         for id in &game.roster {
-            let icon = game.index.borg(id)?.icon.context("Missing miniature")?;
+            let borg = game.index.borg(id)?;
+            assert_eq!(game.index.normal_cost(id)?, borg.energy_cost["normal"], "{id}");
+            let icon = borg.icon.context("Missing miniature")?;
             assert_eq!(game.index.icons.get(id), Some(&icon.piece), "{id}");
         }
         let mut choices = vec![game.defaults()];
@@ -957,12 +973,8 @@ mod tests {
         for (index, choice) in choices.into_iter().enumerate() {
             let seed = 67643390 + index as u64;
             let plan = game.setup(choice, seed)?;
-            let start = game.begin_deployment(plan, seed, true, || true)?;
-            let seats = lineup(
-                &game,
-                &start.plan,
-                start.battle.rules().definition().force.most_units,
-            );
+            let (start, seats) =
+                game.begin_deployment(plan, seed, true, || true, |p, limit| lineup(&game, p, limit))?;
             let scene = game.deploy_fighters(start, None, || true)?;
             assert_eq!(seats, deployed(&scene), "choice {index}");
             assert_eq!(scene.timing.ticks, 0);

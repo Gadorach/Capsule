@@ -242,6 +242,14 @@ pub struct Pieces {
 }
 impl Pieces {
     pub fn miniatures(lib: &ContentLibrary, selected: &std::collections::BTreeSet<usize>) -> Result<Self> {
+        let mut pieces = Self::prepare_miniatures(lib, selected)?;
+        pieces.upload();
+        Ok(pieces)
+    }
+    pub fn prepare_miniatures(
+        lib: &ContentLibrary,
+        selected: &std::collections::BTreeSet<usize>,
+    ) -> Result<Self> {
         crate::game::check_memory()?;
         let asset = AssetReference::whole("unitall_mdl.arc".to_owned().try_into()?);
         let file = SceneFile::archive_pieces(&lib.assets.read(&asset)?, selected)?;
@@ -250,7 +258,7 @@ impl Pieces {
             selected.len(),
             file.model.byte_count()
         );
-        Ok(Self::new(file, |i| usize::from(selected.contains(&i))))
+        Ok(Self::prepare(file, |i| usize::from(selected.contains(&i))))
     }
 
     /// After VS, release opposing squads without dropping textures shared

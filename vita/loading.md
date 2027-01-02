@@ -84,7 +84,11 @@ handling. Routine stage, town and menu loads do not select an illustration.
 The display thread uploads terrain once and uses it for VS and gameplay.
 Workers prepare the VS art and sound, fighter data and shared effects.
 Battle music and Story clips can load once the opening fighter textures
-have been uploaded. The display refreshes between uploads. The simulation
+have been uploaded. Challenge uses normal-colour prices from the disc
+table so drawing a squad does not deserialize a fighter for every pick.
+The single-view HUD loader decodes the pieces used by battle and pause
+on a worker. It waits for the reserves first when the available heap is
+below 96 MiB. The display refreshes between uploads. The simulation
 does not tick during loading, and the introduction reads the resolved
 plan without making another group draw. A held skip must be released
 before it can trigger a battle action.

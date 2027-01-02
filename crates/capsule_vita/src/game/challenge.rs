@@ -83,8 +83,7 @@ impl Game {
                     let key: Id = format!("group_{group:02}").parse()?;
                     let list = &self.library.groups.get(&key).context("Course group")?.borgs;
                     let borg = list.get(pick(list.len())).context("Empty course group")?.clone();
-                    let profile = self.index.borg(&borg)?;
-                    let cost = *profile.energy_cost.get("normal").context("Borg cost")? as usize * 2 / 3;
+                    let cost = self.index.normal_cost(&borg)? as usize * 2 / 3;
                     let Some(left) = energy.checked_sub(cost) else {
                         break;
                     };

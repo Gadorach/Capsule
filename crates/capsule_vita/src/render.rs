@@ -731,7 +731,7 @@ impl World {
     pub fn new(scene: &mut Match, lib: &ContentLibrary) -> anyhow::Result<Self> {
         let mut world = Self::spectator(scene, lib)?;
         world.preload_squads(scene, lib, false, || true)?;
-        world.hud = Some(hud::Hud::load(lib, || Ok(()))?);
+        world.hud = Some(hud::Hud::bake(&mut hud::Hud::read(lib)?, || Ok(()))?);
         Ok(world)
     }
     pub fn preload_squads(
@@ -852,14 +852,37 @@ impl World {
         lib: &ContentLibrary,
         mut refresh: impl FnMut(&Terrain) -> anyhow::Result<()>,
     ) -> anyhow::Result<()> {
-        let mut result = Ok(());
-        self.effects
-            .preload(lib, std::mem::take(&mut scene.reserve_models), false, || {
-                result = refresh(&self.terrain);
-                result.is_ok()
-            })?;
-        result?;
-        self.hud = Some(hud::Hud::load(lib, || refresh(&self.terrain))?);
+        // The stock panel expands to about 16 MiB. Start it early only
+        // when its allocations cannot crowd out the 64 MiB reserve gate.
+        #[cfg(target_os = "vita")]
+        let overlap = crate::diagnostics::heap_mb() >= 96;
+        #[cfg(not(target_os = "vita"))]
+        let overlap = true;
+        let mut panel = std::thread::scope(|scope| -> anyhow::Result<_> {
+            let read = || {
+                std::thread::Builder::new()
+                    .stack_size(2 << 20)
+                    .spawn_scoped(scope, || hud::Hud::read(lib))
+            };
+            let early = overlap.then(read);
+            let mut result = Ok(());
+            self.effects
+                .preload(lib, std::mem::take(&mut scene.reserve_models), false, || {
+                    result = refresh(&self.terrain);
+                    result.is_ok()
+                })?;
+            result?;
+            let Ok(worker) = early.unwrap_or_else(read) else {
+                return hud::Hud::read(lib);
+            };
+            while !worker.is_finished() {
+                refresh(&self.terrain)?;
+            }
+            worker
+                .join()
+                .map_err(|_| anyhow::anyhow!("Battle panel loader failed"))?
+        })?;
+        self.hud = Some(hud::Hud::bake(&mut panel, || refresh(&self.terrain))?);
         Ok(())
     }
 

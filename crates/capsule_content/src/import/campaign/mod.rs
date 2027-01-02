@@ -48,6 +48,8 @@ pub struct CampaignData {
     pub films: BTreeMap<DefinitionId, crate::definition::FilmDefinition>,
     /// Indices into the shared miniature scene, for the partner chooser.
     pub icons: BTreeMap<DefinitionId, usize>,
+    /// Normal-colour GF prices for drawing Challenge teams before loading models.
+    pub normal_costs: BTreeMap<DefinitionId, u16>,
     /// Tribe and rarity of each colour, in disc order, for inventory sorting.
     pub collection: BTreeMap<DefinitionId, (u16, [u16; 6])>,
 }
@@ -80,9 +82,11 @@ impl CampaignData {
             family_count: profile.family_count,
         };
         let mut icons = BTreeMap::new();
+        let mut normal_costs = BTreeMap::new();
         let mut collection = BTreeMap::new();
         for family in 0..profile.family_count {
             let table = executable.table_pointer(profile.tables.icons, family)?;
+            let costs = executable.table_pointer(profile.tables.energy_costs, family)?;
             let tribes = executable.table_pointer(profile.tables.affinities, family)?;
             let rarities = executable.table_pointer(profile.tables.rarities, family)?;
             let count = executable.u8(profile.tables.variant_counts.offset(family))?;
@@ -90,6 +94,10 @@ impl CampaignData {
                 let number = ((family as u16) << 8) | u16::from(variant);
                 let id = identifiers::borg_id(number)?;
                 let slot = u32::from(variant);
+                // The first of the six halfwords per variant is normal.
+                if let Some(costs) = costs {
+                    normal_costs.insert(id.clone(), executable.u16(costs.offset(slot * 12))?);
+                }
                 if let Some(table) = table {
                     let index = executable.u32(table.offset(slot * 4))?;
                     icons.insert(id.clone(), index as usize);
@@ -110,6 +118,7 @@ impl CampaignData {
         Ok(Self {
             collection,
             icons,
+            normal_costs,
             events: reader.events()?.into_iter().collect(),
             commanders: reader.commanders()?.into_iter().collect(),
             voices: sounds.voices()?.into_iter().collect(),

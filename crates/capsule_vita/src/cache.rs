@@ -57,24 +57,42 @@ pub struct Index {
     pub collection: BTreeMap<DefinitionId, (u16, [u16; 6])>,
     #[cfg(any(target_os = "vita", feature = "preview"))]
     pub icons: BTreeMap<DefinitionId, usize>,
+    normal_costs: BTreeMap<DefinitionId, u16>,
     pub entries: BTreeMap<DefinitionId, Entry>,
     file: std::sync::Mutex<File>,
 }
 
 impl Index {
-    #[cfg(any(target_os = "vita", feature = "preview"))]
-    fn with_form_icons(mut self) -> Self {
+    fn with_forms(mut self) -> Self {
         // BorgSource names shared-archive definitions owner_as_kind.
         // The executable indexes the miniature by kind, never by owner.
         for id in self.entries.keys() {
-            if let Some((_, kind)) = id.as_str().split_once("_as_")
-                && let Ok(kind) = kind.parse::<DefinitionId>()
-                && let Some(&piece) = self.icons.get(&kind)
-            {
+            let Some((_, kind)) = id.as_str().split_once("_as_") else {
+                continue;
+            };
+            let Ok(kind) = kind.parse::<DefinitionId>() else {
+                continue;
+            };
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            if let Some(&piece) = self.icons.get(&kind) {
                 self.icons.insert(id.clone(), piece);
+            }
+            if let Some(&price) = self.normal_costs.get(&kind) {
+                self.normal_costs.insert(id.clone(), price);
             }
         }
         self
+    }
+
+    pub fn normal_cost(&self, id: &DefinitionId) -> Result<u32> {
+        if let Some(&price) = self.normal_costs.get(id) {
+            return Ok(price.into());
+        }
+        self.borg(id)?
+            .energy_cost
+            .get("normal")
+            .copied()
+            .context("Borg cost")
     }
 
     pub fn borg(&self, id: &DefinitionId) -> Result<BorgDefinition> {
@@ -171,14 +189,13 @@ macro_rules! battle_data {
             let index = Index {
                 entries,
                 file: file.into(),
+                normal_costs: campaign.normal_costs,
                 #[cfg(any(target_os = "vita", feature = "preview"))]
                 icons: campaign.icons,
                 #[cfg(any(target_os = "vita", feature = "preview"))]
                 collection: campaign.collection,
             };
-            #[cfg(any(target_os = "vita", feature = "preview"))]
-            let index = index.with_form_icons();
-            Ok((library, index))
+            Ok((library, index.with_forms()))
         }
     };
 }

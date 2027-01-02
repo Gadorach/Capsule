@@ -326,6 +326,12 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     let burst = burst_preview::mode();
     let seed = micros();
+    #[cfg(vita_debugger)]
+    let seed = if choice.challenge.is_some() && campaign.is_none() && menu.force_battle.is_none() {
+        crate::remote::challenge_seed(seed)
+    } else {
+        seed
+    };
     let plan = if let Some(index) = campaign {
         let story = &menu.story.as_ref().unwrap().campaign;
         story.plan(game, &game.missions[index])?
