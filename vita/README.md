@@ -176,6 +176,10 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   Its wheel, slot numbers, cost panels, hand and 15-by-7 name keyboard use
   the disc scenes and regional tables. The player and force name limits
   follow the edition. Existing longer names stay intact when opened.
+  The box shine and cursor run through 100 ticks, the selected wheel slot
+  through 80. The empty and carrying glove and the lit links pulse every
+  32 ticks. `CAPSULE_CAPTURE=garage_motion` captures consecutive ticks
+  while hovering and carrying, including the wrap of each highlight.
   Copy fills the first empty force and keeps the destination's name.
   Disbanding removes the lineup and keeps all its borgs. Storing a borg
   removes that copy from every lineup after confirmation. Discarding a

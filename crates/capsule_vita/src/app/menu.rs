@@ -586,6 +586,11 @@ impl Menu {
             return Ok(false);
         }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("garage_motion") {
+            garage::capture_motion(game, ui)?;
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("garage") {
             garage::capture(game, ui, &mut audio)?;
             return Ok(false);

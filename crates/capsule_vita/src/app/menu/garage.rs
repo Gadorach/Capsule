@@ -156,6 +156,7 @@ impl Hand {
 struct Desk {
     targets: std::cell::RefCell<Vec<(glam::Vec2, touch::Hit)>>,
     deck: Pieces,
+    ring_light: Option<usize>,
     icons: Pieces,
     font: capsule_model::text::TextFile,
     names: std::cell::RefCell<Vec<(String, crate::render::letters::Letters)>>,
@@ -165,15 +166,48 @@ struct Desk {
 fn place(p: Vec3) -> Affine3A {
     Affine3A::from_translation(p)
 }
+
+// The desktop samples the disc material tracks on every desk tick.
+// The wall advances 0.6 units through 60; the box cursor and ring light
+// advance one through 100, and the slot glow advances 1.25 through 100.
+const BOX_TICKS: usize = 100;
+const SLOT_TICKS: usize = 80;
+const PULSE_TICKS: usize = 32;
+const PULSE_LOOKS: usize = PULSE_TICKS / 2 + 1;
+
+// A sine cycle visits the same colours on the return trip. Store only
+// the samples between its two extrema, preserving the slow turn there.
+fn pulse_look(index: usize) -> f32 {
+    let angle = index as f32 * std::f32::consts::TAU / PULSE_TICKS as f32;
+    0.5 - 0.5 * angle.cos()
+}
+
+// On the disc, the scrolling light is the last surface of piece 6. Keep
+// all the other wheel geometry once. The duplicate piece uses the same
+// skeleton, joint indices and material tracks, with just that last mesh.
+fn split_ring_light(scene: &mut capsule_model::scene::SceneFile) -> Option<usize> {
+    let piece = scene.pieces.get(6)?;
+    let mesh = scene.model.meshes.iter_mut().rev().find(|m| m.part == 6)?;
+    let animation = piece.animations.first()?.material(mesh.material)?;
+    if animation.layers.is_empty() {
+        return None;
+    }
+    let id = scene.pieces.len();
+    scene.pieces.push(piece.clone());
+    mesh.part = id;
+    Some(id)
+}
+
 impl Desk {
-    fn load(game: &Game, stock: &Stock, limit: u32) -> Result<Self> {
-        let board = board::Board::load(game)?;
+    fn prepare_deck(game: &Game) -> Result<(Pieces, Option<usize>)> {
         let frames = |i| match i {
             0 | 2 | 3 | 8 | 33 | 128 | 129 | 132 | 149 | 162 => 1,
-            1 | 6 | 124 | 125 => 10,
-            4 | 5 => 5,
+            1 | 124 => BOX_TICKS,
+            6 => 1,
+            125 => SLOT_TICKS,
+            4 | 5 => PULSE_LOOKS,
             130 | 131 | 173 => 2,
-            171 => 21 * 5,
+            171 => 21 * PULSE_LOOKS,
             11..=17 | 172 => 26,
             18..=31 | 36..=56 | 77..=84 | 106 | 107 | 153..=157 | 161 | 165 | 166 | 169 | 170 => 3,
             57..=76 | 87 => 5,
@@ -185,18 +219,33 @@ impl Desk {
             90..=105 | 108..=122 => 1,
             _ => 0,
         };
-        let mut deck = Pieces::sampled(
-            screen::menu_scene(&game.library, "deck00_mdl.arc", 173, frames)?,
-            frames,
+        let mut scene = screen::menu_scene(&game.library, "deck00_mdl.arc", 173, frames)?;
+        let ring_light = split_ring_light(&mut scene);
+        let deck = Pieces::sampled_lit(
+            scene,
+            |i| {
+                if Some(i) == ring_light {
+                    BOX_TICKS
+                } else {
+                    frames(i)
+                }
+            },
             |i, n| match i {
                 11..=17 | 172 => [0., 0., n as f32],
-                171 => [0., (n % 5) as f32 / 4., (n / 5) as f32],
-                4 | 5 => [0., n as f32 / 4., 0.],
-                1 => [0., n as f32 * 6., 0.],
-                6 | 124 | 125 => [0., n as f32 * 10., 0.],
+                171 => [0., pulse_look(n % PULSE_LOOKS), (n / PULSE_LOOKS) as f32],
+                4 | 5 => [0., pulse_look(n), 0.],
+                1 => [0., n as f32 * 0.6, 0.],
+                125 => [0., n as f32 * 1.25, 0.],
                 _ => [0., n as f32, 0.],
             },
+            &[4, 5],
         );
+        Ok((deck, ring_light))
+    }
+
+    fn load(game: &Game, stock: &Stock, limit: u32) -> Result<Self> {
+        let board = board::Board::load(game)?;
+        let (mut deck, ring_light) = Self::prepare_deck(game)?;
         deck.upload();
         // Include stored copies too: they can be retrieved without leaving
         // the editor. No other roster icons are needed by the box or wheel.
@@ -208,6 +257,7 @@ impl Desk {
             font: collection::text_file(game, "msg00.mdt")?,
             names: Default::default(),
             deck,
+            ring_light,
             icons,
             board,
             limit,
@@ -245,13 +295,8 @@ impl Desk {
         let scroll = h.scroll();
         let base = Vec3::new(-65. - scroll.x, 0., -25. - scroll.y);
         self.deck.draw(0, 0, place(base), camera, true);
-        self.deck.draw(
-            1,
-            pose.tick / 10 % 10,
-            place(Vec3::new(0., 0., -200.)),
-            camera,
-            true,
-        );
+        self.deck
+            .draw(1, pose.light(), place(Vec3::new(0., 0., -200.)), camera, true);
         self.deck.draw(2, 0, place(base), camera, true);
         let mut pointer = None;
         let carried = h.drag().and_then(|f| f.carried(s));
@@ -272,7 +317,7 @@ impl Desk {
             if h.highlight(touch::Hit::Box(n)) {
                 self.deck.draw(
                     124,
-                    pose.tick / 10 % 10,
+                    pose.light(),
                     place(p + Vec3::new(0., 1., -15.)),
                     camera,
                     false,
@@ -574,6 +619,30 @@ pub(super) fn sample_full_box(game: &Game, pad: &mut Pad, ui: &mut Ui) -> Result
     if frames == 360 {
         story::sample_map(game, pad, ui)?;
         blackout(ui);
+    }
+    Ok(())
+}
+
+#[cfg(all(feature = "preview", not(target_os = "vita")))]
+pub(super) fn capture_motion(game: &Game, ui: &mut Ui) -> Result<()> {
+    // Hold the camera and cursor still so image differences come from
+    // the light, glove and slot materials rather than controller motion.
+    let c = Campaign::new(game, 4)?;
+    let desk = Desk::load(game, &c.stock, 2000)?;
+    let mut hand = Hand {
+        cell: 1,
+        ..Hand::default()
+    };
+    for (name, ticks) in [("hover", BOX_TICKS), ("carry", SLOT_TICKS)] {
+        if name == "carry" {
+            ensure!(hand.take(&c.stock, 1), "Missing carry sample");
+        }
+        for tick in 0..=ticks {
+            ui.begin();
+            desk.draw(game, &c, &hand, ui);
+            screenshot(ui, &format!("garage-{name}-{tick:03}.ppm"))?;
+            ui.finish();
+        }
     }
     Ok(())
 }

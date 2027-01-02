@@ -332,6 +332,22 @@ impl Pieces {
             .fold(0., f32::max)
             .sqrt()
     }
+
+    #[cfg(test)]
+    pub(crate) fn distinct_looks(&self, id: usize) -> usize {
+        self.parts[id]
+            .looks
+            .iter()
+            .map(|layers| {
+                layers
+                    .iter()
+                    .flat_map(|l| &l.batch.vertices)
+                    .map(|v| (v.uv.map(f32::to_bits), v.colour))
+                    .collect::<Vec<_>>()
+            })
+            .collect::<std::collections::BTreeSet<_>>()
+            .len()
+    }
     pub fn new(scene: SceneFile, frames: impl Fn(usize) -> usize) -> Self {
         let mut pieces = Self::prepare(scene, frames);
         pieces.upload();
@@ -343,9 +359,20 @@ impl Pieces {
         Self::sampled(scene, frames, |_, n| [n as f32; 3])
     }
     pub fn sampled(
+        scene: SceneFile,
+        frames: impl Fn(usize) -> usize,
+        moments: impl Fn(usize, usize) -> [f32; 3],
+    ) -> Self {
+        Self::sampled_lit(scene, frames, moments, &[])
+    }
+
+    /// Some menu pieces animate the diffuse and ambient material colours.
+    /// Light those samples before baking the vertex colour for each look.
+    pub fn sampled_lit(
         mut scene: SceneFile,
         frames: impl Fn(usize) -> usize,
         moments: impl Fn(usize, usize) -> [f32; 3],
+        relight: &[usize],
     ) -> Self {
         let mut meshes = vec![Vec::new(); scene.pieces.len()];
         let mut mirrors = meshes.clone();
@@ -354,6 +381,7 @@ impl Pieces {
             .as_ref()
             .map_or(Vec3::ZERO, |c| c.moment(0, 449.).eye);
         let lights = std::mem::take(&mut scene.model.lights);
+        let mut animated = Vec::new();
         let reflection = |mat: &Material| {
             mat.layers
                 .first()
@@ -375,6 +403,16 @@ impl Pieces {
             if mat.is_lit || mat.has_specular {
                 let origin: Vec3 = scene.pieces[m.part].place().translation.into();
                 let towards = (eye - origin).normalize_or_zero();
+                if relight.contains(&m.part)
+                    && mat.colour_source == ColourSource::Material
+                    && let Some(track) = scene.pieces[m.part]
+                        .animations
+                        .first()
+                        .and_then(|a| a.material(m.material))
+                {
+                    animated.push((m.part, i, towards, mat.clone(), track.clone()));
+                    continue;
+                }
                 for v in &mut m.vertices {
                     let rgb = lit(
                         &lights,
@@ -392,16 +430,17 @@ impl Pieces {
                 m.colour_source = ColourSource::Vertex;
             }
         }
+        let images = std::mem::take(&mut scene.model.textures);
         let mut textures = Vec::new();
         let mut keys = Vec::new();
         let mut upload = |l: &TextureLayer| {
-            let Some(t) = scene.model.textures.get(l.texture) else {
+            let Some(t) = images.get(l.texture) else {
                 return 0;
             };
             // HSD materials often share the same atlas through distinct slots.
             let opaque = l.alpha == AlphaCombine::Keep;
             for &(slot, eq, solid, wrap, id) in &keys {
-                let old: &capsule_model::texture::TextureImage = &scene.model.textures[slot];
+                let old: &capsule_model::texture::TextureImage = &images[slot];
                 if eq == l.recolouring
                     && solid == opaque
                     && wrap == l.wrap
@@ -430,14 +469,22 @@ impl Pieces {
             textures.push((t.width, t.height, pixels, [u, v]));
             id
         };
-        let parts = scene
-            .pieces
-            .iter()
-            .enumerate()
-            .map(|(i, p)| {
+        let parts = (0..scene.pieces.len())
+            .map(|i| {
                 let looks = (0..frames(i))
                     .map(|n| {
-                        let shape = effects::bake_at(&scene, &meshes, &mut upload, Some(i), moments(i, n));
+                        let moment = moments(i, n);
+                        for &(part, mesh, eye, ref base, ref track) in &animated {
+                            if part != i {
+                                continue;
+                            }
+                            let mat = track.sample(moment[1], base);
+                            for v in &mut scene.model.meshes[mesh].vertices {
+                                let rgb = lit(&lights, &mat, v.normal.normalize_or_zero(), eye, mat.diffuse);
+                                v.colour = rgb.extend(v.colour.w);
+                            }
+                        }
+                        let shape = effects::bake_at(&scene, &meshes, &mut upload, Some(i), moment);
                         shape
                             .surfaces
                             .into_iter()
@@ -459,7 +506,7 @@ impl Pieces {
                             .collect()
                     })
                     .collect();
-                let place = p.place();
+                let place = scene.pieces[i].place();
                 let inverse = place.inverse();
                 let reflections = mirrors[i]
                     .iter()

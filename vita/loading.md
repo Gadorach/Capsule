@@ -110,6 +110,20 @@ plus one. The table at `802D0B10` refers to the `eyecatch` pictures
 (AFS 24–28). This event has its own fade, minimum display time and input
 handling. Routine stage, town and menu loads do not select an illustration.
 
+## Force Edit
+
+The USA box light (`801C3028`) advances its material by 0.6 per tick
+and wraps at 60. The box cursor (`801C38F8`) advances by one through
+100. The ring slot (`801C2360`) advances by 1.25 through 100. The glove
+(`801C3550`) and links (`801C2B70`) advance their angle by 2048 units
+per tick, a 32-tick sine cycle. These timings agree with `garage_box.rhai`,
+`garage_ring.rhai` and `garage_hand.rhai`.
+
+Vita samples each tick of the texture tracks and lights both gloves with
+the sampled diffuse and ambient colours. The return half of the sine
+cycle reuses the same 17 samples in reverse. Only the wheel's moving
+light needs 100 frames of geometry; the stationary wheel is stored once.
+
 ## Vita implementation
 
 The display thread uploads terrain once and uses it for VS and gameplay.

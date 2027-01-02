@@ -13,6 +13,7 @@ const HUB: Vec3 = Vec3::new(560., 0., -255.);
 #[derive(Clone, Copy, Default)]
 pub(super) struct Pose {
     pub tick: usize,
+    light_tick: usize,
     active: Option<usize>,
     previous: Option<usize>,
     first: usize,
@@ -38,8 +39,12 @@ impl Pose {
         }
         (200. - 20. * (self.tick - self.switched) as f32).max(0.)
     }
+    pub(super) fn light(self) -> usize {
+        self.light_tick % BOX_TICKS
+    }
     fn pulse(self) -> usize {
-        (2. + 2. * ((self.tick % 32) as f32 * 11.25f32.to_radians()).sin()).round() as usize
+        let phase = (self.light_tick + PULSE_TICKS / 4) % PULSE_TICKS;
+        phase.min(PULSE_TICKS - phase)
     }
 }
 
@@ -149,6 +154,9 @@ impl Board {
     }
     pub(super) fn advance(&self, force: usize, slot: usize, frame: u64) -> Pose {
         let mut p = self.pose.get();
+        if p.active.is_none() || p.tick != frame as usize {
+            p.light_tick = p.light_tick.wrapping_add(1);
+        }
         p.tick = frame as usize;
         let first = slot.saturating_sub(2);
         if p.active != Some(force) {
@@ -315,7 +323,10 @@ impl Desk {
         let hub = place(HUB) * Affine3A::from_rotation_y(angle);
         let board = &self.board;
         let paid = stock.paid_count(slots, self.limit);
-        self.deck.draw(6, pose.tick / 10 % 10, hub, camera, true);
+        self.deck.draw(6, 0, hub, camera, true);
+        if let Some(id) = self.ring_light {
+            self.deck.draw(id, pose.light(), hub, camera, true);
+        }
         let force = index + 1;
         for i in 0..if force >= 10 { 2 } else { 1 } {
             let digit = if force >= 10 && i == 0 {
@@ -364,7 +375,7 @@ impl Desk {
             let transform = hub * place(Vec3::new(-386., 0.1, 0.)) * Affine3A::from_rotation_y(link.x);
             self.deck.draw(
                 171,
-                link.y.round() as usize * 5 + pose.pulse(),
+                link.y.round() as usize * PULSE_LOOKS + pose.pulse(),
                 transform,
                 camera,
                 true,
@@ -399,7 +410,7 @@ impl Desk {
             if selected {
                 self.deck.draw(
                     125,
-                    pose.tick / 8 % 10,
+                    pose.light_tick % SLOT_TICKS,
                     place(p + Vec3::new(0., 0.3, -10.)),
                     camera,
                     false,
@@ -672,6 +683,43 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lights_follow_the_disc_tracks_each_tick() {
+        // Five complete 80-tick glows, four 100-tick sweeps and the
+        // full range of hand colours, including both turning points.
+        for light_tick in 0..=400 {
+            let pose = Pose {
+                light_tick,
+                ..Default::default()
+            };
+            let phase = (light_tick as f32 * 11.25).to_radians();
+            assert!((pulse_look(pose.pulse()) - (0.5 + phase.sin() * 0.5)).abs() < 0.00001);
+            assert_eq!(pose.light(), light_tick % 100);
+            assert_eq!(
+                (pose.light_tick % SLOT_TICKS) as f32 * 1.25,
+                light_tick as f32 * 1.25 % 100.
+            );
+        }
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn every_highlight_tick_reaches_the_baked_vertices() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let (deck, shine) = Desk::prepare_deck(&game)?;
+        assert_eq!(deck.distinct_looks(1), 100);
+        assert_eq!(deck.distinct_looks(124), 100);
+        assert_eq!(deck.distinct_looks(125), 80);
+        assert_eq!(deck.distinct_looks(6), 1);
+        assert_eq!(deck.distinct_looks(shine.context("Wheel shine")?), 100);
+        for glove in [4, 5] {
+            assert_eq!(deck.distinct_looks(glove), PULSE_LOOKS, "glove {glove}");
+        }
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
