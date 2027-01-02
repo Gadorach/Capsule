@@ -66,6 +66,14 @@ indices from one capture, not fixed offsets from boot.
 `8017BEF4` checks for pending work; `8017C124` starts a 32-tick fade in.
 `8017FBDC` handles the handoff to the battle coordinator `80028264`.
 
+The mission board has its own VS graphic. `801AA900` builds the panels.
+The question mark (piece 157 at `8037B6C4`) shares the second ally's
+position with the partner portrait at `8037B688`. `801AB31C` updates
+that portrait during partner selection. Enemy slots use the tables at
+`8037B6EC` and `8037B73C`; `801AACD4`–`801AAD20` select the commander
+image through `8037B7C8`, including the Death Force emblem. The question
+mark is separate from the miniature roster drawn over the stage.
+
 `8017CFEC` requests an illustration via `80044920` with the event index
 plus one. The table at `802D0B10` refers to the `eyecatch` pictures
 (AFS 24–28). This event has its own fade, minimum display time and input
