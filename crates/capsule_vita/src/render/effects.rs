@@ -24,11 +24,11 @@ const CACHED_MOMENTS: usize = 4;
 // their wave is over. Shared scenes and trail textures stay loaded.
 const IDLE_FRAMES: u16 = 300;
 
-// A demo has no battle HUD. Allow two extra MiB for its first two rounds
+// A demo has no battle HUD. Allow two extra MiB for its first three rounds
 // of replacements across the four squads, before sound and VS load.
 #[cfg(any(target_os = "vita", test))]
 fn reserve_heap_mb(demo: bool, index: usize) -> u32 {
-    if demo && index < 8 { 62 } else { 64 }
+    if demo && index < 12 { 62 } else { 64 }
 }
 
 /// vitaGL builds fixed-function shader variants lazily. Submit a clipped
@@ -751,12 +751,11 @@ mod tests {
     use glam::Affine3A;
 
     #[test]
-    fn only_the_first_two_demo_reserves_per_squad_get_extra_headroom() {
-        assert_eq!(reserve_heap_mb(true, 6), 62);
-        assert_eq!(reserve_heap_mb(true, 7), 62);
-        assert_eq!(reserve_heap_mb(true, 8), 64);
-        assert_eq!(reserve_heap_mb(false, 0), 64);
-        assert_eq!(reserve_heap_mb(false, 7), 64);
+    fn only_the_first_twelve_demo_appearances_get_extra_headroom() {
+        for index in 0..16 {
+            assert_eq!(reserve_heap_mb(true, index), if index < 12 { 62 } else { 64 });
+            assert_eq!(reserve_heap_mb(false, index), 64);
+        }
     }
 
     #[test]

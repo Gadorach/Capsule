@@ -251,7 +251,7 @@ mod tests {
         let mut repeated = false;
         for seed in [
             476594483, 660985806, 828088058, 999239165, 1169261812, 1335461214, 880452113, 1015821365,
-            43018655, 434257001, 696739180, 966685827, 1100738883, 67643390,
+            43018655, 434257001, 696739180, 966685827, 1100738883, 67643390, 77893205,
         ] {
             let plan = game.demonstration(seed)?;
             let mut reference = game.deploy_while(plan.clone(), seed, false, Some(&progress), || true)?;
@@ -280,6 +280,14 @@ mod tests {
                     let unit = scene.battle.unit(UnitId::new(2)).unwrap();
                     assert_eq!(unit.profile().id.as_str(), "pl0901");
                     assert_eq!(appearance(unit), Some(&scene.reserve_models[6].key));
+                }
+                if seed == 77893205 && tick == 2848 && game.library.assets.disc().image.game_id() == "GG4P08"
+                {
+                    // The second squad reached its third reserve with only
+                    // eight uploads at 63 MiB. Its next model was a cold read.
+                    let unit = scene.battle.unit(UnitId::new(1)).unwrap();
+                    assert_eq!(unit.profile().id.as_str(), "pl080c");
+                    assert_eq!(appearance(unit), Some(&scene.reserve_models[9].key));
                 }
                 // Cyber Girl Hyper hands an airborne shot from the upper
                 // body to the whole body and back, then uses drones and melee.

@@ -320,7 +320,7 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   The limits are 16 additional appearances and 40 MiB of reserve textures.
   The loader also checks heap and graphics memory; an unprepared fighter
   still loads on arrival. Reserve uploads require 64 MiB free. The first
-  eight in attract mode can start with 62 MiB because there is no battle HUD.
+  twelve in attract mode can start with 62 MiB because there is no battle HUD.
   With at least 80 MiB of heap available, Challenge prepares up to 16
   distinct reserve script maps and demos prepare four. Independently, the
   battle engine prepares the read-only definitions for each squad's linked
