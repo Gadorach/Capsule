@@ -110,6 +110,10 @@ fn music_bytes(lib: &ContentLibrary, number: u32) -> Option<Arc<[u8]>> {
         .map(Into::into)
 }
 
+pub(crate) fn battle_music(lib: &ContentLibrary, number: u32) -> Option<Cue> {
+    track(lib, number, 1., music_bytes(lib, number)?)
+}
+
 fn track(lib: &ContentLibrary, number: u32, share: f32, bytes: Arc<[u8]>) -> Option<Cue> {
     let music = lib.musics.values().find(|m| m.number == Some(number.into()))?;
     let stream = AdxStream::open(
@@ -183,7 +187,7 @@ impl Prepared {
             }
         }
         let mut mixer = SoundMixer::new(48000, false);
-        if let Some(cue) = music.and_then(|n| track(lib, n, 1., music_bytes(lib, n)?)) {
+        if let Some(cue) = music.and_then(|n| battle_music(lib, n)) {
             cue.play(&mut mixer);
         }
         Self {

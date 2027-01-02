@@ -221,6 +221,12 @@ impl Prepared {
     }
 
     pub(crate) fn mission(mut self, lib: &ContentLibrary, plan: &BattlePlan) -> Self {
+        self.waves = Some(Waves::mission(lib, plan));
+        self
+    }
+}
+impl Waves {
+    pub(crate) fn mission(lib: &ContentLibrary, plan: &BattlePlan) -> Box<Self> {
         let mut waves = Waves::load(lib, plan);
         if !waves.clips.is_empty() || !waves.changes.is_empty() {
             checkpoint!(
@@ -232,11 +238,18 @@ impl Prepared {
         waves.burst = crate::burst::Show::load(lib)
             .inspect_err(|e| checkpoint!("Burst portraits unavailable: {e:#}"))
             .ok();
-        self.waves = Some(Box::new(waves));
-        self
+        Box::new(waves)
     }
 }
 impl Audio<'_> {
+    pub(crate) fn set_mission(&mut self, waves: Option<Box<Waves>>) {
+        self.waves = waves;
+    }
+
+    pub(crate) fn burst(&self) -> Option<&crate::burst::Show> {
+        self.waves.as_ref()?.burst.as_ref()
+    }
+
     /// The loader borrows this battle's library. Drop its request sender
     /// before joining it, even when the battle exits through pause or error.
     pub(crate) fn during_battle<T>(

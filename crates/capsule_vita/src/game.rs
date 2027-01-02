@@ -87,6 +87,18 @@ pub struct ReserveModel {
     pub archive: Option<Vec<u8>>,
 }
 
+// A single resolved plan feeds both the briefing and the simulation.
+// Keep terrain separate so the display can upload it before the loader
+// starts building the fighters and their animation tables.
+pub(crate) struct Deployment {
+    pub plan: BattlePlan,
+    pub battle: Battle,
+    pub terrain: Option<Model>,
+    props: BTreeMap<AssetReference, Model>,
+    seed: u64,
+    native: bool,
+}
+
 pub struct Match {
     // Room seats keep ownership even after their camera starts watching
     // another unit. Ordinary battles discover the sole player each tick.
@@ -249,17 +261,26 @@ impl Game {
 
     pub(crate) fn deploy_while(
         &self,
-        mut plan: BattlePlan,
+        plan: BattlePlan,
         seed: u64,
         native: bool,
         demo_progress: Option<&std::sync::atomic::AtomicUsize>,
         running: impl Fn() -> bool,
     ) -> Result<Match> {
+        let start = self.begin_deployment(plan, seed, native, &running)?;
+        self.deploy_fighters(start, demo_progress, running)
+    }
+
+    pub(crate) fn begin_deployment(
+        &self,
+        mut plan: BattlePlan,
+        seed: u64,
+        native: bool,
+        running: impl Fn() -> bool,
+    ) -> Result<Deployment> {
         let lib = &self.library;
         draw_groups(&mut plan, &lib.groups, seed as usize);
         let stage = &lib.stages[&plan.stage];
-        #[cfg(any(target_os = "vita", feature = "preview"))]
-        let stage_id = plan.stage.clone();
         checkpoint!(
             "Loading stage {}, seed {seed}, mission {:?}",
             plan.stage,
@@ -306,6 +327,34 @@ impl Game {
                 battle.turn_obstacles(turns.clone());
             }
         }
+        Ok(Deployment {
+            plan,
+            battle,
+            terrain: scenery,
+            props,
+            seed,
+            native,
+        })
+    }
+
+    pub(crate) fn deploy_fighters(
+        &self,
+        start: Deployment,
+        demo_progress: Option<&std::sync::atomic::AtomicUsize>,
+        running: impl Fn() -> bool,
+    ) -> Result<Match> {
+        let Deployment {
+            plan,
+            mut battle,
+            terrain: scenery,
+            props,
+            seed,
+            native,
+        } = start;
+        let lib = &self.library;
+        let stage = &lib.stages[&plan.stage];
+        #[cfg(any(target_os = "vita", feature = "preview"))]
+        let stage_id = plan.stage.clone();
         let mut loaded = BTreeSet::new();
         let opening: BTreeSet<_> = plan
             .teams
@@ -466,12 +515,14 @@ impl Game {
             Some(scene) => scene,
             None => terrain_model(lib, &stage.model, &stage.pieces)?,
         };
-        checkpoint!(
-            "Stage graphics: {} meshes, {} KiB, {} prop archives",
-            scene.meshes.len(),
-            scene.byte_count() / 1024,
-            props.len()
-        );
+        if !scene.meshes.is_empty() {
+            checkpoint!(
+                "Stage graphics: {} meshes, {} KiB, {} prop archives",
+                scene.meshes.len(),
+                scene.byte_count() / 1024,
+                props.len()
+            );
+        }
         let mut game = Match {
             local_player: None,
             #[cfg(any(target_os = "vita", feature = "preview"))]
@@ -634,7 +685,11 @@ fn stock_model(lib: &ContentLibrary, asset: &AssetReference) -> Result<bool> {
         && !lib.repaints.values().any(|r| r.scene.is_file_of(asset)))
 }
 
-fn terrain_model(lib: &ContentLibrary, asset: &AssetReference, selected: &[usize]) -> Result<Model> {
+pub(crate) fn terrain_model(
+    lib: &ContentLibrary,
+    asset: &AssetReference,
+    selected: &[usize],
+) -> Result<Model> {
     if stock_model(lib, asset)? {
         let data = lib.assets.read(asset)?;
         return if selected.is_empty() {

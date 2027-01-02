@@ -97,7 +97,31 @@ impl Session {
         audio: &mut Audio<'_>,
         force: bool,
     ) -> Result<Action> {
-        let action = self.navigate(game, pad, ui, audio, force);
+        let action = std::thread::scope(|scope| {
+            // Decoding the map does not depend on a save or a mission.
+            // Overlap the start menu or post-battle awards. Only the
+            // display thread uploads the pending textures and buffers.
+            let pending = if !force && self.campaign.begun {
+                std::thread::Builder::new()
+                    .stack_size(4 << 20)
+                    .spawn_scoped(scope, || Map::prepare(game))
+                    .ok()
+            } else {
+                None
+            };
+            self.navigate(game, pad, ui, audio, force, || {
+                let start = micros();
+                let mut map = match pending {
+                    Some(load) => load
+                        .join()
+                        .map_err(|_| anyhow::anyhow!("Story map loader failed"))??,
+                    None => Map::prepare(game)?,
+                };
+                map.art.upload();
+                checkpoint!("Story map ready: {} us at handoff", micros() - start);
+                Ok(map)
+            })
+        });
         if !matches!(action, Ok(Action::Fight(_))) {
             self.campaign.end_replay();
         }
@@ -110,6 +134,7 @@ impl Session {
         ui: &mut Ui,
         audio: &mut Audio<'_>,
         force: bool,
+        load_map: impl FnOnce() -> Result<Map>,
     ) -> Result<Action> {
         // Resolve any interrupted result before starting a new run or
         // loading the town. The garage and town each have large scenes.
@@ -188,9 +213,25 @@ impl Session {
                 first = true;
             }
         }
-        loading_card(game, ui, 4);
-        let mut map = Map::load(game)?;
+        blackout(ui);
+        let mut map = load_map()?;
         let s = &mut self.campaign;
+        let initial = self.after.as_ref().map(|a| a.0).or_else(|| first.then_some(0));
+        map.start(game, s, initial);
+        // USA map entry (8017BE78) waits for the map assets and opens
+        // from black over 32 ticks. Keep the first event and save clock
+        // behind this gate, including when returning from a battle.
+        for tick in 1..=32 {
+            pad.read();
+            if pad.pressed & QUIT != 0 {
+                return Ok(Action::Quit);
+            }
+            ui.begin();
+            map.draw(game, s, map.flight.count, ui);
+            ui.overlay([0, 0, 0, ((32 - tick) * 255 / 32) as u8]);
+            ui.finish();
+        }
+        pad.consume_held();
         // Count presented Story frames and simulation ticks separately, so
         // loading, the title desk and time away from the game are excluded.
         let mut since = ui.frames;
@@ -203,8 +244,6 @@ impl Session {
         };
         let mut input = Repeat::default();
         let mut selected = first.then_some(map::List::default());
-        let initial = self.after.as_ref().map(|a| a.0).or_else(|| first.then_some(0));
-        map.start(game, s, initial);
         if let Some((index, won, awards)) = self.after.take() {
             let mission = &game.library.missions[&game.missions[index]];
             if !s.replaying()
@@ -412,6 +451,18 @@ impl Session {
                                         }
                                         choice::Next::Fight(_) => (),
                                     }
+                                } else {
+                                    audio.fade();
+                                    for tick in 1..=32 {
+                                        pad.read();
+                                        if pad.pressed & QUIT != 0 {
+                                            return Ok(Action::Quit);
+                                        }
+                                        ui.begin();
+                                        panel.draw(&map, game, s, ui)?;
+                                        ui.overlay([0, 0, 0, (tick * 255 / 32) as u8]);
+                                        ui.finish();
+                                    }
                                 }
                                 save(&mut self.store, s, ui)?;
                                 self.battle = Some(index);
@@ -537,7 +588,14 @@ fn scale(size: f32) -> Affine3A {
 }
 
 impl Map {
+    #[cfg(all(feature = "preview", not(target_os = "vita")))]
     fn load(game: &Game) -> Result<Self> {
+        let mut map = Self::prepare(game)?;
+        map.art.upload();
+        Ok(map)
+    }
+
+    fn prepare(game: &Game) -> Result<Self> {
         let settings: toml::Table = toml::from_str(include_str!(
             "../../../../../content/definitions/screens/campaign.toml"
         ))?;
@@ -568,7 +626,7 @@ impl Map {
         let mark_motion = motion(46, 61);
         let board_motion = motion(58, 21);
         let pause_motion = motion(101, 21);
-        let mut art = Pieces::sampled(
+        let art = Pieces::sampled(
             scene,
             |i| match i {
                 2..=7 | 9..=13 | 15 => 12,
@@ -618,7 +676,6 @@ impl Map {
                 _ => [n as f32; 3],
             },
         );
-        art.upload();
         let messages: TextFile = game
             .library
             .assets
@@ -1358,7 +1415,7 @@ pub(super) fn exercise_ending(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -
             buttons.extend([0, CROSS]);
             buttons.extend([0; 62]);
         }
-        buttons.extend([0; 28]);
+        buttons.extend([0; 60]);
         buttons.push_back(START);
         buttons.extend([0; 150]);
         buttons.push_back(START);
@@ -1421,10 +1478,11 @@ pub(super) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Resul
     new_game.push(START);
     new_game.extend([0; 54]);
     new_game.push(START);
-    new_game.extend([0; 32]);
+    new_game.extend([0; 48]);
     new_game.push(START);
     new_game.extend([0; 26]);
     new_game.push(CROSS);
+    new_game.extend([0; 16]);
     ensure!(matches!(press(&new_game, false)?, Action::Fight(0)), "New game");
     ensure!(session.campaign.stock.slots() == [1, 0], "Force before Story");
     ensure!(session.take_battle() == Some(0), "Missing handoff");
@@ -1468,18 +1526,23 @@ pub(super) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Resul
     );
     let mut pad = Pad {
         script: Some(
-            [0, START, 0, START]
+            [0; 32]
                 .into_iter()
+                .chain([0, START, 0, START])
                 .chain([0; 34])
                 .chain([CIRCLE, 0, CIRCLE])
                 .collect(),
         ),
         ..Default::default()
     };
+    let mut menu = Menu::new(game);
+    menu.story = Some(session);
+    menu.page = Some(Page::Story);
     ensure!(
-        matches!(session.run(game, &mut pad, ui, audio, false)?, Action::Back),
+        menu.resume_story(game, &mut pad, ui).is_none() && menu.page.is_none(),
         "Map return"
     );
+    let mut session = menu.story.take().context("Lost Story player")?;
     checkpoint!(
         "Story round trip: won={won}, energy={}, saved force={:?}",
         session.campaign.energy,
@@ -1491,7 +1554,7 @@ pub(super) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Resul
         let buttons = [0; 20]
             .into_iter()
             .chain([0, CROSS])
-            .chain([0; 62])
+            .chain([0; 94])
             .chain([0, START])
             .chain([0; 20])
             .chain([DOWN, 0, CROSS])
@@ -1506,7 +1569,8 @@ pub(super) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Resul
             .chain([0; 17])
             .chain([START])
             .chain([0; 52])
-            .chain([CROSS]);
+            .chain([CROSS])
+            .chain([0; 32]);
         let mut pad = Pad {
             script: Some(buttons.collect()),
             ..Default::default()

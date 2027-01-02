@@ -460,12 +460,13 @@ pub(in crate::app::menu) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio
             (1, CROSS),
             (54, UP),
             (2, CROSS),
-            (85, CROSS),
+            (117, CROSS),
             (55, CROSS),
             (38, CROSS),
             (70, CROSS),
+            (18, CROSS), // Confirm the selected replay force.
         ],
-        110,
+        142,
     );
     ensure!(
         matches!(session.run(game, &mut input, ui, audio, false)?, Action::Fight(0)),
@@ -484,7 +485,7 @@ pub(in crate::app::menu) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio
         scene.battle.outcome() == Some(BattleOutcome::Won(0)),
     )?;
     drop(scene);
-    let mut leave = pad(&[(0, START), (45, CIRCLE), (45, CIRCLE)], 30);
+    let mut leave = pad(&[(32, START), (45, CIRCLE), (45, CIRCLE)], 30);
     ensure!(
         matches!(session.run(game, &mut leave, ui, audio, false)?, Action::Back),
         "Replay exit"

@@ -341,7 +341,7 @@ pub(super) fn run(
     preview: &mut Preview,
     stock: Option<&Stock>,
 ) -> Result<Action> {
-    loading_card(game, ui, 1);
+    blackout(ui);
     let mut list = List::load(game, stock)?;
     let mut board = Board::load(game)?;
     let mut repeat = Repeat::default();

@@ -108,6 +108,16 @@ impl Menu {
         opening: bool,
         prepared: Option<PreparedMenu>,
     ) -> Result<bool> {
+        // Story returns straight from results to its awards and map. The
+        // title desk (including its actors, menu tracks and preview loader)
+        // isn't needed unless the player actually leaves the campaign.
+        if !opening
+            && prepared.is_none()
+            && self.demo.is_none()
+            && let Some(leave) = self.resume_story(game, pad, ui)
+        {
+            return Ok(leave);
+        }
         let prepared = match prepared {
             Some(data) => data,
             None => prepare(&game.library)?,
@@ -136,6 +146,42 @@ impl Menu {
             audio.enable_voices(scope, &game.library);
             self.navigate(game, pad, ui, opening, preview, (desk, audio))
         })
+    }
+
+    fn resume_story(&mut self, game: &Game, pad: &mut Pad, ui: &mut Ui) -> Option<bool> {
+        if self.page != Some(Page::Story) {
+            return None;
+        }
+        let session = self.story.as_mut()?;
+        self.page = None;
+        let action = std::thread::scope(|scope| {
+            let mut audio = Prepared::load(&game.library, None)
+                .with_cue(self.options.levels())
+                .start(&game.library);
+            audio.enable_voices(scope, &game.library);
+            session.run(game, pad, ui, &mut audio, false)
+        });
+        self.story_action(action, pad, ui)
+    }
+
+    fn story_action(&mut self, result: Result<story::Action>, pad: &mut Pad, ui: &mut Ui) -> Option<bool> {
+        match result {
+            Ok(story::Action::Fight(index)) => {
+                self.choice.mission = Some(index);
+                self.choice.challenge = None;
+                self.page = Some(Page::Story);
+                return Some(true);
+            }
+            Ok(story::Action::Replay) => self.page = Some(Page::Replay),
+            Ok(story::Action::Opening) => {
+                self.selected = 0;
+                self.demo = Some(demo::Mode::Opening);
+            }
+            Ok(story::Action::Quit) => return Some(false),
+            Ok(story::Action::Back) => {}
+            Err(e) => report(&e, pad, ui),
+        }
+        None
     }
 
     fn navigate(
@@ -170,6 +216,11 @@ impl Menu {
         let mut repeat = Repeat::default();
         let mut age = 0u32;
         let mut idle = 0u32;
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("roster") {
+            super::versus::roster_preview(game, ui)?;
+            return Ok(false);
+        }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("select_force") {
             story::choice::exercise_match(game, ui, &mut audio)?;
@@ -712,29 +763,19 @@ impl Menu {
                     }
                     self.story.as_mut().unwrap().run(game, pad, ui, &mut audio, force)
                 })();
-                match action {
-                    Ok(story::Action::Fight(index)) => {
-                        self.choice.mission = Some(index);
-                        self.choice.challenge = None;
-                        self.page = Some(Page::Story);
-                        audio.fade();
-                        return Ok(true);
+                if let Some(leave) = self.story_action(action, pad, ui) {
+                    return Ok(leave);
+                }
+                if self.demo == Some(demo::Mode::Opening) {
+                    self.demo = None;
+                    if !desk.opening_without_logos(game, ui, pad, &mut audio)? {
+                        return Ok(false);
                     }
-                    Ok(story::Action::Replay) => self.page = Some(Page::Replay),
-                    Ok(story::Action::Opening) => {
-                        self.selected = 0;
-                        if !desk.opening_without_logos(game, ui, pad, &mut audio)? {
-                            return Ok(false);
-                        }
-                        camera = 400.;
-                        speed = 0.;
-                        idle = 0;
-                        repeat = Repeat::default();
-                        continue;
-                    }
-                    Ok(story::Action::Quit) => return Ok(false),
-                    Ok(story::Action::Back) => {}
-                    Err(e) => report(&e, pad, ui),
+                    camera = 400.;
+                    speed = 0.;
+                    idle = 0;
+                    repeat = Repeat::default();
+                    continue;
                 }
                 audio.music(&game.library, 29, 1.);
                 idle = 0;
@@ -1024,6 +1065,7 @@ impl Menu {
                                 self.choice.mission = (page == Page::Replay).then_some(self.mission);
                                 self.choice.challenge = (page == Page::Challenge).then_some((self.course, 0));
                                 self.cleared = false;
+                                checkpoint!("Battle setup accepted: {page:?}, selector={pick}");
                                 audio.fade();
                                 audio.sound(124);
                                 if !pick {
@@ -1096,6 +1138,8 @@ impl Menu {
                     };
                     audio.sound(122);
                     self.page = Some(page);
+                    #[cfg(vita_debugger)]
+                    checkpoint!("Desk selected: {page:?}");
                     self.quick_force = None;
                     self.row = 0;
                     age = 0;
@@ -1150,7 +1194,7 @@ impl Menu {
         for step in 1..=32 {
             ui.begin();
             desk.show(camera, None)?;
-            ui.overlay([224, 224, 224, (step * 255 / 32) as u8]);
+            ui.overlay([0, 0, 0, (step * 255 / 32) as u8]);
             ui.finish();
         }
         Ok(())

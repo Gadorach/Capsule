@@ -1,0 +1,84 @@
+# Match and Story transitions
+
+These addresses are for the USA `GG4E08` executable. They identify the
+original routines for comparison. The Vita reads the player's regional
+assets and uses Capsule's battle plan and simulation.
+
+## Match
+
+1. `8017349C` calls `8017354C` before a 30-tick fade; `80190A74` calls
+   `801910B4` before a 60-tick fade. `80042454` and `80042690` queue
+   scenery and obstacles. `80040FF4` requests `brif00_mdl.arc` (AFS 2720).
+   `8000AF84` submits file work through `8000B1D4`; `8000A3C4` reports
+   whether work is outstanding.
+2. `8002844C` waits for the stage, installs it, starts the introduction
+   with `801999C8(3)` at `80028648`, then calls `80041288` at `8002864C`.
+   The latter visits six fighter slots and queues their packages through
+   `800410BC`. Drawing and updating continue during the wait.
+3. `8019B030` converts the three seconds to 180 ticks. `8019B094` releases
+   the timer on expiry or participating controller input. `80199EA8`
+   runs the three ten-tick title steps. `80029648` starts the fade in.
+   `80029688` checks **both** the file queue and the introduction's pending
+   object count (`scene+0x1653`) before the 32-tick fade out.
+   On return, `800286FC`–`8002872C` play cue `0x176` and request another
+   32-tick fade in. Fighter readiness and the countdown have their own gates.
+
+### Which borgs appear
+
+`80173788`–`801738C4` and `80191240`–`80191360` walk saved copies in order,
+stopping at the first member over budget or the 30-slot limit. The ordinary
+Versus CPU branch applies the two-thirds cost before the comparison.
+The selection disk can show additional unaffordable copies. VS reads the
+resulting battle entries.
+
+`801999C8` requests six miniature rows per seat. `8019B358` checks the
+active mask, reads the seat count at `scene+0x5A+seat` and looks up at most
+five entries per row. Each 28-byte entry at `scene+0x1E8+seat*0x348`
+starts with a family and variant. `80350D0C` maps those to pieces of
+`unitall_mdl.arc`. `8019B4B8` restricts a nonplayer Story seat to the first
+icon of its first row. This applies to allies and opponents. The Story
+group draw at `80188560` is resolved before `801884D8` records the borg.
+`8019A3F0` separately selects the commander label for numbers 1–13.
+
+`8019B718` applies the row translation through the scaled parent matrix
+(`80047AA4`) and adds each column's 20.75-unit offset afterwards. Rows
+overlap. The renderer submits the actual miniature for each admitted entry;
+there is no extra entry for overflow in this path. An original USA Dolphin
+capture of a Death Force encounter with Kakeru also shows two individual
+black borg miniatures on red discs.
+
+For the random attract battle `80018494` calls `80018678` with eight
+members for each of four seats. A fresh Dolphin run from the USA disc
+confirmed the staggered rows and CPU signs in front. In that run the
+desk faded out through frame 3947, VS became visible at 3972, the screen
+darkened again at 4149 and the battle appeared at 4180. These are frame
+indices from one capture, not fixed offsets from boot.
+
+## Story
+
+`8017BE78` calls `80181CAC(0)` and schedules map and dialogue resources.
+`80043AD0` requests AFS `2503 + index`, starting with `story00_mdl.arc`.
+`8017BEF4` checks for pending work; `8017C124` starts a 32-tick fade in.
+`8017FBDC` handles the handoff to the battle coordinator `80028264`.
+
+`8017CFEC` requests an illustration via `80044920` with the event index
+plus one. The table at `802D0B10` refers to the `eyecatch` pictures
+(AFS 24–28). This event has its own fade, minimum display time and input
+handling. Routine stage, town and menu loads do not select an illustration.
+
+## Vita implementation
+
+The display thread uploads terrain once and uses it for VS and gameplay.
+Workers prepare the VS art and sound, fighter data and shared effects.
+Battle music and Story clips can load once the opening fighter textures
+have been uploaded. The display refreshes between uploads. The simulation
+does not tick during loading, and the introduction reads the resolved
+plan without making another group draw. A held skip must be released
+before it can trigger a battle action.
+
+Returning from Story results goes directly to awards and the map. New
+campaigns keep the previous save intact until the prologue completes.
+The Vita can still pause on black while opening a stage and during large
+uploads. Worker scheduling, widescreen projection and the actual time
+spent waiting depend on the Vita; the tick counts above describe the
+original scene logic.

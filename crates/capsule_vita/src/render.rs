@@ -665,9 +665,12 @@ pub struct FighterStats {
     pub cpu_vertices: usize,
 }
 
-pub struct World {
+pub(crate) struct Terrain {
     stage: Object,
     veil: veil::Veil,
+}
+pub struct World {
+    pub(crate) terrain: Terrain,
     props: BTreeMap<AssetReference, Object>,
     obstacles: Vec<(AssetReference, usize, Option<usize>)>,
     effects: effects::Effects,
@@ -679,7 +682,38 @@ pub struct World {
     pub fighters: FighterStats,
 }
 
-impl World {
+impl Terrain {
+    pub(crate) fn briefing(
+        start: &mut crate::game::Deployment,
+        lib: &ContentLibrary,
+    ) -> anyhow::Result<Self> {
+        let stage = &lib.stages[&start.plan.stage];
+        let model = match start.terrain.replace(Model::default()) {
+            Some(model) => model,
+            None => crate::game::terrain_model(lib, &stage.model, &stage.pieces)?,
+        };
+        Self::upload(stage, model, &start.battle)
+    }
+
+    fn upload(
+        definition: &capsule_content::definition::StageDefinition,
+        mut model: Model,
+        battle: &capsule_simulation::battle::Battle,
+    ) -> anyhow::Result<Self> {
+        let veil = veil::Veil::new(definition, &model, battle);
+        crate::game::check_memory()?;
+        let mut stage = Object::new(&mut model);
+        for batch in &mut stage.batches {
+            batch.make_static();
+        }
+        checkpoint!(
+            "Stage GPU buffers: {}/{}",
+            stage.batches.iter().filter(|b| b.gpu.is_some()).count(),
+            stage.batches.len()
+        );
+        Ok(Self { stage, veil })
+    }
+
     // The introduction reuses the uploaded terrain. Draw no sky, fighters,
     // obstacles or camera veil, and leave the battle's camera untouched.
     pub fn overview(&self, camera: Mat4, sky: usize) {
@@ -692,10 +726,12 @@ impl World {
             unsafe { terrain_layer(0) }
         }
     }
+}
+impl World {
     pub fn new(scene: &mut Match, lib: &ContentLibrary) -> anyhow::Result<Self> {
         let mut world = Self::spectator(scene, lib)?;
         world.preload_squads(scene, lib, false, || true)?;
-        world.hud = Some(hud::Hud::load(lib)?);
+        world.hud = Some(hud::Hud::load(lib, || Ok(()))?);
         Ok(world)
     }
     pub fn preload_squads(
@@ -760,25 +796,28 @@ impl World {
 
     #[cfg(any(vita_debugger, feature = "preview"))]
     pub fn bake_panel(&mut self, panel: &mut capsule_model::scene::SceneFile) -> anyhow::Result<()> {
-        self.hud = Some(hud::Hud::bake(panel)?);
+        self.hud = Some(hud::Hud::bake(panel, || Ok(()))?);
         Ok(())
     }
 
     /// A watched title battle uses the same stage and effects, without the
     /// player's instruments and their texture allocations.
     pub fn spectator(scene: &mut Match, lib: &ContentLibrary) -> anyhow::Result<Self> {
-        let veil = veil::Veil::new(&lib.stages[&scene.stage_id], &scene.stage, &scene.battle);
-        crate::game::check_memory()?;
-        let mut stage = Object::new(&mut scene.stage);
-        for batch in &mut stage.batches {
-            batch.make_static();
-        }
-        checkpoint!(
-            "Stage GPU buffers: {}/{}",
-            stage.batches.iter().filter(|b| b.gpu.is_some()).count(),
-            stage.batches.len()
-        );
-        scene.stage = Model::default();
+        let terrain = Terrain::upload(
+            &lib.stages[&scene.stage_id],
+            std::mem::take(&mut scene.stage),
+            &scene.battle,
+        )?;
+        Self::with_terrain(scene, lib, terrain, BTreeMap::new(), |_| Ok(()))
+    }
+
+    pub(crate) fn with_terrain(
+        scene: &mut Match,
+        lib: &ContentLibrary,
+        terrain: Terrain,
+        prepared: BTreeMap<AssetReference, capsule_model::scene::SceneFile>,
+        mut refresh: impl FnMut(&Terrain) -> anyhow::Result<()>,
+    ) -> anyhow::Result<Self> {
         let props = std::mem::take(&mut scene.props)
             .into_iter()
             .map(|(key, mut model)| (key, Object::new(&mut model)))
@@ -792,12 +831,12 @@ impl World {
                 (def.scene.clone(), def.piece, def.base)
             })
             .collect();
+        let effects = effects::Effects::new(lib, scene, prepared, || refresh(&terrain))?;
         Ok(Self {
-            stage,
-            veil,
+            terrain,
             props,
             obstacles,
-            effects: effects::Effects::new(lib, scene)?,
+            effects,
             transparent: Vec::new(),
             hud: None,
             faces: Default::default(),
@@ -805,6 +844,23 @@ impl World {
             stats: Default::default(),
             fighters: Default::default(),
         })
+    }
+
+    pub(crate) fn finish_briefing(
+        &mut self,
+        scene: &mut Match,
+        lib: &ContentLibrary,
+        mut refresh: impl FnMut(&Terrain) -> anyhow::Result<()>,
+    ) -> anyhow::Result<()> {
+        let mut result = Ok(());
+        self.effects
+            .preload(lib, std::mem::take(&mut scene.reserve_models), false, || {
+                result = refresh(&self.terrain);
+                result.is_ok()
+            })?;
+        result?;
+        self.hud = Some(hud::Hud::load(lib, || refresh(&self.terrain))?);
+        Ok(())
     }
 
     pub fn load_visible(&mut self, frame: &Frame, lib: &ContentLibrary) -> anyhow::Result<()> {
@@ -831,24 +887,25 @@ impl World {
         let camera = opengl::perspective(fov.to_radians(), 960. / 544., 8., 100000.)
             * view::look_at_mat4(eye, scene.focus, Vec3::Y);
         unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
-        self.veil.update(scene);
-        for batch in &self.stage.batches {
-            if batch.layer == 0 && self.veil.stage(batch.part).is_none() {
+        let Terrain { stage, veil } = &mut self.terrain;
+        veil.update(scene);
+        for batch in &stage.batches {
+            if batch.layer == 0 && veil.stage(batch.part).is_none() {
                 batch.draw();
             }
         }
         for &(index, placement, _) in &scene.obstacles {
             let (asset, piece, _) = &self.obstacles[index];
             if let Some(object) = self.props.get(asset) {
-                if self.veil.obstacle(index).is_none() {
+                if veil.obstacle(index).is_none() {
                     object.piece(*piece, placement, camera);
                 }
             }
         }
         unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
         let mut layer = 0;
-        for batch in &self.stage.batches {
-            if batch.layer != 0 && self.veil.stage(batch.part).is_none() {
+        for batch in &stage.batches {
+            if batch.layer != 0 && veil.stage(batch.part).is_none() {
                 batch.draw_layer(&mut layer);
             }
         }
@@ -888,16 +945,16 @@ impl World {
         self.stats.us = crate::diagnostics::micros() - start;
         // Draw the black surfaces over the world with depth testing still
         // active, so fighters in front keep their colour. The HUD comes last.
-        if self.veil.active {
+        if veil.active {
             unsafe { transform(camera.to_cols_array().as_ptr(), 1) }
-            for batch in &self.stage.batches {
-                if let Some(cull) = self.veil.stage(batch.part) {
+            for batch in &stage.batches {
+                if let Some(cull) = veil.stage(batch.part) {
                     unsafe { silhouette(0.5, cull) }
                     batch.draw();
                 }
             }
             for &(index, placement, _) in &scene.obstacles {
-                if let Some((opacity, cull)) = self.veil.obstacle(index) {
+                if let Some((opacity, cull)) = veil.obstacle(index) {
                     let (asset, piece, _) = &self.obstacles[index];
                     if let Some(object) = self.props.get(asset) {
                         unsafe { silhouette(opacity, cull) }

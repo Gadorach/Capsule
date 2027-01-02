@@ -101,6 +101,12 @@ impl Pad {
         self.raw = raw;
         self.held = held;
     }
+    fn consume_held(&mut self) {
+        self.reserved |= self.raw;
+        self.pressed = 0;
+        self.held = 0;
+        self.select_tap = false;
+    }
     fn command(&self) -> UnitCommand {
         let held = |button| self.held & button != 0;
         UnitCommand {
@@ -249,6 +255,24 @@ mod tests {
     }
 
     #[test]
+    fn briefing_skip_is_consumed_until_release() {
+        for key in [SELECT, START, CROSS, CIRCLE, SQUARE, TRIANGLE, L, R] {
+            let mut pad = Pad::default();
+            pad.update(key);
+            pad.consume_held();
+            for sample in [key, key, 0] {
+                pad.update(sample);
+                assert_eq!(pad.pressed | pad.held, 0);
+            }
+            pad.update(key);
+            if key == SELECT {
+                pad.update(0);
+            }
+            assert_eq!(pad.pressed, key);
+        }
+    }
+
+    #[test]
     fn buttons_are_independent_and_stick_is_radial() {
         let pad = Pad {
             held: CROSS | R | SQUARE,
@@ -264,26 +288,12 @@ mod tests {
     }
 }
 
-// Use the regional interstitials already present in the disc archives.
-// Release each texture immediately after presenting it, before deployment.
-fn loading_card(game: &Game, ui: &mut Ui, index: usize) {
+// Clear the outgoing scene at the transition boundary. Story illustrations
+// belong to the event that requests them, never to an asset load.
+fn blackout(ui: &mut Ui) {
     ui.begin();
     ui.overlay([0, 0, 0, 255]);
-    let name = format!("eyecatch{}.tpl", index % 5);
-    match crate::render::screen::picture(&game.library, &name) {
-        Ok(draw) => {
-            draw();
-            #[cfg(all(feature = "preview", not(target_os = "vita")))]
-            if std::env::var_os("CAPSULE_CAPTURE").is_some() {
-                let _ = screenshot(ui, &format!("loading-{}.ppm", index % 5));
-            }
-            ui.finish();
-        }
-        Err(e) => {
-            checkpoint!("Loading picture {name} unavailable: {e:#}");
-            ui.finish();
-        }
-    }
+    ui.finish();
 }
 
 fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool> {
@@ -309,24 +319,17 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             choice.skill
         );
     }
-    loading_card(
-        game,
-        ui,
-        choice
-            .mission
-            .or(choice.challenge.map(|(_, r)| r))
-            .unwrap_or(choice.stage),
-    );
+    blackout(ui);
     #[cfg(target_os = "vita")]
     crate::diagnostics::request_clocks();
     let campaign = menu.story.as_mut().and_then(|s| s.take_battle());
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     let burst = burst_preview::mode();
-    let mut scene = if let Some(index) = campaign {
+    let seed = micros();
+    let plan = if let Some(index) = campaign {
         let story = &menu.story.as_ref().unwrap().campaign;
-        game.deploy(story.plan(game, &game.missions[index])?, micros(), true)?
+        story.plan(game, &game.missions[index])?
     } else if let Some(battle) = &menu.force_battle {
-        let seed = micros();
         let plan = battle.setup.plan(game, seed)?;
         checkpoint!(
             "Force Battle: {} vs {} borgs, stage {}, timer {:?}",
@@ -335,73 +338,89 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             plan.stage,
             plan.ending.time
         );
-        game.deploy(plan, seed, true)?
+        plan
     } else if let Some((stock, selected)) = menu.force() {
-        let seed = micros();
         let mut plan = game.setup(choice, seed)?;
         plan.teams[0].commanders[0].squad = stock
             .paid_at(selected, 2000)
             .iter()
             .map(|&i| stock.units[i].member())
             .collect();
-        game.deploy(plan, seed, true)?
+        plan
     } else {
-        #[cfg(all(feature = "preview", not(target_os = "vita")))]
-        let preview = burst
-            .map(|paired| burst_preview::deploy(game, choice, paired))
-            .transpose()?;
-        #[cfg(target_os = "vita")]
-        let preview = None;
-        #[cfg(all(feature = "preview", not(target_os = "vita")))]
-        let preview = if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("stairs") {
-            Some(game.start(choice, 5_826_778)?)
-        } else {
-            preview
-        };
-        match preview {
-            Some(scene) => scene,
-            None => game.start(choice, micros())?,
-        }
+        game.setup(choice, seed)?
     };
-    checkpoint!("Preparing graphics and audio");
     let lib = &game.library;
-    let music = scene.music;
     let mission = choice
         .mission
         .map(|index| &lib.missions[&game.missions[index]].battle);
-    let speakers = mission.map(|_| crate::audio::waves::verdict::Speakers::deployed(lib, &scene.battle));
     let introduce = campaign.is_some() || choice.mission.is_none();
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     let introduce = introduce || std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("versus");
-    let (mut world, audio) = std::thread::scope(|scope| -> Result<_> {
-        // DiscImage serialises reads. The GL context stays on this thread
-        // while the loader prepares the audio mixer and sample banks.
-        let load = || {
-            let audio = crate::audio::Prepared::battle(lib, music, introduce);
+    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+    let preview = if let Some(paired) = burst {
+        Some(burst_preview::deploy(game, choice, paired)?)
+    } else if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("stairs") {
+        Some(game.start(choice, 5_826_778)?)
+    } else {
+        None
+    };
+    #[cfg(target_os = "vita")]
+    let preview: Option<crate::game::Match> = None;
+    let force = if campaign.is_some() {
+        menu.story
+            .as_ref()
+            .and_then(|s| s.campaign.builds_force.then_some(s.campaign.name.as_str()))
+    } else if let Some(battle) = &menu.force_battle {
+        Some(battle.name())
+    } else {
+        menu.force().map(|(s, selected)| s.forces[selected].name.as_str())
+    };
+    let (mut scene, mut world, mut audio) = if introduce && preview.is_none() {
+        let Some(loaded) =
+            versus::load_battle(game, plan, seed, choice, force, menu.options.levels(), pad, ui)?
+        else {
+            return Ok(false);
+        };
+        loaded
+    } else {
+        let mut scene = match preview {
+            Some(scene) => scene,
+            None => game.deploy(plan, seed, true)?,
+        };
+        let music = scene.music;
+        let (mut world, audio) = std::thread::scope(|scope| -> Result<_> {
+            let load = || {
+                let audio = crate::audio::Prepared::battle(lib, music, false);
+                if let Some(plan) = mission {
+                    audio.mission(lib, plan)
+                } else {
+                    audio
+                }
+            };
+            let pending = std::thread::Builder::new()
+                .stack_size(2 * 1024 * 1024)
+                .spawn_scoped(scope, load);
+            let mut world = World::new(&mut scene, lib)?;
             if let Some(plan) = mission {
-                audio.mission(lib, plan)
-            } else {
-                audio
+                world.prepare_faces(lib, plan, &scene.battle);
             }
-        };
-        let pending = std::thread::Builder::new()
-            .stack_size(2 * 1024 * 1024)
-            .spawn_scoped(scope, load);
-        let mut world = World::new(&mut scene, lib)?;
-        if let Some(plan) = mission {
-            world.prepare_faces(lib, plan, &scene.battle);
-        }
-        let audio = match pending {
-            Ok(worker) => worker
-                .join()
-                .map_err(|_| anyhow::anyhow!("Audio loader failed"))?,
-            Err(_) => load(),
-        };
-        if let (Some(plan), Some(show)) = (mission, audio.burst()) {
-            world.prepare_burst(lib, plan, &scene.battle, show);
-        }
-        Ok((world, audio))
-    })?;
+            let audio = match pending {
+                Ok(worker) => worker
+                    .join()
+                    .map_err(|_| anyhow::anyhow!("Audio loader failed"))?,
+                Err(_) => load(),
+            };
+            if let (Some(plan), Some(show)) = (mission, audio.burst()) {
+                world.prepare_burst(lib, plan, &scene.battle, show);
+            }
+            Ok((world, audio))
+        })?;
+        world.prepare_names(&scene, lib, mission, None);
+        world.prepare_reserves(&scene, lib, None)?;
+        (scene, world, audio.with_cue(menu.options.levels()).start(lib))
+    };
+    let speakers = mission.map(|_| crate::audio::waves::verdict::Speakers::deployed(lib, &scene.battle));
     let teaching = campaign.filter(|_| !menu.story.as_ref().is_some_and(|s| s.campaign.replaying()));
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     let teaching = if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("lesson") {
@@ -413,48 +432,6 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         .map(|index| lesson::Lesson::mission(game, index))
         .transpose()?
         .flatten();
-    let force = if !introduce {
-        None
-    } else if campaign.is_some() {
-        menu.story
-            .as_ref()
-            .and_then(|s| s.campaign.builds_force.then_some(s.campaign.name.as_str()))
-    } else if let Some(battle) = &menu.force_battle {
-        Some(battle.name())
-    } else {
-        menu.force().map(|(s, selected)| s.forces[selected].name.as_str())
-    };
-    let name = world.prepare_names(&scene, lib, mission, force);
-    let intro = if introduce {
-        match versus::Intro::load(game, &scene, choice, name) {
-            Ok(intro) => Some(intro),
-            Err(e) => {
-                checkpoint!("Battle introduction unavailable: {e:#}");
-                None
-            }
-        }
-    } else {
-        None
-    };
-    let mut audio = audio.with_cue(menu.options.levels()).start(lib);
-    let icons = if let Some(mut intro) = intro {
-        if !matches!(
-            intro.show(&world, pad, ui, &mut audio, false)?,
-            versus::Next::Battle(_)
-        ) {
-            return Ok(false);
-        }
-        Some(intro.into_icons())
-    } else {
-        None
-    };
-    world.prepare_reserves(&scene, lib, icons)?;
-    if introduce {
-        audio.fade();
-        if let Some(n) = music {
-            audio.music(lib, n, 1.);
-        }
-    }
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     if let Some(paired) = burst {
         return burst_preview::capture(game, &mut scene, audio, &mut world, ui, paired);
@@ -474,6 +451,8 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             .map_err(|e| checkpoint!("Objective {id}: {e:#}"))
             .ok()
     });
+    // GG4E08 800286FC: arrival cue and a 32-tick fade in from VS.
+    audio.sound(0x176);
     scene.begin_opening(objective.is_some());
     // The trace owns the writer until after results, so the last hit
     // doesn't wait for any outstanding card writes.
@@ -542,6 +521,7 @@ fn display(
     let mut frames = 0u64;
     let mut ticks = 0u64;
     let mut first_frame = true;
+    let mut first_playable = true;
     let mut overlay = false;
     let mut stats = String::new();
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
@@ -658,6 +638,9 @@ fn display(
                 }
                 crate::game::Opening::Ready(_) => objective = None,
                 _ => {}
+            }
+            if scene.timing.ticks < 32 {
+                ui.overlay([0, 0, 0, ((32 - scene.timing.ticks) * 255 / 32) as u8]);
             }
             times.graphics(&scene, world);
             let stats_fx = world.stats;
@@ -794,6 +777,13 @@ fn display(
             if first_frame {
                 log.record(format_args!("First battle frame presented"));
                 first_frame = false;
+            }
+            if first_playable && scene.opening.playing() {
+                log.record(format_args!(
+                    "Fight: first playable frame at tick {}",
+                    scene.timing.ticks
+                ));
+                first_playable = false;
             }
             frames += 1;
         }

@@ -329,7 +329,7 @@ pub(super) fn run(
     let Some(slots) = choose_files(game, &font, menu.player, pad, ui, audio)? else {
         return Ok(pad.pressed & QUIT == 0);
     };
-    loading_card(game, ui, 3);
+    blackout(ui);
     let load = |i| Store::player(game, i)?.1.context("Missing player");
     let players = [load(slots[0])?, load(slots[1])?];
     let mut sides = [

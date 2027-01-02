@@ -353,7 +353,7 @@ fn open(
     limit: u32,
     crystals: bool,
 ) -> Result<bool> {
-    loading_card(game, ui, 2);
+    blackout(ui);
     audio.music(&game.library, 6, 1.);
     #[cfg(vita_debugger)]
     let load = micros();

@@ -232,10 +232,15 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   or rarity keeps the selection on the same borg.
 - The destination screens are Vita adaptations. Some transitions, lighting,
   map colour animations and effects are simplified. The Options staff roll
-  uses the title room and disc artwork. Story, Force Edit, Collection, Trade
-  and battle loads use regional `eyecatch` pictures from the disc. Opening
-  a borg sheet keeps the board visible until the model is ready. The Vita chooses
-  the picture by destination, mission or round, without consuming game RNG.
+  uses the title room and disc artwork. Only explicit Story events show
+  `eyecatch` illustrations. Opening a borg sheet keeps the board visible
+  until the model is ready. Story prepares the town during the start menu
+  or awards for an existing campaign, then fades in over 32 ticks.
+- The [VS introduction](loading.md) shows the stage while fighters load.
+  A skip releases the timer; the title animation and loading still have
+  to finish. The roster uses the members admitted to battle in force order.
+  In Story each computer-controlled seat shows only its opening borg.
+  Reinforcements that arrive later have no slot on the VS screen.
 - Quick Versus lets you choose a fighter, opponent, stage and CPU level.
   Square inside Versus opens Force Battle. It uses the nonempty lineups
   from Force Edit for both sides. You can also draw either side at random
@@ -314,7 +319,7 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   and share images while keeping separate texture wrapping and alpha masks.
   On stock stages the same model supplies the root joints for hittable
   decorations. Floor, wall and ceiling collision still use the disc meshes.
-  Challenge prepares reserves in squad order before the VS screen, one
+  Challenge prepares reserves in squad order during the VS screen, one
   from each commander in turn. Up to 4 MiB of unpacked fighter archives
   can pass directly from skeleton loading to the graphics thread.
   The limits are 16 additional appearances and 40 MiB of reserve textures.
@@ -900,7 +905,8 @@ Force 20 before deployment.
 `CAPSULE_MISSION=1 CAPSULE_CAPTURE=lesson` captures the four battle
 panels and resumes play after the last one.
 Use `CAPSULE_CAPTURE=versus` to sample the VS introduction, optionally
-with `CAPSULE_MISSION=3`. `CAPSULE_CAPTURE=rewards` samples the seven
+with `CAPSULE_MISSION=3`. `CAPSULE_CAPTURE=roster` checks the miniature
+rows and the GF cutoff with temporary forces. `CAPSULE_CAPTURE=rewards` samples the seven
 reward scenes without changing inventory.
 Keep these snapshots private.
 

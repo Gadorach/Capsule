@@ -405,14 +405,17 @@ impl Hud {
         Ok(force.map(|name| write(name, 2)))
     }
 
-    pub fn load(lib: &ContentLibrary) -> anyhow::Result<Self> {
+    pub fn load(lib: &ContentLibrary, refresh: impl FnMut() -> anyhow::Result<()>) -> anyhow::Result<Self> {
         crate::game::check_memory()?;
         let key = AssetReference::whole("ckpt00_mdl.arc".to_owned().try_into()?);
         let mut scene = lib.model::<SceneFile>(&key)?;
-        Self::bake(&mut scene)
+        Self::bake(&mut scene, refresh)
     }
 
-    pub fn bake(scene: &mut SceneFile) -> anyhow::Result<Self> {
+    pub fn bake(
+        scene: &mut SceneFile,
+        mut refresh: impl FnMut() -> anyhow::Result<()>,
+    ) -> anyhow::Result<Self> {
         anyhow::ensure!(scene.pieces.len() > 116, "Incomplete single-view battle panel");
         let ambient = scene
             .model
@@ -479,6 +482,7 @@ impl Hud {
             id
         };
         let mut shapes = Vec::with_capacity(meshes.len());
+        let mut last_refresh = crate::diagnostics::micros();
         for (id, parts) in meshes.iter().enumerate() {
             let (last, steps) = samples(id);
             let mut variants = Vec::new();
@@ -494,6 +498,10 @@ impl Hud {
                 }
             }
             shapes.push(variants);
+            if crate::diagnostics::micros() - last_refresh >= 12_000 {
+                refresh()?;
+                last_refresh = crate::diagnostics::micros();
+            }
         }
         let arrow_sizes = std::array::from_fn(|i| {
             std::array::from_fn(|frame| {

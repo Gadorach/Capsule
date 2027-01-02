@@ -522,11 +522,17 @@ impl Effects {
         Ok(effects)
     }
 
-    pub fn new(lib: &ContentLibrary, scene: &mut crate::game::Match) -> anyhow::Result<Self> {
-        let mut effects = Self::shared(lib, scene.battle.rules(), BTreeMap::new())?;
+    pub fn new(
+        lib: &ContentLibrary,
+        scene: &mut crate::game::Match,
+        prepared: BTreeMap<AssetReference, SceneFile>,
+        mut refresh: impl FnMut() -> anyhow::Result<()>,
+    ) -> anyhow::Result<Self> {
+        let mut effects = Self::shared(lib, scene.battle.rules(), prepared)?;
         // Keep the decoded scene and its uploaded textures in one place.
         // Loading a private shot during combat used to decode this file again.
         for (key, file) in std::mem::take(&mut scene.models) {
+            refresh()?;
             let art = effects.scenes.entry(key).or_insert_with(|| Art::new(file));
             // Prepared waves may enter minutes later. The idle timer only
             // applies to additional appearances loaded during the fight.
