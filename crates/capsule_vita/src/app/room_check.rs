@@ -189,6 +189,24 @@ pub(super) fn run(
                 }
                 waiting(ui, last, "Circle   Cancel");
             }
+            // Desktop starts loading its GameSession after joining. Leave
+            // the battle clock and audio stopped until its first input.
+            let start = micros();
+            let sample = playing.then(|| {
+                let neutral = Pad {
+                    axes: pad.axes,
+                    ..Default::default()
+                };
+                duel.local_input(neutral.command(), screen_buttons(&neutral))
+            });
+            while !client.primed(sample.as_ref())? {
+                waiting(ui, "Waiting for the other player...", "Circle   Cancel");
+                pad.read();
+                if pad.pressed & (CIRCLE | QUIT) != 0 {
+                    return Ok(pad.pressed & QUIT == 0);
+                }
+            }
+            checkpoint!("Server room: first peer input after {} us", micros() - start);
             Source::Server(client)
         }
         _ => Source::Local(pair.context("Missing local pair")?),

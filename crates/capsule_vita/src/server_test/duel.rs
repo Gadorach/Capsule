@@ -354,6 +354,15 @@ impl Client {
         Ok(())
     }
 
+    /// Exchange the first real samples while the loading screen is still
+    /// visible. The initial quiet ticks alone do not imply a ready peer.
+    pub fn primed(&mut self, controller: Option<&WrittenTick>) -> Result<bool> {
+        self.exchange(controller)?;
+        let clock = &self.play.as_ref().context("No battle clock")?.clock;
+        ensure!(clock.tick() == 0, "Already playing");
+        Ok(clock.known() > clock.delay())
+    }
+
     pub fn next(&mut self, controller: Option<&WrittenTick>) -> Result<Option<[WrittenTick; 2]>> {
         self.exchange(controller)?;
         let play = self.play.as_mut().context("No battle clock")?;
@@ -427,6 +436,9 @@ pub fn run(mut game: Game, server: Server, guest: bool) -> Result<()> {
         wait();
     };
     duel.agree_voices(voices)?;
+    while !client.primed(None)? {
+        wait();
+    }
     let mut due = Instant::now();
     for tick in 1..=TICKS {
         std::thread::sleep(due.saturating_duration_since(Instant::now()));
