@@ -137,8 +137,8 @@ void capsule_remote_stop(void) {
     if (module_up) { sceSysmoduleUnloadModule(SCE_SYSMODULE_NET); module_up = 0; }
 }
 
-// Record a bounded sequence in memory. Flush only after pausing or leaving
-// battle, never on the render path. No network or KuBridge needed for this.
+// VitaProfiler's ring is the queue between the producers and the card
+// writer. Its capacity limits the backlog, not the length of the match.
 enum { FRAME, WAIT, ASSETS, DRAW, PRESENT, UNITS, PREP, THINK, MOVE, RESOLVE,
        TICKS, STATIONARY, STEERING, FROZEN, CPU_MHZ,
        SHOTS, PIECES, FX_VERTICES, FX_DRAWS, FX_OMITTED, FX_US, HITS, WORKERS, COUNT };
@@ -152,18 +152,20 @@ static const char *const labels[COUNT] = {
 static struct vp_context profiler;
 static struct vp_slot slots[32768];
 static struct vp_name_dictionary names;
-static struct vp_name_entry entries[32];
-static char text[1024];
+static struct vp_name_entry entries[64];
+static char text[2048];
 static uint32_t ids[COUNT];
 static uint64_t start;
-// Read before and after a live transfer to detect a switch to another
-// battle. Keep this out of the already full 20-second profiler stream.
+// Read before and after a live transfer to detect a switch to another battle.
 static volatile uint64_t trace_info[3]; // process time, source, simulation seed
 static struct vp_zone_scope zone;
 static int capturing, in_zone;
+static uint64_t frame_start, frame_end, frame_tick;
+// GDB uses profiler.enqueue_pos while active. Preserve the final cursor
+// across vp_deinit so a completed fight can still be inspected at the desk.
+static volatile uint32_t trace_events;
 
-// Keep worker diagnostics beside the profiler: the frame ring already
-// holds 32,400 events at 60 Hz. Only the display thread touches this table.
+// Keep a recent GDB view as well as the complete counters in the file.
 // Columns: decisions, workers, busiest worker us, time before/after jobs
 // in the AI phase, display thread preemptions during Draw (or UINT32_MAX),
 // fighter draw us, rigid mesh draws, CPU vertices, HUD draw us, arrivals,
@@ -172,6 +174,39 @@ enum { JOB_FRAMES = 1216 };
 enum { JOB_COLUMNS = 16 };
 static volatile uint32_t job_stats[JOB_FRAMES][JOB_COLUMNS];
 static uint32_t job_frame, draw_preemptions;
+static const char *const extra_labels[] = {
+    "AI decisions", "AI workers", "Busiest AI worker us",
+    "Before AI jobs us", "After AI jobs us", "Draw preemptions",
+    "Fighter draw us", "Rigid draws", "CPU vertices", "HUD draw us",
+    "Arrivals", "Launch us", "Separate us", "Projectiles us", "Stage us",
+    "Strikes us", "Simulation tick", "Capsule capture", "Projectile contact",
+    "Fighter update", "Projectile phase", "Long frame", "Slow frame", "Capture end"
+};
+enum { TICK_ID = JOB_COLUMNS, CAPTURE_ID, CONTACT_ID, MOVE_ID, VOLLEY_ID,
+       LONG_ID, SLOW_ID, END_ID, EXTRA_COUNT };
+_Static_assert(sizeof(extra_labels)/sizeof(*extra_labels) == EXTRA_COUNT, "extra trace labels");
+static uint32_t extra_ids[EXTRA_COUNT];
+static atomic_uint detail_sequence;
+
+// Store the exact GDB record as aligned eight-byte pieces. Each producer
+// has its own thread ID; a unique correlation ID also separates overlapping
+// records. No formatting, card access or waits on any producer.
+static void detail(unsigned id, const volatile void *record, size_t bytes) {
+    if (!capturing) return;
+    struct vp_event event = {
+        .timestamp_us = sceKernelGetProcessTimeWide(),
+        .thread_id = (uint32_t)sceKernelGetThreadId(),
+        .name_id = extra_ids[id],
+        .correlation_id = atomic_fetch_add_explicit(&detail_sequence, 1, memory_order_relaxed),
+        .flags = VP_EVENT_FLAG_RAW_VALUE
+    };
+    const volatile uint8_t *src = record;
+    for (unsigned i = 0; i < bytes / 8; ++i) {
+        event.type = VP_EVENT_CUSTOM + i;
+        for (unsigned j = 0; j < 8; ++j) ((uint8_t *)&event.value)[j] = src[8*i+j];
+        vp_record(&profiler, &event);
+    }
+}
 
 static uint32_t preemptions(void) {
     SceKernelThreadInfo info = { .size = sizeof(info) };
@@ -180,17 +215,19 @@ static uint32_t preemptions(void) {
 }
 
 void capsule_trace_jobs(const uint32_t *values) {
-    if (capturing != 1 || job_frame >= JOB_FRAMES) return;
-    for (unsigned i = 0; i < 5; ++i) job_stats[job_frame][i] = values[i];
-    job_stats[job_frame][5] = UINT32_MAX;
+    if (!capturing) return;
+    volatile uint32_t *row = job_stats[job_frame % JOB_FRAMES];
+    for (unsigned i = 0; i < 5; ++i) row[i] = values[i];
+    row[5] = UINT32_MAX;
 }
 
-// This short history survives both the 20-second profiler window and
-// subsequent fights. Only the display thread writes it. Read when paused.
+// This short history survives subsequent fights. Only the display thread
+// writes it. Read when paused.
 static volatile uint64_t slow_frames[32][9];
 static volatile uint32_t slow_count;
 
 void capsule_trace_slow(const uint64_t *values) {
+    detail(SLOW_ID, values, sizeof(slow_frames[0]));
     uint32_t n = slow_count;
     for (int i = 0; i < 9; ++i) slow_frames[n % 32][i] = values[i];
     slow_count = n + 1;
@@ -206,6 +243,13 @@ static volatile uint32_t move_count;
 static atomic_flag move_writer = ATOMIC_FLAG_INIT;
 
 void capsule_trace_move(const uint64_t *values, const unsigned char *labels) {
+    struct move_record {
+        uint64_t values[5];
+        unsigned char labels[96];
+    } sample;
+    memcpy(sample.values, values, sizeof(sample.values));
+    memcpy(sample.labels, labels, sizeof(sample.labels));
+    detail(MOVE_ID, &sample, sizeof(sample));
     if (atomic_flag_test_and_set(&move_writer)) return;
     uint32_t n = move_count;
     _Static_assert(sizeof slow_moves[0] == 5 * sizeof(uint64_t) + 96, "movement trace layout");
@@ -232,97 +276,144 @@ static volatile struct volley_sample slow_volleys[64];
 static volatile uint32_t volley_count;
 
 void capsule_trace_volley(const struct volley_sample *sample) {
+    detail(VOLLEY_ID, sample, sizeof(*sample));
     uint32_t n = volley_count;
     slow_volleys[n % 64] = *sample;
     volley_count = n + 1;
 }
 
-// Keep these two independent rings running after the opening trace fills.
+// Keep these two independent rings available for live inspection.
 // The simulation writes contacts, the display writes long frames. Match
 // them by tick (including skipped snapshots) within the current trace_info.
 struct contact_sample {
     uint64_t start, tick, response_us, flags;
     float hp_before, hp_after, recoil, point[3];
     char fighter[8], target[8], shot[24];
+    uint64_t number;
+    float start_point[3], end_point[3];
 };
-_Static_assert(sizeof(struct contact_sample) == 96, "contact layout");
+_Static_assert(sizeof(struct contact_sample) == 128, "contact layout");
 static volatile struct contact_sample shot_contacts[256];
 static volatile uint32_t contact_count;
 static volatile uint64_t long_frames[256][16];
 static volatile uint32_t long_count;
 
 void capsule_trace_contact(const struct contact_sample *sample) {
+    detail(CONTACT_ID, sample, sizeof(*sample));
     uint32_t n = contact_count;
     shot_contacts[n % 256] = *sample;
     contact_count = n + 1;
 }
 
 void capsule_trace_long_frame(const uint64_t *values) {
+    detail(LONG_ID, values, sizeof(long_frames[0]));
     uint32_t n = long_count;
     for (int i = 0; i < 16; ++i) long_frames[n % 256][i] = values[i];
     long_count = n + 1;
 }
 
-void capsule_trace_start(int source, uint64_t seed) {
+int capsule_trace_start(int source, uint64_t seed) {
     trace_info[0] = 0;
+    trace_events = 0;
     struct vp_name_dictionary_config cfg = {
-        .entries=entries, .entry_capacity=32, .text=text, .text_capacity=sizeof(text)
+        .entries=entries, .entry_capacity=64, .text=text, .text_capacity=sizeof(text)
     };
-    if (vp_vita_init(&profiler,slots,sizeof(slots)/sizeof(slots[0])) != VP_RESULT_OK) return;
+    if (vp_vita_init(&profiler,slots,sizeof(slots)/sizeof(slots[0])) != VP_RESULT_OK) return 0;
     if (vp_name_dictionary_init(&names,&cfg) != VP_RESULT_OK) {
         vp_deinit(&profiler);
-        return;
+        return 0;
     }
     for (int i=0;i<COUNT;i++) {
         if (vp_name_dictionary_register(&names,labels[i],&ids[i]) != VP_RESULT_OK) goto fail;
     }
+    for (int i=0;i<EXTRA_COUNT;i++) {
+        if (vp_name_dictionary_register(&names,extra_labels[i],&extra_ids[i]) != VP_RESULT_OK) goto fail;
+    }
     if (vp_name_dictionary_seal(&names) != VP_RESULT_OK) goto fail;
     start = sceKernelGetProcessTimeWide();
     job_frame = 0;
+    in_zone = 0;
+    frame_start = frame_end = frame_tick = 0;
+    atomic_store(&detail_sequence, 0);
     trace_info[1] = (uint64_t)source;
     trace_info[2] = seed;
     trace_info[0] = start;
     capturing = 1;
-    return;
+    detail(CAPTURE_ID, trace_info, sizeof(trace_info));
+    return 1;
 fail:
     vp_name_dictionary_deinit(&names);
     vp_deinit(&profiler);
+    return 0;
+}
+
+// A segment ends at its last present, even if results stay open for a
+// minute. The next frame after a pause starts a fresh timing interval.
+static void frame_mark(uint64_t now) {
+    struct vp_event event = {
+        .timestamp_us = now, .thread_id = (uint32_t)sceKernelGetThreadId(),
+        .type = VP_EVENT_FRAME, .name_id = ids[FRAME], .correlation_id = job_frame,
+        .flags = frame_start ? 0 : VP_EVENT_FLAG_FIRST,
+        .value = frame_start ? (int64_t)(now - frame_start) : 0
+    };
+    vp_record(&profiler, &event);
+    frame_start = now;
+}
+
+void capsule_trace_boundary(void) {
+    if (!capturing || !frame_start) return;
+    if (in_zone) vp_zone_end(&profiler, &zone);
+    in_zone = 0;
+    if (frame_end) frame_mark(frame_end);
+    frame_start = frame_end = 0;
 }
 
 void capsule_trace_step(int section, int active) {
-    if (capturing != 1) return;
+    if (!capturing) return;
+    volatile uint32_t *row = job_stats[job_frame % JOB_FRAMES];
     // Sample every eighth frame so the status calls don't dominate a
     // short draw. runClocks has no verified time unit on this target.
-    if (job_frame < JOB_FRAMES && job_frame % 8 == 0) {
+    if (job_frame % 8 == 0) {
         if (section == DRAW) draw_preemptions = preemptions();
         if (section == PRESENT && draw_preemptions != UINT32_MAX) {
             uint32_t after = preemptions();
             if (after != UINT32_MAX)
-                job_stats[job_frame][5] = after - draw_preemptions;
+                row[5] = after - draw_preemptions;
         }
     }
-    if (section == FRAME && in_zone) ++job_frame;
     if (in_zone) vp_zone_end(&profiler,&zone);
     in_zone = 0;
-    if (section == WAIT) {
-        if (sceKernelGetProcessTimeWide() - start >= 20000000) {
-            capturing = 2;
-            return;
+    if (section == FRAME) {
+        frame_end = sceKernelGetProcessTimeWide();
+        struct vp_event event = {
+            .timestamp_us = frame_end, .thread_id = (uint32_t)sceKernelGetThreadId(),
+            .type = VP_EVENT_COUNTER
+        };
+        for (unsigned i = 0; i <= TICK_ID; ++i) {
+            if (i == 5 && row[i] == UINT32_MAX) continue;
+            event.name_id = extra_ids[i];
+            event.value = i == TICK_ID ? frame_tick : row[i];
+            vp_record(&profiler, &event);
         }
-        vp_frame_mark(&profiler,ids[FRAME]);
+        ++job_frame;
+        return;
+    }
+    if (section == WAIT) {
+        frame_mark(sceKernelGetProcessTimeWide());
+        frame_end = 0; // A lesson or early exit can interrupt this frame.
     }
     if (section == ASSETS) vp_counter(&profiler,ids[UNITS],active);
     if (section >= WAIT && section <= PRESENT)
         in_zone = vp_zone_begin(&profiler,ids[section],&zone) == VP_RESULT_OK;
 }
 
-void capsule_trace_sample(const uint64_t *phases, uint64_t ticks, int stationary, int steering, int frozen) {
-    if (capturing != 1 || !ticks) return;
-    for (int i = 0; i < 4; i++) vp_counter(&profiler, ids[PREP+i], phases[i]/ticks);
-    if (job_frame < JOB_FRAMES) {
-        for (unsigned i = 0; i < 5; ++i)
-            job_stats[job_frame][11+i] = (uint32_t)(phases[4+i]/ticks);
-    }
+void capsule_trace_sample(const uint64_t *phases, uint64_t tick, uint64_t ticks, int stationary, int steering, int frozen) {
+    if (!capturing) return;
+    frame_tick = tick;
+    uint64_t divisor = ticks ? ticks : 1;
+    for (int i = 0; i < 4; i++) vp_counter(&profiler, ids[PREP+i], phases[i]/divisor);
+    for (unsigned i = 0; i < 5; ++i)
+        job_stats[job_frame % JOB_FRAMES][11+i] = (uint32_t)(phases[4+i]/divisor);
     vp_counter(&profiler, ids[TICKS], ticks);
     vp_counter(&profiler, ids[STATIONARY], stationary);
     vp_counter(&profiler, ids[STEERING], steering);
@@ -331,46 +422,87 @@ void capsule_trace_sample(const uint64_t *phases, uint64_t ticks, int stationary
 }
 
 void capsule_trace_graphics(const uint32_t *values) {
-    if (capturing != 1) return;
-    if (job_frame < JOB_FRAMES) {
-        for (unsigned i = 0; i < 5; ++i)
-            job_stats[job_frame][6 + i] = values[COUNT - SHOTS + i];
-    }
+    if (!capturing) return;
+    for (unsigned i = 0; i < 5; ++i)
+        job_stats[job_frame % JOB_FRAMES][6 + i] = values[COUNT - SHOTS + i];
     for (int i = SHOTS; i < COUNT; i++)
         vp_counter(&profiler, ids[i], values[i - SHOTS]);
 }
 
-static int write_trace(void *file, const uint8_t *bytes, size_t len) {
-    return fwrite(bytes, 1, len, file) == len ? 0 : -1;
+// Single consumer. The writer calls back once per 32-byte event. Batch
+// those callbacks before entering newlib or touching the card.
+static struct vp_stream_writer writer;
+static FILE *trace_file;
+static uint8_t dictionary[4096], block[64 * 1024];
+static size_t used;
+
+static int write_block(void) {
+    if (used && fwrite(block, 1, used, trace_file) != used) return -1;
+    used = 0;
+    return 0;
 }
 
-int capsule_trace_save(int source) {
-    if (!capturing) return 0;
-    capsule_trace_step(0,0);
-    capturing = 0;
-    static uint8_t dictionary[4096];
-    struct vp_stream_writer writer = {0};
+static int write_trace(void *unused, const uint8_t *bytes, size_t len) {
+    (void)unused;
+    if (len > sizeof(block)) return -1;
+    if (len > sizeof(block) - used && write_block()) return -1;
+    memcpy(block + used, bytes, len);
+    used += len;
+    return 0;
+}
+
+static int open_trace(int source) {
     const char *path = source == 2 ? "ux0:data/capsule/demo.vptrace" :
                        source == 1 ? "ux0:data/capsule/room.vptrace" :
                                      "ux0:data/capsule/battle.vptrace";
-    FILE *file = fopen(path,"wb");
-    int result = -1;
-    if (file) {
-        struct vp_stream_writer_config config = {
-            .context=&profiler, .names=&names, .write=write_trace, .write_user=file,
-            .dictionary_buffer=dictionary, .dictionary_buffer_capacity=sizeof(dictionary)
-        };
-        if (vp_stream_writer_init(&writer,&config) == VP_RESULT_OK &&
-            vp_stream_writer_begin(&writer,start) == VP_RESULT_OK) {
-            size_t drained = 0;
-            int rc;
-            do { rc = vp_stream_writer_drain(&writer,256,&drained); }
-            while (rc == VP_RESULT_OK && drained != 0);
-            if (rc == VP_RESULT_OK && vp_stream_writer_close(&writer) == VP_RESULT_OK) result = 1;
-        }
-        if (fclose(file)) result = -1;
+    trace_file = fopen(path, "wb");
+    if (!trace_file) return -1;
+    used = 0;
+    struct vp_stream_writer_config config = {
+        .context=&profiler, .names=&names, .write=write_trace,
+        .dictionary_buffer=dictionary, .dictionary_buffer_capacity=sizeof(dictionary)
+    };
+    if (vp_stream_writer_init(&writer,&config) != VP_RESULT_OK ||
+        vp_stream_writer_begin(&writer,start) != VP_RESULT_OK) return -1;
+    return 0;
+}
+
+// action: 0 periodic drain, 1 flush at a pause, 2 final drain after
+// all producers have joined. A failed sink never blocks a producer.
+int capsule_trace_pump(int source, int action) {
+    int rc = 0;
+    if (!trace_file) rc = open_trace(source);
+    size_t drained = 0;
+    if (!rc) {
+        do {
+            if (vp_stream_writer_drain(&writer, 4096, &drained) != VP_RESULT_OK) rc = -1;
+        } while (!rc && action && drained == 4096);
     }
+    if (!rc && action == 2) {
+        struct vp_stats stats;
+        if (vp_get_stats(&profiler, &stats) != VP_RESULT_OK) rc = -1;
+        else {
+            uint64_t totals[] = {job_frame, stats.dropped};
+            detail(END_ID, totals, sizeof(totals));
+            if (vp_stream_writer_drain(&writer, 2, &drained) != VP_RESULT_OK ||
+                drained != 2 ||
+                vp_stream_writer_close(&writer) != VP_RESULT_OK) rc = -1;
+            else if (stats.dropped) rc = 1;
+        }
+    }
+    if (rc >= 0 && action && (write_block() || fflush(trace_file))) rc = -1;
+    if (trace_file && (rc < 0 || action == 2)) {
+        if (fclose(trace_file)) rc = -1;
+        trace_file = NULL;
+        memset(&writer, 0, sizeof(writer));
+    }
+    return rc;
+}
+
+void capsule_trace_stop(void) {
+    capturing = 0;
+    struct vp_stats stats;
+    if (vp_get_stats(&profiler, &stats) == VP_RESULT_OK) trace_events = stats.accepted;
     vp_name_dictionary_deinit(&names);
     vp_deinit(&profiler);
-    return result;
 }

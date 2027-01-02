@@ -569,8 +569,8 @@ verifies both fighters' inputs for the next 320 ticks. The first displayed
 frame is during the pause, with Quit selected. Circle cancels during catch-up.
 The timing summary excludes catch-up, which has a separate log entry.
 
-The handheld logs the full display rate separately and writes the first
-20 seconds of profiling to `ux0:data/capsule/room.vptrace`. The frame
+The handheld logs the full display rate separately and profiles the entire
+room test in `ux0:data/capsule/room.vptrace`. The frame
 wait section includes the input exchange, simulation, scripts, sound
 requests, digest checks and snapshot. Ordinary battles keep their own
 `battle.vptrace`. The log records session and battle digests at 120-tick
@@ -913,8 +913,8 @@ skinning and GL submission, `present` includes any wait for the display.
 `fighters_us` measures the fighter portion of `draw`. `rigid_draws` and
 `cpu_vertices` count rigid draws and CPU-skinned vertices per frame.
 `hud_us` measures panel preparation and submission within `draw`. The debug
-log also records `Wave` lines with arrivals, scene loads and phase timings,
-including after the first 20 seconds. Arrivals refer to the displayed tick.
+log also records `Wave` lines with arrivals, scene loads and phase timings.
+Arrivals refer to the displayed tick.
 `prep`, `ai`, `move` and `resolve` are average microseconds per simulation tick.
 `move` includes action scripts and poses. `work_us/tick` also includes sound
 events and snapshot capture. Simulation and drawing overlap, so their times
@@ -992,9 +992,32 @@ on the PC. This uses the standalone profiler and application GDB server,
 without VitaDebugger's kernel companion. GDB requires a compatible KuBridge
 already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
 
-- **Offline:** The first 20 seconds of each battle are captured in memory.
+- **Offline:** Capsule Debug records the entire fight to
+  `ux0:data/capsule/battle.vptrace`. Room tests and attract battles use
+  `room.vptrace` and `demo.vptrace`. Each new run replaces the previous
+  file of that type. Copy captures you need before playing another round.
+  Allow about 5 MiB per minute at 60 FPS, plus contact and slow-event data.
+  A worker drains the 32,768-event queue in the background and batches
+  card writes in 64 KiB blocks. Pausing requests a flush. Resuming appends
+  to the same file and starts a new timing interval, excluding the pause.
+  Leave the results normally to finish the file. Force-quitting may lose
+  buffered data. `debug.log` reports writer errors or queue overflow.
+
+  Export complete intervals and detail records to CSV beside the trace:
+
+  ```sh
+  PYTHONPATH="$VITADEBUGGER_DIR/profiler/tools" python3 vita/battle_trace.py battle.vptrace
+  ```
+
+  This reads events incrementally, including captures beyond the upstream
+  viewer's event limit. A complete capture ends with a matching frame
+  count and zero dropped events. The exporter returns a failure status for
+  missing or inconsistent end records, truncated events and overflows.
+  Short captures can also be opened in the upstream profiler GUI.
+
   The trace includes display waits, asset loading, drawing, presentation,
-  ticks per displayed frame, per-tick phase averages, AI movement, battle
+  `Simulation tick` (the latest displayed tick), ticks per displayed frame,
+  per-tick phase averages, AI movement, battle
   standstill and CPU MHz. `Projectiles` counts all active simulation shots,
   including those outside the view. `Visual pieces`, `FX vertices`, `FX draws`
   and `Omitted FX` distinguish requested graphics, submitted geometry, draw
@@ -1007,7 +1030,12 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   and deployment seed. Read it before and after a transfer. Discard frame
   data if the start is zero or changes. The demo seed reproduces the squads,
   stage and camera on the same edition in the preview.
-  `job_stats[frame]` adds sixteen unsigned 32-bit
+  For live inspection pause first. `profiler.enqueue_pos` is the next
+  position while recording; `trace_events` retains the final count after
+  closing. For each of the last 32,768 positions `p`, read `slots[p % 32768]`.
+  Its sequence is `p + 1` before draining or `p + 32768` after draining.
+  Check the cursor again after transfer. Use the starting frame marker's
+  correlation ID for `frame`. `job_stats[frame % 1216]` holds sixteen unsigned 32-bit
   values for each zero-based frame: decisions, distinct AI workers,
   total decision time on the busiest worker, time before the first decision,
   time after the last decision, display thread preemptions during Draw,
@@ -1020,13 +1048,13 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   elapsed microseconds, including interruptions. The AI measurements
   refer to the latest tick; compare to AI phase time on single-tick
   frames. Preemptions are sampled every eighth draw (`UINT32_MAX` otherwise).
-  This table is separate from the saved trace.
+  The file stores these counters for every frame, omitting unsampled preemptions.
   `slow_moves` retains the last 64 individual fighter updates taking at
-  least 8 ms, even outside the frame trace. Inspect `move_count` in GDB
+  least 8 ms. Inspect `move_count` in GDB
   and read row `(move_count - 1) % 64` for the latest sample. It records
   process time, simulation tick, elapsed microseconds, unit index, action
   tick, fighter ID, body action, acting layer's action and role. Simultaneous
-  writers may drop a sample. Pause the game before inspecting this table.
+  writers may skip a live table entry. Both still enqueue their file records.
   `slow_volleys[(volley_count - 1) % 64]` records the latest projectile
   phase taking at least 3 ms. The 64-entry history includes phase start
   time, tick, elapsed microseconds, total shots and the first eight groups
@@ -1034,24 +1062,31 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   groups. Labels are truncated to fit their fields. The snapshot precedes
   new launches joining the list and expired shots being removed. The time
   covers the entire phase, including separation and any preemption.
-  Two other GDB histories continue past the first 20 seconds. Pause before
-  reading them and use `trace_info[0]` to exclude samples from earlier fights.
+  Use `trace_info[0]` to exclude samples from earlier fights in the live histories.
   `shot_contacts[(contact_count - 1) % 256]` records a projectile's response
   to hitting a unit, including blocks omitted from the regular damage list.
-  Flags 1, 2 and 4 indicate a guard, a held shield and a beam, respectively.
+  Flags 1, 2, 4, 8 and 16 indicate a guard, a held shield, a beam (including
+  held rays), a held ray and a piercing strike, respectively.
   The sample includes health immediately before and after that hit, how
-  far the shot position moved during resolution, contact point, both
-  fighter IDs and the projectile name. Response time includes applying
+  far the shot position moved during resolution, displayed impact point, both
+  fighter IDs, projectile name and projectile number. For held rays the
+  endpoints are emitter and strike tip; for moving shots they are previous
+  and current position. Response time includes applying
   the hit to both units. Hit search, spark and sound work are outside it.
+  For example, G BLACK's charged Circle special is a held ray. Its position
+  follows the emitter, so zero recoil alone says nothing about where the
+  beam ends. Compare the `from_*` and `to_*` coordinates with the shield
+  impact (`x`, `y`, `z`). To find another unit struck by the same attack,
+  match both the simulation tick and projectile `number`.
   `long_frames[(long_count - 1) % 256]` records battle and demo frames
   of at least 22 ms. Columns are start time, last tick, ticks covered,
   units, shots, wait, load, draw, present, effects, prepare, AI, movement,
   resolve, projectiles and strikes. Times are microseconds, summed over
   all covered ticks for simulation phases. Effects are part of draw;
   projectiles and strikes are part of resolve.
-  Pause or leave the results to save `ux0:data/capsule/battle.vptrace`. Copy the file
-  before starting another match. Open it with the upstream profiler GUI or
-  `python3 "$VITADEBUGGER_DIR/profiler/tools/vitaprofiler_trace.py" view battle.vptrace`.
+  The file stores these detailed records in eight-byte custom events grouped
+  by thread and correlation ID. Join contacts to display intervals using
+  `Simulation tick - Ticks < contact tick <= Simulation tick`.
 - **Remote:** Write the PC's private IPv4 address as plain text in
   `ux0:data/capsule/debug-pc.txt`. Capsule Debug automatically starts GDB
   (TCP 1234) after the startup logos if Wi-Fi is connected and the PC is

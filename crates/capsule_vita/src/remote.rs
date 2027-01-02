@@ -1,12 +1,13 @@
 //! Opt-in application debugger and local frame capture for developer VPKs.
 use anyhow::{Context, Result, ensure};
 use std::{ffi::CString, net::Ipv4Addr};
+use std::{sync::mpsc, thread, time::Duration};
 
 unsafe extern "C" {
     fn capsule_network(peer: *const std::ffi::c_char, ip: *mut u8, wait: i32) -> i32;
     fn capsule_remote_start(peer: *const std::ffi::c_char, debug: i32) -> i32;
     fn capsule_remote_stop();
-    fn capsule_trace_start(source: i32, seed: u64);
+    fn capsule_trace_start(source: i32, seed: u64) -> i32;
     fn capsule_trace_step(section: i32, units: i32);
     fn capsule_trace_graphics(values: *const u32);
     fn capsule_trace_jobs(values: *const u32);
@@ -15,8 +16,17 @@ unsafe extern "C" {
     fn capsule_trace_volley(sample: *const crate::diagnostics::volley::Volley);
     fn capsule_trace_contact(sample: *const crate::diagnostics::volley::Contact);
     fn capsule_trace_long_frame(values: *const u64);
-    fn capsule_trace_sample(phases: *const u64, ticks: u64, stationary: i32, steering: i32, frozen: i32);
-    fn capsule_trace_save(source: i32) -> i32;
+    fn capsule_trace_sample(
+        phases: *const u64,
+        tick: u64,
+        ticks: u64,
+        stationary: i32,
+        steering: i32,
+        frozen: i32,
+    );
+    fn capsule_trace_boundary();
+    fn capsule_trace_pump(source: i32, action: i32) -> i32;
+    fn capsule_trace_stop();
 }
 
 pub fn contact(sample: &crate::diagnostics::volley::Contact) {
@@ -143,6 +153,8 @@ enum Source {
 }
 pub struct Trace {
     source: Source,
+    worker: Option<(mpsc::SyncSender<()>, thread::JoinHandle<i32>)>,
+    active: bool,
 }
 impl Trace {
     pub fn long_frame(
@@ -210,6 +222,7 @@ impl Trace {
             capsule_trace_jobs(frame.decisions.as_ptr());
             capsule_trace_sample(
                 phases.as_ptr(),
+                frame.timing.ticks,
                 delta.ticks,
                 frame.idle_ai as i32,
                 frame.steering_ai as i32,
@@ -218,8 +231,36 @@ impl Trace {
         }
     }
     fn begin(source: Source, seed: u64) -> Self {
-        unsafe { capsule_trace_start(source as i32, seed) }
-        Self { source }
+        let active = unsafe { capsule_trace_start(source as i32, seed) } != 0;
+        let mut trace = Self {
+            source,
+            worker: None,
+            active,
+        };
+        if !active {
+            checkpoint!("Could not initialize VitaProfiler");
+            return trace;
+        }
+        // One consumer for the whole fight. A queued flush covers any
+        // subsequent pause too. Disconnect requests the final drain.
+        let (send, receive) = mpsc::sync_channel(1);
+        match thread::Builder::new().stack_size(256 * 1024).spawn(move || {
+            loop {
+                let action = match receive.recv_timeout(Duration::from_millis(200)) {
+                    Err(mpsc::RecvTimeoutError::Timeout) => 0,
+                    Ok(()) => 1,
+                    Err(mpsc::RecvTimeoutError::Disconnected) => 2,
+                };
+                let rc = unsafe { capsule_trace_pump(source as i32, action) };
+                if rc != 0 || action == 2 {
+                    return rc;
+                }
+            }
+        }) {
+            Ok(worker) => trace.worker = Some((send, worker)),
+            Err(e) => checkpoint!("Trace worker unavailable, limited to profiler buffer: {e}"),
+        }
+        trace
     }
     pub fn start(seed: u64) -> Self {
         Self::begin(Source::Battle, seed)
@@ -233,21 +274,35 @@ impl Trace {
     pub fn step(&self, section: i32, units: usize) {
         unsafe { capsule_trace_step(section, units as i32) }
     }
-    pub fn save(&self) {
-        let name = match self.source {
-            Source::Battle => "battle",
-            Source::Room => "room",
-            Source::Demo => "demo",
-        };
-        match unsafe { capsule_trace_save(self.source as i32) } {
-            1 => checkpoint!("Saved {name}.vptrace"),
-            -1 => checkpoint!("Could not save {name}.vptrace"),
-            _ => {}
+    pub fn flush(&self) {
+        unsafe { capsule_trace_boundary() }
+        if let Some((send, _)) = &self.worker {
+            let _ = send.try_send(());
         }
     }
 }
 impl Drop for Trace {
     fn drop(&mut self) {
-        self.save();
+        if !self.active {
+            return;
+        }
+        unsafe { capsule_trace_boundary() }
+        let result = if let Some((send, worker)) = self.worker.take() {
+            drop(send);
+            worker.join().unwrap_or(-1)
+        } else {
+            unsafe { capsule_trace_pump(self.source as i32, 2) }
+        };
+        unsafe { capsule_trace_stop() }
+        let name = match self.source {
+            Source::Battle => "battle",
+            Source::Room => "room",
+            Source::Demo => "demo",
+        };
+        match result {
+            0 => checkpoint!("Saved {name}.vptrace"),
+            1 => checkpoint!("Incomplete {name}.vptrace: profiler queue overflowed"),
+            _ => checkpoint!("Could not finish {name}.vptrace"),
+        }
     }
 }

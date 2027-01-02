@@ -369,6 +369,12 @@ impl Projectile {
         self.profile.borg.projectiles.get(self.name.as_str())
     }
 
+    /// Far end of a held ray's strike line. Its position is the emitter.
+    #[must_use]
+    pub fn ray_tip(&self) -> Option<Vec3> {
+        self.ray.as_ref().map(|ray| ray.tip)
+    }
+
     /// Hit points left, if it can be destroyed.
     #[must_use]
     pub const fn health(&self) -> Option<f32> {

@@ -178,6 +178,9 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
     if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("demo_skip") {
         pad.script = Some([0; 115].into_iter().chain([START]).collect());
     }
+    // Keep the trace alive until the simulation producer has joined.
+    #[cfg(vita_debugger)]
+    let trace = crate::remote::Trace::demo(seed);
     let (_audio, result) = crate::pipeline::play(
         &mut scene,
         audio,
@@ -190,8 +193,6 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
             let log = BattleLog::start();
             let mut times = FrameTimes::default();
             let mut culled = 0usize;
-            #[cfg(vita_debugger)]
-            let trace = crate::remote::Trace::demo(seed);
             let mut start = micros();
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             let mut shots = [40, 100, 350, 725, 1400, 2150, 3000, 3450].into_iter().peekable();

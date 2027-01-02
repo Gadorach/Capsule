@@ -41,31 +41,49 @@ pub(crate) struct Contact {
     fighter: [u8; 8],
     target: [u8; 8],
     shot: [u8; 24],
+    number: u64,
+    start_point: [f32; 3],
+    end_point: [f32; 3],
 }
 
 #[cfg(vita_debugger)]
 impl Contact {
     pub fn measure(
-        (start, tip, health): (u64, glam::Vec3, f32),
+        (start, position, health): (u64, glam::Vec3, f32),
         tick: u64,
         shot: &capsule_simulation::battle::Projectile,
         victim: &capsule_simulation::battle::BattleUnit,
         hit: &capsule_simulation::unit::HitReport,
     ) -> Self {
         let response_us = super::micros().saturating_sub(start);
-        let beam = shot.definition().is_some_and(|s| s.beam.is_some());
+        // A held ray can use a regular model instead of a beam piece.
+        // Its position stays on the emitter even if the far end moves.
+        let tip = shot.ray_tip();
+        let beam = tip.is_some() || shot.definition().is_some_and(|s| s.beam.is_some());
         Self {
             start,
             tick,
             response_us,
-            flags: u64::from(hit.is_guarded) | (u64::from(hit.is_shielded) << 1) | (u64::from(beam) << 2),
+            flags: u64::from(hit.is_guarded)
+                | (u64::from(hit.is_shielded) << 1)
+                | (u64::from(beam) << 2)
+                | (u64::from(tip.is_some()) << 3)
+                | (u64::from(hit.strike.pierces) << 4),
             hp_before: health,
             hp_after: victim.state().health,
-            recoil: tip.distance(shot.position),
+            recoil: position.distance(shot.position),
             point: hit.contact.into(),
             fighter: label(shot.profile().id.as_str()),
             target: label(victim.profile().id.as_str()),
             shot: label(shot.name.as_str()),
+            number: shot.number,
+            start_point: if tip.is_some() {
+                shot.position
+            } else {
+                shot.previous
+            }
+            .into(),
+            end_point: tip.unwrap_or(shot.position).into(),
         }
     }
 }
@@ -103,7 +121,7 @@ impl Volley {
 #[cfg(test)]
 #[test]
 fn the_table_keeps_owners_separate_and_counts_overflow() {
-    assert_eq!(std::mem::size_of::<Contact>(), 96);
+    assert_eq!(std::mem::size_of::<Contact>(), 128);
     assert_eq!(std::mem::size_of::<Volley>(), 544);
     let mut row = Volley::default();
     assert_eq!((row.start, row.tick, row.elapsed), (0, 0, 0));

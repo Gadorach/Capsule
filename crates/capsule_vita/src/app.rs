@@ -475,8 +475,8 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             .ok()
     });
     scene.begin_opening(objective.is_some());
-    // Finish writing the trace when leaving the results. Draining the whole
-    // profiler to the memory card on the last hit can stall the handoff.
+    // The trace owns the writer until after results, so the last hit
+    // doesn't wait for any outstanding card writes.
     #[cfg(vita_debugger)]
     let trace = crate::remote::Trace::start(scene.voice_seed);
     let mut last = Frame::default();
@@ -504,6 +504,8 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             )
         },
     )?;
+    #[cfg(vita_debugger)]
+    trace.flush();
     if keep && scene.battle.outcome().is_some() {
         menu.won = scene.battle.outcome() == Some(BattleOutcome::Won(0));
         if let Some(index) = campaign {
@@ -568,7 +570,7 @@ fn display(
             let changed = micros();
             exchange.pause(true, menu.options.workers > 1);
             #[cfg(vita_debugger)]
-            trace.save();
+            trace.flush();
             times.report(&log, &scene, changed.saturating_sub(log_start));
             checkpoint!("Pause: true");
             match pause::show(
@@ -623,6 +625,8 @@ fn display(
             if scene.outcome.is_none() && tutorial.as_ref().is_some_and(|l| scene.timing.ticks >= l.wait) {
                 let mut lesson = tutorial.take().unwrap();
                 exchange.pause(true, menu.options.workers > 1);
+                #[cfg(vita_debugger)]
+                trace.flush();
                 checkpoint!("Teaching at tick {}", scene.timing.ticks);
                 times.report(&log, &scene, micros().saturating_sub(log_start));
                 if !lesson.show(
