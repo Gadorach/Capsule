@@ -7,7 +7,6 @@ use std::cell::{Cell, RefCell};
 use touch::Hit;
 
 const ANGLE: f32 = std::f32::consts::TAU / 65536.;
-const EDGE: f32 = 1. - (4. / 3.) / ASPECT;
 const HUB: Vec3 = Vec3::new(560., 0., -255.);
 
 #[derive(Clone, Copy, Default)]
@@ -229,10 +228,6 @@ fn grip(hand: Vec3) -> Affine3A {
     place(hand) * facing * size(0.75) * place(Vec3::new(0., -50., 0.))
 }
 
-fn shifted(camera: Mat4, by: f32) -> Mat4 {
-    Mat4::from_translation(Vec3::X * by) * camera
-}
-
 impl Desk {
     pub(super) fn tag(&self, number: usize, p: Vec3, camera: Mat4, ring: bool) {
         let (plate, digit, base, start, step) = if ring {
@@ -302,7 +297,7 @@ impl Desk {
         index: usize,
         angle: f32,
     ) -> Option<Vec3> {
-        let camera = shifted(desk, EDGE);
+        let camera = screen::held(desk, 1.);
         let hub = place(HUB) * Affine3A::from_rotation_y(angle);
         let board = &self.board;
         let paid = stock.paid_count(slots, self.limit);
@@ -471,7 +466,7 @@ impl Desk {
         if shift_x >= 200. {
             return;
         }
-        let energy = shifted(front, EDGE);
+        let energy = screen::held(front, 1.);
         for (i, (origin, label, shift, start, value)) in [
             ([113., 15., -425.], 129, [-19., 14., 0.], 25., cost),
             ([110., -4., -425.], 128, [23.26, 0., 0.1], 30.5, self.limit),
@@ -565,7 +560,7 @@ impl Desk {
                 front,
             );
         }
-        let top = shifted(front, -EDGE);
+        let top = screen::held(front, -1.);
         for (id, x, y, z) in [
             (154, -49.6, 74.2, -336.),
             (155, -42.5, 74.2, -334.6),

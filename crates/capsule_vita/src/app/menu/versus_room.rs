@@ -168,7 +168,11 @@ impl Room {
         }
     }
     fn computers(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..4).filter(|&i| i != self.seats.player && !self.seats.closed[i])
+        self.seats
+            .places
+            .into_iter()
+            .skip(1)
+            .filter(|&i| !self.seats.closed[i])
     }
     fn controller(&self, stand: Affine3A, pad: Affine3A, view: Mat4, joined: bool) {
         let plug = stand * at(-84.09, 134.087, 206.14);
@@ -284,22 +288,25 @@ impl Room {
             Page::Rules => (24, 56.6732),
             _ => unreachable!(),
         };
-        let pulse = 0.15 * (std::f32::consts::TAU * (tick % 64) as f32 / 64.).cos();
+        let age = self
+            .age
+            .saturating_sub(if self.page == Page::Rules { 8 } else { 0 });
         if self.page == Page::Rules {
             ui.veil([0, 0, 0, 145]);
             self.rules(cam);
         }
-        self.art.draw(
-            word,
-            0,
-            at(0., y, -270.) * size(1. + pulse, 1. - pulse),
-            cam,
-            false,
-        );
+        if age != 0 {
+            self.art
+                .draw(word, 0, at(0., y, -270.) * word_beat(age), cam, false);
+        }
         let bit = 1 << self.page as usize;
         for h in self.hints.iter().filter(|h| h.pages & bit != 0) {
             let [x, y, z] = h.place;
-            let x = x * ASPECT * 0.75;
+            let x = if self.page == Page::Rules {
+                x
+            } else {
+                x * ASPECT * 0.75
+            };
             let p = cam.project_point3(Vec3::new(x, y, z));
             let (cx, cy) = (480. * (1. + p.x), 272. * (1. - p.y));
             self.art
@@ -448,7 +455,8 @@ impl Room {
             if let Some(panel) = &self.cpu {
                 panel.computer(game, &self.setup, f, paid.len());
             }
-            ui.menu_word(36., 45., &format!("CPU {}     {} GF", seat + 1, energy));
+            let port = self.seats.places.iter().position(|&p| p == seat).unwrap();
+            ui.menu_word(36., 45., &format!("CPU {}     {} GF", port + 1, energy));
             ui.menu_word(753., 45., &format!("L / R     CPU skill   {}", self.setup.skill));
         }
         if self.age & 32 == 0 {
@@ -533,6 +541,9 @@ pub(super) fn run(
         if b & QUIT != 0 {
             return Ok(Exit::Quit);
         }
+        if room.page == Page::Rules && room.age < 56 {
+            continue;
+        }
         if b & CIRCLE != 0 {
             audio.sound(123);
             match room.page {
@@ -544,11 +555,23 @@ pub(super) fn run(
                 Page::Sides => room.go(Page::Join),
                 Page::Rules => room.go(Page::Sides),
                 Page::Computers => {
+                    let previous = room.computers().take_while(|&s| s != room.cursor).last();
+                    if let Some(i) = previous {
+                        room.cursor = i;
+                        room.age = 0;
+                        continue;
+                    }
+                    Fade::Black(30).leave(ui, |ui, _| room.draw(game, ui))?;
+                    entering = true;
                     room.cpu = None;
                     room.stages = None;
                     room.go(Page::Rules)
                 }
-                Page::Stage => room.go(Page::Computers),
+                Page::Stage => {
+                    let last = room.computers().last().context("Missing CPU opponent")?;
+                    room.go(Page::Computers);
+                    room.cursor = last;
+                }
             }
             continue;
         }
@@ -610,9 +633,6 @@ pub(super) fn run(
                 }
             }
             Page::Rules => {
-                if room.age < 56 {
-                    continue;
-                }
                 if vertical != 0 {
                     room.rule = wrap(room.rule, vertical, 3);
                 }
@@ -699,7 +719,7 @@ pub(super) fn run(
                         audio.sound(125);
                         continue;
                     }
-                    let next = room.computers().find(|&s| s > seat);
+                    let next = room.computers().skip_while(|&s| s != seat).nth(1);
                     if let Some(i) = next {
                         room.cursor = i;
                         room.age = 0;

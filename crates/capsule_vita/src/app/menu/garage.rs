@@ -270,12 +270,13 @@ impl Desk {
         // joint behind the rounded plate. Both are alpha surfaces.
         // The search gears' white circles also sit behind their hubs.
         // Leave the rest of the archive in its original order.
-        for id in [133, 163] {
+        // Draw each trigger shell before its L/R letter, as on the keyboard.
+        for id in [133, 158, 159, 163] {
             let meshes = &mut scene.model.meshes;
             if let Some(first) = meshes.iter().position(|m| m.part == id) {
                 let count = meshes[first..].iter().take_while(|m| m.part == id).count();
                 meshes[first..first + count].sort_by_key(|m| {
-                    if id == 163 {
+                    if id != 133 {
                         usize::MAX - m.joint
                     } else {
                         usize::from(scene.model.materials[m.material].layers.is_empty())
@@ -283,7 +284,7 @@ impl Desk {
                 });
             }
         }
-        let deck = Pieces::sampled_lit(
+        let mut deck = Pieces::sampled_lit(
             scene,
             |i| {
                 if Some(i) == ring_light {
@@ -303,8 +304,10 @@ impl Desk {
             // Sample the title's diffuse and ambient tracks per page.
             // Baking only its first light leaves the orange and green
             // headers with Search's blue highlight.
-            &[4, 5, 78, 153, 154],
+            &[4, 5],
+            &[78, 153, 154],
         );
+        lists::fit(&mut deck);
         (deck, ring_light)
     }
 
@@ -591,6 +594,7 @@ fn open(
                 }
             } else if let Some(index) = hand.item(&c.stock) {
                 audio.sound(122);
+                c.stock.inspected(crate::campaign::Pick::Borg(index));
                 desk.fade(game, c, &hand, ui, true, 30)?;
                 if !collection::sheet::inspect(game, &c.stock, index, pad, ui, audio, &desk.font)? {
                     return Ok(None);

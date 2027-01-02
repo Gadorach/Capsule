@@ -49,6 +49,50 @@ mod tests {
     use super::*;
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn recent_copies_keep_their_age_across_inspection_removal_and_save() -> Result<()> {
+        let game = super::super::tests::game()?;
+        let mut stock = Stock::new(&game)?;
+        assert!(!stock.is_new(Pick::Borg(0)));
+        assert!(stock.is_new(Pick::Borg(1)));
+        stock.recent.clear();
+        // An old named save omits this field entirely.
+        let mut stock: Stock = rmp_serde::from_slice(&rmp_serde::to_vec_named(&stock)?)?;
+        assert!(stock.recent.is_empty());
+        let part: Id = "pl0006".parse()?;
+        for _ in 0..2 {
+            stock.receive(&game, "pl0200".parse()?, "normal")?;
+            stock.push_crystal((part.clone(), "normal".into(), 1));
+        }
+        stock.inspected(Pick::Borg(3));
+        stock.inspected(Pick::Crystal(0));
+        assert!(stock.is_new(Pick::Borg(4)) && stock.is_new(Pick::Crystal(1)));
+        assert!(stock.discard(&game, 3));
+        stock.remove_crystal(0);
+        assert_eq!(
+            stock.recent,
+            [None, None, Some(Pick::Borg(3)), Some(Pick::Crystal(0))]
+        );
+        assert!(stock.transfer(false, 3));
+        for _ in 0..NEWS - 2 {
+            stock.push_crystal((part.clone(), "normal".into(), 1));
+            stock.inspected(Pick::Crystal(stock.crystals.len() - 1));
+        }
+        assert!(stock.valid(&game));
+        let mut read: Stock = rmp_serde::from_slice(&rmp_serde::to_vec_named(&stock)?)?;
+        assert_eq!(read, stock);
+        assert!(read.is_new(Pick::Borg(read.stored[0])));
+        read.receive(&game, "pl0200".parse()?, "normal")?;
+        assert!(!read.is_new(Pick::Borg(3)));
+        assert!(read.is_new(Pick::Crystal(0)) && read.is_new(Pick::Borg(4)));
+        read.remove_crystal(1);
+        read.push_crystal((part, "normal".into(), 1));
+        assert!(!read.is_new(Pick::Crystal(0)));
+        assert!(read.valid(&game));
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn editor_sample_covers_the_box_with_legal_forces() -> Result<()> {
         let game = super::super::tests::game()?;
         let stock = Campaign::editor_sample(&game)?.stock;

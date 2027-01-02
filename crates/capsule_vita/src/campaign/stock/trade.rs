@@ -124,8 +124,11 @@ mod tests {
             .context("Two-part borg")?
             .0
             .parse()?;
-        a.stock.crystals.push((pair.clone(), "normal".into(), 1));
-        b.stock.crystals = vec![(pair.clone(), "normal".into(), 2); 2];
+        a.stock.push_crystal((pair.clone(), "normal".into(), 1));
+        for _ in 0..2 {
+            b.stock.push_crystal((pair.clone(), "normal".into(), 2));
+        }
+        b.stock.inspected(Pick::Crystal(0));
         let before = [a.clone(), b.clone()];
         let (after, rewards) = exchange(&game, [&a, &b], [&[Pick::Borg(3)], &[Pick::Crystal(1)]])?;
         assert_eq!(after[0].stock.forces[19].slots, [3]);
@@ -134,6 +137,10 @@ mod tests {
         assert_eq!(after[1].stock.units.last(), Some(&a.stock.units[3]));
         assert!(after[0].stock.crystals.is_empty());
         assert_eq!(after[1].stock.crystals.len(), 1);
+        assert!(!after[1].stock.is_new(Pick::Crystal(0)));
+        assert!(after[1].stock.is_new(Pick::Borg(3)));
+        assert!(!after[0].stock.is_new(Pick::Crystal(0)));
+        assert!(after[0].stock.is_new(Pick::Borg(4)));
         assert_eq!(rewards[0].len(), 1);
         assert!(exchange(&game, [&a, &b], [&[], &[]]).is_err());
         assert!(exchange(&game, [&a, &b], [&[Pick::Borg(3); 2], &[]]).is_err());

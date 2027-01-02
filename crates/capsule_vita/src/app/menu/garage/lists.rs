@@ -7,6 +7,41 @@ use crate::render::letters::Letters;
 use capsule_model::text::TextFile;
 use std::collections::BTreeMap;
 
+fn projection() -> Mat4 {
+    opengl::perspective(30f32.to_radians(), ASPECT, 1., 1200.)
+}
+
+#[test]
+fn widescreen_list_columns_follow_their_own_edge() {
+    let camera = projection();
+    let x = |side, point| (1. + screen::held(camera, side).project_point3(point).x) * 480.;
+    for (side, point, expected) in [
+        (-1., Vec3::new(-69.37, 47.5, -364.7), 169.6),
+        (-1., Vec3::new(-49.6, 74.2, -336.), 212.8),
+        (1., Vec3::new(70.5, 69.3, -334.6), 811.2),
+        (0., Vec3::new(0., -54.5, -315.2), 480.),
+    ] {
+        assert!((x(side, point) - expected).abs() < 0.5);
+    }
+}
+
+pub(super) fn fit(deck: &mut Pieces) {
+    // garage.toml: only the frame opens at the seam. On the other
+    // pieces only vertices at the original screen edges move outwards.
+    for (id, x, z) in [
+        (77, 0., -433.),
+        (78, -33., -335.),
+        (80, 0., -364.),
+        (153, -37.3, -348.3),
+        (84, 2.6, -365.),
+        (85, 0., -364.8),
+        (163, 0., -315.2),
+    ] {
+        let seam = matches!(id, 77 | 78 | 80 | 153).then_some(0.11);
+        deck.reach(id, Vec3::new(x, 0., z), projection(), seam);
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Page {
     Roster,
@@ -384,50 +419,49 @@ impl<'a> View<'a> {
         let deck = &desk.deck;
         let page = list.page as usize;
         let crystal = list.page == Page::Crystals;
-        let aspect = ASPECT * 0.75;
-        let camera = opengl::perspective(30f32.to_radians(), ASPECT, 1., 1200.);
-        let at = |x, y, z| place(Vec3::new(x * aspect, y, z));
-        let wide = Affine3A::from_scale(Vec3::new(aspect, 1., 1.));
-        let part = |id, look, x, y, z| deck.draw(id, look, at(x, y, z), camera, false);
+        let camera = projection();
+        let left = screen::held(camera, -1.);
+        let right = screen::held(camera, 1.);
+        let at = |x, y, z| place(Vec3::new(x, y, z));
+        let label = |id, look, x, y, z| deck.draw(id, look, at(x, y, z), left, false);
+        let stat = |id, look, x, y, z| deck.draw(id, look, at(x, y, z), right, false);
         ui.overlay([0, 45, 87, 255]);
-        deck.draw(77, page, at(0., 0., -433.) * wide, camera, false);
+        deck.draw(77, page, at(0., 0., -433.), camera, false);
         screen::clear_depth();
         if list.page == Page::Roster {
-            deck.draw(78, 0, at(-33., 74.8, -335.) * wide, camera, false);
-            part(79, 0, -45., 71., -334.6);
+            deck.draw(78, 0, at(-33., 74.8, -335.), camera, false);
+            label(79, 0, -45., 71., -334.6);
             for x in [-97.5, 96.] {
                 deck.draw(
                     133,
                     0,
                     at(x, 74.6, -334.6)
                         * Affine3A::from_rotation_z((-2.8125f32 * self.age as f32).to_radians()),
-                    camera,
+                    if x < 0. { left } else { right },
                     false,
                 );
             }
-            part(134, 0, 97., 74.5, -334.2);
+            stat(134, 0, 97., 74.5, -334.2);
         } else {
-            // The backing and the title share the left anchor. Stretching
-            // only the backing exposes its end caps behind the title.
-            deck.draw(153, page, at(-37.3, 91.5, -348.3) * wide, camera, true);
-            deck.draw(154, page, at(-49.6, 74.2, -336.) * wide, camera, false);
-            part(155 + page, page, -42.5, 74.2, -334.6);
-            part(158, 0, -85.25, 73.5, -332.4);
-            part(159, 0, -14.5, 73.5, -332.4);
+            deck.draw(153, page, at(-37.3, 91.5, -348.3), camera, true);
+            label(154, page, -49.6, 74.2, -336.);
+            label(155 + page, page, -42.5, 74.2, -334.6);
+            label(158, 0, -85.25, 73.5, -332.4);
+            label(159, 0, -14.5, 73.5, -332.4);
             if self.age % 72 < 49 {
-                part(160, 0, -93.75, 74.2, -334.6);
+                label(160, 0, -93.75, 74.2, -334.6);
                 deck.draw(
                     160,
                     0,
                     at(-5.45, 74.2, -334.6) * Affine3A::from_rotation_z(std::f32::consts::PI),
-                    camera,
+                    left,
                     false,
                 );
             }
         }
-        deck.draw(80, page, at(0., 61.5, -364.) * wide, camera, false);
-        part(if crystal { 107 } else { 106 }, page, -69., 59.5, -360.);
-        part(
+        deck.draw(80, page, at(0., 61.5, -364.), camera, false);
+        label(if crystal { 107 } else { 106 }, page, -69., 59.5, -360.);
+        stat(
             if list.by_tribe {
                 82
             } else if crystal {
@@ -440,14 +474,20 @@ impl<'a> View<'a> {
             59.5,
             -360.,
         );
-        part(list.tribe.map_or(166, |n| 57 + n), page, 26., 68.5, -334.6);
-        part(165, page, 78.4, 68.76, -334.6);
+        deck.draw(
+            list.tribe.map_or(166, |n| 57 + n),
+            page,
+            at(26., 68.5, -334.6) * Affine3A::from_scale(Vec3::splat(0.9)),
+            right,
+            false,
+        );
+        stat(165, page, 78.4, 68.76, -334.6);
         let count = list.rows.len().to_string();
         for (i, d) in count.bytes().rev().enumerate() {
-            part(
+            stat(
                 164,
                 page * 10 + (d - b'0') as usize,
-                70.5 - i as f32 * 4.15,
+                70.5 - i as f32 * 5.5,
                 69.3,
                 -334.6,
             );
@@ -457,37 +497,57 @@ impl<'a> View<'a> {
             .retain(|&(id, _), _| visible.iter().any(|e| e.position == id));
         for i in 0..list.page.lines() {
             let y = 47.5 - i as f32 * 10.;
-            deck.draw(84, page, at(2.6, y, -365.) * wide, camera, false);
+            deck.draw(84, page, at(2.6, y, -365.), camera, false);
             let Some(e) = visible.get(i) else { continue };
             let chosen = i + list.first == list.cursor;
             if chosen {
-                deck.draw(85, 0, at(0., y - 0.5, -364.8) * wide, camera, false);
+                deck.draw(85, 0, at(0., y - 0.5, -364.8), camera, false);
             }
             let look = if chosen { 4 } else { page };
-            let scale = Affine3A::from_scale(Vec3::splat(if chosen { 1.1 } else { 1. }));
-            let mark = |id, n, x| deck.draw(id, n, at(x, y, -364.8) * scale, camera, false);
-            mark(87, look, -104.);
+            let size = if chosen { 1.1 } else { 1. };
+            let depth = if chosen { 0.3 } else { 0. };
+            let scale = Affine3A::from_scale(Vec3::splat(size));
+            let mark =
+                |side, id, n, x, dy| deck.draw(id, n, at(x, y + dy, -364.9 + depth) * scale, side, false);
+            mark(left, 87, look, -104., -1.2);
             if stock.is_new(e.pick()) {
-                mark(86, 0, -83.98);
+                mark(left, 86, 0, -83.98, -0.5);
             }
             if e.colour != 0 {
-                mark(136 + e.colour, 0, if crystal { 33.5 } else { 12. });
+                mark(left, 136 + e.colour, 0, if crystal { 33.5 } else { 12. }, 0.);
             }
-            let digits = |x: f32, text: String| {
+            let digits = |side, x: f32, y, text: String| {
                 for (j, n) in text.bytes().enumerate() {
                     if n.is_ascii_digit() {
-                        mark(89, (n - b'0') as usize + 10 * page, x + j as f32 * 4.5);
+                        deck.draw(
+                            89,
+                            (n - b'0') as usize + 10 * page,
+                            at(x + j as f32 * 4.5, y, -364.7 + depth) * scale,
+                            side,
+                            false,
+                        );
                     }
                 }
             };
-            digits(-117.2, format!("{:04}", list.first + i + 1));
+            digits(left, -117.2, y - 0.5, format!("{:04}", list.first + i + 1));
             if list.by_tribe {
-                mark(57 + e.tribe, look, 70.);
+                mark(right, 57 + e.tribe, look, 70., 0.1);
             } else {
-                mark(146 - e.rarity.min(4), 0, if crystal { 70. } else { 99.74 });
+                mark(
+                    right,
+                    146 - e.rarity.min(4),
+                    0,
+                    if crystal { 70. } else { 99.74 },
+                    0.,
+                );
                 if !crystal {
-                    digits(31., format!("{:4}", e.cost));
-                    digits(if e.level < 10 { 67.91 } else { 65.66 }, e.level.to_string());
+                    digits(right, 31., y, format!("{:4}", e.cost));
+                    digits(
+                        right,
+                        if e.level < 10 { 67.91 } else { 65.66 },
+                        y,
+                        e.level.to_string(),
+                    );
                 }
             }
             // The space after the row number is reserved for NEW. A copy
@@ -508,16 +568,19 @@ impl<'a> View<'a> {
                     ink,
                 )
             });
-            let px = if chosen { 21. } else { 19. };
+            let z = 364.7 - depth;
+            let centre = left.project_point3(Vec3::new(-69.37, y, -z));
+            let unit = 272. * camera.y_axis.y / z * size;
+            let half = 12. * 0.3366667 * unit;
             name.draw(
                 usize::MAX,
-                [210., 129. + i as f32 * 27.82 - px * 0.06],
-                px / 20.,
-                px,
+                [480. * (1. + centre.x) - half, 272. * (1. - centre.y) - half],
+                0.3366667 * unit,
+                6. * unit,
             );
         }
         if crystal {
-            deck.draw(163, 0, at(0., -54.5, -315.2) * wide, camera, false);
+            deck.draw(163, 0, at(0., -54.5, -315.2), camera, false);
         }
         if crystal && let Some(row) = list.current() {
             if self.panel.as_ref().is_none_or(|(pos, _)| *pos != row.position) {
@@ -535,7 +598,7 @@ impl<'a> View<'a> {
                         .replacen("%s", arg, 1);
                     let tokens = self.font.write(&line);
                     let columns = crate::render::letters::width(&tokens, game.library.letter_width);
-                    let advance = 24.15f32.min(465. / columns.max(1.));
+                    let advance = 24.15f32.min(438. / columns.max(1.));
                     (
                         Letters::garage(self.font, &tokens, game.library.letter_width, 42),
                         advance,
@@ -553,13 +616,13 @@ impl<'a> View<'a> {
                 // Piece 163 spans y=407..489. The two authored baselines
                 // are nine units apart at z=-315.1, or 29 screen pixels.
                 for (i, (line, advance)) in lines.iter().enumerate() {
-                    line.draw(usize::MAX, [233., 420. + 29. * i as f32], 1.07, *advance);
+                    line.draw(usize::MAX, [250., 420. + 29. * i as f32], 1.07, *advance);
                 }
             }
         }
         if list.rows.len() >= 14 && self.age % 72 < 49 {
             if list.first > 0 {
-                part(147, 0, 0., 42., -267.);
+                deck.draw(147, 0, at(0., 42., -267.), camera, false);
             }
             if list.first + list.page.lines() < list.rows.len() {
                 deck.draw(

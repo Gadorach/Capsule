@@ -1,7 +1,7 @@
 //! Challenge's first three pages share the drum and plate with Force Select.
 //! Keep the selected squad (including a random draw) for the entire course.
 use super::*;
-use crate::render::screen::{Backdrop, Pieces};
+use crate::render::screen::{Backdrop, Pieces, held};
 use serde::Deserialize;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -53,6 +53,8 @@ struct Board {
     tick: u32,
     age: u32,
     ring: f32,
+    chosen: Option<usize>,
+    blink: u32,
     page: Page,
     pair: bool,
 }
@@ -120,6 +122,8 @@ impl Board {
             tick: 0,
             age: 0,
             ring: -250.,
+            chosen: None,
+            blink: 0,
             page: Page::Course,
             pair: false,
         })
@@ -128,6 +132,7 @@ impl Board {
     fn enter(&mut self, page: Page) {
         self.page = page;
         self.age = 0;
+        self.chosen = None;
         self.ring = if page == Page::Course { -250. } else { -320. };
     }
 
@@ -142,36 +147,50 @@ impl Board {
             self.page as usize,
         );
         let bit = self.page.bit();
-        let wave = (std::f32::consts::TAU * (self.tick % 64) as f32 / 64.).cos();
         for part in self.words.iter().filter(|p| p.pages & bit != 0) {
-            let pulse = Affine3A::from_scale(Vec3::new(1. + 0.15 * wave, 1. - 0.15 * wave, 1.));
-            self.art
-                .draw(part.piece as usize, 0, at(part.place.into()) * pulse, cam, false);
+            self.art.draw(
+                part.piece as usize,
+                0,
+                at(part.place.into()) * word_beat(self.age),
+                cam,
+                false,
+            );
         }
         let slide = |t: u32| 0.85f32.powi(t.min(90) as i32);
         let arrival = slide(self.age);
         let away = 1. - slide(leaving);
         let ring_turn = Affine3A::from_rotation_z((-2.8125 * self.tick as f32).to_radians());
-        let blink = if leaving != 0 {
-            leaving & 2 == 0
+        let chosen = if self.page == Page::Course {
+            course
         } else {
-            self.age & 32 == 0
+            usize::from(self.pair)
         };
+        let active = self.age >= 16;
+        if active && self.chosen != Some(chosen) {
+            self.chosen = Some(chosen);
+            self.blink = 32;
+        } else {
+            self.blink = self.blink.wrapping_add(1);
+        }
+        let blink = active && self.blink & if leaving != 0 { 2 } else { 32 } != 0;
         let angle = std::f32::consts::TAU / 65536.;
         match self.page {
             Page::Course => {
-                self.ring += (106. * (course as f32 - 1.) - self.ring) * 0.15;
-                let ring = &self.arrows[0];
-                let mut point = Vec3::from(ring.place);
-                point.x = self.ring;
-                self.art.draw(
-                    ring.piece as usize,
-                    0,
-                    at(point) * ring_turn * scale(ring.size.unwrap_or(1.)),
-                    cam,
-                    false,
-                );
+                if active {
+                    self.ring += (-106. - self.ring) * 0.15;
+                    let ring = &self.arrows[0];
+                    let mut point = Vec3::from(ring.place);
+                    point.x = self.ring + 106. * course as f32;
+                    self.art.draw(
+                        ring.piece as usize,
+                        0,
+                        at(point) * ring_turn * scale(ring.size.unwrap_or(1.)),
+                        held(cam, course as f32 - 1.),
+                        false,
+                    );
+                }
                 for n in 0..3 {
+                    let cam = held(cam, n as f32 - 1.);
                     let active = n == course;
                     self.turns[n] = (self.turns[n] + if active { 2. } else { 0.5 }) % 360.;
                     let shift = if active { arrival } else { arrival + away };
@@ -222,26 +241,34 @@ impl Board {
                         p.piece as usize,
                         0,
                         at(pos) * turn * scale(p.size.unwrap_or(1.)),
-                        cam,
+                        held(cam, pos.x / 106.),
                         false,
                     );
                 }
             }
             Page::Players => {
-                self.ring += ((if self.pair { 112. } else { -112. }) - self.ring) * 0.15;
-                let ring = &self.player_arrows[0];
-                let mut point = Vec3::from(ring.place);
-                point.x = self.ring;
-                self.art
-                    .draw(ring.piece as usize, 0, at(point) * ring_turn, cam, false);
+                if active {
+                    self.ring += (-112. - self.ring) * 0.15;
+                    let ring = &self.player_arrows[0];
+                    let mut point = Vec3::from(ring.place);
+                    point.x = self.ring + 224. * chosen as f32;
+                    self.art.draw(
+                        ring.piece as usize,
+                        0,
+                        at(point) * ring_turn,
+                        held(cam, 2. * chosen as f32 - 1.),
+                        false,
+                    );
+                }
                 for (i, p) in self.players.iter().enumerate() {
                     if p.piece < 0 {
                         continue;
                     }
                     let active = (i >= 4) == self.pair;
+                    let cam = held(cam, if i >= 4 { 1. } else { -1. });
                     let base = Vec3::new(420. * arrival, if active { 0. } else { -235. * away }, -479.);
                     let lean = if active && i % 4 >= 2 {
-                        10. * (self.tick as f32 * 5.625).to_radians().sin()
+                        10. * (self.age as f32 * 5.625).to_radians().sin()
                     } else {
                         0.
                     };
@@ -262,8 +289,13 @@ impl Board {
                 if blink {
                     let p = &self.player_arrows[1];
                     let turn = Affine3A::from_rotation_z(if self.pair { std::f32::consts::PI } else { 0. });
-                    self.art
-                        .draw(p.piece as usize, 0, at(p.place.into()) * turn, cam, false);
+                    self.art.draw(
+                        p.piece as usize,
+                        0,
+                        at(p.place.into()) * turn,
+                        held(cam, p.place[0] / 112.),
+                        false,
+                    );
                 }
                 if self.pair {
                     ui.menu_word(362., 465., "Second controller unavailable");
@@ -293,7 +325,11 @@ impl Board {
             }
         }
         for h in self.hints.iter().filter(|h| h.pages & bit != 0) {
-            let x = h.x * ASPECT * 0.75;
+            let x = if self.page == Page::Course {
+                h.x
+            } else {
+                h.x * ASPECT * 0.75
+            };
             let point = Vec3::new(x, -96.8047 - 24. * arrival, -297.);
             let pos = cam.project_point3(point);
             let (x, y) = (480. * (1. + pos.x), 272. * (1. - pos.y));

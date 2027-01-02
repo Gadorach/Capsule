@@ -23,6 +23,14 @@ use story::choice::{Alternative, Next};
 mod fade;
 use fade::{Destination, Fade};
 
+// menu_words.rhai and pieces.rhai: an opening squash followed by a
+// smaller 64-tick pulse. The phase belongs to the arriving page.
+fn word_beat(age: u32) -> Affine3A {
+    let wave = (std::f32::consts::TAU * (age % 64) as f32 / 64.).cos();
+    let (x, y) = if age < 16 { (9., -1.) } else { (0.15, -0.15) };
+    Affine3A::from_scale(Vec3::new(1. + x * wave, 1. + y * wave, 1.))
+}
+
 // The 3D menu's colour 30 matches colour 2 in the imported message
 // palette. Message colour 30 is a different green/red pair.
 const FORCE_NAME_INK: usize = 2;

@@ -138,8 +138,8 @@ fn desktop_versus_reads_a_reordered_vita_force_with_duplicate_borgs() -> Result<
     Ok(())
 }
 
-// Run the desktop planner against the very same saved file. Restrict the
-// inputs to a single local controller and the opposite CPU seat.
+// Run the desktop planner against the same file, controller order, stage
+// vote, CPU choices and random sequence as the handheld.
 fn compare_plans(game: &Game, file: &Value, setup: &mut crate::game::versus::Setup) -> Result<()> {
     let mut stages = serde_json::Map::new();
     for (id, stage) in &game.library.stages {
@@ -172,13 +172,20 @@ fn compare_plans(game: &Game, file: &Value, setup: &mut crate::game::versus::Set
             .i64(0..count.max(1))
     });
     let script = engine.compile(concat!(
-        include_str!("../../../../content/definitions/scripts/battle_names.rhai"), "\n",
-        include_str!("../../../../content/definitions/scripts/battle_starts.rhai"), "\n",
-        include_str!("../../../../content/definitions/scripts/brought_files.rhai"), "\n",
-        include_str!("../../../../content/definitions/scripts/versus_files.rhai"), "\n",
-        include_str!("../../../../content/definitions/scripts/versus_rules.rhai"), "\n",
-        include_str!("../../../../content/definitions/scripts/versus_forces.rhai"), "\n",
-        include_str!("../../../../content/definitions/scripts/versus_deployment.rhai"), "\n",
+        include_str!("../../../../content/definitions/scripts/battle_names.rhai"),
+        "\n",
+        include_str!("../../../../content/definitions/scripts/battle_starts.rhai"),
+        "\n",
+        include_str!("../../../../content/definitions/scripts/brought_files.rhai"),
+        "\n",
+        include_str!("../../../../content/definitions/scripts/versus_files.rhai"),
+        "\n",
+        include_str!("../../../../content/definitions/scripts/versus_rules.rhai"),
+        "\n",
+        include_str!("../../../../content/definitions/scripts/versus_forces.rhai"),
+        "\n",
+        include_str!("../../../../content/definitions/scripts/versus_deployment.rhai"),
+        "\n",
         r#"
         fn definitions(name) { this[name] }
         let files = [file];
@@ -187,13 +194,13 @@ fn compare_plans(game: &Game, file: &Value, setup: &mut crate::game::versus::Set
         votes[chosen] = 1;
         let state = #{
             setup: #{rules: rules}, rules: rules,
-            players: [#{kind:"joined",place:0}, #{kind:"computer",place:1}, #{kind:"closed"}, #{kind:"closed"}],
+            players: players,
             brought: files, choices: choices, stages: list, votes: votes,
         };
         #{plan: state.versus_plan(screen, values), limits: versus_energies(files), stages: list}
         "#
     ))?;
-    for i in 0..24 {
+    for i in 0..72 {
         let seed = 0x1_0000_0000 + i as u64;
         setup.stage = (i % 3 != 0).then_some(i % setup.stages.len());
         setup.selected = [(i & 1 == 0).then_some(0), (i & 2 == 0).then_some(1)];
@@ -208,11 +215,43 @@ fn compare_plans(game: &Game, file: &Value, setup: &mut crate::game::versus::Set
         scope.push("screen", screen);
         scope.push("chosen", setup.stage.unwrap_or(setup.stages.len()) as i64);
         let rules = json!({"energies":setup.energy, "time":setup.time});
-        let choices = setup.selected.map(|force| json!({"file":0,"force":force}));
+        let mut seats = crate::game::versus::Seats::default();
+        if i < 24 {
+            seats.closed = [false, false, true, true];
+        } else {
+            // Move across several opponents. The computer displaced
+            // by each move keeps its controller number.
+            for seat in [2, 1, 3, 0].into_iter().take(i % 4 + 1) {
+                assert!(seats.move_to(seat));
+            }
+            if i >= 48 {
+                assert!(seats.toggle(seats.player ^ 2));
+            }
+        }
+        seats.forces = [
+            setup.selected[0],
+            setup.selected[1],
+            setup.selected[1],
+            setup.selected[0],
+        ];
+        let players = seats.places.map(|place| {
+            let kind = if seats.closed[place] {
+                "closed"
+            } else if place == seats.player {
+                "joined"
+            } else {
+                "computer"
+            };
+            json!({"kind":kind,"place":place})
+        });
+        let choices = seats
+            .places
+            .map(|place| json!({"file":0,"force":seats.forces[place]}));
         for (name, value) in [
             ("file", file.clone()),
             ("rules", rules),
             ("values", values.clone()),
+            ("players", json!(players)),
             ("choices", json!(choices)),
         ] {
             scope.push_dynamic(name, serde_json::from_value(value)?);
@@ -229,7 +268,13 @@ fn compare_plans(game: &Game, file: &Value, setup: &mut crate::game::versus::Set
             desktop["stages"].as_array().unwrap().len(),
             setup.stages.len() + 1
         );
-        let mut native = setup.plan(game, seed)?;
+        let mut native = setup.seated_plan(game, seed, seats)?;
+        if i < 24 {
+            assert_eq!(native, setup.plan(game, seed)?);
+        }
+        if seats.player % 2 == 1 {
+            native.teams.swap(0, 1);
+        }
         // Music is drawn separately when the desktop battle screen opens.
         native.music = None;
         assert_eq!(

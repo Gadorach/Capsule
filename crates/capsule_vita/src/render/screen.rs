@@ -22,6 +22,10 @@ use std::cell::RefCell;
 use std::sync::Arc;
 
 pub const ASPECT: f32 = 960. / 544.;
+/// Move a whole layer with its horizontal anchor, preserving object shapes.
+pub fn held(camera: Mat4, side: f32) -> Mat4 {
+    Mat4::from_translation(Vec3::X * (side * (1. - (4. / 3.) / ASPECT))) * camera
+}
 mod motion;
 pub use motion::Motion;
 pub fn camera(c: CameraMoment) -> Mat4 {
@@ -321,6 +325,10 @@ fn colour(mat: &Material, vertex: Vec3) -> Vec3 {
 // Ambient multiplies the material's ambient channel; highlights are added
 // separately from the diffuse colour. The highlight uses GX attenuation.
 fn lit(lights: &[SceneLight], mat: &Material, n: Vec3, eye: Vec3, base: Vec3) -> Vec3 {
+    shade(lights, mat, n, eye, base, false)
+}
+
+fn shade(lights: &[SceneLight], mat: &Material, n: Vec3, eye: Vec3, base: Vec3, flat: bool) -> Vec3 {
     if lights.is_empty() {
         return base;
     }
@@ -335,10 +343,16 @@ fn lit(lights: &[SceneLight], mat: &Material, n: Vec3, eye: Vec3, base: Vec3) ->
                 if light.has_specular && mat.has_specular && dot > 0. {
                     let h = (eye + towards).normalize_or_zero();
                     let cosine = n.dot(h).clamp(0., 1.);
-                    let square = cosine * cosine;
-                    let denominator = square + mat.shininess * 0.5 * (1. - square);
-                    if denominator > 0. {
-                        shine += light.colour * (square / denominator);
+                    if flat {
+                        // scene.wgsl: the fixed front camera sees each
+                        // vertex of the wide menu frame at a different angle.
+                        shine += light.colour * cosine.powf(mat.shininess.max(1.));
+                    } else {
+                        let square = cosine * cosine;
+                        let denominator = square + mat.shininess * 0.5 * (1. - square);
+                        if denominator > 0. {
+                            shine += light.colour * (square / denominator);
+                        }
                     }
                 }
             }
@@ -472,7 +486,7 @@ impl Pieces {
         frames: impl Fn(usize) -> usize,
         moments: impl Fn(usize, usize) -> [f32; 3],
     ) -> Self {
-        Self::sampled_lit(scene, frames, moments, &[])
+        Self::sampled_lit(scene, frames, moments, &[], &[])
     }
 
     /// Some menu pieces animate the diffuse and ambient material colours.
@@ -482,6 +496,7 @@ impl Pieces {
         frames: impl Fn(usize) -> usize,
         moments: impl Fn(usize, usize) -> [f32; 3],
         relight: &[usize],
+        front: &[usize],
     ) -> Self {
         let mut meshes = vec![Vec::new(); scene.pieces.len()];
         let mut mirrors = meshes.clone();
@@ -512,7 +527,7 @@ impl Pieces {
             if mat.is_lit || mat.has_specular {
                 let origin: Vec3 = scene.pieces[m.part].place().translation.into();
                 let towards = (eye - origin).normalize_or_zero();
-                if relight.contains(&m.part)
+                if (relight.contains(&m.part) || front.contains(&m.part))
                     && mat.colour_source == ColourSource::Material
                     && let Some(track) = scene.pieces[m.part]
                         .animations
@@ -588,8 +603,21 @@ impl Pieces {
                                 continue;
                             }
                             let mat = track.sample(moment[1], base);
+                            let flat = front.contains(&i);
                             for v in &mut scene.model.meshes[mesh].vertices {
-                                let rgb = lit(&lights, &mat, v.normal.normalize_or_zero(), eye, mat.diffuse);
+                                let towards = if flat {
+                                    (-v.position).normalize_or_zero()
+                                } else {
+                                    eye
+                                };
+                                let rgb = shade(
+                                    &lights,
+                                    &mat,
+                                    v.normal.normalize_or_zero(),
+                                    towards,
+                                    mat.diffuse,
+                                    flat,
+                                );
                                 v.colour = rgb.extend(v.colour.w);
                             }
                         }
@@ -667,6 +695,36 @@ impl Pieces {
             pending: textures,
             camera: scene.camera,
             lights,
+        }
+    }
+    /// Fit an unrotated menu piece before uploading it. Opening a frame at
+    /// its seam keeps the two end caps and any lettering at their native size.
+    pub fn reach(&mut self, id: usize, origin: Vec3, camera: Mat4, seam: Option<f32>) {
+        use capsule_model::scene::{Filling, Fitting};
+        use glam::Vec2;
+        let change = Fitting {
+            filling: Filling::Reaching,
+            seam,
+            ..Default::default()
+        }
+        .change(Vec2::new(ASPECT * 0.75, 1.));
+        let Some(part) = self.parts.get_mut(id) else {
+            return;
+        };
+        let fit = |batch: &mut Batch| {
+            for v in &mut batch.vertices {
+                let point = origin + Vec3::from(v.xyz);
+                let p = camera.project_point3(point).truncate();
+                // For this perspective camera w = -z. Only X changes, so
+                // the same fitted vertices work at every row height.
+                v.xyz[0] += (change.apply(p).x - p.x) * -point.z / camera.x_axis.x;
+            }
+        };
+        for layer in part.looks.iter_mut().flatten() {
+            fit(&mut layer.batch);
+        }
+        for mirror in &mut part.reflections {
+            fit(mirror.batch.get_mut());
         }
     }
     pub fn upload(&mut self) {

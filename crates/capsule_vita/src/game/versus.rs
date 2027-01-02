@@ -1,5 +1,5 @@
-//! The part of a campaign used by `brought_files.rhai`, and the two
-//! occupied seats of a local player versus computer match.
+//! The part of a campaign used by `brought_files.rhai` and the four
+//! seats of a Versus match.
 use super::*;
 use crate::campaign::Campaign;
 use capsule_content::definition::battle::TimeOut;
@@ -70,7 +70,7 @@ impl Campaign {
                         colour: unit.colour.clone(),
                         level: unit.level,
                         experience: unit.experience,
-                        is_new: false,
+                        is_new: stock.is_new(crate::campaign::Pick::Borg(id)),
                         cost: unit.cost,
                     }
                 })
@@ -113,11 +113,25 @@ pub(crate) const TIMES: [u32; 4] = [0, 300, 600, 900];
 
 /// Places 0 and 2 are green; 1 and 3 are red. Force indices refer to
 /// the current file's compacted list. None draws a squad from the box.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub(crate) struct Seats {
     pub player: usize,
+    // Position of each controller, including the ones assigned to the CPU.
+    // Swapping places must preserve commander identity and draw order.
+    pub places: [usize; 4],
     pub closed: [bool; 4],
     pub forces: [Option<usize>; 4],
+}
+
+impl Default for Seats {
+    fn default() -> Self {
+        Self {
+            player: 0,
+            places: [0, 1, 2, 3],
+            closed: [false; 4],
+            forces: [None; 4],
+        }
+    }
 }
 
 impl Seats {
@@ -127,6 +141,8 @@ impl Seats {
         }
         self.closed.swap(to, self.player);
         self.forces.swap(to, self.player);
+        let other = self.places.iter().position(|&seat| seat == to).unwrap();
+        self.places.swap(0, other);
         self.player = to;
         true
     }
@@ -298,9 +314,9 @@ impl Setup {
             game,
             seed,
             Seats {
-                player: 0,
                 closed: [false, false, true, true],
                 forces: [self.selected[0], self.selected[1], None, None],
+                ..Default::default()
             },
         )
     }
@@ -332,8 +348,7 @@ impl Setup {
         }
         // The local camera and results identify the player's team as zero.
         // Keep the chosen side's starting points and GF when normalising it.
-        let places = std::iter::once(seats.player).chain((0..4).filter(|&i| i != seats.player));
-        for (port, seat) in places.enumerate() {
+        for (port, seat) in seats.places.into_iter().enumerate() {
             if seats.closed[seat] {
                 continue;
             }

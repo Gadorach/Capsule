@@ -240,6 +240,15 @@ mod tests {
             }
         }
         assert!(root.join("story-0.cvsav").is_file());
+        let original = load(0)?.1.unwrap();
+        let mut guest = original.clone();
+        guest.stock.forces[0].name = "Guest".into();
+        guest.stock.inspected(super::super::Pick::Borg(1));
+        let mut temporary = Store::temporary();
+        temporary.write(&game, &guest)?;
+        assert!(temporary.root.is_none());
+        assert_ne!(guest.stock, original.stock);
+        assert_eq!(load(0)?.1.unwrap(), original);
         for id in 0..Store::PLAYERS {
             let story = load(id)?.1.unwrap();
             assert_eq!(story.name, format!("Player {}", id + 1));
