@@ -53,6 +53,8 @@ impl SceneFile {
     /// Reads selected pieces from a disc archive, without model edits.
     /// Piece and joint numbers are preserved. Other pieces are empty;
     /// materials, meshes and texture numbers are local to the selection.
+    /// Repeated references to the same texels and palette share an image,
+    /// including references from animated material keys.
     ///
     /// # Errors
     /// Fails when the archive or any selected piece cannot be decoded.

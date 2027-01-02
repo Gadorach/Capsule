@@ -66,7 +66,7 @@ pub fn menu_scene(
     Ok(file)
 }
 
-fn selected_scene(
+pub(crate) fn selected_scene(
     lib: &ContentLibrary,
     name: &str,
     ids: &std::collections::BTreeSet<usize>,

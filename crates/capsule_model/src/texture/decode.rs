@@ -95,14 +95,39 @@ pub(crate) fn decode(
     decode_stored(data, &stored, &colours)
 }
 
-/// Several image descriptors can point to one set of texels. Only share
-/// unpaletted CMPR images of identical dimensions in a read-only model.
-pub(crate) fn compressed_image(archive: &Archive, image: usize) -> Option<(usize, u32)> {
-    let data = archive.data();
-    if data.u32(image + IMAGE_FORMAT).ok()? != FORMAT_COMPRESSED {
-        return None;
+/// The inputs to `decode` within a single read-only archive. Repeated
+/// descriptors may refer to the same atlas. Indexed images can also
+/// switch palettes while keeping the same texels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct ImageKey {
+    texels: usize,
+    dimensions: u32,
+    format: u32,
+    palette: Option<(usize, u32, u16)>,
+}
+
+impl ImageKey {
+    pub(crate) fn read(archive: &Archive, image: usize, palette: Option<usize>) -> Option<Self> {
+        let data = archive.data();
+        let palette = match palette {
+            Some(p) => Some((
+                archive.pointer(p)?,
+                data.u32(p + PALETTE_FORMAT).ok()?,
+                data.u16(p + PALETTE_COUNT).ok()?,
+            )),
+            None => None,
+        };
+        Some(Self {
+            texels: archive.pointer(image)?,
+            dimensions: data.u32(image + IMAGE_WIDTH).ok()?,
+            format: data.u32(image + IMAGE_FORMAT).ok()?,
+            palette,
+        })
     }
-    Some((archive.pointer(image)?, data.u32(image + IMAGE_WIDTH).ok()?))
+
+    pub(crate) fn is_compressed(self) -> bool {
+        self.format == FORMAT_COMPRESSED && self.palette.is_none()
+    }
 }
 
 /// Decodes the pixels of a texture, `palette` holding the colours an indexed one refers to.

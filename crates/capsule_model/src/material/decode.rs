@@ -9,7 +9,7 @@ use super::{
 };
 use crate::DecodeError;
 use crate::hsd::Archive;
-use crate::texture::{TextureImage, TextureWrap, decode};
+use crate::texture::{ImageKey, TextureImage, TextureWrap, decode};
 
 pub(super) const MATERIAL_RENDER_FLAGS: usize = 0x04;
 pub(super) const MATERIAL_TEXTURES: usize = 0x08;
@@ -82,6 +82,13 @@ pub(crate) struct TextureSource {
     pub(crate) palette: Option<usize>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ImageSharing {
+    Original,
+    Compressed,
+    All,
+}
+
 /// Decodes materials and the textures they share, each only once.
 pub(crate) struct MaterialDecoder<'a> {
     archive: &'a Archive<'a>,
@@ -89,7 +96,8 @@ pub(crate) struct MaterialDecoder<'a> {
     pub(crate) textures: Vec<TextureImage>,
     material_positions: HashMap<Option<usize>, usize>,
     texture_positions: HashMap<TextureSource, usize>,
-    pub(crate) shared_images: Option<HashMap<(usize, u32), usize>>,
+    pub(crate) sharing: ImageSharing,
+    shared_images: HashMap<ImageKey, usize>,
 }
 
 impl<'a> MaterialDecoder<'a> {
@@ -100,7 +108,8 @@ impl<'a> MaterialDecoder<'a> {
             textures: Vec::new(),
             material_positions: HashMap::new(),
             texture_positions: HashMap::new(),
-            shared_images: None,
+            sharing: ImageSharing::Original,
+            shared_images: HashMap::new(),
         }
     }
 
@@ -271,13 +280,13 @@ impl<'a> MaterialDecoder<'a> {
         if let Some(&position) = self.texture_positions.get(&source) {
             return Ok(position);
         }
-        let shared = self.shared_images.as_mut().and_then(|images| {
-            if source.palette.is_some() {
-                return None;
-            }
-            let key = crate::texture::compressed_image(self.archive, source.image)?;
-            Some(images.entry(key))
-        });
+        let shared = if self.sharing == ImageSharing::Original {
+            None
+        } else {
+            ImageKey::read(self.archive, source.image, source.palette)
+                .filter(|key| self.sharing == ImageSharing::All || key.is_compressed())
+                .map(|key| self.shared_images.entry(key))
+        };
         if let Some(std::collections::hash_map::Entry::Occupied(entry)) = &shared {
             let position = *entry.get();
             self.texture_positions.insert(source, position);
@@ -374,6 +383,63 @@ mod tests {
     use crate::hsd::tests_support::build;
 
     const SETTINGS_OFFSET: u32 = 0x20;
+
+    #[test]
+    fn shared_images_keep_distinct_sizes_formats_and_palettes() {
+        let mut data = vec![0; 256];
+        let mut pointers = Vec::new();
+        for (i, (width, height, format)) in [(8u16, 8u16, 8u32), (8, 8, 8), (4, 8, 8), (8, 4, 9)]
+            .into_iter()
+            .enumerate()
+        {
+            let start = i * 16;
+            pointers.push(start as u32);
+            data[start..][..4].copy_from_slice(&192u32.to_be_bytes());
+            data[start + 4..][..2].copy_from_slice(&width.to_be_bytes());
+            data[start + 6..][..2].copy_from_slice(&height.to_be_bytes());
+            data[start + 8..][..4].copy_from_slice(&format.to_be_bytes());
+        }
+        for (i, (colours, format, count)) in [
+            (160u32, 0u32, 2u16),
+            (160, 0, 2),
+            (164, 0, 2),
+            (160, 1, 2),
+            (160, 0, 1),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let start = 64 + i * 16;
+            pointers.push(start as u32);
+            data[start..][..4].copy_from_slice(&colours.to_be_bytes());
+            data[start + 4..][..4].copy_from_slice(&format.to_be_bytes());
+            data[start + 12..][..2].copy_from_slice(&count.to_be_bytes());
+        }
+        data[160..168].copy_from_slice(&[255, 0, 255, 255, 255, 32, 255, 64]);
+        data[192] = 0x10;
+        let bytes = build(&data, &pointers, &[]);
+        let archive = Archive::parse(&bytes).unwrap();
+        let sources = [(0, 64), (16, 80), (32, 64), (48, 64), (0, 96), (0, 112), (0, 128)];
+        for sharing in [
+            ImageSharing::Original,
+            ImageSharing::Compressed,
+            ImageSharing::All,
+        ] {
+            let mut decoder = MaterialDecoder::new(&archive);
+            decoder.sharing = sharing;
+            let ids = sources.map(|(image, p)| {
+                let palette = Some(p);
+                let slot = decoder.texture(TextureSource { image, palette }).unwrap();
+                assert_eq!(decoder.textures[slot], decode(&archive, image, palette).unwrap());
+                slot
+            });
+            if sharing == ImageSharing::All {
+                assert_eq!(ids, [0, 0, 1, 2, 3, 4, 5]);
+            } else {
+                assert_eq!(ids, [0, 1, 2, 3, 4, 5, 6]);
+            }
+        }
+    }
 
     fn material_file(flags: u32, settings: &[u8]) -> Vec<u8> {
         let mut data = vec![0; SETTINGS_OFFSET as usize];

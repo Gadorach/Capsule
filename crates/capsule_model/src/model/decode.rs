@@ -4,7 +4,7 @@ use super::Model;
 use crate::DecodeError;
 use crate::hsd::Archive;
 use crate::light::{Fog, decode_lights};
-use crate::material::MaterialDecoder;
+use crate::material::{ImageSharing, MaterialDecoder};
 use crate::mesh::{Mesh, MeshDecoder};
 use crate::skeleton::{Skeleton, SkeletonDecoder, joint_slots};
 
@@ -26,7 +26,7 @@ pub(crate) struct ModelDecoder<'a> {
 
 impl<'a> ModelDecoder<'a> {
     pub(crate) fn new(archive: &'a Archive<'a>) -> Result<Self, DecodeError> {
-        Self::selected(archive, |_| true)
+        Self::decode(archive, |_| true, ImageSharing::Original)
     }
 
     /// Keep joint numbering intact, but skip the surfaces and pictures of
@@ -35,17 +35,17 @@ impl<'a> ModelDecoder<'a> {
         archive: &'a Archive<'a>,
         includes: impl Fn(usize) -> bool,
     ) -> Result<Self, DecodeError> {
-        Self::decode(archive, includes, false)
+        Self::decode(archive, includes, ImageSharing::All)
     }
 
     pub(crate) fn shared_images(archive: &'a Archive<'a>) -> Result<Self, DecodeError> {
-        Self::decode(archive, |_| true, true)
+        Self::decode(archive, |_| true, ImageSharing::Compressed)
     }
 
     pub(super) fn decode(
         archive: &'a Archive<'a>,
         includes: impl Fn(usize) -> bool,
-        share: bool,
+        sharing: ImageSharing,
     ) -> Result<Self, DecodeError> {
         let scene = archive
             .symbols()
@@ -64,9 +64,7 @@ impl<'a> ModelDecoder<'a> {
             }
         }
         let mut materials = MaterialDecoder::new(archive);
-        if share {
-            materials.shared_images = Some(Default::default());
-        }
+        materials.sharing = sharing;
         let meshes = MeshDecoder {
             archive,
             skeleton: &skeleton,

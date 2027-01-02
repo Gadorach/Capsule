@@ -23,7 +23,7 @@ pub use blend_mode::BlendMode;
 pub use colour_input::ColourInput;
 pub use colour_source::ColourSource;
 pub use combine::{AlphaCombine, ColourCombine};
-pub(crate) use decode::{MaterialDecoder, TextureSource};
+pub(crate) use decode::{ImageSharing, MaterialDecoder, TextureSource};
 pub use depth_test::DepthTest;
 pub use draw_turn::DrawTurn;
 pub use dye::Dye;

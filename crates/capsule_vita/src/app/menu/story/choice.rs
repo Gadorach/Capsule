@@ -293,9 +293,7 @@ impl Question {
             .enumerate()
             .filter_map(|(i, p)| (i != 3).then_some(p.piece))
             .collect();
-        let asset = AssetReference::whole("vsel00_mdl.arc".to_owned().try_into()?);
-        let scene =
-            capsule_model::scene::SceneFile::archive_pieces(&game.library.assets.read(&asset)?, &ids)?;
+        let scene = screen::selected_scene(&game.library, "vsel00_mdl.arc", &ids)?;
         let mut art = Pieces::sampled(
             scene,
             |i| {

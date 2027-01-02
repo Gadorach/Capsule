@@ -93,11 +93,19 @@ Battle music and Story clips can load once the opening fighter textures
 have been uploaded. Challenge uses normal-colour prices from the disc
 table so drawing a squad does not deserialize a fighter for every pick.
 The single-view HUD loader decodes the pieces used by battle and pause
-on a worker. It waits for the reserves first when the available heap is
-below 96 MiB. The display refreshes between uploads. The simulation
+on a worker. When the available heap is below 96 MiB, it waits until the
+reserves are ready. The display refreshes between uploads. The simulation
 does not tick during loading, and the introduction reads the resolved
 plan without making another group draw. A held skip must be released
 before it can trigger a battle action.
+
+The stock HUD, VS, miniatures, Story map, force selector and editor use
+the original piece numbers. Their materials and animation keys can refer
+to several descriptors for the same picture. Within a selected archive,
+the loader shares the decoded image when the pixel address, dimensions,
+format and palette match. It checks the palette address, format and entry
+count because a palette change can animate an otherwise unchanged picture.
+Edited scenes retain the original texture indices for applying edits.
 
 Returning from Story results goes directly to awards and the map. New
 campaigns keep the previous save intact until the prologue completes.

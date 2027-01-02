@@ -205,6 +205,7 @@ mod tests {
         )?;
         let full = super::super::screen::scene(&lib, "ckpt00_mdl.arc")?;
         let panel = Hud::read(&lib)?;
+        assert!(panel.model.byte_count() < full.model.byte_count() / 4);
         assert_eq!(pause_places(&full), pause_places(&panel));
         let map = |scene: &SceneFile| {
             let mut meshes = vec![Vec::new(); scene.pieces.len()];
@@ -470,12 +471,8 @@ impl Hud {
 
     pub fn read(lib: &ContentLibrary) -> anyhow::Result<SceneFile> {
         crate::game::check_memory()?;
-        let key = AssetReference::whole("ckpt00_mdl.arc".to_owned().try_into()?);
-        if crate::game::stock_model(lib, &key)? {
-            let pieces = (0..=116).filter(|&id| used(id)).collect();
-            return Ok(SceneFile::archive_pieces(&lib.assets.read(&key)?, &pieces)?);
-        }
-        Ok(lib.model(&key)?)
+        let pieces = (0..=116).filter(|&id| used(id)).collect();
+        super::screen::selected_scene(lib, "ckpt00_mdl.arc", &pieces)
     }
 
     pub fn bake(

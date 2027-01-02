@@ -3,9 +3,7 @@ use super::*;
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
 use crate::campaign::Campaign;
 use crate::game::versus::{Setup, TIMES};
-use crate::render::screen::Pieces;
-use capsule_content::asset::AssetReference;
-use capsule_model::scene::SceneFile;
+use crate::render::screen::{Pieces, selected_scene};
 
 // Only the stage pieces of the original Versus room are used. Keep them
 // with the preview so the GPU allocations are gone before deployment.
@@ -19,8 +17,7 @@ impl StagePanel {
         let mut stages: std::collections::BTreeSet<_> = setup.stages.iter().map(|s| s.number).collect();
         stages.insert(setup.random_stage);
         let selected = stages.iter().map(|n| 112 + n).chain([94, 95, 96]).collect();
-        let asset = AssetReference::whole("vsel00_mdl.arc".to_owned().try_into()?);
-        let room = SceneFile::archive_pieces(&game.library.assets.read(&asset)?, &selected)?;
+        let room = selected_scene(&game.library, "vsel00_mdl.arc", &selected)?;
         let count = stages.last().copied().context("Versus stage pictures")? + 1;
         ensure!(room.pieces.len() >= 112 + count, "Incomplete Versus room");
         checkpoint!(
@@ -180,6 +177,8 @@ impl Battle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use capsule_content::asset::AssetReference;
+    use capsule_model::scene::SceneFile;
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
@@ -188,14 +187,13 @@ mod tests {
         let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
         let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
         let asset = AssetReference::whole("vsel00_mdl.arc".to_owned().try_into()?);
-        let data = game.library.assets.read(&asset)?;
         let whole = game.library.model::<SceneFile>(&asset)?;
         let mut keep = std::collections::BTreeSet::from([94, 95, 96]);
         let stages = &game.table("versus_stages")?.rows;
         for row in stages {
             keep.insert(112 + row["stage"].as_integer().context("stage")? as usize);
         }
-        let part = SceneFile::archive_pieces(&data, &keep)?;
+        let part = selected_scene(&game.library, "vsel00_mdl.arc", &keep)?;
         eprintln!(
             "Versus room: {} bytes complete, {} for all stages",
             whole.model.byte_count(),

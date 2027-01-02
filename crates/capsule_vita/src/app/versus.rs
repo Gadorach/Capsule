@@ -549,7 +549,15 @@ impl Intro {
         })
     }
     fn prepare_art(game: &Game, selected: &std::collections::BTreeSet<usize>) -> Result<(Pieces, Pieces)> {
-        let mut file = screen::scene(&game.library, "brif00_mdl.arc")?;
+        let frames = |i| match i {
+            1 => 10,
+            14 => 8,
+            16 | 17 => 59,
+            26 => 14,
+            0 | 2..=7 | 15 | 18..=25 => 1,
+            _ => 0,
+        };
+        let mut file = screen::menu_scene(&game.library, "brif00_mdl.arc", 26, frames)?;
         // The border and drop shadow are behind the painted letters.
         // Keep other mesh indices stable for animation tracks.
         let letters = file
@@ -566,14 +574,7 @@ impl Intro {
             let z = |m: &capsule_model::mesh::Mesh| m.vertices.first().map_or(0., |v| v.position.z);
             z(a).total_cmp(&z(b))
         });
-        let art = Pieces::prepare(file, |i| match i {
-            1 => 10,
-            14 => 8,
-            16 | 17 => 59,
-            26 => 14,
-            0 | 2..=7 | 15 | 18..=25 => 1,
-            _ => 0,
-        });
+        let art = Pieces::prepare(file, frames);
         Ok((art, Pieces::prepare_miniatures(&game.library, selected)?))
     }
     fn move_rays(&mut self, camera: glam::Mat4) {
