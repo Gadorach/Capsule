@@ -533,6 +533,31 @@ fn the_ground_bursts_where_a_strike_hits_it() {
 }
 
 #[test]
+fn ring_flames_keep_their_random_positions_and_fade_ticks() {
+    for library in libraries() {
+        let [mut reference, mut native] = Duel::scripted_and_native(library, &"pl0515".parse().unwrap(), FAR);
+        let mut fading = false;
+        for tick in 0..240 {
+            let command = |_| push(Vec2::X * WALK_TILT);
+            reference.run(1, command);
+            native.run(1, command);
+            assert_eq!(reference.battle.digest(), native.battle.digest(), "tick {tick}");
+            let expected = reference.battle.projectiles();
+            let actual = native.battle.projectiles();
+            assert_eq!(expected.len(), actual.len());
+            for (a, b) in expected.iter().zip(actual) {
+                if a.name.starts_with("ring_flame") {
+                    assert_eq!(a.placement_between(0.5), b.placement_between(0.5));
+                    assert_eq!(a.opacity(0.5), b.opacity(0.5));
+                    fading |= a.opacity(0.5) > 0. && a.opacity(0.5) < 1.;
+                }
+            }
+        }
+        assert!(fading);
+    }
+}
+
+#[test]
 fn a_dragon_that_walks_stamps_a_ring_out_of_the_ground_at_each_of_its_steps() {
     for library in libraries() {
         let mut duel = duel(library, "pl0500", FAR);

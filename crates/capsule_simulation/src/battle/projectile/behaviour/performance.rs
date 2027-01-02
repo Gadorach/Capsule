@@ -158,7 +158,7 @@ impl Performance<'_> {
                     || shot.is_over())
             }
             Stock::ScatterShrink => shot.size() >= 0.001,
-            Stock::Shown | Stock::HeldFlame => {
+            Stock::Shown | Stock::HeldFlame | Stock::Flame => {
                 let extra = shot.extra.as_map_ref().ok()?;
                 rhai::INT::from(shot.conduct.ticks) <= extra.get("ticks")?.as_int().ok()?
             }
@@ -186,6 +186,11 @@ impl Performance<'_> {
     // passes, including collisions on the very tick the piece starts fading.
     fn tick_stock(&mut self, phase: &CompiledPhase) -> Option<()> {
         match phase.stock? {
+            Stock::Flame => {
+                let shot = self.scope.projectile_mut();
+                shot.look.opacity = opacity_track(shot, shot.conduct.ticks as f32)?;
+                Some(())
+            }
             Stock::Shown => {
                 let shot = self.scope.projectile_mut();
                 let (stretch, opacity) = tracks(shot, shot.conduct.ticks as f32)?;
@@ -401,12 +406,15 @@ fn scale_track(shot: &Projectile, time: f32) -> Option<Vec3> {
     crate::script::given_vector(crate::script::track(&keys, time).ok()?).ok()
 }
 
-fn tracks(shot: &Projectile, time: f32) -> Option<(Vec3, f32)> {
-    let stretch = scale_track(shot, time)?;
+fn opacity_track(shot: &Projectile, time: f32) -> Option<f32> {
     let extra = shot.extra.as_map_ref().ok()?;
     let keys = extra.get("opacities")?.as_array_ref().ok()?;
     let opacity = capsule_script::convert::number(&crate::script::track(&keys, time).ok()?).ok()?;
-    Some((stretch, opacity.clamp(0., 1.)))
+    Some(opacity.clamp(0., 1.))
+}
+
+fn tracks(shot: &Projectile, time: f32) -> Option<(Vec3, f32)> {
+    Some((scale_track(shot, time)?, opacity_track(shot, time)?))
 }
 
 fn swelling(extra: &rhai::Dynamic, initial: f32, ticks: u32) -> Option<f32> {

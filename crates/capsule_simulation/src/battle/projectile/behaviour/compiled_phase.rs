@@ -15,6 +15,7 @@ pub(super) enum Stock {
     GroundBlast,
     Swelling,
     HeldFlame,
+    Flame,
     FloatingBomb,
     FallingBomb,
     WaitingRings,
@@ -47,6 +48,10 @@ impl Stock {
             ("held_flame", "burns") => (
                 Self::HeldFlame,
                 include_str!("../../../../../../content/definitions/behaviours/held_flame.toml"),
+            ),
+            ("flame", "burns") => (
+                Self::Flame,
+                include_str!("../../../../../../content/definitions/behaviours/flame.toml"),
             ),
             ("floating_bomb", "waits") => (
                 Self::FloatingBomb,
