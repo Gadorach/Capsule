@@ -349,14 +349,16 @@ impl Desk {
         let wheel = self.wheel(game, s, h, &slots, pose, camera);
         #[cfg(vita_debugger)]
         let ring = micros();
-        screen::clear_depth();
         let cursor = h
             .point()
             .map(|p| touch::on_board(camera, p))
             .or(wheel)
             .or(pointer);
-        self.draw_hand(s, h, pose, camera, cursor, icon);
         self.panels(game, s, h, pose, cursor, cost, ui);
+        // The raised glove can reach the title when returning a borg to
+        // the first row. Keep the whole pickup in front of the desk.
+        screen::clear_depth();
+        self.draw_hand(s, h, pose, camera, cursor, icon);
         #[cfg(vita_debugger)]
         self.board.sample([grid - begin, ring - grid, micros() - ring]);
     }
