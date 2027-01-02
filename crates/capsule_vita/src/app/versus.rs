@@ -312,8 +312,12 @@ pub(super) fn load_battle<'a>(
             !worker.is_finished()
         );
         let showing = intro.is_some();
-        let mut refresh = |terrain: &Terrain| -> Result<()> {
+        let mut refresh = |terrain: &Terrain, _phase: &'static str| -> Result<()> {
             if let Some(intro) = &mut intro {
+                #[cfg(vita_debugger)]
+                {
+                    time.phase = _phase;
+                }
                 if intro
                     .step(terrain, pad, ui, &mut audio, false, &mut time, false)?
                     .is_some()
@@ -328,14 +332,16 @@ pub(super) fn load_battle<'a>(
         };
         if showing {
             while !worker.is_finished() {
-                refresh(&terrain)?;
+                refresh(&terrain, "fighters")?;
             }
         }
         let (mut scene, effects) = worker
             .join()
             .map_err(|_| anyhow::anyhow!("Fighter loader failed"))??;
         checkpoint!("VS fighter data ready: {} us after request", micros() - started);
-        let mut world = World::with_terrain(&mut scene, lib, terrain, effects, &mut refresh)?;
+        let mut world = World::with_terrain(&mut scene, lib, terrain, effects, |t| {
+            refresh(t, "opening upload")
+        })?;
         // The fighter bitmaps have now been released. Stream the match
         // track and Story clips while the display uploads reserves and HUD.
         let load_tracks = || {
@@ -351,7 +357,7 @@ pub(super) fn load_battle<'a>(
         let (track, waves) = match tracks {
             Ok(worker) => {
                 while showing && !worker.is_finished() {
-                    refresh(&world.terrain)?;
+                    refresh(&world.terrain, "sound")?;
                 }
                 worker
                     .join()
@@ -368,6 +374,10 @@ pub(super) fn load_battle<'a>(
             }
         }
         world.prepare_names(&scene, lib, mission, None);
+        #[cfg(vita_debugger)]
+        {
+            time.phase = "ready";
+        }
         checkpoint!(
             "VS assets ready: tick {}, {} us after request",
             time.tick,
@@ -398,12 +408,13 @@ pub(super) fn load_battle<'a>(
         #[cfg(vita_debugger)]
         if showing {
             checkpoint!(
-                "VS timings: first={} us slide={} us worst_gap={} us at tick {} minimum_heap={} MiB",
+                "VS timings: first={} us slide={} us worst_gap={} us at tick {} minimum_heap={} MiB phase={}",
                 time.first - started,
                 time.slide - time.first,
                 time.worst_gap,
                 time.worst_tick,
-                time.minimum_heap
+                time.minimum_heap,
+                time.worst_phase
             );
         }
         Ok(Some((scene, world, audio)))
@@ -779,6 +790,10 @@ impl Intro {
 
 #[derive(Default)]
 struct Timing {
+    #[cfg(vita_debugger)]
+    phase: &'static str,
+    #[cfg(vita_debugger)]
+    worst_phase: &'static str,
     tick: u32,
     skip: bool,
     leaving: Option<u32>,
@@ -807,6 +822,7 @@ impl Timing {
         } else if now - self.previous > self.worst_gap {
             self.worst_gap = now - self.previous;
             self.worst_tick = self.tick;
+            self.worst_phase = self.phase;
         }
         if self.tick == 15 {
             self.slide = now;

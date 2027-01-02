@@ -741,8 +741,13 @@ impl World {
         demo: bool,
         running: impl FnMut() -> bool,
     ) -> anyhow::Result<()> {
-        self.effects
-            .preload(lib, std::mem::take(&mut scene.reserve_models), demo, running)
+        self.effects.preload(
+            lib,
+            std::mem::take(&mut scene.reserve_models),
+            demo,
+            running,
+            crate::diagnostics::log,
+        )
     }
     pub fn reserve_icons(scene: &Match) -> std::collections::BTreeSet<usize> {
         let Some(id) = scene.player().filter(|&id| scene.battle.chosen(id).is_some()) else {
@@ -850,8 +855,11 @@ impl World {
         &mut self,
         scene: &mut Match,
         lib: &ContentLibrary,
-        mut refresh: impl FnMut(&Terrain) -> anyhow::Result<()>,
+        mut refresh: impl FnMut(&Terrain, &'static str) -> anyhow::Result<()>,
     ) -> anyhow::Result<()> {
+        // The music loader can be in a long card read at the last reserve.
+        // Timestamp there but drain the diagnostic writes during HUD work.
+        let log = (!scene.reserve_models.is_empty()).then(crate::diagnostics::BattleLog::start);
         // The stock panel expands to about 16 MiB. Start it early only
         // when its allocations cannot crowd out the 64 MiB reserve gate.
         #[cfg(target_os = "vita")]
@@ -866,23 +874,34 @@ impl World {
             };
             let early = overlap.then(read);
             let mut result = Ok(());
-            self.effects
-                .preload(lib, std::mem::take(&mut scene.reserve_models), false, || {
-                    result = refresh(&self.terrain);
+            self.effects.preload(
+                lib,
+                std::mem::take(&mut scene.reserve_models),
+                false,
+                || {
+                    result = refresh(&self.terrain, "reserves");
                     result.is_ok()
-                })?;
+                },
+                |message| {
+                    if let Some(log) = &log {
+                        log.record(message);
+                    }
+                },
+            )?;
             result?;
             let Ok(worker) = early.unwrap_or_else(read) else {
                 return hud::Hud::read(lib);
             };
             while !worker.is_finished() {
-                refresh(&self.terrain)?;
+                refresh(&self.terrain, "panel read")?;
             }
             worker
                 .join()
                 .map_err(|_| anyhow::anyhow!("Battle panel loader failed"))?
         })?;
-        self.hud = Some(hud::Hud::bake(&mut panel, || refresh(&self.terrain))?);
+        self.hud = Some(hud::Hud::bake(&mut panel, || {
+            refresh(&self.terrain, "panel upload")
+        })?);
         Ok(())
     }
 

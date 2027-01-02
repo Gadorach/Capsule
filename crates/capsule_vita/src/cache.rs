@@ -50,6 +50,24 @@ pub struct Entry {
     pub forms: Vec<DefinitionId>,
     pub playable: bool,
     offset: u64,
+    // Derived at open time, so v3 files and their directory stay unchanged.
+    #[serde(skip)]
+    length: u64,
+}
+
+fn measure_entries(entries: &mut BTreeMap<DefinitionId, Entry>, directory: u64) -> Result<()> {
+    let mut records = entries.values_mut().collect::<Vec<_>>();
+    records.sort_unstable_by_key(|e| e.offset);
+    let mut end = directory;
+    for record in records.into_iter().rev() {
+        ensure!(
+            record.offset >= 8 && record.offset < end,
+            "Invalid battle cache record"
+        );
+        record.length = end - record.offset;
+        end = record.offset;
+    }
+    Ok(())
 }
 
 pub struct Index {
@@ -96,11 +114,20 @@ impl Index {
     }
 
     pub fn borg(&self, id: &DefinitionId) -> Result<BorgDefinition> {
+        let entry = self.entries.get(id).context("Missing form")?;
         let mut file = self.file.lock().unwrap_or_else(|e| e.into_inner());
-        file.seek(SeekFrom::Start(
-            self.entries.get(id).context("Missing form")?.offset,
-        ))?;
-        Ok(rmp_serde::from_read(BufReader::new(&mut *file))?)
+        file.seek(SeekFrom::Start(entry.offset))?;
+        // Stock definitions fit in 256 KiB. Read each in one operation,
+        // then release the file lock before decoding its nested objects.
+        if entry.length <= 256 * 1024 {
+            let mut bytes = vec![0; entry.length as usize];
+            file.read_exact(&mut bytes)?;
+            drop(file);
+            return Ok(rmp_serde::from_slice(&bytes)?);
+        }
+        Ok(rmp_serde::from_read(BufReader::new(
+            (&mut *file).take(entry.length),
+        ))?)
     }
 }
 
@@ -125,7 +152,7 @@ macro_rules! battle_data {
                     forms:lib.with_forms(id).into_keys().cloned().collect(),
                     playable:b.health.get(&b.default_colour).is_some_and(|h| !h.is_empty())
                         && b.appearances.contains_key(&b.default_colour),
-                    offset,
+                    offset, length: 0,
                 });
             }
             let directory = writer.stream_position()?;
@@ -147,13 +174,15 @@ macro_rules! battle_data {
             let mut file = File::open(cache)?;
             let mut header = [0;8];
             file.read_exact(&mut header)?;
-            file.seek(SeekFrom::Start(u64::from_le_bytes(header)))?;
+            let directory = u64::from_le_bytes(header);
+            file.seek(SeekFrom::Start(directory))?;
             let reader = BufReader::with_capacity(64 * 1024, &file);
             let mut input = rmp_serde::Deserializer::new(reader);
             let version = String::deserialize(&mut input)?;
             ensure!(version == format!("{}:{}", VERSION, image.game_id()),
                 "Regenerate battle.cvdata for this disc and build");
-            let entries = Deserialize::deserialize(&mut input)?;
+            let mut entries = Deserialize::deserialize(&mut input)?;
+            measure_entries(&mut entries, directory)?;
             checkpoint!("Loading region profile and archives");
             // Existing Vita installs have only the PAL and Japanese profiles.
             // Keep executable-only updates usable with a matching US cache.
@@ -228,6 +257,48 @@ battle_data!(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn record_sizes_follow_file_order_and_stop_before_the_directory() -> Result<()> {
+        let record = |offset| Entry {
+            name: String::new(),
+            forms: vec![],
+            playable: true,
+            offset,
+            length: 0,
+        };
+        let a: DefinitionId = "pl0000".parse()?;
+        let b: DefinitionId = "pl0100".parse()?;
+        let mut entries = BTreeMap::from([(a.clone(), record(80)), (b.clone(), record(8))]);
+        measure_entries(&mut entries, 120)?;
+        assert_eq!((entries[&a].length, entries[&b].length), (40, 72));
+        assert!(measure_entries(&mut entries, 80).is_err());
+        entries.insert(a.clone(), record(8));
+        assert!(measure_entries(&mut entries, 120).is_err());
+        entries.insert(a, record(7));
+        assert!(measure_entries(&mut entries, 120).is_err());
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn bounded_records_match_the_original_stream_reader() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let (_, index) = load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let mut file = BufReader::new(File::open(cache)?);
+        for (id, entry) in &index.entries {
+            file.seek(SeekFrom::Start(entry.offset))?;
+            let streamed: BorgDefinition = rmp_serde::from_read(&mut file)?;
+            assert_eq!(file.stream_position()?, entry.offset + entry.length, "{id}");
+            // Compare encodings to include non-finite values and signed zero.
+            assert!(
+                rmp_serde::to_vec_named(&streamed)? == rmp_serde::to_vec_named(&index.borg(id)?)?,
+                "{id}"
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]

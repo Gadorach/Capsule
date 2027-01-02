@@ -415,18 +415,47 @@ impl Game {
         let fallback = fallback
             .iter()
             .filter(|_| plan.teams.iter().any(|t| t.outlives_squads));
+        let mut profiles = Vec::new();
         for (position, id) in plan.borgs().chain(fallback).enumerate() {
-            if let Some(progress) = demo_progress {
-                progress.store(position, std::sync::atomic::Ordering::Relaxed);
-            }
             let entry = self.index.entries.get(id).context("Missing borg")?;
             for form in &entry.forms {
-                if !loaded.insert(form.clone()) {
-                    continue;
+                if loaded.insert(form) {
+                    profiles.push((position, id, form));
+                }
+            }
+        }
+        let profile_count = profiles.len();
+        drop(loaded);
+        // Read one definition ahead of the rig/animation work. A rendezvous
+        // channel bounds this to a single extra profile. The consumer alone
+        // installs profiles, in plan order, with the same animation cache.
+        std::thread::scope(|scope| -> Result<()> {
+            let (tx, rx) = std::sync::mpsc::sync_channel(0);
+            let order = &profiles;
+            let index = &self.index;
+            let prefetch = native && !demo && profile_count >= 4 && room_to_prepare();
+            if prefetch {
+                std::thread::Builder::new()
+                    .stack_size(2 << 20)
+                    .spawn_scoped(scope, move || {
+                        for &(_, _, form) in order {
+                            if !room_to_prepare() || tx.send(index.borg(form)).is_err() {
+                                break;
+                            }
+                        }
+                    })
+                    .ok();
+            } else {
+                drop(tx);
+            }
+            for &(position, id, form) in order {
+                if let Some(progress) = demo_progress {
+                    progress.store(position, std::sync::atomic::Ordering::Relaxed);
                 }
                 ensure!(running(), "Battle load cancelled");
                 check_memory()?;
-                let borg = self.index.borg(form)?;
+                // A low heap or unavailable worker leaves the rest serial.
+                let borg = rx.recv().unwrap_or_else(|_| self.index.borg(form))?;
                 let asset = borg.appearances.get(&borg.default_colour).context("No model")?;
                 if form == id && waves.contains(id) {
                     // Frequent wave colours are chosen on arrival. Prepare
@@ -479,7 +508,9 @@ impl Game {
                     .with_context(|| format!("Fighter profile {form}"))?;
                 battle.add_profiles([Arc::new(profile)]);
             }
-        }
+            Ok(())
+        })?;
+        drop(profiles);
         drop(animations);
         drop(opening);
         drop(upcoming);
@@ -488,7 +519,7 @@ impl Game {
         check_memory()?;
         let mind = lib.minds.keys().next().context("No computer opponent")?.clone();
         let music = plan.music;
-        checkpoint!("Deploying battle ({} profiles)", loaded.len());
+        checkpoint!("Deploying battle ({profile_count} profiles)");
         #[cfg(any(target_os = "vita", feature = "preview"))]
         let partner = plan
             .teams

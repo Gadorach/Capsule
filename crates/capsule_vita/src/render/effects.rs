@@ -553,6 +553,7 @@ impl Effects {
         mut reserves: Vec<crate::game::ReserveModel>,
         demo: bool,
         mut running: impl FnMut() -> bool,
+        log: impl Fn(std::fmt::Arguments<'_>),
     ) -> anyhow::Result<()> {
         if !reserves.is_empty() {
             let mut bytes = 0;
@@ -610,15 +611,15 @@ impl Effects {
                 bytes += size;
                 count += 1;
             }
-            checkpoint!(
+            log(format_args!(
                 "Reserve GPU uploads: {count}/{scheduled} ({} KiB), reused {reused} archives",
                 bytes / 1024
-            );
+            ));
             #[cfg(vita_debugger)]
-            checkpoint!(
+            log(format_args!(
                 "Reserve preparation: read_decode_us={decode_us} upload_us={upload_us} free_vram_kib={}",
                 unsafe { graphics_free() } / 1024
-            );
+            ));
         }
         Ok(())
     }

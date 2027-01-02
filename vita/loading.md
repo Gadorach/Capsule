@@ -83,6 +83,12 @@ handling. Routine stage, town and menu loads do not select an illustration.
 
 The display thread uploads terrain once and uses it for VS and gameplay.
 Workers prepare the VS art and sound, fighter data and shared effects.
+The loader derives profile lengths from the existing v3 cache directory.
+Records up to 256 KiB use one bounded read. Larger records use a buffered
+reader limited to the same record. For at least four distinct profiles,
+ordinary native battles can decode one definition ahead while the current
+fighter's model and animations load. Installation stays in plan order.
+This stops when free heap drops below 80 MiB. Demos retain serial loading.
 Battle music and Story clips can load once the opening fighter textures
 have been uploaded. Challenge uses normal-colour prices from the disc
 table so drawing a squad does not deserialize a fighter for every pick.

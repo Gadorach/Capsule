@@ -121,6 +121,35 @@ mod tests {
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn cancelling_profile_prefetch_releases_the_reader() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let seed = 65_339_132;
+        let plan = game.setup(
+            Selection {
+                challenge: Some((0, 0)),
+                ..game.defaults()
+            },
+            seed,
+        )?;
+        let (start, ()) = game.begin_deployment(plan, seed, true, || true, |_, _| ())?;
+        let reads = std::cell::Cell::new(0);
+        let failure = game.deploy_fighters(start, None, || {
+            reads.set(reads.get() + 1);
+            reads.get() <= 2
+        });
+        assert_eq!(
+            failure.err().context("Expected cancellation")?.to_string(),
+            "Battle load cancelled"
+        );
+        assert_eq!(reads.get(), 3);
+        game.index.borg(&game.roster[0])?;
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn profile_fighter_loading() -> Result<()> {
         use capsule_disc::container::{PzzDirectory, decompress};
         use capsule_model::source::{Decode, SourceFile};
