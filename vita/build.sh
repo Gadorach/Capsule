@@ -35,13 +35,16 @@ cargo build --locked --release -Zbuild-std=std,panic_abort --target "$target" -p
   --config 'profile.release.package.noq-proto.opt-level=1' \
   --config 'profile.release.package.capsule_vita.debug=1'
 elf="${CARGO_TARGET_DIR:-target}/$target/release/capsule_vita.elf"
+symbols=$(arm-vita-eabi-nm "$elf")
 if [[ "${CAPSULE_PASSIVE_CLOCKS:-0}" == 1 ]]; then
-  symbols=$(arm-vita-eabi-nm "$elf")
   if grep -E 'scePowerSet.*ClockFrequency' <<<"$symbols"; then
     echo "Passive clock build unexpectedly links a clock setter" >&2
     exit 1
   fi
   echo "Passive clocks: no clock setters linked"
+elif ! grep -q 'scePowerSetArmClockFrequency' <<<"$symbols"; then
+  echo "Missing Vita CPU clock request" >&2
+  exit 1
 fi
 if [[ "$id" == CAPSDBG01 ]]; then cp "$elf" "$out/capsule_vita.elf"; fi
 vita-elf-create "$out/capsule_vita.elf" "$out/capsule.velf"

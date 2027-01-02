@@ -952,9 +952,12 @@ counts entries since launch. Each row holds nine unsigned 64-bit values:
 process time in microseconds, battle tick, shots, loads, wait, assets, draw,
 effects and present. Read these while paused.
 
-At startup, battle loading and Start-button resume the app requests up to
-444 MHz CPU and 222 MHz bus through the Vita power API, with a 333 MHz CPU
-fallback if needed. The log records the resulting clocks and return codes.
+By default both Capsule and Capsule Debug request 444 MHz CPU and 222 MHz
+bus through the Vita power API when the reported clocks are lower. They check
+at startup, before loading battles (including title demos and multiplayer
+rooms) and on Start-button resume. If the CPU still reads below 333 MHz,
+the app requests 333 MHz as a fallback. The log records the resulting clocks
+and return codes. The profiler records the reported CPU speed each frame.
 Firmware or external profiles can limit these requests. If `cpu_mhz` stays
 at 111, check for an active battery-saving profile in any installed clock
 plugins before comparing worker counts. The app changes no persistent settings.

@@ -76,6 +76,9 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
         plan.stage,
         plan.obstacles
     );
+    // Recheck on the display thread before starting the demo loader.
+    #[cfg(target_os = "vita")]
+    crate::diagnostics::request_clocks();
     let total = plan.borgs().count().max(1);
     let progress = AtomicUsize::new(0);
     let mut interrupted = None;

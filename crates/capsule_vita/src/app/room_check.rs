@@ -87,6 +87,8 @@ pub(super) fn run(
     let player = local + 1;
     let kind = if online { "Server room" } else { "Local room" };
     loading_card(game, ui, player);
+    #[cfg(target_os = "vita")]
+    crate::diagnostics::request_clocks();
     checkpoint!(
         "{kind}: opening {} player={player} controller={playing}",
         game.library.assets.disc().image.game_id()
