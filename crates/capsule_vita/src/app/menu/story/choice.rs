@@ -259,6 +259,7 @@ impl Layout {
 
 struct Panel {
     art: Pieces,
+    back: Option<screen::Backdrop>,
     icons: Pieces,
     names: std::collections::BTreeMap<usize, crate::render::letters::Letters>,
     layout: Layout,
@@ -360,12 +361,14 @@ fn size(x: f32, y: f32) -> Affine3A {
 }
 impl Panel {
     const LAST: usize = 145;
+    const BACK: usize = 98;
+    const PERIOD: usize = 120;
 
     fn frames(i: usize) -> usize {
         match i {
             6 | 7 | 9 | 24 | 38 | 107..=110 | 145 => 1,
             8 | 39 => 10,
-            98 => 30,
+            Self::BACK => 1,
             _ => 0,
         }
     }
@@ -443,11 +446,19 @@ impl Panel {
             None => None,
         };
         const SCENE: &str = "vsel01_mdl.arc";
-        let ((art, names), icons) = with_miniatures(game, SCENE, &needed, || {
+        let ((art, back, names), icons) = with_miniatures(game, SCENE, &needed, || {
             let file = screen::menu_scene(&game.library, SCENE, Self::LAST, Self::frames)?;
-            let mut art = Pieces::sampled(file, Self::frames, |id, n| {
-                if id == 98 {
-                    [(n * 4) as f32, 3., (n * 4) as f32]
+            let back = screen::Backdrop::prepare(&file, Self::BACK, Self::PERIOD);
+            let frames = |i| {
+                if i == Self::BACK && back.is_none() {
+                    Self::PERIOD
+                } else {
+                    Self::frames(i)
+                }
+            };
+            let mut art = Pieces::sampled(file, frames, |id, n| {
+                if id == Self::BACK {
+                    [n as f32, 3., n as f32]
                 } else {
                     [n as f32; 3]
                 }
@@ -469,10 +480,11 @@ impl Panel {
                     );
                 }
             }
-            Ok((art, names))
+            Ok((art, back, names))
         })?;
         Ok(Self {
             art,
+            back,
             icons,
             names,
             layout: Layout::load()?,
@@ -564,13 +576,18 @@ impl Panel {
         frame: u32,
         chosen: Option<u32>,
     ) {
-        self.art.draw(
-            98,
-            ((frame % 120) / 4) as usize,
-            self.art.place(98),
-            opengl::perspective(41f32.to_radians(), 4. / 3., 1., 3000.),
-            false,
-        );
+        let projection = opengl::perspective(41f32.to_radians(), 4. / 3., 1., 3000.);
+        if let Some(back) = &self.back {
+            back.draw(&self.art, frame, projection);
+        } else {
+            self.art.draw(
+                Self::BACK,
+                frame as usize % Self::PERIOD,
+                self.art.place(Self::BACK),
+                projection,
+                false,
+            );
+        }
         let wave = (std::f32::consts::TAU * (frame % 64) as f32 / 64.).cos();
         let (x, y) = if frame < 16 { (9., -1.) } else { (0.15, -0.15) };
         self.art.draw(
@@ -701,6 +718,21 @@ pub(super) fn capture(game: &Game, ui: &mut Ui) -> Result<()> {
         ui.begin();
         panel.draw(ui, &stock, &Selection::new(&stock), 600, 72, None);
         screenshot(ui, &format!("force-choice-{count}.ppm"))?;
+        ui.finish();
+    }
+    Ok(())
+}
+
+#[cfg(all(feature = "preview", not(target_os = "vita")))]
+pub(in crate::app::menu) fn capture_motion(game: &Game, ui: &mut Ui) -> Result<()> {
+    let mut stock = Campaign::new(game, 4)?.stock;
+    stock.forces[0].slots = vec![1, 2, 0];
+    let panel = Panel::load(game, &stock, None)?;
+    let selection = Selection::new(&stock);
+    for tick in 0..=Panel::PERIOD {
+        ui.begin();
+        panel.draw(ui, &stock, &selection, 2000, 120 + tick as u32, None);
+        screenshot(ui, &format!("selector-{tick:03}.ppm"))?;
         ui.finish();
     }
     Ok(())

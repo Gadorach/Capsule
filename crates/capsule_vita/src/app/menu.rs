@@ -276,6 +276,11 @@ impl Menu {
             return Ok(false);
         }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("selector_motion") {
+            story::choice::capture_motion(game, ui)?;
+            return Ok(false);
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("select_force") {
             story::choice::exercise_match(game, ui, &mut audio)?;
             return Ok(false);

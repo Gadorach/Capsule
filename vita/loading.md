@@ -126,6 +126,15 @@ light needs 100 frames of geometry; the stationary wheel is stored once.
 The held miniature draws before the glove so that the fingers stay
 visible during a pickup, drag or reorder.
 
+As in `gotcha-force-native`'s `ForceEditorScene`, controller input raises
+the hand 50 units above the board, plus 30 when carrying. Vita compensates
+for horizontal perspective so the lifted hand stays in the highlighted
+column on the wide display. Touch uses
+the pointer ray's intersection with the board (`y = 0`) for the hand
+root. Both modes rotate the miniature to face the camera, with a scale
+of 0.75 and a local offset of (0, -50, 0) (USA `803852F4`). The same
+touch target drives the highlight, projected order and release.
+
 The USA name call at `801C213C` passes 30 to `801C5600`. `80052344`
 indexes a table of 40-byte menu materials at `802D25A8`, distinct from
 the eight-byte message colours at `802DC6C8`. Menu material 30 has a
@@ -137,6 +146,18 @@ With at least 96 MiB free, the editor and selector decode the stock
 miniatures on a worker while the display thread prepares the board.
 Both uploads stay on the display thread. Edited archives, low memory
 and thread creation failures use sequential loading.
+
+## Force selection
+
+`force_choice_panel.rhai` advances piece 98 of `vsel01_mdl.arc` one
+tick at a time through 120 ticks while holding material look 3. The
+opaque drum and back plate are interleaved with the lights in the
+archive. Draw those two surfaces first, then the translucent gradient
+and eleven additive surfaces. Clear their depth before the platform.
+The stock surfaces each follow one joint, so Vita stores the geometry
+once and applies the relative joint transforms for each tick. The centre
+bars on joint 7 roll upward at 1.5 degrees per tick. Their pattern
+repeats every 30 ticks. Joint 8 turns the drum at 0.375 degrees per tick.
 
 ## Vita implementation
 

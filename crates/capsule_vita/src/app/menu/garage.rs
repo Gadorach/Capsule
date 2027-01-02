@@ -34,6 +34,15 @@ impl Hand {
         if let Some(c) = self.cursor {
             return c.item(s);
         }
+        if self.free()
+            && let Some(f) = self.finger
+        {
+            return f.carried(s).or_else(|| match f.over? {
+                touch::Hit::Box(i) => s.box_ids.get(i).copied(),
+                touch::Hit::Ring(i) => s.slots().get(i).copied(),
+                _ => None,
+            });
+        }
         if self.incoming.is_some() {
             return self.incoming;
         }
@@ -49,6 +58,18 @@ impl Hand {
     }
     fn free(&self) -> bool {
         self.held.is_none() && self.incoming.is_none() && self.cursor.is_none_or(|c| c.source.is_none())
+    }
+    fn carrying(&self, stock: &Stock) -> Option<usize> {
+        if self.free() {
+            self.finger.and_then(|f| f.carried(stock))
+        } else {
+            self.item(stock)
+        }
+    }
+    fn over_ring(&self) -> bool {
+        self.finger.map_or(self.focus == Focus::Ring, |f| {
+            matches!(f.over, Some(touch::Hit::Ring(_)))
+        })
     }
     // Project both the slot order and the energy cutoff before committing
     // a move. Cancelling leaves the saved force untouched.
@@ -198,6 +219,13 @@ fn split_ring_light(scene: &mut capsule_model::scene::SceneFile) -> Option<usize
     Some(id)
 }
 
+const EYE: Vec3 = Vec3::new(0., 475., 32.);
+const FOCUS: Vec3 = Vec3::new(0., -480., -570.);
+
+fn desk_camera() -> Mat4 {
+    opengl::perspective(30f32.to_radians(), ASPECT, 20., 2500.) * view::look_at_mat4(EYE, FOCUS, Vec3::Y)
+}
+
 impl Desk {
     const SCENE: &str = "deck00_mdl.arc";
 
@@ -278,8 +306,7 @@ impl Desk {
         ui.overlay([0, 45, 87, 255]);
         let mut targets = self.targets.borrow_mut();
         targets.clear();
-        let camera = opengl::perspective(30f32.to_radians(), ASPECT, 20., 2500.)
-            * view::look_at_mat4(Vec3::new(0., 475., 32.), Vec3::new(0., -480., -570.), Vec3::Y);
+        let camera = desk_camera();
         let screen = |p: Vec3| {
             let v = camera.project_point3(p);
             [480. * (1. + v.x), 272. * (1. - v.y)]
@@ -335,7 +362,7 @@ impl Desk {
                 icon(id, p, 0.4);
             }
         }
-        if h.focus == Focus::Ring {
+        if h.over_ring() {
             ui.overlay([0, 0, 0, 76]);
         }
         screen::clear_depth();
@@ -358,7 +385,7 @@ impl Desk {
         // The raised glove can reach the title when returning a borg to
         // the first row. Keep the whole pickup in front of the desk.
         screen::clear_depth();
-        self.draw_hand(s, h, pose, camera, cursor, icon);
+        self.draw_hand(s, h, pose, camera, cursor);
         #[cfg(vita_debugger)]
         self.board.sample([grid - begin, ring - grid, micros() - ring]);
     }
@@ -689,11 +716,11 @@ pub(super) fn capture(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result
                 "Touch button at {x}, {y}"
             );
         }
-        for (from, to, order) in [
-            ([202., 156.], [744., 341.], &[0, 1][..]),
-            ([267., 156.], [723., 274.], &[0, 1, 2][..]),
-            ([744., 341.], [795., 402.], &[1, 0, 2][..]),
-            ([723., 274.], [450., 265.], &[1, 0][..]),
+        for (from, to, order, name) in [
+            ([202., 156.], [744., 341.], &[0, 1][..], "touch-insert"),
+            ([267., 156.], [723., 274.], &[0, 1, 2][..], "touch-append"),
+            ([744., 341.], [795., 402.], &[1, 0, 2][..], "touch-reorder"),
+            ([723., 274.], [450., 265.], &[1, 0][..], "garage-drag"),
         ] {
             ui.begin();
             desk.draw(game, &trial, &cursor, ui);
@@ -701,6 +728,8 @@ pub(super) fn capture(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result
             let before = trial.stock.slots().to_vec();
             for point in [from, to] {
                 let _ = desk.point(&mut cursor, &mut trial.stock, Some(point.into()));
+                let hit = desk.hit(point.into()).context("Missing touch target")?;
+                ensure!(cursor.highlight(hit), "Touch highlight missed {hit:?}");
             }
             ensure!(
                 desk.preview_slots(&cursor, &trial.stock).as_ref() == order,
@@ -708,7 +737,7 @@ pub(super) fn capture(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result
             );
             ui.begin();
             desk.draw(game, &trial, &cursor, ui);
-            screenshot(ui, "garage-drag.ppm")?;
+            screenshot(ui, &format!("{name}.ppm"))?;
             ui.finish();
             ensure!(
                 trial.stock.slots() == before,

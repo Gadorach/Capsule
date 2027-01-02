@@ -206,6 +206,29 @@ fn size(scale: f32) -> Affine3A {
     Affine3A::from_scale(Vec3::splat(scale))
 }
 
+// The controller moves the point below the hand. A finger already marks
+// the drop point on the screen, so put the glove root on that ray at y=0.
+fn hand_anchor(camera: Mat4, target: Vec3, touch: bool, carrying: bool) -> Vec3 {
+    let board = target.with_y(0.);
+    if touch {
+        return board;
+    }
+    // Lifting toward the eye also moves the image sideways, especially
+    // over the right-anchored wheel on a wide screen. Preserve the drop
+    // column in projection while retaining the retail vertical offset.
+    let mut hand = board.with_y(if carrying { 80. } else { 50. });
+    let depth = |p: Vec3| camera.row(3).dot(p.extend(1.));
+    hand.x *= depth(hand) / depth(board);
+    hand
+}
+
+fn grip(hand: Vec3) -> Affine3A {
+    // Same camera-facing grip for both inputs. The offset is in the
+    // miniature's own coordinates, before scaling it to three quarters.
+    let facing = Affine3A::from_rotation_x((FOCUS.y - EYE.y).atan2(EYE.z - FOCUS.z));
+    place(hand) * facing * size(0.75) * place(Vec3::new(0., -50., 0.))
+}
+
 fn shifted(camera: Mat4, by: f32) -> Mat4 {
     Mat4::from_translation(Vec3::X * by) * camera
 }
@@ -447,32 +470,16 @@ impl Desk {
         cursor
     }
 
-    pub(super) fn draw_hand(
-        &self,
-        stock: &Stock,
-        h: &Hand,
-        pose: Pose,
-        camera: Mat4,
-        target: Option<Vec3>,
-        icon: impl Fn(usize, Vec3, f32),
-    ) {
-        let drag = h.drag().and_then(|f| f.carried(stock));
-        let held = drag.or_else(|| (!h.free()).then(|| h.item(stock)).flatten());
+    pub(super) fn draw_hand(&self, stock: &Stock, h: &Hand, pose: Pose, camera: Mat4, target: Option<Vec3>) {
+        let held = h.carrying(stock);
         let Some(p) = target.filter(|p| p.is_finite()) else {
             return;
         };
-        let height = if held.is_some() { 80. } else { 50. };
-        let hand = Vec3::new(p.x * (1. - height / 475.), height, p.z);
+        let hand = hand_anchor(camera, p, h.finger.is_some(), held.is_some());
         // The miniature is a depth-free sprite. Draw it first so it
         // cannot cover the fingers, even while dragging between panels.
-        if let Some(id) = held {
-            let lean = (height - 475.).atan2(32. - p.z);
-            let low = height - 37.5 * lean.cos();
-            icon(
-                id,
-                Vec3::new(p.x * (1. - low / 475.), low, p.z - 37.5 * lean.sin()),
-                0.75,
-            );
+        if let Some(icon) = held.and_then(|id| stock.units[id].icon) {
+            self.icons.draw(icon, 0, grip(hand), camera, false);
         }
         self.deck.draw(
             if held.is_some() { 5 } else { 4 },
@@ -549,10 +556,8 @@ impl Desk {
             self.energy(front, old_cost, 200. - pose.energy_shift());
         }
         self.energy(front, cost, pose.energy_shift());
-        let item = h.drag().and_then(|f| f.carried(s)).or_else(|| {
-            h.item(s)
-                .filter(|id| h.focus == Focus::Ring || !s.slots().contains(id))
-        });
+        let held = h.carrying(s);
+        let item = held.or_else(|| h.item(s).filter(|id| h.over_ring() || !s.slots().contains(id)));
         if let Some(id) = item
             && let Some(p) = cursor
         {
@@ -631,7 +636,7 @@ impl Desk {
                 if id < 0 {
                     continue;
                 }
-                if index == 4 && part == 2 && !h.free() {
+                if index == 4 && part == 2 && held.is_some() {
                     id += 1;
                 }
                 let offset = [
@@ -672,13 +677,13 @@ impl Desk {
             }
         }
         ui.centred(72., 505., 21., "Select  Storage", DARK);
-        if h.free() {
+        if held.is_none() {
             ui.pad_symbol(810., 517., SQUARE, DARK);
             ui.centred(
                 873.,
                 505.,
                 21.,
-                if h.focus == Focus::Box { "Store" } else { "Remove" },
+                if h.over_ring() { "Remove" } else { "Store" },
                 DARK,
             );
         }
@@ -688,6 +693,31 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn touch_tracks_the_drop_point_and_only_the_controller_lifts_the_grip() {
+        let camera = desk_camera();
+        for xy in [[202., 156.], [450., 265.], [744., 341.], [795., 402.]] {
+            let point = Vec2::from(xy);
+            let target = touch::on_board(camera, point);
+            for carrying in [false, true] {
+                let finger = hand_anchor(camera, target, true, carrying);
+                assert!(project(camera, finger).distance(point) < 0.05);
+                let controller = hand_anchor(camera, target, false, carrying);
+                assert_eq!(controller.y, if carrying { 80. } else { 50. });
+                assert!((project(camera, controller).x - point.x).abs() < 0.05);
+                assert!(project(camera, controller).y < point.y);
+                for anchor in [finger, controller] {
+                    let art = grip(anchor);
+                    let top = art.transform_point3(Vec3::Y * 50.);
+                    assert!(top.distance(anchor) < 0.001);
+                    let foot = project(camera, art.translation.into());
+                    let root = project(camera, anchor);
+                    assert!((foot.x - root.x).abs() < 0.01 && foot.y > root.y);
+                }
+            }
+        }
+    }
 
     #[test]
     fn lights_follow_the_disc_tracks_each_tick() {

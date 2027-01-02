@@ -18,6 +18,7 @@ pub(super) struct Finger {
     from: Hit,
     start: Option<Vec2>,
     pub(super) point: Vec2,
+    pub(super) over: Option<Hit>,
 }
 pub(super) enum Action {
     Button(u32),
@@ -33,11 +34,12 @@ impl Finger {
                 .start
                 .is_none_or(|start| self.point.distance_squared(start) > 14. * 14.)
     }
-    pub(super) fn stick(from: Hit, point: Vec2) -> Self {
+    pub(super) fn stick(from: Hit, point: Vec2, over: Option<Hit>) -> Self {
         Self {
             from,
             point,
             start: None,
+            over,
         }
     }
     pub(super) fn carried(self, stock: &Stock) -> Option<usize> {
@@ -71,7 +73,7 @@ impl Desk {
             return Cow::Borrowed(stock.slots());
         };
         let mut slots = stock.slots().to_vec();
-        match (f.from, self.hit(f.point)) {
+        match (f.from, f.over) {
             (Hit::Box(_), Some(Hit::Ring(n))) if n < slots.len() => slots[n] = id,
             (Hit::Box(_), Some(Hit::Ring(_))) if slots.len() < 30 => slots.push(id),
             (Hit::Ring(i), Some(Hit::Ring(n))) => {
@@ -132,13 +134,16 @@ impl Desk {
                 return Action::None;
             }
             h.cursor = None;
+            let over = self.hit(point);
             if let Some(f) = &mut h.finger {
                 f.point = point;
-            } else if let Some(from) = self.hit(point) {
+                f.over = over;
+            } else if let Some(from) = over {
                 h.finger = Some(Finger {
                     from,
                     start: Some(point),
                     point,
+                    over,
                 });
             }
             return Action::None;
@@ -146,7 +151,9 @@ impl Desk {
         let Some(f) = h.finger.take() else {
             return Action::None;
         };
-        let Some(to) = self.hit(f.point) else {
+        // Release into the last highlighted position, even if the wheel
+        // has advanced another frame since the last touch sample.
+        let Some(to) = f.over else {
             return Action::None;
         };
         if let Hit::Button(b) = to {

@@ -204,6 +204,92 @@ struct Layer {
     batch: Batch,
 }
 
+/// The force selector moves rigid surfaces independently while their
+/// material colours stay fixed. Bake the geometry once at tick zero.
+pub struct Backdrop {
+    piece: usize,
+    frames: Vec<Vec<Affine3A>>,
+}
+
+impl Backdrop {
+    pub fn prepare(file: &SceneFile, piece: usize, ticks: usize) -> Option<Self> {
+        if ticks == 0 {
+            return None;
+        }
+        let part = file.pieces.get(piece)?;
+        let animation = part.animations.first()?;
+        // Edited scenes with blended vertices or changing topology need
+        // the ordinary per-frame bake.
+        if !animation.shapes.is_empty()
+            || !animation.visibility.is_empty()
+            || file.model.meshes.iter().filter(|m| m.part == piece).any(|m| {
+                m.vertices
+                    .iter()
+                    .any(|v| v.joints[0] as usize != m.joint || v.weights[0] != 1.)
+            })
+        {
+            return None;
+        }
+        let pose = |tick: usize| {
+            part.pose(&capsule_model::scene::PieceMoment {
+                animation: Some((animation, tick as f32)),
+                ..Default::default()
+            })
+            .joints
+        };
+        let first = pose(0);
+        let root = *first.first()?;
+        // bake_at strips the root and applies the initial skin. Undo the
+        // first pose before applying the new one, preserving the bind pose.
+        let from_first: Vec<_> = first.iter().map(|m| m.inverse() * root).collect();
+        if from_first.iter().any(|m| !m.is_finite()) {
+            return None;
+        }
+        let frames = (0..ticks)
+            .map(|t| {
+                let mut joints = pose(t);
+                for (joint, from) in joints.iter_mut().zip(&from_first) {
+                    *joint *= *from;
+                }
+                joints
+            })
+            .collect();
+        Some(Self { piece, frames })
+    }
+
+    fn joints(&self, tick: u32) -> &[Affine3A] {
+        &self.frames[tick as usize % self.frames.len()]
+    }
+
+    pub fn draw(&self, art: &Pieces, tick: u32, camera: Mat4) {
+        let joints = self.joints(tick);
+        let Some(layers) = art.parts.get(self.piece).and_then(|p| p.looks.first()) else {
+            return;
+        };
+        // The opaque drum and back plate occur halfway through the file.
+        // Draw them first, then the translucent wash and additive grid.
+        for opaque in [true, false] {
+            for layer in layers.iter().filter(|l| (l.pass == 0) == opaque) {
+                let Some(joint) = joints.get(layer.joint) else {
+                    continue;
+                };
+                let matrix = camera * Mat4::from(*joint);
+                unsafe {
+                    transform(matrix.to_cols_array().as_ptr(), 1);
+                    effect_pass(layer.pass.into());
+                    scene_pass(culling(layer.cull), i32::from(layer.write));
+                }
+                layer.batch.draw();
+            }
+        }
+        unsafe {
+            effect_pass(-1);
+            scene_pass(-1, 1);
+        }
+        clear_depth();
+    }
+}
+
 struct Mirror {
     batch: RefCell<Batch>,
     normals: Vec<Vec3>,
@@ -1074,6 +1160,42 @@ pub fn picture(lib: &ContentLibrary, name: &str) -> Result<impl Fn() + use<>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn selector_backdrop_runs_all_120_poses_with_one_mesh_per_surface() -> Result<()> {
+        use std::path::Path;
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let (lib, _) = crate::cache::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let file = selected_scene(&lib, "vsel01_mdl.arc", &[98].into_iter().collect())?;
+        let back = Backdrop::prepare(&file, 98, 120).context("Rigid selector background")?;
+        let part = &file.pieces[98];
+        let pose = |tick| {
+            part.pose(&capsule_model::scene::PieceMoment {
+                animation: Some((&part.animations[0], tick as f32)),
+                ..Default::default()
+            })
+        };
+        let start = pose(0);
+        for tick in 0..120 {
+            let joints = back.joints(tick);
+            assert_ne!(joints, back.joints(tick + 1));
+            let target = pose(tick);
+            for (i, joint) in joints.iter().enumerate() {
+                let world = *joint * start.joints[0].inverse() * start.joints[i];
+                assert!(world.abs_diff_eq(target.joints[i], 0.001));
+            }
+        }
+        assert_eq!(back.joints(0), back.joints(120));
+        let art = Pieces::sampled(file, |i| usize::from(i == 98), |_, _| [0., 3., 0.]);
+        let layers = &art.parts[98].looks[0];
+        assert_eq!(layers.len(), 14);
+        assert_eq!(layers.iter().filter(|l| l.pass == 0).count(), 2);
+        assert_eq!(layers.iter().filter(|l| l.pass == 2).count(), 11);
+        Ok(())
+    }
+
     #[test]
     fn startup_mark_is_black_with_transparent_antialiased_edges() -> Result<()> {
         let image = vitagl_image()?;

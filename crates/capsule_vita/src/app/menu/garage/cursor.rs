@@ -167,6 +167,9 @@ impl Hand {
         )
     }
     pub(super) fn highlight(&self, hit: Hit) -> bool {
+        if let Some(f) = self.finger {
+            return f.over == Some(hit);
+        }
         if let Some(c) = self.cursor {
             return c.over == Some(hit);
         }
@@ -182,7 +185,7 @@ impl Hand {
     }
     pub(super) fn drag(&self) -> Option<Finger> {
         self.cursor
-            .and_then(|c| Some(Finger::stick(c.source?, c.point)))
+            .and_then(|c| Some(Finger::stick(c.source?, c.point, c.over)))
             .or(self.finger)
     }
 
