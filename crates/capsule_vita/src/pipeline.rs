@@ -446,6 +446,15 @@ impl Exchange {
             work += micros() - started;
             back.work_us = work;
             let over = back.outcome.is_some();
+            // Publish the last fully faded frame, then stop the producer.
+            // The display can still be flushing its battle log; ticks beyond
+            // this point have no corresponding frame or camera sample.
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            let over = over
+                || scene
+                    .audience
+                    .as_ref()
+                    .is_some_and(|watch| scene.timing.ticks >= watch.fade_at + u64::from(watch.fade));
             self.publish(&mut back);
             if over {
                 return Ok(());
@@ -607,6 +616,36 @@ mod tests {
                 assert!(peak >= 16);
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    #[cfg(feature = "preview")]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn demo_keeps_its_final_frame_until_the_display_takes_it() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("CAPSULE_DISC")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("CAPSULE_CACHE")?;
+        let content = concat!(env!("CARGO_MANIFEST_DIR"), "/../../content");
+        let game = crate::game::Game::load(crate::paths(disc.into(), content), std::path::Path::new(&cache))?;
+        let seed = 67643390;
+        let mut scene = game.deploy(game.demonstration(seed)?, seed, true)?;
+        crate::game::demonstration::Audience::start(&mut scene, seed, 4, 3)?;
+        let mut audio = Audio::new(&game.library, None);
+        run(&mut scene, &mut audio, 2, |exchange, _| {
+            let (state, _) = exchange
+                .changed
+                .wait_timeout_while(exchange.state.lock().unwrap(), Duration::from_secs(3), |s| {
+                    !s.stop
+                })
+                .unwrap();
+            assert!(state.stop && state.ready);
+            drop(state);
+            let mut frame = Frame::default();
+            exchange.next(UnitCommand::default(), &mut frame)?;
+            assert_eq!(frame.timing.ticks, 7);
+            Ok(())
+        })?;
+        assert_eq!(scene.timing.ticks, 7);
         Ok(())
     }
 
