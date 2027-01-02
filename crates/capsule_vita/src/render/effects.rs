@@ -31,6 +31,29 @@ fn reserve_heap_mb(demo: bool, index: usize) -> u32 {
     if demo && index < 12 { 62 } else { 64 }
 }
 
+// The loader may still be holding archive bytes for fighters beyond the
+// upload cut-off. Give the nearest reserve first claim on that memory.
+// Dropping an archive only costs a fresh disc read if we reach it later.
+#[cfg(any(target_os = "vita", test))]
+fn room_for_reserve(
+    pending: &mut [crate::game::ReserveModel],
+    minimum: u32,
+    mut free_mb: impl FnMut() -> u32,
+) -> bool {
+    if free_mb() >= minimum {
+        return true;
+    }
+    for model in pending.iter_mut().rev() {
+        if let Some(bytes) = model.archive.take() {
+            drop(bytes);
+            if free_mb() >= minimum {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 /// vitaGL builds fixed-function shader variants lazily. Submit a clipped
 /// quad with the same arrays and blend states as battle effects while the
 /// loading screen is up. Restore the UI state before drawing the next frame.
@@ -516,7 +539,7 @@ impl Effects {
     pub(super) fn preload(
         &mut self,
         lib: &ContentLibrary,
-        reserves: Vec<crate::game::ReserveModel>,
+        mut reserves: Vec<crate::game::ReserveModel>,
         demo: bool,
         mut running: impl FnMut() -> bool,
     ) -> anyhow::Result<()> {
@@ -527,23 +550,28 @@ impl Effects {
             let scheduled = reserves.len();
             #[cfg(vita_debugger)]
             let (mut decode_us, mut upload_us) = (0, 0);
-            for (index, crate::game::ReserveModel { key, archive }) in reserves.into_iter().enumerate() {
+            for index in 0..scheduled {
                 if !running() {
                     break;
                 }
                 #[cfg(target_os = "vita")]
-                if crate::diagnostics::heap_mb() < reserve_heap_mb(demo, index) {
+                if !room_for_reserve(
+                    &mut reserves[index..],
+                    reserve_heap_mb(demo, index),
+                    crate::diagnostics::heap_mb,
+                ) {
                     break;
                 }
                 #[cfg(not(target_os = "vita"))]
-                let _ = (index, demo);
+                let _ = demo;
+                let crate::game::ReserveModel { key, archive } = &mut reserves[index];
                 #[cfg(vita_debugger)]
                 let start = crate::diagnostics::micros();
-                let file = if let Some(data) = archive {
+                let file = if let Some(data) = archive.take() {
                     reused += 1;
                     SceneFile::archive_shared_images(&data)?
                 } else {
-                    crate::game::fighter_scene(lib, &key)?
+                    crate::game::fighter_scene(lib, key)?
                 };
                 #[cfg(vita_debugger)]
                 let decoded = crate::diagnostics::micros();
@@ -563,7 +591,7 @@ impl Effects {
                 let mut art = Art::new(file);
                 art.idle = None;
                 art.prepare_fighter();
-                self.scenes.insert(key, art);
+                self.scenes.insert(key.clone(), art);
                 #[cfg(vita_debugger)]
                 {
                     upload_us += crate::diagnostics::micros() - decoded;
@@ -749,6 +777,23 @@ mod tests {
     use super::*;
     use capsule_model::{scene::PictureAnchor, texture::TextureImage};
     use glam::Affine3A;
+
+    #[test]
+    fn release_distant_archives_first_and_never_cross_the_heap_limit() {
+        let mut queue = [0, 1, 2].map(|i| crate::game::ReserveModel {
+            key: AssetReference::inside("pl080c.pzz".to_owned().try_into().unwrap(), i),
+            archive: Some(vec![i as u8]),
+        });
+        assert!(room_for_reserve(&mut queue, 62, || 62));
+        assert!(queue.iter().all(|m| m.archive.is_some()));
+        let mut free = [61, 61, 62].into_iter();
+        assert!(room_for_reserve(&mut queue, 62, || free.next().unwrap()));
+        assert_eq!(queue[0].archive.as_deref(), Some([0].as_slice()));
+        assert!(queue[1..].iter().all(|m| m.archive.is_none()));
+        assert!(!room_for_reserve(&mut queue, 62, || 61));
+        assert!(queue.iter().all(|m| m.archive.is_none()));
+        assert_eq!(queue[0].key.entry, Some(0));
+    }
 
     #[test]
     fn only_the_first_twelve_demo_appearances_get_extra_headroom() {

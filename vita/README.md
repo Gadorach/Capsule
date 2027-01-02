@@ -321,6 +321,8 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   The loader also checks heap and graphics memory; an unprepared fighter
   still loads on arrival. Reserve uploads require 64 MiB free. The first
   twelve in attract mode can start with 62 MiB because there is no battle HUD.
+  If memory is tight, the loader releases cached archive bytes from the back
+  of the queue and checks the same limit again before it uploads a model.
   With at least 80 MiB of heap available, Challenge prepares up to 16
   distinct reserve script maps and demos prepare four. Independently, the
   battle engine prepares the read-only definitions for each squad's linked
