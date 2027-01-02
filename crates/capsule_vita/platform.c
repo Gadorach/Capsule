@@ -421,7 +421,7 @@ void gauge_pass(int cull, int write_depth, int clear_depth) {
     glCullFace(cull > 0 ? GL_BACK : GL_FRONT);
 }
 
-// Opaque, translucent, additive and unweighted additive surfaces respectively.
+// Opaque, translucent, additive, sum, exclusion and darken, in effects::pass order.
 // The final call restores the UI's blend, alpha test and the next depth clear.
 void effect_pass(int mode) {
     glDepthMask(mode <= 0 ? GL_TRUE : GL_FALSE);
@@ -431,6 +431,8 @@ void effect_pass(int mode) {
     if (mode == -2) glBlendFunc(GL_ZERO, GL_ONE);
     else if (mode == 2) glBlendFunc(GL_SRC_ALPHA, GL_ONE);
     else if (mode == 3) glBlendFunc(GL_ONE, GL_ONE);
+    else if (mode == 4) glBlendFunc(GL_ONE_MINUS_DST_COLOR, GL_ONE_MINUS_SRC_COLOR);
+    else if (mode == 5) glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_COLOR);
     else glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
 }
 

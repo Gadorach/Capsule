@@ -1154,6 +1154,10 @@ mod tests {
         let f = scene(&lib, "brif00_mdl.arc")?;
         assert!(f.pieces.len() >= 27);
         assert!(f.pieces[26].animations[0].length >= 13.);
+        for (id, pass) in [(14, 5), (16, 4), (17, 4), (18, 0)] {
+            let mesh = f.surface_of(id).context("Missing VS layer")?;
+            assert_eq!(effects::pass(f.model.materials[mesh.material].blend), pass);
+        }
         let item = scene(&lib, "it0006_mdl.arz")?;
         let mesh = item.surface_of(6).context("Borg inside crystal")?;
         assert!(item.model.materials[mesh.material].writes_depth);

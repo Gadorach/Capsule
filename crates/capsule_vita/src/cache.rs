@@ -62,6 +62,21 @@ pub struct Index {
 }
 
 impl Index {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    fn with_form_icons(mut self) -> Self {
+        // BorgSource names shared-archive definitions owner_as_kind.
+        // The executable indexes the miniature by kind, never by owner.
+        for id in self.entries.keys() {
+            if let Some((_, kind)) = id.as_str().split_once("_as_")
+                && let Ok(kind) = kind.parse::<DefinitionId>()
+                && let Some(&piece) = self.icons.get(&kind)
+            {
+                self.icons.insert(id.clone(), piece);
+            }
+        }
+        self
+    }
+
     pub fn borg(&self, id: &DefinitionId) -> Result<BorgDefinition> {
         let mut file = self.file.lock().unwrap_or_else(|e| e.into_inner());
         file.seek(SeekFrom::Start(
@@ -153,14 +168,17 @@ macro_rules! battle_data {
                     restore_knockdown_protection(action, source)?;
                 }
             }
-            Ok((library, Index {
+            let index = Index {
                 entries,
                 file: file.into(),
                 #[cfg(any(target_os = "vita", feature = "preview"))]
                 icons: campaign.icons,
                 #[cfg(any(target_os = "vita", feature = "preview"))]
                 collection: campaign.collection,
-            }))
+            };
+            #[cfg(any(target_os = "vita", feature = "preview"))]
+            let index = index.with_form_icons();
+            Ok((library, index))
         }
     };
 }

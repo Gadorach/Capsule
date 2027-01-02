@@ -64,7 +64,7 @@ pub(super) fn warm_up(texture: u32) {
         super::begin_frame();
         super::transform(Mat4::IDENTITY.to_cols_array().as_ptr(), 1);
     }
-    for mode in 0..=3 {
+    for mode in 0..=5 {
         unsafe { effect_pass(mode) }
         for id in [0, texture] {
             quad.texture = id;
@@ -90,6 +90,8 @@ pub(super) fn pass(blend: BlendMode) -> u8 {
         BlendMode::Opaque => 0,
         BlendMode::Additive => 2,
         BlendMode::Sum => 3,
+        BlendMode::Exclusion => 4,
+        BlendMode::Darken => 5,
         _ => 1,
     }
 }
@@ -416,7 +418,9 @@ impl Groups {
                     let mut colour = v.colour;
                     for k in 0..3 {
                         colour[k] = colour[k].saturating_add(glow[k]);
-                        if mode == 3 {
+                        // Sum, exclusion and darken use the source RGB
+                        // directly. Zero opacity must leave the scene intact.
+                        if mode >= 3 {
                             colour[k] = (colour[k] as f32 * opacity) as u8;
                         }
                     }

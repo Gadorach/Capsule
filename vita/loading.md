@@ -35,7 +35,8 @@ resulting battle entries.
 active mask, reads the seat count at `scene+0x5A+seat` and looks up at most
 five entries per row. Each 28-byte entry at `scene+0x1E8+seat*0x348`
 starts with a family and variant. `80350D0C` maps those to pieces of
-`unitall_mdl.arc`. `8019B4B8` restricts a nonplayer Story seat to the first
+`unitall_mdl.arc`. For forms that share an archive, the miniature follows
+the form's own number. `8019B4B8` restricts a nonplayer Story seat to the first
 icon of its first row. This applies to allies and opponents. The Story
 group draw at `80188560` is resolved before `801884D8` records the borg.
 `8019A3F0` separately selects the commander label for numbers 1–13.
@@ -46,6 +47,10 @@ overlap. The renderer submits the actual miniature for each admitted entry;
 there is no extra entry for overflow in this path. An original USA Dolphin
 capture of a Death Force encounter with Kakeru also shows two individual
 black borg miniatures on red discs.
+
+`brif00_mdl.arc` uses exclusion blending for rotating pieces 16 and 17
+over the gradient on piece 18. Piece 14 darkens the colour behind the
+name strip. Both operations use the source colour directly.
 
 For the random attract battle `80018494` calls `80018678` with eight
 members for each of four seats. A fresh Dolphin run from the USA disc

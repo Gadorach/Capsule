@@ -239,10 +239,12 @@ impl Game {
         }
     }
 
+    #[cfg(not(target_os = "vita"))]
     pub fn start(&self, choice: Selection, seed: u64) -> Result<Match> {
         self.start_with_updates(choice, seed, true)
     }
 
+    #[cfg(not(target_os = "vita"))]
     pub(crate) fn start_with_updates(&self, choice: Selection, seed: u64, native: bool) -> Result<Match> {
         self.deploy(self.setup(choice, seed)?, seed, native)
     }
