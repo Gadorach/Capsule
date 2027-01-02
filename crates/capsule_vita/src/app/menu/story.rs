@@ -349,24 +349,31 @@ impl Session {
                         selected = None;
                         continue;
                     };
-                    if !first {
-                        audio.sound(122);
-                        if !map.raise(game, s, &missions, list, true, pad, ui)? {
-                            return Ok(Action::Quit);
-                        }
-                    }
-                    first = false;
                     let id = &game.missions[index];
                     let m = &game.library.missions[id];
-                    if !s.replaying() {
-                        let gifts = s.steps(game, &m.before)?;
-                        if !map.dialogue(game, s, &m.before, &gifts, pad, ui, audio)? {
-                            return Ok(Action::Quit);
-                        }
-                    }
+                    let Some(art) = prepare_during(
+                        || briefing::Artwork::prepare(game, index),
+                        || {
+                            if !first {
+                                audio.sound(122);
+                                if !map.raise(game, s, &missions, list, true, pad, ui)? {
+                                    return Ok(false);
+                                }
+                            }
+                            if s.replaying() {
+                                return Ok(true);
+                            }
+                            let gifts = s.steps(game, &m.before)?;
+                            map.dialogue(game, s, &m.before, &gifts, pad, ui, audio)
+                        },
+                    )?
+                    else {
+                        return Ok(Action::Quit);
+                    };
+                    first = false;
                     let partners = s.partners(m);
                     let mut partner = partners.iter().position(|&n| n == s.ally).unwrap_or(0);
-                    let mut panel = Briefing::load(game, s, index, &partners)?;
+                    let mut panel = Briefing::assemble(game, s, index, &partners, art)?;
                     let mut repeat = Repeat::default();
                     loop {
                         pad.read();
@@ -514,7 +521,9 @@ impl Session {
                     s.home = s.place;
                     selected = Some(map::List::default());
                     audio.sound(122);
-                    if !map.travel(game, s, true, missions.first().copied(), pad, ui) {
+                    if !map.enter_list(game, missions[0], |map| {
+                        Ok(map.travel(game, s, true, missions.first().copied(), pad, ui))
+                    })? {
                         return Ok(Action::Quit);
                     }
                     if !map.slide_list(game, s, &missions, pad, ui)? {
@@ -537,8 +546,85 @@ impl Session {
     }
 }
 
+// CPU work only. Join the scoped worker even when the player leaves.
+// If the thread or its stack isn't available, load after the animation.
+fn prepare_during<T: Send>(
+    load: impl Fn() -> Result<T> + Sync,
+    show: impl FnOnce() -> Result<bool>,
+) -> Result<Option<T>> {
+    std::thread::scope(|scope| {
+        #[cfg(target_os = "vita")]
+        let overlap = crate::diagnostics::heap_mb() >= 80;
+        #[cfg(not(target_os = "vita"))]
+        let overlap = true;
+        let pending = if overlap {
+            std::thread::Builder::new()
+                .stack_size(2 << 20)
+                .spawn_scoped(scope, &load)
+                .ok()
+        } else {
+            None
+        };
+        let shown = show();
+        let ready = pending.map(|job| job.join());
+        if !shown? {
+            return Ok(None);
+        }
+        let data = match ready {
+            Some(result) => result.map_err(|_| anyhow::anyhow!("Story artwork loader failed"))??,
+            None => load()?,
+        };
+        Ok(Some(data))
+    })
+}
+
 fn arena(game: &Game, index: usize) -> i64 {
     number(&game.library.missions[&game.missions[index]].values, "arena")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn leaving_during_artwork_preparation_discards_the_result() -> Result<()> {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let finished = AtomicBool::new(false);
+        let load = || {
+            finished.store(true, Ordering::Release);
+            Ok(42)
+        };
+        assert_eq!(prepare_during(load, || Ok(false))?, None);
+        assert!(finished.load(Ordering::Acquire));
+        assert_eq!(prepare_during(load, || Ok(true))?, Some(42));
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn story_pages_retain_the_title_of_every_mission() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let mut checked = 0;
+        for place in 0..=11 {
+            let name = format!("stm{place:02x}_mdl.arz");
+            let full = screen::scene(&game.library, &name)?;
+            let page = Map::prepare_titles(&game, place)?;
+            for (i, id) in game.missions.iter().enumerate() {
+                if Map::title_page(&game, i) == place {
+                    let n = number(&game.library.missions[id].values, "title") as usize;
+                    assert!(
+                        full.picture_of(n).is_some() && page.radius(n) > 0.,
+                        "{id} title {name}:{n}"
+                    );
+                    checked += 1;
+                }
+            }
+        }
+        assert_eq!(checked, game.missions.len());
+        Ok(())
+    }
 }
 #[derive(Deserialize)]
 struct Pictures {
@@ -979,13 +1065,46 @@ impl Map {
         };
         ui.centred(480., 505., 24., hint, WHITE);
     }
+    fn title_page(game: &Game, i: usize) -> usize {
+        (number(&game.library.missions[&game.missions[i]].values, "place") as usize).min(11)
+    }
+    fn prepare_titles(game: &Game, place: usize) -> Result<Pieces> {
+        let ids = game
+            .missions
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| Self::title_page(game, *i) == place)
+            .map(|(_, id)| number(&game.library.missions[id].values, "title") as usize)
+            .collect();
+        let file = screen::selected_scene(&game.library, &format!("stm{place:02x}_mdl.arz"), &ids)?;
+        Ok(Pieces::prepare(file, |i| usize::from(ids.contains(&i))))
+    }
+    fn enter_list(
+        &mut self,
+        game: &Game,
+        i: usize,
+        show: impl FnOnce(&mut Self) -> Result<bool>,
+    ) -> Result<bool> {
+        let place = Self::title_page(game, i);
+        if self.titles.get_mut().as_ref().is_some_and(|(p, _)| *p == place) {
+            return show(self);
+        }
+        let Some(mut pieces) = prepare_during(|| Self::prepare_titles(game, place), || show(self))? else {
+            return Ok(false);
+        };
+        pieces.upload();
+        *self.titles.get_mut() = Some((place, pieces));
+        Ok(true)
+    }
     fn title(&self, game: &Game, i: usize, y: f32) -> Result<()> {
         let m = &game.library.missions[&game.missions[i]];
-        let place = (number(&m.values, "place") as usize).min(11);
+        let place = Self::title_page(game, i);
         let mut titles = self.titles.borrow_mut();
         if titles.as_ref().is_none_or(|(p, _)| *p != place) {
-            let file = screen::scene(&game.library, &format!("stm{place:02x}_mdl.arz"))?;
-            *titles = Some((place, Pieces::new(file, |_| 1)));
+            // The opening mission can go straight to the board.
+            let mut pieces = Self::prepare_titles(game, place)?;
+            pieces.upload();
+            *titles = Some((place, pieces));
         }
         let projection = opengl::perspective(30f32.to_radians(), ASPECT, 1., 3000.);
         self.art.draw(54, 0, at(0., y, -1750.), projection, false);
@@ -1312,20 +1431,29 @@ pub(super) fn sample_map(game: &Game, pad: &mut Pad, ui: &mut Ui) -> Result<()> 
     map.art.upload();
     map.start(game, &s, Some(4));
     let ready = micros();
-    for tick in 1..=60 {
-        pad.read();
-        if pad.pressed & (START | QUIT) != 0 {
-            return Ok(());
+    let mut draw = |map: &Map, ticks: std::ops::RangeInclusive<u32>| {
+        for tick in ticks {
+            pad.read();
+            if pad.pressed & (START | QUIT) != 0 {
+                return Ok(false);
+            }
+            ui.begin();
+            map.draw(game, &s, tick, ui);
+            if tick < 32 {
+                ui.overlay([0, 0, 0, ((32 - tick) * 255 / 32) as u8]);
+            }
+            ui.finish();
         }
-        ui.begin();
-        map.draw(game, &s, tick, ui);
-        if tick < 32 {
-            ui.overlay([0, 0, 0, ((32 - tick) * 255 / 32) as u8]);
-        }
-        ui.finish();
+        Ok(true)
+    };
+    if !map.enter_list(game, 4, |map| draw(map, 1..=44))? {
+        return Ok(());
     }
+    let Some(art) = prepare_during(|| briefing::Artwork::prepare(game, 4), || draw(&map, 45..=60))? else {
+        return Ok(());
+    };
     let shown = micros();
-    let mut board = Briefing::load(game, &s, 4, &partners)?;
+    let mut board = Briefing::assemble(game, &s, 4, &partners, art)?;
     let loaded = micros();
     for tick in 1..=60 {
         pad.read();

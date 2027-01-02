@@ -145,7 +145,7 @@ impl Board {
         ))?;
         let layout: Layout = data["values"].clone().try_into()?;
         let settings: Settings = toml::Value::Table(game.table("choice_menu")?.values.clone()).try_into()?;
-        let scene = screen::scene(&game.library, "story01_mdl.arc")?;
+        let scene = screen::menu_scene(&game.library, "story01_mdl.arc", 10, |_| 1)?;
         ensure!(scene.pieces.len() > 10, "Story menu art");
         let motion = [&settings.panel, &layout.levels.panel].map(|panel| panel.motion(&scene));
         let art = Pieces::new(scene, |piece| match piece {

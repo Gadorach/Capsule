@@ -30,7 +30,7 @@ fn ask(
     ))?;
     let layout: Layout = data["values"].clone().try_into()?;
     let settings: Settings = toml::Value::Table(game.table("choice_menu")?.values.clone()).try_into()?;
-    let file = screen::scene(&game.library, "story04_mdl.arc")?;
+    let file = screen::menu_scene(&game.library, "story04_mdl.arc", 7, |_| 1)?;
     ensure!(file.pieces.len() >= 8, "Full stock menu art");
     let motion = settings.panel.motion(&file);
     let art = Pieces::new(file, |piece| match piece {

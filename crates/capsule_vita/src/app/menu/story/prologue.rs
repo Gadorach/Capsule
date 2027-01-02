@@ -75,14 +75,13 @@ impl Layout {
 
 fn pictures(game: &Game, pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>) -> Result<bool> {
     let mut layout = Layout::load()?;
-    let scene = screen::scene(&game.library, "story02_mdl.arc")?;
+    let parts = layout.parts.iter().map(|p| p.piece).collect();
+    let scene = screen::selected_scene(&game.library, "story02_mdl.arc", &parts)?;
     ensure!(
         layout.parts.iter().all(|part| part.piece < scene.pieces.len()),
         "Incomplete Story prologue"
     );
-    let art = Pieces::new(scene, |id| {
-        usize::from(layout.parts.iter().any(|p| p.piece == id))
-    });
+    let art = Pieces::new(scene, |id| usize::from(parts.contains(&id)));
     audio.music(&game.library, layout.music, 1.);
     let mut step = 0;
     let mut wait = layout.steps[0].wait;

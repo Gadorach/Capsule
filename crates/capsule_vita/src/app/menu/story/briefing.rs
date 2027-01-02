@@ -83,13 +83,20 @@ fn shifted([x, y, z]: [f32; 3], dx: f32) -> Affine3A {
     at(x + dx, y, z)
 }
 
-impl Briefing {
-    pub fn load(game: &Game, s: &Campaign, index: usize, partners: &[usize]) -> Result<Self> {
+// These two pictures depend only on the selected mission. Partner squads
+// must wait for the mission's opening Story steps.
+pub(super) struct Artwork {
+    arena: Pieces,
+    goal: Option<Pieces>,
+}
+
+impl Artwork {
+    pub fn prepare(game: &Game, index: usize) -> Result<Self> {
         let mission = &game.library.missions[&game.missions[index]];
         let picture = number(&mission.values, "picture");
         let load = |n: i64| -> Result<Pieces> {
             let file = screen::scene(&game.library, &format!("sts{n:02x}_mdl.arz"))?;
-            Ok(Pieces::new(file, |i| usize::from(i == 0)))
+            Ok(Pieces::prepare(file, |i| usize::from(i == 0)))
         };
         let arena = load(arena(game, index))?;
         let goal = if picture >= 3 {
@@ -97,6 +104,29 @@ impl Briefing {
         } else {
             None
         };
+        Ok(Self { arena, goal })
+    }
+}
+
+impl Briefing {
+    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+    pub fn load(game: &Game, s: &Campaign, index: usize, partners: &[usize]) -> Result<Self> {
+        Self::assemble(game, s, index, partners, Artwork::prepare(game, index)?)
+    }
+
+    pub fn assemble(
+        game: &Game,
+        s: &Campaign,
+        index: usize,
+        partners: &[usize],
+        art: Artwork,
+    ) -> Result<Self> {
+        let mission = &game.library.missions[&game.missions[index]];
+        let Artwork { mut arena, mut goal } = art;
+        arena.upload();
+        if let Some(picture) = &mut goal {
+            picture.upload();
+        }
         let free = number(&mission.values, "sides") == 3;
         let mut squads = BTreeMap::new();
         let icons = if free {

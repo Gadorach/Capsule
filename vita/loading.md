@@ -109,6 +109,10 @@ Edited scenes retain the original texture indices for applying edits.
 
 Returning from Story results goes directly to awards and the map. New
 campaigns keep the previous save intact until the prologue completes.
+The loader prepares the destination's mission titles during the camera
+move, then the arena and objective pictures during the board animation
+and dialogue. Partner squads are resolved after the mission's opening
+steps. With less than 80 MiB free, the same reads run serially.
 The Vita can still pause on black while opening a stage and during large
 uploads. Worker scheduling, widescreen projection and the actual time
 spent waiting depend on the Vita; the tick counts above describe the

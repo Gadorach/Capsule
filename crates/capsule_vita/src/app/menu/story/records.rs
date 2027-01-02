@@ -439,7 +439,7 @@ impl Screen {
             screen::scene(&game.library, &format!("stc{companion:02x}_mdl.arz"))?,
             |id| usize::from(id == l.list.picture.piece),
         );
-        let scene = screen::scene(&game.library, "story03_mdl.arc")?;
+        let scene = screen::menu_scene(&game.library, "story03_mdl.arc", 43, |_| 1)?;
         ensure!(scene.pieces.len() > l.end.words.piece, "Incomplete records scene");
         // Pieces are baked relative to the root. Keep the aperture's animated
         // scale and rotation while replacing its translation with the layout.
