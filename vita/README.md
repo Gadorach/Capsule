@@ -419,11 +419,12 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   Actions share a table of transitions indexed by the current stance.
   Automatic endings run separately. Stock rules can reject an unavailable
   command before looking up the next action; ties still favour the action's
-  own transitions. Floating bodies, weapon selection and springing,
-  turning and gliding attachments have native updates when their routines
-  match the originals. The blade ring uses the original script during
-  reload. Scatter fragments keep the original random speed draw and
-  both collision checks. Ground blasts sample their size and opacity tracks
+  own transitions. Floating bodies, weapon selection, left-hand changes,
+  launcher loads and springing, turning and gliding attachments have native
+  updates when their routines match the originals. The original scripts
+  still handle Wire Girl's special presses, shield throws, summoning a
+  double and reloading the blade ring. Scatter fragments keep the original
+  random speed draw and both collision checks. Ground blasts sample their size and opacity tracks
   directly, including blasts timed to the fighter. Dragon flames follow
   their joint each tick after the script picks their initial turn. Growing
   projectiles with authored sway still use the script. Stationary and
@@ -755,7 +756,7 @@ hits, audio events and outcomes. `sweep` tries the beginning of a range of
 matches, rotating through all roster entries and mission plans. It does not
 check that every mission can be finished. `bench` runs the first mission with
 scripted input, using the original and optimized rules on one and two workers.
-Set `CAPSULE_WORKERS=3` for a three-worker pool in `bench` or `barrage`.
+Set `CAPSULE_WORKERS=3` for a three-worker pool in `bench`, `barrage` or `attract`.
 Add `CAPSULE_FULL_AI=1` to compare unrestricted AI scheduling in the same pool.
 It reports microseconds per tick by phase and compares all four final battle
 digests. `CAPSULE_PLAYER` selects the fighter (default `pl062a`), `CAPSULE_SEED`
@@ -773,6 +774,19 @@ The second command compares intermediate simulation digests across groups of
 fighters and stages. Re-run it after changing any stock rule or its Rust
 implementation. Host timings are useful for comparison; measure actual ticks/s
 on the console at the same CPU clock, worker count and active unit count.
+
+`attract` replays a four-CPU title battle from its logged seed. Build with
+`--features preview`; the command runs without a window, audio or display
+pacing. It compares battle digests and the roving camera every 120 ticks,
+on arrivals and at the end, using scripted and optimized single-threaded
+updates and the optimized worker pool. Use the same disc edition and seed
+as the handheld. The default is 3,496 simulation ticks; `CAPSULE_TICKS`
+overrides it and `CAPSULE_PHASES=1` includes individual tick timings.
+
+```sh
+CAPSULE_SEED=696739180 CAPSULE_WORKERS=2 \
+  cargo run --release --locked -p capsule_vita --features preview -- attract /path/to/game.iso battle.cvdata
+```
 
 `barrage` repeatedly fires, jumps and uses special attacks in the opening
 mission for up to 1,200 ticks. It defaults to Gatling Gunner (`pl0102`).

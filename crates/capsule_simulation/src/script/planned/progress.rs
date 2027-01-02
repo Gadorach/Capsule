@@ -175,6 +175,20 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
                 .into(),
             )
         },
+        "memory.touched_ticks" => |s| {
+            let unit = s.unit();
+            if unit.has_just_touched_afar
+                || unit
+                    .layer()
+                    .swing
+                    .as_ref()
+                    .is_some_and(|swing| swing.has_touched())
+            {
+                Some(integer(s.memory(), "touched_ticks")?.checked_add(1)?.into())
+            } else {
+                Some(Dynamic::from_int(0))
+            }
+        },
         "memory.touches" => |s| {
             // The script sees the layer currently acting, not the other
             // layer's melee contact during a moving upper-body shot.
@@ -345,8 +359,14 @@ pub(super) fn reader(name: &str) -> Option<Evaluate> {
                     .into(),
             )
         },
-        // Leave blocked_ticks to Rhai: its two adjacent if expressions
-        // don't evaluate like a reset followed by an increment.
+        // In the stock expression the leading if is a statement, followed
+        // by unary + on the second if. This is a flag, not an accumulator.
+        "memory.blocked_ticks" => |s| {
+            if !flag(s.memory(), "changes")? {
+                integer(s.memory(), "blocked_ticks")?;
+            }
+            Some(Dynamic::from_int(INT::from(flag(s.memory(), "is_blocked")?)))
+        },
         "memory.touches_floor" => {
             |s| Some((s.unit().grounded || s.unit().floor_gap.abs() <= f32::EPSILON).into())
         }

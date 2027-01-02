@@ -736,6 +736,49 @@ mod tests {
     use crate::{script::ScriptEngine, unit::UnitState};
 
     #[test]
+    fn contact_and_block_counters_match_the_stock_parser() {
+        let plan: Plan = toml::from_str(include_str!(
+            "../../../../content/definitions/actions/planned_strike.toml"
+        ))
+        .unwrap();
+        let key = capsule_content::layer::DefinitionKey {
+            kind: DefinitionKind::Action,
+            id: "planned_strike".parse().unwrap(),
+        };
+        let source = AssignmentSource {
+            definition: &key,
+            part: "tick",
+            subject: crate::script::AssignmentSubject::Unit,
+        };
+        let engine = ScriptEngine::new();
+        let mut s = UnitScope::new(&engine, UnitState::default(), Dynamic::UNIT, Dynamic::UNIT);
+        for field in ["blocked_ticks", "touched_ticks"] {
+            let name = format!("memory.{field}");
+            let (_, text) = plan.tick.0.iter().find(|(k, _)| k == &name).unwrap();
+            let script = engine
+                .expression(text, source.place(&name), source.subject)
+                .unwrap();
+            let Some(Read::Value(read)) = reader(&source, &name, text) else {
+                panic!("missing {field}");
+            };
+            for changes in [false, true] {
+                for active in [false, true] {
+                    s.remember(field, Dynamic::from_int(7));
+                    s.remember("changes", changes.into());
+                    s.remember("is_blocked", active.into());
+                    s.unit_mut().has_just_touched_afar = active;
+                    let expected = script.evaluate(&engine, &mut s).unwrap().as_int().unwrap();
+                    assert_eq!(
+                        read(&s).unwrap().as_int(),
+                        Ok(expected),
+                        "{field} changes={changes} active={active}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn shot_readers_only_replace_matching_stock_expressions() {
         let key = capsule_content::layer::DefinitionKey {
             kind: DefinitionKind::Action,

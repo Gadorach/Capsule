@@ -42,6 +42,103 @@ fn scalar(value: &toml::Value) -> Option<f32> {
     v.is_finite().then_some(v)
 }
 
+pub(super) fn hand(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    let rule = borg.extra.get("usual_hand")?.as_table()?;
+    let stays = if let Some(weapons) = rule.get("weapons") {
+        let weapon = INT::from(s.unit().layer().sequence.weapon);
+        let mut found = false;
+        for value in weapons.as_array()? {
+            found |= value.as_integer()? == weapon;
+        }
+        found
+    } else {
+        rule.get("between_attacks")?.as_bool()? && !super::attacking(s.unit())
+    };
+    if stays {
+        let (name, part) = borg.parts.get_key_value("left_hand")?;
+        let change = PartChange {
+            part: Some(part.part),
+            ..Default::default()
+        };
+        commit(s, [(name, change)]);
+    } else {
+        s.unit_mut().part_changes.remove("left_hand");
+    }
+    Some(())
+}
+
+// Only the held launcher advances. Stowed loads keep their last size in
+// both script memory and the pose, including a load hidden after firing.
+pub(super) fn loaded(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    let mut loads = s.memory().get("loads")?.as_map_ref().ok()?.clone();
+    let kept = s.memory().get("kept_weapon")?.as_map_ref().ok()?;
+    let held = kept.get("held")?.as_int().ok()?;
+    for (name, part) in &borg.parts {
+        let Some(rule) = part.extra.get("loaded") else {
+            continue;
+        };
+        let weapon = rule.get("weapon")?.as_integer()?;
+        if held != weapon {
+            continue;
+        }
+        let load = loads.entry(name.as_str().into()).or_insert_with(|| {
+            Map::from([
+                ("size".into(), 0_f32.into()),
+                ("aim".into(), 1_f32.into()),
+                ("is_empty".into(), Dynamic::FALSE),
+            ])
+            .into()
+        });
+        let mut load = load.as_map_mut().ok()?;
+        let mut empty = load.get("is_empty")?.as_bool().ok()?;
+        let mut leaves = false;
+        if kept.get("is_named")?.as_bool().ok()? {
+            let taken = kept.get("after")?.as_int().ok()? != weapon;
+            let equipment = kept.get("equipment")?.as_int().ok()?;
+            if equipment == rule.get("full")?.as_integer()? {
+                leaves = taken;
+                empty = false;
+            } else if equipment == rule.get("shot")?.as_integer()? {
+                leaves = true;
+                empty = false;
+            } else if equipment == rule.get("empty")?.as_integer()? {
+                empty = taken;
+            }
+        }
+        let mut size = load.get("size")?.as_float().ok()?;
+        let mut aim = load.get("aim")?.as_float().ok()?;
+        size += (aim - size) * scalar(rule.get("share")?)?;
+        if leaves || empty || s.unit().ammunition.get(rule.get("needs")?.as_str()?)?.count == 0 {
+            size = 0.;
+        }
+        if difference(size, 1.) < -f32::EPSILON {
+            aim = scalar(rule.get("aim")?)?;
+        }
+        if difference(size, scalar(rule.get("large")?)?) > -f32::EPSILON {
+            aim = 1.;
+        }
+        *load.get_mut("size")? = size.into();
+        *load.get_mut("aim")? = aim.into();
+        *load.get_mut("is_empty")? = empty.into();
+    }
+    drop(kept);
+    let mut changes = SmallVec::<[(&String, PartChange); 2]>::new();
+    for (name, value) in &loads {
+        let (name, _) = borg.parts.get_key_value(name.as_str())?;
+        let size = value.as_map_ref().ok()?.get("size")?.as_float().ok()?;
+        changes.push((
+            name,
+            PartChange {
+                size: Some(Vec3::splat(size)),
+                ..Default::default()
+            },
+        ));
+    }
+    commit(s, changes);
+    s.remember("loads", loads.into());
+    Some(())
+}
+
 pub(super) fn spring(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
     apply(
         s,

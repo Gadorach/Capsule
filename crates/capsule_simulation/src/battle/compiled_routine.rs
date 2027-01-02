@@ -67,6 +67,26 @@ impl CompiledRoutine {
                 include_str!("../../../../content/definitions/routines/kept_weapon.toml"),
                 kept_weapon,
             )),
+            "usual_hand" => Some((
+                include_str!("../../../../content/definitions/routines/usual_hand.toml"),
+                parts::hand,
+            )),
+            "loaded_parts" => Some((
+                include_str!("../../../../content/definitions/routines/loaded_parts.toml"),
+                parts::loaded,
+            )),
+            "wire_walk" => Some((
+                include_str!("../../../../content/definitions/routines/wire_walk.toml"),
+                wire_walk,
+            )),
+            "swung_shield" => Some((
+                include_str!("../../../../content/definitions/routines/swung_shield.toml"),
+                raised_shield,
+            )),
+            "standing_double" => Some((
+                include_str!("../../../../content/definitions/routines/standing_double.toml"),
+                standing_double,
+            )),
             "planted_wire" => Some((
                 include_str!("../../../../content/definitions/routines/planted_wire.toml"),
                 planted_wire,
@@ -131,6 +151,64 @@ impl CompiledRoutine {
 fn attacking(unit: &crate::unit::UnitState) -> bool {
     matches!(unit.body.stance.as_str(), "attacking" | "shooting" | "striking")
         || unit.upper.as_ref().is_some_and(|layer| !layer.action.is_empty())
+}
+
+// The throw uses the sequence mark and the previous guard state. At all
+// other times the shield returns to its normal attachment.
+fn raised_shield(scope: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    if scope.unit().layer().role.starts_with("special") {
+        return None;
+    }
+    scope.remember("lowers_guard", Dynamic::FALSE);
+    let changes = &mut scope.unit_mut().part_changes;
+    if !changes.is_empty() {
+        for (name, part) in &borg.parts {
+            if part.extra.contains_key("swung") {
+                changes.remove(name);
+            }
+        }
+    }
+    Some(())
+}
+
+// Let the script position the new double relative to the animated joint.
+// Between summons keep its direction, or clear it when knocked into the air.
+fn standing_double(scope: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    let rule = borg.extra.get("double")?;
+    let unit = scope.unit();
+    if unit.layer().role.starts_with(rule.get("attack")?.as_str()?) {
+        return None;
+    }
+    let mut double = unit.double;
+    if unit.body.stance == "hurt" && !unit.grounded {
+        double = None;
+    } else if let Some(copy) = &mut double {
+        let distance = rule.get("distance")?.as_float()? as f32;
+        copy.away = copy.away.normalize_or_zero() * distance * borg.body.scale;
+        copy.opacity = 1.;
+    }
+    scope.remember("double_ticks", Dynamic::from_float(0.));
+    scope.unit_mut().double = double;
+    Some(())
+}
+
+// Between presses Wire Girl can only keep climbing an existing wire.
+// The script handles firing, missed ammunition and calling the wire back.
+fn wire_walk(scope: &mut UnitScope, _: &BorgDefinition) -> Option<()> {
+    if scope.input().special_pressed {
+        return None;
+    }
+    let has_wire = scope.unit().launched.iter().any(|name| name == "wire");
+    let memory = scope.memory();
+    let climbing = has_wire && memory.get("is_climbing")?.as_bool().ok()?;
+    let wait = memory.get("wire_wait")?.as_int().ok()?.checked_sub(1)?.max(0);
+    memory.get("recovery")?;
+    scope.remember("has_wire", has_wire.into());
+    scope.remember("asks_wire", Dynamic::FALSE);
+    scope.remember("lays_wire", Dynamic::FALSE);
+    scope.remember("is_climbing", climbing.into());
+    scope.remember("wire_wait", wait.into());
+    Some(())
 }
 
 // The special button can spend ammunition and change recovery. Leave those

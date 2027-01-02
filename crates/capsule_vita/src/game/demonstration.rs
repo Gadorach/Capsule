@@ -162,6 +162,80 @@ impl Audience {
     }
 }
 
+// The measured title sequence spends 212 ticks on the versus screen,
+// followed by 3436 battle ticks and the 60-tick fade.
+#[cfg(any(test, not(target_os = "vita")))]
+const FADE_AT: u64 = 3436;
+#[cfg(any(test, not(target_os = "vita")))]
+const FADE: u32 = 60;
+
+/// Reproduce a handheld demo without display pacing, graphics or sound.
+#[cfg(not(target_os = "vita"))]
+pub(crate) fn benchmark(game: &Game) -> Result<()> {
+    use capsule_simulation::battle::{BattleEvent, UnitThreads};
+    let seed = std::env::var("CAPSULE_SEED")
+        .ok()
+        .map(|s| s.parse())
+        .transpose()?
+        .unwrap_or(42);
+    let ticks = std::env::var("CAPSULE_TICKS")
+        .ok()
+        .map(|s| s.parse())
+        .transpose()?
+        .unwrap_or(FADE_AT + u64::from(FADE));
+    ensure!(ticks > 0, "CAPSULE_TICKS must be positive");
+    ensure!(parallel_available(), "Failed to start simulation worker");
+    let phases = std::env::var_os("CAPSULE_PHASES").is_some();
+    let plan = game.demonstration(seed)?;
+    println!(
+        "Demo {} seed={seed} workers={}",
+        plan.stage,
+        rayon::current_num_threads()
+    );
+    let mut expected = None;
+    for (native, mode) in [
+        (false, UnitThreads::One),
+        (true, UnitThreads::One),
+        (true, crate::parallel_mode()),
+    ] {
+        let progress = std::sync::atomic::AtomicUsize::new(0);
+        let mut scene = game.deploy_while(plan.clone(), seed, native, Some(&progress), || true)?;
+        scene.battle.set_threads(mode);
+        Audience::start(&mut scene, seed, FADE_AT, FADE)?;
+        let mut checks = Vec::new();
+        for tick in 1..=ticks {
+            let before = scene.timing;
+            scene.tick(UnitCommand::default())?;
+            if phases {
+                println!("phase={tick} {}", scene.timing.since(before));
+            }
+            let arrival = scene
+                .battle
+                .events()
+                .iter()
+                .any(|event| matches!(event, BattleEvent::Arrived { .. }));
+            let finished = tick == ticks || scene.battle.outcome().is_some();
+            if tick % 120 == 0 || arrival || finished {
+                checks.push((tick, scene.battle.digest(), scene.camera.eye, scene.camera.focus));
+            }
+            if finished {
+                break;
+            }
+        }
+        println!(
+            "native={native} parallel={} {} digest={:x}",
+            mode != UnitThreads::One,
+            scene.timing,
+            checks.last().unwrap().1
+        );
+        ensure!(
+            expected.get_or_insert_with(|| checks.clone()) == &checks,
+            "Demo battle or camera changed with rule evaluation or worker count"
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,11 +264,12 @@ mod tests {
                 .map(Vec::len)
                 .sum::<usize>();
             assert!(cached > 0 && cached <= 2 << 20);
-            Audience::start(&mut reference, seed, 3436, 60)?;
-            Audience::start(&mut scene, seed, 3436, 60)?;
+            Audience::start(&mut reference, seed, FADE_AT, FADE)?;
+            Audience::start(&mut scene, seed, FADE_AT, FADE)?;
             let mut first = BTreeSet::new();
             let mut cold = BTreeSet::new();
-            for tick in 1..=3496 {
+            let last = FADE_AT + u64::from(FADE);
+            for tick in 1..=last {
                 reference.tick(UnitCommand::default())?;
                 scene.tick(UnitCommand::default())?;
                 frame.capture(&scene, &mut history);
@@ -206,7 +281,7 @@ mod tests {
                     assert_eq!(unit.profile().id.as_str(), "pl0901");
                     assert_eq!(appearance(unit), Some(&scene.reserve_models[6].key));
                 }
-                if tick % 120 == 0 || tick == 3496 || frame.arrivals != 0 {
+                if tick % 120 == 0 || tick == last || frame.arrivals != 0 {
                     assert_eq!(
                         reference.battle.digest(),
                         scene.battle.digest(),

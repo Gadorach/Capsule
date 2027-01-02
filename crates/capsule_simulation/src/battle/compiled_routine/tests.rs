@@ -35,6 +35,8 @@ fn compare(
     assert_eq!(scope.unit().part_changes, native.unit().part_changes);
     assert_eq!(scope.unit().joint_angles, native.unit().joint_angles);
     assert_eq!(scope.unit().shots, native.unit().shots);
+    assert_eq!(scope.unit().calls, native.unit().calls);
+    assert_eq!(scope.unit().double, native.unit().double);
     assert_eq!(scope.unit().missed_ammunition, native.unit().missed_ammunition);
     assert_eq!(
         scope.unit().layer().sequence.weapon,
@@ -45,6 +47,176 @@ fn compare(
         routine.tick.apply(engine, scope).unwrap();
     }
     used
+}
+
+#[test]
+fn shield_returns_to_its_joint_after_the_throw_without_resetting_other_parts() {
+    let (engine, routine, borg, mut s) = setup(
+        "swung_shield",
+        include_str!("../../../../../content/definitions/routines/swung_shield.toml"),
+        r#"
+        [parts.shield]
+        part = 8
+        joint = 7
+        extra = { swung = { translation = [1.0, 2.0, 3.0], rotation = [0.0, 0.0, 45.0] } }
+        "#,
+    );
+    routine.start.apply(&engine, &mut s).unwrap();
+    s.unit_mut().part_changes.entry("blade".into()).or_default().frame = Some(3.);
+    for (role, mark, lowered) in [
+        ("idle", 0, false),
+        ("special", -1, true),
+        ("special", 0, true),
+        ("idle", 0, false),
+        ("special_in_air", -1, true),
+        ("special_in_air", 1, false),
+    ] {
+        s.unit_mut().body.role = role.into();
+        s.unit_mut().body.sequence.mark = mark;
+        assert_eq!(compare(&engine, &routine, &borg, &mut s), role == "idle");
+        assert_eq!(s.unit().part_changes.contains_key("shield"), lowered);
+        assert_eq!(s.unit().part_changes["blade"].frame, Some(3.));
+    }
+}
+
+#[test]
+fn a_standing_double_keeps_its_direction_until_airborne_hurt() {
+    let (engine, routine, borg, mut s) = setup(
+        "standing_double",
+        include_str!("../../../../../content/definitions/routines/standing_double.toml"),
+        r#"
+        [extra]
+        double = { attack = "special_charged", stage = "double", joint = 0, ticks = 15, distance = 150.0, opacity = 0.4 }
+        "#,
+    );
+    routine.start.apply(&engine, &mut s).unwrap();
+    assert!(compare(&engine, &routine, &borg, &mut s));
+    s.unit_mut().double = Some(crate::unit::UnitDouble {
+        away: glam::Vec3::new(3., -2., 9.),
+        opacity: 0.4,
+    });
+    s.remember("double_ticks", 13_f32.into());
+    for _ in 0..4 {
+        assert!(compare(&engine, &routine, &borg, &mut s));
+    }
+    s.unit_mut().body.stance = "hurt".into();
+    s.unit_mut().grounded = true;
+    assert!(compare(&engine, &routine, &borg, &mut s));
+    assert!(s.unit().double.is_some());
+    s.unit_mut().grounded = false;
+    assert!(compare(&engine, &routine, &borg, &mut s));
+    assert!(s.unit().double.is_none());
+}
+
+#[test]
+fn wire_walk_keeps_the_recall_and_launch_ticks_scripted() {
+    let (engine, routine, borg, mut s) = setup(
+        "wire_walk",
+        include_str!("../../../../../content/definitions/routines/wire_walk.toml"),
+        "",
+    );
+    routine.start.apply(&engine, &mut s).unwrap();
+    s.remember("recovery", 0_i64.into());
+    s.unit_mut().ammunition.insert(
+        "special".into(),
+        AmmunitionState::new(AmmunitionDefinition {
+            initial: 0,
+            maximum: 1,
+            reload: Reload::WhenEmpty,
+            reload_ticks: 4,
+        }),
+    );
+    for tick in 0..24 {
+        if tick == 2 {
+            s.unit_mut().launched.push("wire".into());
+        } else if tick == 9 {
+            s.unit_mut().launched.clear();
+        }
+        let press = matches!(tick, 1 | 3 | 5);
+        s.input_mut().special_pressed = press;
+        assert_eq!(compare(&engine, &routine, &borg, &mut s), !press);
+        assert_eq!(s.memory()["is_climbing"].as_bool(), Ok((3..9).contains(&tick)));
+    }
+    assert_eq!(s.memory()["wire_wait"].as_int(), Ok(0));
+    assert_eq!(s.unit().shots.len(), 1);
+    assert_eq!(s.unit().calls.len(), 1);
+    assert!(s.unit().missed_ammunition.contains("special"));
+}
+
+#[test]
+fn usual_hand_tracks_weapon_or_attack_and_preserves_other_changes() {
+    let text = include_str!("../../../../../content/definitions/routines/usual_hand.toml");
+    for rule in ["weapons = [1, 3]", "between_attacks = true"] {
+        let extra = format!("[parts.left_hand]\npart = 6\njoint = 1\n[extra.usual_hand]\n{rule}");
+        let (engine, routine, borg, mut s) = setup("usual_hand", text, &extra);
+        routine.start.apply(&engine, &mut s).unwrap();
+        s.unit_mut().part_changes.entry("gun".into()).or_default().pace = Some(0.25);
+        for (weapon, stance, upper) in [
+            (1, "idle", false),
+            (2, "shooting", false),
+            (3, "running", true),
+            (2, "running", false),
+        ] {
+            let u = s.unit_mut();
+            u.body.sequence.weapon = weapon;
+            u.body.stance = stance.into();
+            u.upper = upper.then(|| crate::unit::LayerState {
+                action: "planned_upper_shot".into(),
+                ..Default::default()
+            });
+            assert!(compare(&engine, &routine, &borg, &mut s));
+            assert_eq!(s.unit().part_changes["gun"].pace, Some(0.25));
+        }
+    }
+    let changed = text.replace("!attacks", "attacks");
+    assert!(setup("usual_hand", &changed, "").1.update.is_none());
+}
+
+#[test]
+fn loaded_missile_springs_back_after_a_shot_and_freezes_when_stowed() {
+    let (engine, routine, borg, mut s) = setup(
+        "loaded_parts",
+        include_str!("../../../../../content/definitions/routines/loaded_parts.toml"),
+        r#"
+        [parts.missile]
+        part = 11
+        joint = 7
+        extra = { loaded = { weapon = 3, needs = "special", full = 1, shot = 2, empty = 3, aim = 1.5, large = 1.4, share = 0.3 } }
+        "#,
+    );
+    routine.start.apply(&engine, &mut s).unwrap();
+    s.unit_mut().ammunition.insert(
+        "special".into(),
+        AmmunitionState::new(AmmunitionDefinition {
+            initial: 1,
+            maximum: 1,
+            reload: Reload::WhenEmpty,
+            reload_ticks: 4,
+        }),
+    );
+    let mut previous = 1_i64;
+    for tick in 0..80 {
+        let held = if (23..32).contains(&tick) { 1_i64 } else { 3 };
+        let equipment = match tick {
+            14 | 60 => 2_i64,
+            32 => 3,
+            _ => 1,
+        };
+        let named = matches!(tick, 0 | 14 | 23 | 32 | 44 | 60);
+        let kept = rhai::Map::from([
+            ("held".into(), held.into()),
+            ("after".into(), previous.into()),
+            ("equipment".into(), equipment.into()),
+            ("is_named".into(), named.into()),
+        ]);
+        s.remember("kept_weapon", kept.into());
+        s.unit_mut().ammunition.get_mut("special").unwrap().count = u32::from(!(60..66).contains(&tick));
+        assert!(compare(&engine, &routine, &borg, &mut s));
+        if matches!(tick, 0 | 14 | 32..=43 | 60..=65) {
+            assert_eq!(s.unit().part_changes["missile"].size, Some(glam::Vec3::ZERO));
+        }
+        previous = held;
+    }
 }
 
 #[test]

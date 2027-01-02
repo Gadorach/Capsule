@@ -13,6 +13,45 @@ const SHOOTER: &str = "pl0406";
 /// Ticks enough for one attack.
 const ATTACK_TICKS: u32 = 120;
 
+#[test]
+fn native_attachments_match_the_script_during_attacks_and_recovery() {
+    for library in libraries() {
+        for borg in ["pl0300", "pl030b", "pl0301", "pl020a", "pl0003", "pl0615"] {
+            let [mut scripted, mut native] =
+                Duel::scripted_and_native(library, &borg.parse().unwrap(), 1600.);
+            for tick in 0..360 {
+                let command = |_| UnitCommand {
+                    special: if borg == "pl0003" {
+                        tick < 160
+                    } else {
+                        matches!(tick, 0 | 7 | 205)
+                    },
+                    attack: (170..190).contains(&tick) || tick == 285,
+                    stick: if (145..230).contains(&tick) {
+                        Vec2::X
+                    } else {
+                        Vec2::ZERO
+                    },
+                    jump: (255..274).contains(&tick),
+                    ..Default::default()
+                };
+                scripted.run(1, command);
+                native.run(1, command);
+                assert_eq!(
+                    scripted.state(scripted.fighter),
+                    native.state(native.fighter),
+                    "{borg} tick {tick}"
+                );
+                assert_eq!(
+                    scripted.battle.digest(),
+                    native.battle.digest(),
+                    "{borg} tick {tick}"
+                );
+            }
+        }
+    }
+}
+
 /// How many times the fighter shows a part of the model.
 fn count(duel: &Duel, part: usize) -> usize {
     let fighter = duel.battle.unit(duel.fighter).expect("the fighter");

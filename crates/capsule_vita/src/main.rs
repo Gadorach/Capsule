@@ -91,7 +91,7 @@ fn main() -> anyhow::Result<()> {
     }
     anyhow::ensure!(
         args.len() == 4,
-        "Usage: capsule_vita prepare|movies|check|sweep|bench|barrage|room|room_join DISC CACHE"
+        "Usage: capsule_vita prepare|movies|check|sweep|bench|barrage|attract|room|room_join DISC CACHE"
     );
     let paths = paths(PathBuf::from(&args[2]), "content");
     let cache = Path::new(&args[3]);
@@ -124,6 +124,12 @@ fn main() -> anyhow::Result<()> {
     }
     if args[1] == "room" || args[1] == "room_join" {
         return room::check(game::Game::load(paths, cache)?, args[1] == "room_join");
+    }
+    if args[1] == "attract" {
+        #[cfg(feature = "preview")]
+        return game::demonstration::benchmark(&game::Game::load(paths, cache)?);
+        #[cfg(not(feature = "preview"))]
+        anyhow::bail!("attract requires --features preview");
     }
     anyhow::ensure!(
         args[1] == "check" || args[1] == "sweep" || args[1] == "bench" || args[1] == "barrage",
