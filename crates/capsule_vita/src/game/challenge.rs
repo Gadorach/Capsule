@@ -29,7 +29,8 @@ impl Game {
         round: usize,
         mut seed: u64,
     ) -> Result<()> {
-        ensure!(round < self.rounds(course)?, "Course finished");
+        let rounds = self.rounds(course)?;
+        ensure!(round < rounds, "Course finished");
         let mut pick = |len: usize| {
             seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
             (seed >> 32) as usize % len.max(1)
@@ -59,12 +60,27 @@ impl Game {
         plan.obstacles = (obstacles > 0).then(|| pick(obstacles));
         plan.ending.time = Some(18000);
         plan.ending.time_out = Some(TimeOut::Draw);
-        let musics = &self.table("battle_musics")?.rows;
-        plan.music = musics
-            .get(pick(musics.len()))
-            .and_then(|r| r.get("music"))
+        // battle_musics.rhai uses one-based rounds. The last battle
+        // overrides the periodic selection. Keep exactly one draw here.
+        let settings = &self.table("challenge_music")?.values;
+        let period = settings
+            .get("period")
             .and_then(toml::Value::as_integer)
-            .map(|v| v as u32);
+            .and_then(|n| usize::try_from(n).ok())
+            .filter(|&n| n > 0)
+            .context("Challenge music period")?;
+        let key = if round + 1 == rounds {
+            "last"
+        } else if (round + 1).is_multiple_of(period) {
+            "at_period"
+        } else {
+            "usual"
+        };
+        let list = settings
+            .get(key)
+            .and_then(toml::Value::as_str)
+            .context("Challenge music table")?;
+        plan.music = Some(self.music_at(list, pick(self.table(list)?.rows.len()))?);
         for (side, team) in plan.teams.iter_mut().enumerate() {
             let ours = side == 0;
             team.only_players_cost = ours;
@@ -443,6 +459,14 @@ mod tests {
                 choice.challenge = Some((course, round));
                 let mut plan = game.plan(choice);
                 game.challenge(&mut plan, course, round, 100 + round as u64)?;
+                let music = plan.music.context("No Challenge music")?;
+                if round + 1 == len {
+                    assert_eq!(music, game.music_at("final_music", 0)?);
+                } else if (round + 1) % 5 == 0 {
+                    assert!(matches!(music, 13 | 14));
+                } else {
+                    assert!(matches!(music, 6 | 7 | 9..=12));
+                }
                 assert_eq!(plan.teams[0].commanders[0].squad.len(), 3);
                 assert!(!plan.teams[1].commanders.is_empty());
                 assert!(plan.borgs().all(|id| game.index.entries.contains_key(id)));

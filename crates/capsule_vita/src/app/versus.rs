@@ -397,8 +397,8 @@ pub(super) fn load_battle<'a>(
             None
         };
         world.prepare_reserves(&scene, lib, icons)?;
-        if let Some(cue) = track {
-            audio.send(cue);
+        if let Some(number) = music {
+            audio.start_battle_music(number, track);
         }
         checkpoint!(
             "VS complete: tick {}, {} us after request",

@@ -110,11 +110,7 @@ fn music_bytes(lib: &ContentLibrary, number: u32) -> Option<Arc<[u8]>> {
         .map(Into::into)
 }
 
-pub(crate) fn battle_music(lib: &ContentLibrary, number: u32) -> Option<Cue> {
-    track(lib, number, 1., music_bytes(lib, number)?)
-}
-
-fn track(lib: &ContentLibrary, number: u32, share: f32, bytes: Arc<[u8]>) -> Option<Cue> {
+fn stream(lib: &ContentLibrary, number: u32, bytes: Arc<[u8]>) -> Option<(AdxStream, f32)> {
     let music = lib.musics.values().find(|m| m.number == Some(number.into()))?;
     let stream = AdxStream::open(
         bytes,
@@ -124,10 +120,63 @@ fn track(lib: &ContentLibrary, number: u32, share: f32, bytes: Arc<[u8]>) -> Opt
         }),
     )
     .ok()?;
-    Some(Cue::Music(
-        PendingSound::ready(Box::new(stream)),
-        music.volume * 0.55 * share,
-    ))
+    Some((stream, music.volume * 0.55))
+}
+
+fn track(lib: &ContentLibrary, number: u32, share: f32, bytes: Arc<[u8]>) -> Option<Cue> {
+    let (stream, volume) = stream(lib, number, bytes)?;
+    Some(Cue::Music(PendingSound::ready(Box::new(stream)), volume * share))
+}
+
+// Verify that the mixer advances the battle stream after VS, separately
+// from the intro, effects and voices. Never write to the card in decode().
+#[cfg(vita_debugger)]
+#[derive(Debug)]
+struct BattleStream {
+    source: AdxStream,
+    decoded: Arc<std::sync::atomic::AtomicU32>,
+}
+
+#[cfg(vita_debugger)]
+impl capsule_audio::stream::SoundStream for BattleStream {
+    fn rate(&self) -> u32 {
+        self.source.rate()
+    }
+    fn is_mono(&self) -> bool {
+        self.source.is_mono()
+    }
+    fn decode(&mut self, frames: &mut Vec<[f32; 2]>) {
+        let start = frames.len();
+        self.source.decode(frames);
+        self.decoded.fetch_add(
+            (frames.len() - start) as u32,
+            std::sync::atomic::Ordering::Relaxed,
+        );
+    }
+}
+
+#[cfg(any(target_os = "vita", feature = "preview"))]
+pub(crate) struct BattleTrack {
+    cue: Cue,
+    #[cfg(vita_debugger)]
+    decoded: Arc<std::sync::atomic::AtomicU32>,
+}
+
+#[cfg(any(target_os = "vita", feature = "preview"))]
+pub(crate) fn battle_music(lib: &ContentLibrary, number: u32) -> Option<BattleTrack> {
+    let (source, volume) = stream(lib, number, music_bytes(lib, number)?)?;
+    #[cfg(vita_debugger)]
+    let decoded = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    #[cfg(vita_debugger)]
+    let source = BattleStream {
+        source,
+        decoded: decoded.clone(),
+    };
+    Some(BattleTrack {
+        cue: Cue::Music(PendingSound::ready(Box::new(source)), volume),
+        #[cfg(vita_debugger)]
+        decoded,
+    })
 }
 
 pub struct Audio<'a> {
@@ -141,6 +190,8 @@ pub struct Audio<'a> {
     sounds: HashMap<SoundName, (usize, &'a SoundDefinition)>,
     held: HeldSounds,
     music_held: bool,
+    #[cfg(vita_debugger)]
+    battle_track: Option<(u32, Arc<std::sync::atomic::AtomicU32>)>,
     #[cfg(target_os = "vita")]
     worker: Option<output::Worker>,
     #[cfg(not(target_os = "vita"))]
@@ -187,7 +238,7 @@ impl Prepared {
             }
         }
         let mut mixer = SoundMixer::new(48000, false);
-        if let Some(cue) = music.and_then(|n| battle_music(lib, n)) {
+        if let Some(cue) = music.and_then(|n| track(lib, n, 1., music_bytes(lib, n)?)) {
             cue.play(&mut mixer);
         }
         Self {
@@ -236,6 +287,8 @@ impl Prepared {
             sounds,
             held: HeldSounds::new(lib),
             music_held: false,
+            #[cfg(vita_debugger)]
+            battle_track: None,
             #[cfg(any(target_os = "vita", feature = "preview"))]
             tracks: self.tracks,
             #[cfg(target_os = "vita")]
@@ -247,6 +300,29 @@ impl Prepared {
 }
 
 impl<'a> Audio<'a> {
+    #[cfg(any(target_os = "vita", feature = "preview"))]
+    pub(crate) fn start_battle_music(&mut self, number: u32, track: Option<BattleTrack>) {
+        let Some(track) = track else {
+            checkpoint!("Battle music: failed to open track {number}");
+            return;
+        };
+        #[cfg(vita_debugger)]
+        {
+            self.battle_track = Some((number, track.decoded));
+        }
+        self.send(track.cue);
+    }
+
+    #[cfg(vita_debugger)]
+    pub(crate) fn report_music(&self) {
+        if let Some((number, decoded)) = &self.battle_track {
+            checkpoint!(
+                "Battle music: track {number}, {} source frames decoded",
+                decoded.load(std::sync::atomic::Ordering::Relaxed)
+            );
+        }
+    }
+
     #[cfg(not(target_os = "vita"))]
     pub fn new(lib: &'a ContentLibrary, music: Option<u32>) -> Self {
         Prepared::load(lib, music).start(lib)
@@ -405,6 +481,48 @@ impl<'a> Audio<'a> {
         }
         count
     }
+}
+
+#[cfg(all(test, feature = "preview", not(target_os = "vita")))]
+#[test]
+#[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+fn quick_versus_music_replaces_the_faded_intro_for_every_disc_track() -> anyhow::Result<()> {
+    use anyhow::Context;
+    let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+    let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+    let game = crate::game::Game::load(
+        crate::paths(disc.into(), "../../content"),
+        std::path::Path::new(&cache),
+    )?;
+    let lib = &game.library;
+    let rows = &game.table("battle_musics")?.rows;
+    assert_eq!(rows.len(), 9);
+    let mut audio = Prepared::load(lib, None).start(lib);
+    let mut frames = vec![[0.; 2]; 48_000];
+    for seed in (1u64 << 40)..(1u64 << 40) + rows.len() as u64 {
+        let plan = game.setup(game.defaults(), seed)?;
+        let number = plan.music.context("Silent quick Versus")?;
+        assert_eq!(
+            Some(i64::from(number)),
+            rows[(seed % rows.len() as u64) as usize]["music"].as_integer()
+        );
+        audio.music(lib, 5, 1.);
+        audio.fade_ticks(32);
+        audio.render_samples(&mut frames);
+        assert!(frames[32_000..].iter().all(|&f| f == [0.; 2]));
+        audio.start_battle_music(number, battle_music(lib, number));
+        audio.render_samples(&mut frames);
+        assert!(
+            frames.as_flattened().iter().any(|v| v.abs() > 0.001),
+            "Silent track {number}"
+        );
+    }
+    for (i, id) in game.missions.iter().enumerate() {
+        let mut choice = game.defaults();
+        choice.mission = Some(i);
+        assert_eq!(game.setup(choice, 42)?.music, lib.missions[id].battle.music);
+    }
+    Ok(())
 }
 
 #[cfg(target_os = "vita")]

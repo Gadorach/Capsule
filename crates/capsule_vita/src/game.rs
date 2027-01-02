@@ -191,7 +191,7 @@ impl Game {
         }
     }
 
-    fn plan(&self, choice: Selection) -> BattlePlan {
+    pub(crate) fn plan(&self, choice: Selection) -> BattlePlan {
         let member = |index: usize| SquadMember {
             borg: self.roster[index].clone(),
             colour: None,
@@ -253,8 +253,22 @@ impl Game {
         let mut plan = self.plan(choice);
         if let Some((course, round)) = choice.challenge {
             self.challenge(&mut plan, course, round, seed)?;
+        } else if choice.mission.is_none() {
+            // Desktop GameSession::chosen_music uses the full seed and
+            // does not take a draw from the deployment RNG.
+            let tracks = self.table("battle_musics")?.rows.len();
+            let index = seed.checked_rem(tracks as u64).context("Missing battle music")?;
+            plan.music = Some(self.music_at("battle_musics", index as usize)?);
         }
         Ok(plan)
+    }
+
+    fn music_at(&self, list: &str, index: usize) -> Result<u32> {
+        Ok(u32::try_from(
+            self.field(list, index, "music")?
+                .as_integer()
+                .context("Battle track")?,
+        )?)
     }
 
     pub(crate) fn deploy(&self, plan: BattlePlan, seed: u64, native: bool) -> Result<Match> {

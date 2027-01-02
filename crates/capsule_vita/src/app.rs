@@ -326,6 +326,15 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     let burst = burst_preview::mode();
     let seed = micros();
+    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+    let seed = if std::env::var_os("CAPSULE_CAPTURE").is_some() {
+        std::env::var("CAPSULE_SEED")
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .unwrap_or(seed)
+    } else {
+        seed
+    };
     #[cfg(vita_debugger)]
     let seed = if choice.challenge.is_some() && campaign.is_none() && menu.force_battle.is_none() {
         crate::remote::challenge_seed(seed)
@@ -491,6 +500,8 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
     )?;
     #[cfg(vita_debugger)]
     trace.flush();
+    #[cfg(vita_debugger)]
+    audio.report_music();
     if keep && scene.battle.outcome().is_some() {
         menu.won = scene.battle.outcome() == Some(BattleOutcome::Won(0));
         if let Some(index) = campaign {

@@ -23,6 +23,22 @@ assets and uses Capsule's battle plan and simulation.
    On return, `800286FC`–`8002872C` play cue `0x176` and request another
    32-tick fade in. Fighter readiness and the countdown have their own gates.
 
+### Battle music
+
+After the VS fade, `80028884`–`800288DC` dispatches to the mission's
+track, Challenge (`800E9D9C`) or Versus (`800E9D38`). Versus picks one
+of nine entries at `8031A038`. Challenge checks for a final round first,
+then a multiple of five. The USA final track is 31. The other two lists
+are at `80434400` (periodic) and `8031A05C` (ordinary).
+
+The Vita uses the disc's regional tables. Quick Versus follows desktop
+`GameSession::chosen_music` by taking the battle seed modulo the table
+length. Saved-force Versus keeps its existing draw. Challenge follows
+`battle_musics.rhai` and keeps one music draw in its setup sequence.
+The mixer switches from the VS cue to the prepared battle track on the
+handoff to gameplay. Scripted Story music and online room music remain
+under their respective mission and screen rules.
+
 ### Which borgs appear
 
 `80173788`–`801738C4` and `80191240`–`80191360` walk saved copies in order,

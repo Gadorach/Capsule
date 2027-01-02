@@ -291,10 +291,7 @@ impl Setup {
         }
         let rows = &game.table("battle_musics")?.rows;
         ensure!(!rows.is_empty(), "Missing battle music");
-        let song = &rows[rng.i64(0..rows.len() as i64) as usize];
-        plan.music = Some(u32::try_from(
-            song["music"].as_integer().context("Battle track")?,
-        )?);
+        plan.music = Some(game.music_at("battle_musics", rng.i64(0..rows.len() as i64) as usize)?);
         Ok(plan)
     }
 }

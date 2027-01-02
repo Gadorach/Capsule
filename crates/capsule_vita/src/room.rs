@@ -51,7 +51,8 @@ pub fn plan(game: &Game) -> Result<(capsule_content::definition::battle::BattleP
     let mut choice = game.defaults();
     choice.player = find("pl0629")?;
     choice.enemy = find("pl062a")?;
-    let mut plan = game.setup(choice, SEED)?;
+    // The online battle screen draws music itself, as on desktop.
+    let mut plan = game.plan(choice);
     for (port, team) in plan.teams.iter_mut().enumerate() {
         team.commanders[0].is_player = true;
         team.commanders[0].port = Some(port);

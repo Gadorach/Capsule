@@ -382,6 +382,10 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   when their owner releases them. Time stop holds the music. Pause lowers
   music to a quarter of its volume and clears voices and effects.
   Opening, title and result tracks use the same mixer.
+  Quick Versus and Force Battle use the disc's nine-track Versus table.
+  Challenge uses a different pool every fifth round and the regional
+  finale for the last round of each course. Capsule Debug logs the track
+  number and decoded source frame count when you leave a VS battle.
   Option adjusts music, effects and voice levels independently. Story clips
   load on a worker; the battle lesson loads before the match starts.
   Story and Mission Test preload the current mission's scripted speech,
