@@ -958,9 +958,13 @@ at startup, before loading battles (including title demos and multiplayer
 rooms) and on Start-button resume. If the CPU still reads below 333 MHz,
 the app requests 333 MHz as a fallback. The log records the resulting clocks
 and return codes. The profiler records the reported CPU speed each frame.
-Firmware or external profiles can limit these requests. If `cpu_mhz` stays
-at 111, check for an active battery-saving profile in any installed clock
-plugins before comparing worker counts. The app changes no persistent settings.
+Firmware or external profiles can limit these requests. A successful return
+code alone does not establish the CPU speed. For example, PSV VSH Menu's
+[default profile](https://github.com/joel16/PSV-VSH-Menu/blob/3047e026e6687c1e451a7579a470734356a055db/source/menus.c#L17-L23)
+specifies 333 MHz and its [clock hook](https://github.com/joel16/PSV-VSH-Menu/blob/3047e026e6687c1e451a7579a470734356a055db/source/vsh.c#L199-L205)
+can substitute the profile frequency for an application's request. Check
+`CPU MHz` throughout the trace and the bus and GPU readings in the worker
+log before comparing runs. The app changes no persistent settings.
 
 For a controlled comparison, build with `CAPSULE_PASSIVE_CLOCKS=1 bash vita/build.sh`.
 This keeps the title ID and `param.sfo` unchanged and omits CPU and bus clock
@@ -1032,7 +1036,8 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   ```
 
   This reads events incrementally, including captures beyond the upstream
-  viewer's event limit. A complete capture ends with a matching frame
+  viewer's event limit. The summary counts frames at each reported CPU
+  frequency so a change during the battle is visible. A complete capture ends with a matching frame
   count and zero dropped events. The exporter returns a failure status for
   missing or inconsistent end records, truncated events and overflows.
   Short captures can also be opened in the upstream profiler GUI.

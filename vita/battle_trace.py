@@ -86,6 +86,7 @@ def export(path):
 
         pending = {}
         counts = Counter()
+        clocks = Counter()
         row = footer = None
         elapsed = ticks = peak = skipped = segments = 0
         incomplete = False
@@ -135,6 +136,8 @@ def export(path):
                     row["simulation_us_per_tick"] = sum(row[k] for k in PHASES)
                     write("frames", fields, [row.get(k, "") for k in fields])
                     counts["frames"] += 1
+                    if "CPU MHz" in row:
+                        clocks[row["CPU MHz"]] += 1
                     elapsed += value
                     peak = max(peak, value)
                     ticks += row["Ticks"]
@@ -149,6 +152,9 @@ def export(path):
         if elapsed:
             print(f"{counts['frames']*1e6/elapsed:.2f} FPS, {ticks*1e6/elapsed:.2f} ticks/s, "
                   f"{skipped} skipped snapshots, worst frame {peak/1000:.2f} ms")
+        if clocks:
+            print("Frames by CPU clock: " + ", ".join(
+                f"{mhz} MHz: {count}" for mhz, count in sorted(clocks.items())))
         for name in RECORDS:
             if counts[name] and name not in ("Capsule capture", "Capture end"):
                 print(f"{name}: {counts[name]}")
