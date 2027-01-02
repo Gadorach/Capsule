@@ -1129,6 +1129,9 @@ impl Ui {
         } else {
             self.text(x, y - height * 0.84, height * 1.5, word, colour);
         }
+        self.submit_tv(matrix);
+    }
+    pub fn submit_tv(&mut self, matrix: Mat4) {
         unsafe { transform(matrix.to_cols_array().as_ptr(), 0) }
         self.batch.draw();
         self.batch.vertices.clear();
@@ -1232,6 +1235,9 @@ impl Ui {
     }
     pub fn overlay(&mut self, colour: Colour) {
         self.rect([0., 0., 960., 544.], colour);
+        self.submit();
+    }
+    pub fn submit(&mut self) {
         self.flush();
         self.batch.vertices.clear();
         self.batch.indices.clear();
@@ -1239,9 +1245,7 @@ impl Ui {
     // A fade covers the text as well as the 3D layers. Flush any queued
     // labels first, then allow the low-alpha tail through the mask test.
     pub fn veil(&mut self, colour: Colour) {
-        self.flush();
-        self.batch.vertices.clear();
-        self.batch.indices.clear();
+        self.submit();
         unsafe { effects::effect_pass(1) }
         self.overlay(colour);
         unsafe { effects::effect_pass(-1) }

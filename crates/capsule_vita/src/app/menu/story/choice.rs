@@ -380,15 +380,16 @@ fn size(x: f32, y: f32) -> Affine3A {
     Affine3A::from_scale(Vec3::new(x, y, 1.))
 }
 impl Panel {
-    pub(in crate::app::menu) fn computers(game: &Game, stock: &Stock, ui: &mut Ui) -> Result<Self> {
+    pub(in crate::app::menu) fn for_versus(game: &Game, stock: &Stock, ui: &mut Ui) -> Result<Self> {
         Self::load(game, stock, Some(Alternative::Random), ui, None)
     }
-    pub(in crate::app::menu) fn computer(
+    pub(in crate::app::menu) fn quarter(
         &self,
         game: &Game,
         setup: &crate::game::versus::Setup,
         force: Option<usize>,
         paid: usize,
+        cpu: bool,
     ) {
         if let Some(f) = force.map(|i| &setup.forces[i]) {
             self.disk(
@@ -396,15 +397,26 @@ impl Panel {
                     .iter()
                     .map(|&i| game.index.icons.get(&setup.owned[i].borg).copied()),
                 paid,
+                -484.197,
             );
-            self.signs(f.number, f.units.iter().map(|&i| setup.owned[i].price(1)).sum());
+            self.signs(
+                f.number,
+                f.units
+                    .iter()
+                    .map(|&i| setup.owned[i].price(usize::from(cpu)))
+                    .sum(),
+                true,
+            );
         } else {
-            self.disk(std::iter::empty(), 0);
-            self.signs(0, 0);
+            self.disk(std::iter::empty(), 0, -484.197);
+            self.signs(0, 0, true);
         }
     }
-    fn into_icons(self) -> Pieces {
+    pub(in crate::app::menu) fn into_icons(self) -> Pieces {
         self.icons
+    }
+    pub(in crate::app::menu) fn ask(&self, ui: &mut Ui, age: u32, yes: bool, lit: bool) {
+        self.question.draw(ui, age, yes, lit);
     }
     pub(in crate::app::menu) const LAST: usize = 145;
     const BACK: usize = 98;
@@ -470,7 +482,7 @@ impl Panel {
         }
         None
     }
-    fn load(
+    pub(super) fn load(
         game: &Game,
         stock: &Stock,
         alternative: Option<Alternative>,
@@ -550,7 +562,12 @@ impl Panel {
             question: Question::load(game)?,
         })
     }
-    fn disk(&self, slots: impl DoubleEndedIterator<Item = Option<usize>> + ExactSizeIterator, paid: usize) {
+    fn disk(
+        &self,
+        slots: impl DoubleEndedIterator<Item = Option<usize>> + ExactSizeIterator,
+        paid: usize,
+        z: f32,
+    ) {
         let count = slots.len();
         let (id, angle) = match count {
             0 => (145, 0.),
@@ -560,7 +577,7 @@ impl Panel {
         };
         let lean = angle.to_radians();
         let tilt = Affine3A::from_rotation_x(lean);
-        let base = at(0., -7.5026, -554.197) * tilt;
+        let base = at(0., -7.5026, z) * tilt;
         // The fasteners on the underside must be hidden by the plate.
         self.art.draw(id, 0, base, camera(), true);
         // Back row first. Stands follow the slope but the pictures stand upright.
@@ -589,8 +606,12 @@ impl Panel {
             }
         }
     }
-    fn signs(&self, number: usize, cost: u32) {
-        let label = at(-71.0409, -114.557, -480.);
+    fn signs(&self, number: usize, cost: u32, quarter: bool) {
+        let label = if quarter {
+            at(-71.0409, -94.557, -410.)
+        } else {
+            at(-71.0409, -114.557, -480.)
+        };
         self.art.draw(9, 0, label, camera(), false);
         if number != 0 {
             self.art
@@ -618,9 +639,13 @@ impl Panel {
                 25.5 * unit,
             );
         }
-        let left = (ASPECT - 4. / 3.) * 479. * 20.5f32.to_radians().tan();
-        let price =
-            at(-136.994 - left, -108.633, -479.) * Affine3A::from_rotation_z(13.99658f32.to_radians());
+        let (y, depth) = if quarter {
+            (-82.6335, 409.)
+        } else {
+            (-108.633, 479.)
+        };
+        let left = (ASPECT - 4. / 3.) * depth * 20.5f32.to_radians().tan();
+        let price = at(-136.994 - left, y, -depth) * Affine3A::from_rotation_z(13.99658f32.to_radians());
         self.art.draw(7, 0, price, camera(), false);
         let digits = cost.to_string();
         for (i, n) in digits.bytes().enumerate() {
@@ -709,11 +734,11 @@ impl Panel {
         let cost = slots.iter().map(|&i| stock.units[i].cost).sum();
         let extra = self.alternative.as_ref().filter(|_| active.is_none());
         if let Some((_, icon, price)) = extra {
-            self.disk(icon.iter().copied().map(Some), 1);
-            self.signs(0, *price);
+            self.disk(icon.iter().copied().map(Some), 1, -554.197);
+            self.signs(0, *price, false);
         } else {
-            self.disk(slots.iter().map(|&i| stock.units[i].icon), paid);
-            self.signs(active.map_or(0, |i| i + 1), cost);
+            self.disk(slots.iter().map(|&i| stock.units[i].icon), paid, -554.197);
+            self.signs(active.map_or(0, |i| i + 1), cost, false);
         }
         if selection.count() > 1
             && frame >= 65

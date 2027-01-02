@@ -4,6 +4,8 @@ use super::*;
 use crate::game::versus::{Seats, Setup, TIMES};
 use crate::render::screen::{self, Pieces};
 use serde::Deserialize;
+mod quarters;
+use quarters::Names;
 
 pub(super) enum Exit {
     Back,
@@ -18,6 +20,9 @@ enum Page {
     Join,
     Sides,
     Rules,
+    Name,
+    Forces,
+    Seats,
     Computers,
     Stage,
 }
@@ -52,16 +57,24 @@ pub(super) fn frames(i: usize) -> usize {
         | 11..=13
         | 18
         | 20..=25
-        | 28..=37
+        | 27..=37
         | 40
         | 43..=46
         | 48
         | 49
         | 54
         | 80..=86
+        | 91
+        | 99
+        | 104
+        | 159
         | 131
         | 136..=142 => 1,
         8 => 10,
+        105 => 7,
+        154 => 2,
+        155 => 14,
+        157 | 158 => 10,
         132..=135 => 3,
         42 => 14,
         98 => 5,
@@ -80,7 +93,7 @@ fn size(x: f32, y: f32) -> Affine3A {
 struct Room {
     art: Pieces,
     stand: Vec<Affine3A>,
-    cpu: Option<story::choice::Panel>,
+    panel: Option<story::choice::Panel>,
     stages: Option<Pieces>,
     parts: Vec<Part>,
     numbers: Vec<Part>,
@@ -93,6 +106,9 @@ struct Room {
     rule: usize,
     seats: Seats,
     setup: Setup,
+    names: Names,
+    previous: Option<usize>,
+    revisiting: Option<([u32; 2], usize)>,
 }
 
 impl Room {
@@ -111,8 +127,15 @@ impl Room {
             .collect();
         let mut art = Pieces::sampled(file, frames, |i, n| match i {
             130 | 42 => [n as f32, 0., n as f32],
+            155 => [n as f32; 3],
             _ => [0., n as f32, 0.],
         });
+        art.reach(
+            6,
+            Vec3::new(0., -13.5934, -330.),
+            opengl::perspective(41f32.to_radians(), ASPECT, 1., 6000.),
+            Some(0.),
+        );
         art.upload();
         let read = |name: &str| -> Result<Vec<Part>> {
             game.table(name)?
@@ -139,7 +162,7 @@ impl Room {
         Ok(Self {
             art,
             stand,
-            cpu: None,
+            panel: None,
             stages: None,
             parts,
             numbers,
@@ -152,27 +175,20 @@ impl Room {
             rule: 0,
             seats,
             setup,
+            names: Names::new(game)?,
+            previous: None,
+            revisiting: None,
         })
     }
 
     fn go(&mut self, page: Page) {
         self.age = 0;
         self.page = page;
+        checkpoint!("Versus: entering {page:?}");
         self.cursor = self.seats.player;
         if page == Page::Rules {
             self.rule = 0;
         }
-        if page == Page::Computers {
-            let next = self.computers().next();
-            self.cursor = next.unwrap_or(self.seats.player);
-        }
-    }
-    fn computers(&self) -> impl Iterator<Item = usize> + '_ {
-        self.seats
-            .places
-            .into_iter()
-            .skip(1)
-            .filter(|&i| !self.seats.closed[i])
     }
     fn controller(&self, stand: Affine3A, pad: Affine3A, view: Mat4, joined: bool) {
         let plug = stand * at(-84.09, 134.087, 206.14);
@@ -187,8 +203,7 @@ impl Room {
         if joined {
             self.art.draw(46, 0, cable, view, true);
             let pos = pad.transform_point3(Vec3::Y * 88.);
-            self.art
-                .draw(49, 0, Affine3A::from_translation(pos) * size(2., 2.), view, false);
+            self.art.draw(49, 0, Affine3A::from_translation(pos), view, false);
         }
         self.art.draw(43, 0, pad, view, true);
         self.art.draw(44, 0, plug, view, true);
@@ -204,7 +219,10 @@ impl Room {
         }
         let cam = opengl::perspective(41f32.to_radians(), ASPECT, 1., 6000.);
         let tick = ui.frames as usize;
-        if matches!(self.page, Page::Computers | Page::Stage) {
+        if matches!(
+            self.page,
+            Page::Name | Page::Forces | Page::Seats | Page::Computers | Page::Stage
+        ) {
             self.choices(game, ui, cam);
             return Ok(());
         }
@@ -256,11 +274,12 @@ impl Room {
                 };
                 let x = if i % 2 == 0 { -716.618 } else { 716.618 };
                 let y = if i < 2 { 1913.2 } else { 830.5345 };
-                self.art.draw(id, 0, at(x, y, -4459.), view, false);
+                self.art
+                    .draw(id, 0, at(x * ASPECT * 0.75, y, -4459.), view, false);
             }
             if self.page == Page::Sides {
                 let [x, y] = self.spots[self.cursor];
-                let point = stand.transform_point3(Vec3::new(x, y, 654.));
+                let point = stand.transform_point3(Vec3::new(x * ASPECT * 0.75, y, 654.));
                 let p = view.project_point3(point);
                 let pose = if p.is_finite() && p.abs().max_element() <= 1. {
                     Affine3A::from_translation(point) * Affine3A::from_rotation_x(30f32.to_radians())
@@ -416,54 +435,32 @@ impl Room {
         }
     }
 
-    fn choices(&self, game: &Game, ui: &mut Ui, cam: Mat4) {
-        let stage = self.page == Page::Stage;
+    fn stage(&self, cam: Mat4) {
+        let Some(art) = &self.stages else { return };
+        let n = self.setup.stages.len() + 1;
+        let chosen = self.setup.stage.unwrap_or(n - 1);
         self.art.draw(
-            98,
-            if stage { 4 } else { 3 },
-            at(0., 0., -1442.) * size(ASPECT * 0.75, 1.),
+            91,
+            0,
+            at(0., -44., -575.) * Affine3A::from_rotation_x(-70f32.to_radians()),
             cam,
             false,
         );
-        self.art
-            .draw(if stage { 30 } else { 28 }, 0, at(0., 68., -270.), cam, false);
-        if stage {
-            let Some(art) = &self.stages else { return };
-            let n = self.setup.stages.len() + 1;
-            let chosen = self.setup.stage.unwrap_or(n - 1);
-            for i in [-1, 1, 0] {
-                let index = wrap(chosen, i, n);
-                let id = self
-                    .setup
-                    .stages
-                    .get(index)
-                    .map_or(self.setup.random_stage, |s| s.number);
-                let x = 300. * i as f32;
-                let plate = at(x, 0., -485.6) * Affine3A::from_rotation_x(45f32.to_radians());
-                art.draw(94, 0, plate, cam, false);
-                art.draw(112 + id, 0, plate, cam, false);
-                let turn = Affine3A::from_rotation_x(-45f32.to_radians());
-                art.draw(95, 0, at(x, 20.3997, -471.664) * turn, cam, false);
-                art.draw(96, id, at(x, 19.3476, -471.663) * turn, cam, false);
-            }
-        } else {
-            let seat = self.cursor;
-            let f = self.seats.forces[seat];
-            let energy = self.setup.energy[seat % 2];
-            let paid = self.setup.funded(f, energy, 1);
-            screen::clear_depth();
-            if let Some(panel) = &self.cpu {
-                panel.computer(game, &self.setup, f, paid.len());
-            }
-            let port = self.seats.places.iter().position(|&p| p == seat).unwrap();
-            ui.menu_word(36., 45., &format!("CPU {}     {} GF", port + 1, energy));
-            ui.menu_word(753., 45., &format!("L / R     CPU skill   {}", self.setup.skill));
+        for i in [-1, 1, 0] {
+            let index = wrap(chosen, i, n);
+            let id = self
+                .setup
+                .stages
+                .get(index)
+                .map_or(self.setup.random_stage, |s| s.number);
+            let x = 300. * i as f32;
+            let plate = at(x, 0., -485.6) * Affine3A::from_rotation_x(45f32.to_radians());
+            art.draw(94, 0, plate, cam, false);
+            art.draw(112 + id, 0, plate, cam, false);
+            let turn = Affine3A::from_rotation_x(-45f32.to_radians());
+            art.draw(95, 0, at(x, 20.3997, -471.664) * turn, cam, false);
+            art.draw(96, id, at(x, 19.3476, -471.663) * turn, cam, false);
         }
-        if self.age & 32 == 0 {
-            self.art.draw(6, 0, at(0., -13.5934, -330.), cam, false);
-        }
-        ui.prompt(310., 508., CIRCLE, "Back");
-        ui.prompt(540., 508., CROSS, if stage { "Battle" } else { "Confirm" });
     }
 }
 
@@ -480,11 +477,15 @@ pub(super) fn run(
     let mut saved = false;
     let setup = Setup::new(game, guest.campaign.versus_file(game)?)?;
     let mut room = Room::load(game, ui, setup)?;
+    checkpoint!("Versus: room ready");
     if let Some(battle) = menu.force_battle.take()
         && let Some(seats) = battle.seats
     {
         room.setup = battle.setup;
         room.seats = seats;
+        if let Some(name) = battle.player_name {
+            room.names.reset(game, &name);
+        }
         room.frame = 134;
         room.go(Page::Rules);
         saved = battle.guest.is_none();
@@ -511,11 +512,11 @@ pub(super) fn run(
             keys.extend(std::iter::repeat_n(0, ticks));
             keys.push_back(b);
         }
-        keys.extend([0, START, 0, CROSS]);
-        keys.extend([0; 18]);
-        keys.push_back(CROSS);
-        keys.extend([0; 92]);
-        for b in [RIGHT, CROSS, CROSS, CROSS, RIGHT, CROSS] {
+        for b in [
+            CROSS, CIRCLE, START, TRIANGLE, CIRCLE, SQUARE, RIGHT, CROSS, RIGHT, CROSS, DOWN, CROSS, RIGHT,
+            CIRCLE, LEFT, CROSS, RIGHT, CROSS, CIRCLE, CROSS, CROSS, RIGHT, CIRCLE, CROSS, CROSS, RIGHT,
+            CROSS,
+        ] {
             keys.extend([0; 38]);
             keys.push_back(b);
         }
@@ -541,36 +542,50 @@ pub(super) fn run(
         if b & QUIT != 0 {
             return Ok(Exit::Quit);
         }
-        if room.page == Page::Rules && room.age < 56 {
+        if room.age
+            < match room.page {
+                Page::Rules => 56,
+                Page::Name | Page::Forces | Page::Stage => 16,
+                Page::Computers => 8,
+                _ => 0,
+            }
+        {
             continue;
         }
-        if b & CIRCLE != 0 {
+        if b & CIRCLE != 0 && !(room.page == Page::Name && !room.names.text.is_empty()) {
             audio.sound(123);
             match room.page {
                 Page::Files => {
                     Fade::Black(30).leave(ui, |ui, _| room.draw(game, ui))?;
+                    checkpoint!("Versus: returning to desk");
                     return Ok(Exit::Back);
                 }
                 Page::Join => room.go(Page::Files),
                 Page::Sides => room.go(Page::Join),
-                Page::Rules => room.go(Page::Sides),
-                Page::Computers => {
-                    let previous = room.computers().take_while(|&s| s != room.cursor).last();
-                    if let Some(i) = previous {
-                        room.cursor = i;
-                        room.age = 0;
-                        continue;
+                Page::Rules => {
+                    if let Some((energy, time)) = room.revisiting.take() {
+                        room.setup.energy = energy;
+                        room.setup.time = time;
+                        Fade::Black(30).leave(ui, |ui, _| room.draw(game, ui))?;
+                        room.go(Page::Forces);
+                        entering = true;
+                    } else {
+                        room.go(Page::Sides);
                     }
+                }
+                Page::Name => {
                     Fade::Black(30).leave(ui, |ui, _| room.draw(game, ui))?;
                     entering = true;
-                    room.cpu = None;
+                    room.panel = None;
                     room.stages = None;
                     room.go(Page::Rules)
                 }
-                Page::Stage => {
-                    let last = room.computers().last().context("Missing CPU opponent")?;
-                    room.go(Page::Computers);
-                    room.cursor = last;
+                Page::Forces => room.go(Page::Name),
+                Page::Seats | Page::Stage => room.go(Page::Forces),
+                Page::Computers => {
+                    room.seats.forces[room.cursor] = room.previous;
+                    room.page = Page::Seats;
+                    room.age = 0;
                 }
             }
             continue;
@@ -606,6 +621,11 @@ pub(super) fn run(
                     &guest
                 };
                 room.setup = Setup::new(game, session.campaign.versus_file(game)?)?;
+                room.stages = None;
+                room.setup.stage = Some(0);
+                checkpoint!("Versus: temporary box={}", !saved);
+                room.names
+                    .reset(game, if saved { &session.campaign.name } else { "PLAYER 1" });
                 room.seats = Seats::default();
                 room.seats.forces[0] = room.setup.selected[0];
                 room.go(Page::Join);
@@ -648,28 +668,109 @@ pub(super) fn run(
                     }
                 }
                 if accept {
-                    let player = room.seats.player;
+                    if room.revisiting.take().is_some() {
+                        Fade::Black(30).leave(ui, |ui, _| room.draw(game, ui))?;
+                        room.go(Page::Forces);
+                        entering = true;
+                        audio.sound(122);
+                        continue;
+                    }
+                    Fade::Black(30)
+                        .towards(ui, game, Some(Destination::Selector), |ui, _| room.draw(game, ui))?;
+                    let session = if saved {
+                        menu.story.as_ref().context("Versus player")?
+                    } else {
+                        &guest
+                    };
+                    room.panel = Some(story::choice::Panel::for_versus(
+                        game,
+                        &session.campaign.stock,
+                        ui,
+                    )?);
+                    room.go(Page::Name);
+                    entering = true;
+                }
+            }
+            Page::Name => {
+                if b & START != 0 {
+                    if room.names.text.trim().is_empty() {
+                        audio.sound(125);
+                        continue;
+                    }
+                    room.go(Page::Forces);
+                } else {
+                    room.names.input(game, b);
+                    audio.sound(if b & CIRCLE != 0 {
+                        123
+                    } else if b & CROSS != 0 {
+                        122
+                    } else {
+                        119
+                    });
+                    continue;
+                }
+            }
+            Page::Seats => {
+                let col = if step == 0 {
+                    room.cursor & 1
+                } else {
+                    usize::from(step > 0)
+                };
+                let row = if vertical == 0 {
+                    room.cursor & 2
+                } else {
+                    2 * usize::from(vertical > 0)
+                };
+                if !room.seats.closed[col + row] {
+                    room.cursor = col + row;
+                }
+                if accept {
+                    if room.cursor == room.seats.player {
+                        room.go(Page::Forces);
+                    } else {
+                        room.previous = room.seats.forces[room.cursor];
+                        room.page = Page::Computers;
+                        checkpoint!("Versus: choosing CPU in place {}", room.cursor);
+                        room.age = 0;
+                    }
+                }
+            }
+            Page::Forces | Page::Computers => {
+                let player = room.seats.player;
+                let human = room.page == Page::Forces;
+                if human && b & SQUARE != 0 {
+                    room.go(Page::Seats);
+                    audio.sound(122);
+                    continue;
+                }
+                if human && b & SELECT != 0 {
+                    Fade::Black(30).leave(ui, |ui, _| room.draw(game, ui))?;
+                    room.revisiting = Some((room.setup.energy, room.setup.time));
+                    room.go(Page::Rules);
+                    entering = true;
+                    continue;
+                }
+                if human && b & TRIANGLE != 0 {
                     let selected = room.seats.forces[player].map(|i| room.setup.forces[i].number - 1);
                     let limit = room.setup.energy[player % 2];
                     Fade::Black(30)
-                        .towards(ui, game, Some(Destination::Selector), |ui, _| room.draw(game, ui))?;
+                        .towards(ui, game, Some(Destination::Editor), |ui, _| room.draw(game, ui))?;
                     let session = if saved {
                         menu.story.as_mut().context("Versus player")?
                     } else {
                         &mut guest
                     };
-                    let choice = session.choose_for_match(
-                        game,
-                        pad,
-                        ui,
-                        audio,
-                        selected,
-                        Alternative::Random,
-                        limit,
-                    )?;
+                    let panel = room.panel.take().context("Missing Versus panel")?;
+                    let Some((panel, edited)) =
+                        session.edit_versus(game, pad, ui, audio, selected, limit, panel)?
+                    else {
+                        return Ok(Exit::Quit);
+                    };
+                    room.panel = Some(panel);
                     audio.music(&game.library, 21, 1.);
                     let mut updated = Setup::new(game, session.campaign.versus_file(game)?)?;
-                    updated.energy = room.setup.energy;
+                    let [lo, hi] = updated.limits;
+                    updated.energy = room.setup.energy.map(|e| e.clamp(lo, hi));
                     updated.skill = room.setup.skill;
                     updated.time = room.setup.time;
                     updated.stage = room.setup.stage;
@@ -682,48 +783,41 @@ pub(super) fn run(
                         });
                     }
                     room.setup = updated;
-                    match choice {
-                        Next::Quit => return Ok(Exit::Quit),
-                        Next::Back => room.go(Page::Rules),
-                        Next::Fight(index) => {
-                            room.cpu = Some(story::choice::Panel::computers(
-                                game,
-                                &session.campaign.stock,
-                                ui,
-                            )?);
-                            room.seats.forces[player] =
-                                index.and_then(|n| room.setup.forces.iter().position(|f| f.number == n + 1));
-                            room.go(Page::Computers);
-                        }
-                    }
+                    room.seats.forces[player] = room.setup.forces.iter().position(|f| f.number == edited + 1);
+                    room.go(Page::Forces);
                     entering = true;
+                    continue;
                 }
-            }
-            Page::Computers => {
                 let seat = room.cursor;
                 let selected = &mut room.seats.forces[seat];
                 if step != 0 {
                     *selected = force_battle::next(*selected, room.setup.forces.len(), step);
                 }
-                if b & (L | R) != 0 {
+                if !human && b & (L | R) != 0 {
                     room.setup.skill =
                         wrap(room.setup.skill as usize, if b & L != 0 { -1 } else { 1 }, 16) as u32;
                 }
                 if accept {
-                    if selected.is_some()
-                        && room
-                            .setup
-                            .funded(*selected, room.setup.energy[seat % 2], 1)
-                            .is_empty()
-                    {
+                    if !room.affordable(seat) {
                         audio.sound(125);
                         continue;
                     }
-                    let next = room.computers().skip_while(|&s| s != seat).nth(1);
-                    if let Some(i) = next {
-                        room.cursor = i;
+                    if !human {
+                        room.page = Page::Seats;
                         room.age = 0;
                     } else {
+                        if let Some(invalid) = (0..4).find(|&i| !room.seats.closed[i] && !room.affordable(i))
+                        {
+                            room.go(Page::Seats);
+                            room.cursor = invalid;
+                            audio.sound(125);
+                            continue;
+                        }
+                        match room.confirm(game, pad, ui, audio)? {
+                            None => return Ok(Exit::Quit),
+                            Some(false) => continue,
+                            Some(true) => (),
+                        }
                         if room.stages.is_none() {
                             room.stages = Some(force_battle::StagePanel::load(game, &room.setup)?);
                         }
@@ -741,6 +835,7 @@ pub(super) fn run(
                         room.setup,
                         room.seats,
                         (!saved).then(|| Box::new(guest)),
+                        room.names.text,
                     ))));
                 }
             }

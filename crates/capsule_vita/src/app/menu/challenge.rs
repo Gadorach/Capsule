@@ -418,6 +418,7 @@ pub(super) fn run(
                         board.draw(ui, menu.course, t);
                         Ok(())
                     })?;
+                    checkpoint!("Challenge: returning to desk");
                     return Ok(Next::Back);
                 }
                 Page::Players => board.enter(Page::Course),

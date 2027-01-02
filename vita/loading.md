@@ -214,8 +214,11 @@ the `NEW` mark. Old saves without acquisition history leave marks off.
 
 `CAPSULE_CAPTURE=challenge_menu` follows `challenge_choices.rhai`
 through course selection, player count, a temporary file and confirmation.
-`versus_menu` exercises the room camera, team slots, rules, player force,
-three CPUs and stage selection. Both use the same in-memory path and
+`versus_menu` exercises the room camera, team slots, rules, player name,
+Force Edit, optional CPU choices, cancellation and stage selection. The
+four panels use separate 480×272 viewports. The desktop reference after
+entering rules continues with `1:start 135` for the grid, `1:start 90`
+for the force, and `1:confirm 120` for the stage. Both use the same in-memory path and
 inputs as the live menus. `trade` exercises the split file picker and
 both approvals without touching player files.
 
@@ -250,6 +253,9 @@ Use `room.vptrace` for display intervals, draw time and CPU clocks. Check
 the five session and battle digests against the peer and verify the footer
 before comparing performance. The 600-tick room test uses disposable
 accounts and a fixed plan. It does not exercise public matchmaking.
+The initial input exchange happens during loading. Wait for a real frame
+from the peer beyond the lockstep clock's quiet ticks. The measured time
+to the first peer input appears separately in `debug.log`.
 
 ## Vita implementation
 

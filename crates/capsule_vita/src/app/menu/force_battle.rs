@@ -63,6 +63,7 @@ pub(in crate::app) struct Battle {
     pub(in crate::app) setup: Setup,
     pub(in crate::app) seats: Option<crate::game::versus::Seats>,
     pub(super) guest: Option<Box<story::Session>>,
+    pub(super) player_name: Option<String>,
     row: usize,
     members: [usize; 2],
 }
@@ -77,6 +78,7 @@ impl Menu {
             setup: Setup::new(game, file)?,
             seats: None,
             guest: None,
+            player_name: None,
             row: 0,
             members: [0; 2],
         });
@@ -270,12 +272,14 @@ impl Battle {
         mut setup: Setup,
         seats: crate::game::versus::Seats,
         guest: Option<Box<story::Session>>,
+        player_name: String,
     ) -> Self {
         setup.selected[0] = seats.forces[seats.player];
         Self {
             setup,
             seats: Some(seats),
             guest,
+            player_name: Some(player_name),
             row: 0,
             members: [0; 2],
         }
@@ -317,7 +321,9 @@ impl Battle {
     }
 
     pub(in crate::app) fn name(&self) -> &str {
-        self.setup.force(0).map_or("Random", |force| &force.name)
+        self.player_name
+            .as_deref()
+            .unwrap_or_else(|| self.setup.force(0).map_or("Random", |force| &force.name))
     }
 
     pub(super) fn change(&mut self, b: u32, held: u32, audio: &mut Audio<'_>) {

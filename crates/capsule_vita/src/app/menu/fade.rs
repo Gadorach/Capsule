@@ -30,7 +30,7 @@ impl Destination {
         match self {
             Self::Editor => menu_scene(lib, self.name(), 174, garage::Desk::frames),
             Self::Challenge => menu_scene(lib, self.name(), 159, challenge::frames),
-            Self::Versus => menu_scene(lib, self.name(), 153, versus_room::frames),
+            Self::Versus => menu_scene(lib, self.name(), 159, versus_room::frames),
             Self::Selector => menu_scene(
                 lib,
                 self.name(),

@@ -49,6 +49,38 @@ mod tests {
     use super::*;
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn warehouse_copies_and_story_levels_are_local_to_one_player() -> Result<()> {
+        let game = super::super::tests::game()?;
+        let mut campaign = Campaign::new(&game, 17)?;
+        let first = campaign.stock.clone();
+        let catalogue = Stock::catalogue(&game)?;
+        assert!(catalogue.stored.len() >= 200);
+        assert_eq!(campaign.stock, first);
+        let id: Id = "pl0200".parse()?;
+        assert!(!campaign.stock.pick_copy(&game, &id, "missing")?);
+        assert_eq!(campaign.stock, first);
+        assert!(campaign.stock.pick_copy(&game, &id, "normal")?);
+        assert_eq!(campaign.stock.box_ids, first.box_ids);
+        assert_eq!(campaign.stock.stored, [3]);
+        assert!(campaign.stock.is_new(Pick::Borg(3)));
+        campaign.stock.units[3].story_level = Some(6);
+        let bytes = rmp_serde::to_vec_named(&campaign)?;
+        let restored: Campaign = rmp_serde::from_slice(&bytes)?;
+        assert!(restored.stock.valid(&game));
+        let copy = &restored.stock.units[3];
+        assert_eq!(copy.story_member().level, Some(6));
+        assert_eq!(copy.member().level, Some(0));
+        let other = Campaign::new(&game, 31)?;
+        let (players, _) = trade::exchange(&game, [&restored, &other], [&[Pick::Borg(3)], &[]])?;
+        assert!(players[1].stock.units[3].story_level.is_none());
+        assert_eq!(players[1].stock.units[3].level, 0);
+        campaign.stock.units[3].story_level = Some(10);
+        assert!(!campaign.stock.valid(&game));
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn recent_copies_keep_their_age_across_inspection_removal_and_save() -> Result<()> {
         let game = super::super::tests::game()?;
         let mut stock = Stock::new(&game)?;
@@ -331,6 +363,9 @@ pub struct Owned {
     pub borg: Id,
     pub colour: String,
     pub level: usize,
+    // A local Story override leaves the earned level and experience intact.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub story_level: Option<usize>,
     pub experience: u32,
     pub cost: u32,
     pub icon: Option<usize>,
@@ -346,6 +381,7 @@ impl Owned {
             borg,
             colour: colour.into(),
             level: 0,
+            story_level: None,
             experience: 0,
             cost,
             icon: data.icon.map(|i| i.piece),
@@ -358,6 +394,11 @@ impl Owned {
             level: Some(self.level as i32),
             health: None,
         }
+    }
+    pub fn story_member(&self) -> SquadMember {
+        let mut member = self.member();
+        member.level = Some(self.story_level.unwrap_or(self.level) as i32);
+        member
     }
     pub(super) fn teach(&mut self, game: &Game, points: u32) -> Result<()> {
         let levels = game.index.borg(&self.borg)?.experience;
@@ -413,6 +454,7 @@ impl Campaign {
                 borg: id.clone(),
                 colour: "normal".into(),
                 level: 0,
+                story_level: None,
                 experience: 0,
                 cost: game.index.normal_cost(id)?,
                 icon: Some(icon),
@@ -435,6 +477,57 @@ impl Campaign {
 }
 
 impl Stock {
+    /// The picker uses the warehouse renderer with its own stock. Opening
+    /// or browsing it cannot change the current player's discoveries.
+    pub(crate) fn catalogue(game: &Game) -> Result<Self> {
+        let mut list = Self::new(game)?;
+        list.recent.clear();
+        list.units.clear();
+        list.box_ids.clear();
+        list.forces[0].slots.clear();
+        for row in &game.table("borg_list")?.rows {
+            let id: Id = row["borg"].clone().try_into()?;
+            if !game.roster.contains(&id) {
+                continue;
+            }
+            let Some(&icon) = game.index.icons.get(&id) else {
+                continue;
+            };
+            list.stored.push(list.units.len());
+            list.units.push(Owned {
+                cost: game.index.normal_cost(&id)?,
+                borg: id,
+                colour: "normal".into(),
+                level: 0,
+                story_level: None,
+                experience: 0,
+                icon: Some(icon),
+            });
+        }
+        ensure!(!list.stored.is_empty(), "No available borgs");
+        Ok(list)
+    }
+    pub(crate) fn pick_copy(&mut self, game: &Game, id: &Id, colour: &str) -> Result<bool> {
+        if self.stored.len() >= 2000
+            || self.units.len() >= CAPACITY
+            || !COLOURS.contains(&colour)
+            || !game.index.icons.contains_key(id)
+            || !game.index.collection.contains_key(id)
+        {
+            return Ok(false);
+        }
+        let data = game.index.borg(id)?;
+        if !data.energy_cost.contains_key(colour) || data.health_at(colour, 0).is_none() {
+            return Ok(false);
+        }
+        let unit = Owned::new(game, id.clone(), colour)?;
+        let index = self.units.len();
+        self.owned.insert((id.clone(), colour.to_owned()));
+        self.units.push(unit);
+        self.stored.push(index);
+        self.received(Pick::Borg(index));
+        Ok(true)
+    }
     fn received(&mut self, item: Pick) {
         if self.recent.len() == NEWS {
             self.recent.remove(0);
@@ -519,6 +612,7 @@ impl Stock {
                 game.index.entries.contains_key(&u.borg)
                     && COLOURS.contains(&u.colour.as_str())
                     && u.level <= 9
+                    && u.story_level.is_none_or(|level| level <= 9)
                     && u.cost <= 9999
             })
             && self.forces.len() == FORCES

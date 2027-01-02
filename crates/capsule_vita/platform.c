@@ -352,6 +352,11 @@ void trade_view(int side) {
     else glViewport(480 * side, 0, 480, 544);
 }
 
+void versus_view(int place) {
+    if (place < 0) glViewport(0, 0, 960, 544);
+    else glViewport((place & 1) * 480, place < 2 ? 272 : 0, 480, 272);
+}
+
 void transform(const float *matrix, int depth) {
     glMatrixMode(GL_PROJECTION);
     glLoadMatrixf(matrix);

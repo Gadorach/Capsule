@@ -554,7 +554,12 @@ impl Desk {
             self.digits(34, unit.cost, base + Vec3::new(57.5, 3.34, 0.3), 1.2, front);
             self.digits(
                 34,
-                unit.level as u32 + 1,
+                (if self.tools.editor {
+                    unit.story_level.unwrap_or(unit.level)
+                } else {
+                    unit.level
+                }) as u32
+                    + 1,
                 base + Vec3::new(57.5, -5.34, 0.3),
                 1.2,
                 front,

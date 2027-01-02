@@ -81,8 +81,10 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Save forces and leave | Circle with an empty hand |
 | Select row / change value | D-pad or left stick Up, Down / Left, Right |
 | Challenge | Choose the course, Fight Alone, then Cross to load a player or Start for a temporary box. Left / Right selects a force, Triangle edits, Cross confirms. Start at difficulty selection starts a quick battle. |
-| Versus | Cross on the gear opens the room. Cross loads one player file; Start uses a temporary box. Join, choose teams, set the GF limits and timer, confirm your force, set the CPU forces and choose a stage. |
+| Versus | Cross on the gear opens the room. Cross loads one player file; Start uses a temporary box. Join, choose teams, set the GF limits and timer, enter a name, choose a force and confirm, then vote for a stage. |
 | Versus teams | D-pad moves the controller, Cross swaps seats, Triangle opens or closes a CPU seat, Start advances. Each side needs a fighter. L / R adjusts skill on the CPU force pages. |
+| Versus name | D-pad moves the grid, Cross adds a letter, Circle erases, Triangle recalls the starting name, Square changes pages where available. Start accepts. The name belongs to this room. |
+| Versus quarters | Left / Right selects a force, Triangle opens Force Edit, Select revisits rules, Square chooses CPU opponents and allies. CPUs draw randomly unless assigned a force. Circle backs out of a choice. |
 | Quick Versus | Start on the gear or Square at Load Box Data. Select toggles single borg / saved forces here and in Mission Test (2000 GF limit). |
 | Force Battle | Press Square in Quick Versus. Choose a saved force or Random for each side. L / R previews individual members. |
 | Force Battle rules | Up / Down selects a row. Left / Right changes the value. Hold to change GF faster. Cross or Start opens the force selector. Circle returns to quick Versus. |
@@ -104,7 +106,10 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Local server test (Capsule Debug) | With a test address and public key configured, open Online and press Triangle. Cross checks connectivity. L or Left hosts a test battle; R or Right joins one. |
 | Cycle one, two or three simulation threads | Triangle at selection |
 | Option | D-pad to change rows and values, L / R for 1% volume steps, tap Select for defaults, Circle to save and return |
-| Staff roll | Choose Credits in Option; Circle or Start to return early |
+| Staff roll | Choose Option → More → Staff Credits; Circle or Start to return early |
+| Optional garage tools | Option → More → Cheats. Left enables, Right disables, Cross toggles, Triangle shows details. Both tools start disabled. The five infinite-resource rows are unavailable, as in the native reference. |
+| Borg Picker | With the tool enabled, open Force Edit from the desk and press Select in Warehouse. Choose a borg, L / R for colour, Cross to add one copy to this player's warehouse, Circle to leave. Exiting the editor saves the additions. |
+| Borg Editor | With the tool enabled, press Select on a borg's stats in the desk's Force Edit. Left / Right changes the Story level, Square restores the earned level, Cross applies, Circle cancels. An E marks a Story override. |
 | Story ending | Start skips the movie. Cross or Start advances the records, Up / Down scrolls the commanders and Circle returns to totals. |
 | Toggle single-threaded simulation and the battle's worker pool | Triangle while paused |
 | Toggle performance display during play | Tap Select alone |
@@ -286,7 +291,12 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   and can replay the opening. Leaving Option saves these settings separately
   from Story in alternating `options-0.toml` and `options-1.toml` files
   under `ux0:data/capsule/`. Worker shortcuts outside Option are temporary.
-  Live multiplayer, mods, the launcher and desktop editor are unavailable.
+  The Borg Editor stores its Story level separately on each copy. Turning
+  off the editor hides the controls; use Square and apply to clear an edit.
+  Challenge, Versus and Trade use the earned level and experience. The
+  picker adds real copies that count towards warehouse capacity.
+  Live crossplay is limited to the Debug room test. Public matchmaking,
+  mods, the launcher and desktop editor are unavailable.
 - The battle ending shows Finish, the last blow at reduced then normal speed, the
   attacker when available and the results over the fighters. The single-player
   board uses the local commander's tally, including reserves, the disc's two

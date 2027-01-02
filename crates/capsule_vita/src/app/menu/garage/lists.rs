@@ -405,6 +405,8 @@ struct View<'a> {
     names: BTreeMap<(usize, usize), Letters>,
     panel: Option<(usize, [(Letters, f32); 2])>,
     age: u32,
+    picker: Option<usize>,
+    picked: usize,
 }
 impl<'a> View<'a> {
     fn new(font: &'a TextFile) -> Self {
@@ -413,6 +415,8 @@ impl<'a> View<'a> {
             panel: None,
             names: Default::default(),
             age: 0,
+            picker: None,
+            picked: 0,
         }
     }
     fn draw(&mut self, game: &Game, desk: &Desk, stock: &Stock, list: &List, ui: &mut Ui) {
@@ -504,6 +508,13 @@ impl<'a> View<'a> {
                 deck.draw(85, 0, at(0., y - 0.5, -364.8), camera, false);
             }
             let look = if chosen { 4 } else { page };
+            let edited = e
+                .unit
+                .and_then(|index| stock.units[index].story_level)
+                .filter(|_| desk.tools.editor);
+            if edited.is_some() {
+                ui.menu_word(476., 140. + 27.82 * i as f32, "E");
+            }
             let size = if chosen { 1.1 } else { 1. };
             let depth = if chosen { 0.3 } else { 0. };
             let scale = Affine3A::from_scale(Vec3::splat(size));
@@ -541,12 +552,13 @@ impl<'a> View<'a> {
                     0.,
                 );
                 if !crystal {
+                    let level = edited.map_or(e.level, |level| level + 1);
                     digits(right, 31., y, format!("{:4}", e.cost));
                     digits(
                         right,
-                        if e.level < 10 { 67.91 } else { 65.66 },
+                        if level < 10 { 67.91 } else { 65.66 },
                         y,
-                        e.level.to_string(),
+                        level.to_string(),
                     );
                 }
             }
@@ -635,8 +647,24 @@ impl<'a> View<'a> {
                 );
             }
         }
+        if let Some(colour) = self.picker {
+            desk.hints(ui, -1, self.age as usize, false);
+            ui.menu_word(27., 517., if self.picked == 0 { "Borg Picker" } else { "Added" });
+            if self.picked > 0 {
+                ui.menu_word(102., 517., &self.picked.to_string());
+            }
+            ui.menu_word(182., 517., &format!("L / R    {}", COLOURS[colour]));
+            ui.prompt(441., 517., CROSS, "Add to warehouse");
+            ui.prompt(797., 517., CIRCLE, "Back");
+            self.age = self.age.wrapping_add(1);
+            return;
+        }
         desk.hints(ui, page as i32, self.age as usize, false);
-        ui.prompt(36., 517., START, "Columns");
+        if desk.tools.picker && list.page == Page::Warehouse {
+            ui.prompt(36., 517., SELECT, "Picker");
+        } else {
+            ui.prompt(36., 517., START, "Columns");
+        }
         match list.page {
             Page::Roster => ui.prompt(746., 517., CIRCLE, "Back"),
             Page::Warehouse => ui.prompt(781., 517., SQUARE, "Retrieve"),
@@ -647,6 +675,86 @@ impl<'a> View<'a> {
 }
 
 impl Desk {
+    pub(super) fn picker(
+        &self,
+        game: &Game,
+        s: &mut Stock,
+        pad: &mut Pad,
+        ui: &mut Ui,
+        audio: &mut Audio<'_>,
+    ) -> Result<bool> {
+        let catalogue = Stock::catalogue(game)?;
+        let mut list = List::new(Page::Warehouse);
+        list.fill(game, &catalogue)?;
+        let mut view = View::new(&self.font);
+        view.picker = Some(0);
+        let mut repeat = Repeat::default();
+        Fade::Black(16).enter(ui, |ui, _| {
+            view.draw(game, self, &catalogue, &list, ui);
+            Ok(())
+        })?;
+        loop {
+            pad.read();
+            let b = pad.pressed | repeat.read(pad);
+            if b & QUIT != 0 {
+                return Ok(false);
+            }
+            if b & CIRCLE != 0 {
+                Fade::Black(16).leave(ui, |ui, _| {
+                    view.draw(game, self, &catalogue, &list, ui);
+                    Ok(())
+                })?;
+                return Ok(true);
+            }
+            let old = list.cursor;
+            let moved = list.navigate(b);
+            let change = i32::from(b & R != 0) - i32::from(b & L != 0);
+            if moved || change != 0 {
+                let prior = &mut list.rows[old];
+                let unit = &catalogue.units[prior.unit.unwrap()];
+                prior.cost = unit.cost;
+                prior.colour = 0;
+                prior.rarity = game.index.collection[&unit.borg].1[0].into();
+                let row = &mut list.rows[list.cursor];
+                let id = &catalogue.units[row.unit.unwrap()].borg;
+                let data = game.index.borg(id)?;
+                let mut colour = if moved { 0 } else { view.picker.unwrap() };
+                if change != 0 {
+                    for _ in COLOURS {
+                        colour = wrap(colour, change, COLOURS.len());
+                        if data.energy_cost.contains_key(COLOURS[colour])
+                            && data.health_at(COLOURS[colour], 0).is_some()
+                        {
+                            break;
+                        }
+                    }
+                }
+                view.picker = Some(colour);
+                row.colour = colour;
+                row.cost = *data
+                    .energy_cost
+                    .get(COLOURS[colour])
+                    .context("Missing variant cost")?;
+                row.rarity = game.index.collection[id].1[colour].into();
+                audio.sound(119);
+            }
+            if pad.pressed & CROSS != 0 {
+                let row = &list.rows[list.cursor];
+                let id = &catalogue.units[row.unit.unwrap()].borg;
+                let added = s.pick_copy(game, id, COLOURS[row.colour])?;
+                view.picked += usize::from(added);
+                audio.sound(if added { 122 } else { 125 });
+            }
+            ui.begin();
+            view.draw(game, self, &catalogue, &list, ui);
+            #[cfg(all(feature = "preview", not(target_os = "vita")))]
+            if preview_capture() {
+                screenshot(ui, "borg-picker.ppm")?;
+            }
+            ui.finish();
+        }
+    }
+
     pub(super) fn browse(
         &self,
         game: &Game,
@@ -686,6 +794,16 @@ impl Desk {
                     audio.sound(123);
                     fade(&mut view, &list, s, ui, true)?;
                     return Ok(true);
+                }
+                if self.tools.picker && page == Page::Warehouse && b & SELECT != 0 {
+                    fade(&mut view, &list, s, ui, true)?;
+                    if !self.picker(game, s, pad, ui, audio)? {
+                        return Ok(false);
+                    }
+                    list.fill(game, s)?;
+                    fade(&mut view, &list, s, ui, false)?;
+                    repeat = Repeat::default();
+                    continue;
                 }
                 if b & (L | R | SELECT) != 0 && page != Page::Roster {
                     audio.sound(119);
@@ -755,7 +873,16 @@ impl Desk {
                         audio.sound(122);
                         fade(&mut view, &list, s, ui, true)?;
                         let stayed = if let Some(id) = unit {
-                            collection::sheet::inspect(game, s, id, pad, ui, audio, &self.font)?
+                            collection::sheet::inspect(
+                                game,
+                                s,
+                                id,
+                                pad,
+                                ui,
+                                audio,
+                                &self.font,
+                                self.tools.editor,
+                            )?
                         } else {
                             collection::sheet::inspect_crystal(game, s, position, pad, ui, audio)?
                         };

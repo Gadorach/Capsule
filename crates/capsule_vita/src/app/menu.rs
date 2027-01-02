@@ -128,6 +128,7 @@ pub(super) struct Menu {
     pub(super) force_battle: Option<force_battle::Battle>,
     pub choice: Selection,
     pub options: options::Options,
+    tv_page: options::Panel,
     pub won: bool,
     pub cleared: bool,
     selected: usize,
@@ -214,6 +215,7 @@ impl Menu {
             force_battle: None,
             choice: game.defaults(),
             options: options::Options::load(),
+            tv_page: options::Panel::default(),
             won: false,
             cleared: false,
             selected: 0,
@@ -531,6 +533,33 @@ impl Menu {
                     && self.options.mono
                     && self.options.workers == 3,
                 "Option controls"
+            );
+            for (b, tag) in [
+                (CROSS, "more"),
+                (DOWN, "staff"),
+                (UP, "more-again"),
+                (CROSS, "cheats"),
+                (LEFT, "picker"),
+                (DOWN, "editor"),
+                (LEFT, "both"),
+                (TRIANGLE, "details"),
+                (CIRCLE, "close"),
+                (DOWN, "unavailable"),
+                (CIRCLE, "return"),
+                (CIRCLE, "settings"),
+            ] {
+                ensure!(self.tv_input(b) == options::TvAction::Handled, "TV input {tag}");
+                ui.begin();
+                self.desk_frame(game, &mut desk, 589., &mut preview, ui)?;
+                screenshot(ui, &format!("options-{tag}.ppm"))?;
+                ui.finish();
+            }
+            ensure!(
+                self.tv_page == options::Panel::Settings
+                    && self.row == 6
+                    && self.options.tools.editor
+                    && self.options.tools.picker,
+                "More and Cheats return"
             );
             ensure!(
                 self.force().unwrap().1 == active && self.force().unwrap().0.active == active,
@@ -1101,7 +1130,7 @@ impl Menu {
                     0
                 };
             }
-            if buttons & TRIANGLE != 0 {
+            if buttons & TRIANGLE != 0 && self.page != Some(Page::Options) {
                 self.options.workers = self.options.workers % 3 + 1;
                 audio.sound(119);
             }
@@ -1241,6 +1270,37 @@ impl Menu {
                     ui.finish();
                     continue;
                 }
+                if page == Page::Options && buttons != 0 {
+                    match self.tv_input(buttons) {
+                        options::TvAction::Main => (),
+                        options::TvAction::Credits => {
+                            audio.sound(122);
+                            Fade::Black(32).leave(ui, |ui, _| {
+                                self.desk_frame(game, &mut desk, camera, &mut preview, ui)
+                            })?;
+                            match credits::show(game, &mut desk, ui, pad, &mut audio) {
+                                Ok(false) => return Ok(false),
+                                Ok(true) => (),
+                                Err(e) => report(&e, pad, ui),
+                            }
+                            arrival = Some(Fade::Black(32));
+                            repeat = Repeat::default();
+                            continue;
+                        }
+                        action => {
+                            audio.sound(if action == options::TvAction::Refused {
+                                125
+                            } else if buttons & CIRCLE != 0 {
+                                123
+                            } else if buttons & (CROSS | START | TRIANGLE) != 0 {
+                                122
+                            } else {
+                                119
+                            });
+                            buttons = 0;
+                        }
+                    }
+                }
                 if buttons & CIRCLE != 0 {
                     if page == Page::Options
                         && let Err(e) = self.options.save()
@@ -1290,7 +1350,9 @@ impl Menu {
                             continue;
                         }
                     }
-                    self.change(game, page, buttons, &mut audio);
+                    if page != Page::Options || self.tv_page == options::Panel::Settings {
+                        self.change(game, page, buttons, &mut audio);
+                    }
                     if buttons & (CROSS | START) != 0 {
                         match page {
                             Page::Replay | Page::Versus | Page::Challenge => {
@@ -1376,20 +1438,7 @@ impl Menu {
                             Page::Options if self.row == 7 => {
                                 self.change(game, page, SELECT, &mut audio);
                             }
-                            Page::Options if self.row == 6 => {
-                                audio.sound(122);
-                                Fade::Black(32).leave(ui, |ui, _| {
-                                    self.desk_frame(game, &mut desk, camera, &mut preview, ui)
-                                })?;
-                                match credits::show(game, &mut desk, ui, pad, &mut audio) {
-                                    Ok(false) => return Ok(false),
-                                    Ok(true) => (),
-                                    Err(e) => report(&e, pad, ui),
-                                }
-                                arrival = Some(Fade::Black(32));
-                                repeat = Repeat::default();
-                                continue;
-                            }
+                            Page::Options if self.row != 5 => (),
                             Page::Options if self.row == 5 => {
                                 Fade::Black(32).leave(ui, |ui, _| {
                                     self.desk_frame(game, &mut desk, camera, &mut preview, ui)

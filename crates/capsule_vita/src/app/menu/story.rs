@@ -35,6 +35,40 @@ pub(crate) struct Session {
     after: Option<(usize, bool, Awards)>,
 }
 impl Session {
+    pub(super) fn edit_versus(
+        &mut self,
+        game: &Game,
+        pad: &mut Pad,
+        ui: &mut Ui,
+        audio: &mut Audio<'_>,
+        force: Option<usize>,
+        limit: u32,
+        panel: choice::Panel,
+    ) -> Result<Option<(choice::Panel, usize)>> {
+        let previous = self.campaign.stock.active;
+        self.campaign.stock.active = force.unwrap_or(previous);
+        let result = garage::from_selector(
+            game,
+            pad,
+            ui,
+            audio,
+            &mut self.campaign,
+            limit,
+            panel.into_icons(),
+        );
+        let edited = std::mem::replace(&mut self.campaign.stock.active, previous);
+        let Some(icons) = result? else { return Ok(None) };
+        self.store.write(game, &self.campaign)?;
+        let panel = choice::Panel::load(
+            game,
+            &self.campaign.stock,
+            Some(Alternative::Random),
+            ui,
+            Some(icons),
+        )?;
+        Ok(Some((panel, edited)))
+    }
+
     pub(super) fn guest(game: &Game) -> Result<Self> {
         Ok(Self {
             store: Store::temporary(),
@@ -167,7 +201,8 @@ impl Session {
                 .saturating_add(ui.frames.wrapping_sub(start));
         }
         if force {
-            if !garage::edit(game, pad, ui, audio, &mut self.campaign)? {
+            let tools = options::Options::load().tools;
+            if !garage::standalone(game, pad, ui, audio, &mut self.campaign, tools)? {
                 return Ok(Action::Quit);
             }
             self.store.write(game, &self.campaign)?;

@@ -435,7 +435,7 @@ pub(super) fn capture_stock(
         ..Default::default()
     };
     ensure!(
-        inspect(game, stock, 0, &mut pad, ui, audio, &font)?,
+        inspect(game, stock, 0, &mut pad, ui, audio, &font, false)?,
         "Garage sheet"
     );
     crystal::capture(game, stock, ui, audio)
@@ -443,52 +443,135 @@ pub(super) fn capture_stock(
 
 pub(in super::super) fn inspect(
     game: &Game,
-    stock: &Stock,
+    stock: &mut Stock,
     index: usize,
     pad: &mut Pad,
     ui: &mut Ui,
     audio: &mut Audio<'_>,
     font: &TextFile,
+    editor: bool,
 ) -> Result<bool> {
-    let unit = &stock.units[index];
     // Keep the actual instance separate from the collection's normal-colour
     // preview cache. Decode on a worker with its own stack.
-    std::thread::scope(|scope| -> Result<bool> {
+    let unit = &stock.units[index];
+    let data = std::thread::scope(|scope| -> Result<FigureData> {
         let worker = std::thread::Builder::new()
             .stack_size(4 * 1024 * 1024)
-            .spawn_scoped(scope, || {
+            .spawn_scoped(scope, move || {
                 crate::game::check_memory()?;
                 FigureData::reward(game, unit.borg.as_str(), &unit.colour)
             })?;
         // Keep the last full garage frame visible during the handoff.
-        let mut figure = worker
+        worker
             .join()
-            .map_err(|_| anyhow::anyhow!("Fighter loader stopped"))??
-            .upload()
-            .finish();
-        let mut sheet = for_unit(game, stock, index, &figure, font)?;
-        Fade::Black(16).enter(ui, |ui, _| sheet.draw(&mut figure, ui))?;
-        let mut released = false;
-        loop {
-            pad.read();
-            if pad.pressed & QUIT != 0 {
-                return Ok(false);
-            }
-            if pad.pressed & CIRCLE != 0 {
+            .map_err(|_| anyhow::anyhow!("Fighter loader stopped"))?
+    })?;
+    let mut figure = data.upload().finish();
+    let mut sheet = for_unit(game, stock, index, &figure, font)?;
+    Fade::Black(16).enter(ui, |ui, _| sheet.draw(&mut figure, ui))?;
+    let mut released = false;
+    let mut override_level = unit.story_level;
+    let mut editing = false;
+    let mut draft = if editor { override_level } else { None };
+    let mut repeat = Repeat::default();
+    loop {
+        pad.read();
+        if pad.pressed & QUIT != 0 {
+            return Ok(false);
+        }
+        if editing {
+            let b = pad.pressed | repeat.read(pad);
+            if b & CIRCLE != 0 {
+                draft = override_level;
+                editing = false;
                 audio.sound(123);
-                Fade::Black(16).leave(ui, |ui, _| sheet.draw(&mut figure, ui))?;
-                return Ok(true);
+            } else if b & CROSS != 0 {
+                override_level = draft;
+                editing = false;
+                audio.sound(122);
+            } else if b & SQUARE != 0 {
+                draft = None;
+                audio.sound(119);
+            } else if b & (LEFT | RIGHT) != 0 {
+                let next = wrap(
+                    draft.unwrap_or(unit.level),
+                    if b & LEFT != 0 { -1 } else { 1 },
+                    10,
+                );
+                if figure
+                    .borg
+                    .unit()
+                    .profile()
+                    .borg
+                    .health_at(&unit.colour, next as i32)
+                    .is_some()
+                {
+                    draft = Some(next);
+                    audio.sound(119);
+                } else {
+                    audio.sound(125);
+                }
             }
+        } else if editor && pad.pressed & SELECT != 0 {
+            editing = true;
+            sheet.page = 0;
+            repeat = Repeat::default();
+            audio.sound(122);
+        } else if pad.pressed & CIRCLE != 0 {
+            audio.sound(123);
+            Fade::Black(16).leave(ui, |ui, _| sheet.draw(&mut figure, ui))?;
+            if editor {
+                stock.units[index].story_level = override_level;
+            }
+            return Ok(true);
+        } else {
             released |= stick(pad.look[0], pad.look[1]).length_squared() == 0.;
             if !released {
                 pad.look = [128; 2];
             }
             sheet.input(pad, &mut figure, audio)?;
-            ui.begin();
-            sheet.draw(&mut figure, ui)?;
-            ui.finish();
         }
-    })
+        let level = draft.unwrap_or(unit.level);
+        sheet.level = level + 1;
+        sheet.health = figure
+            .borg
+            .unit()
+            .profile()
+            .borg
+            .health_at(&unit.colour, level as i32)
+            .context("Story health")? as usize;
+        ui.begin();
+        sheet.draw(&mut figure, ui)?;
+        if editing {
+            ui.rect([0., 495., 960., 49.], [35, 42, 71, 255]);
+            ui.menu_word(23., 519., &format!("Left/Right   Story level   {}", level + 1));
+            ui.prompt(339., 519., SQUARE, "Earned");
+            ui.prompt(559., 519., CROSS, "Apply");
+            ui.prompt(768., 519., CIRCLE, "Cancel");
+            #[cfg(all(feature = "preview", not(target_os = "vita")))]
+            if preview_capture() {
+                screenshot(ui, "borg-editor.ppm")?;
+            }
+        } else if editor || draft.is_some() {
+            ui.rect([0., 495., 960., 49.], [128, 128, 128, 255]);
+            ui.menu_word(
+                25.,
+                519.,
+                if draft.is_some() {
+                    "E   Story level"
+                } else {
+                    "Earned level"
+                },
+            );
+            if editor {
+                ui.prompt(230., 519., SELECT, "Edit");
+            }
+            ui.prompt(420., 519., CROSS, "Pose");
+            ui.prompt(604., 519., SQUARE, "Reset");
+            ui.prompt(780., 519., CIRCLE, "Back");
+        }
+        ui.finish();
+    }
 }
 
 pub(super) fn show(

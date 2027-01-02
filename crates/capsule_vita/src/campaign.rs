@@ -587,7 +587,10 @@ impl Campaign {
         let units = self.squad(m);
         ensure!(!units.is_empty(), "Choose a force within the energy limit");
         players[0].is_player = true;
-        players[0].squad = units.iter().map(|&i| self.stock.units[i].member()).collect();
+        players[0].squad = units
+            .iter()
+            .map(|&i| self.stock.units[i].story_member())
+            .collect();
         let options = self.partners(m);
         let ally = if options.contains(&self.ally) {
             self.ally
