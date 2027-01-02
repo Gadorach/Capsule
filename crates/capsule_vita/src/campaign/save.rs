@@ -30,6 +30,12 @@ fn checksum(bytes: &[u8]) -> u32 {
     })
 }
 impl Store {
+    pub fn temporary() -> Self {
+        Self {
+            root: None,
+            generation: 0,
+        }
+    }
     pub const PLAYERS: usize = 4;
     pub fn player(game: &Game, index: usize) -> Result<(Self, Option<Campaign>)> {
         let root = save_root();

@@ -12,7 +12,7 @@ pub(super) struct StagePanel {
 }
 
 impl StagePanel {
-    fn load(game: &Game, setup: &Setup) -> Result<Pieces> {
+    pub(super) fn load(game: &Game, setup: &Setup) -> Result<Pieces> {
         crate::game::check_memory()?;
         let mut stages: std::collections::BTreeSet<_> = setup.stages.iter().map(|s| s.number).collect();
         stages.insert(setup.random_stage);
@@ -61,6 +61,8 @@ impl StagePanel {
 
 pub(in crate::app) struct Battle {
     pub(in crate::app) setup: Setup,
+    pub(in crate::app) seats: Option<crate::game::versus::Seats>,
+    pub(super) guest: Option<Box<story::Session>>,
     row: usize,
     members: [usize; 2],
 }
@@ -73,6 +75,8 @@ impl Menu {
         let file = self.story.as_ref().unwrap().campaign.versus_file(game)?;
         self.force_battle = Some(Battle {
             setup: Setup::new(game, file)?,
+            seats: None,
+            guest: None,
             row: 0,
             members: [0; 2],
         });
@@ -80,13 +84,13 @@ impl Menu {
     }
 }
 
-fn next(current: Option<usize>, count: usize, step: i32) -> Option<usize> {
+pub(super) fn next(current: Option<usize>, count: usize, step: i32) -> Option<usize> {
     wrap(current.map_or(0, |i| i + 1), step, count + 1).checked_sub(1)
 }
 
 // Each additional speed from the desktop rules is added to the earlier
 // steps as the same direction stays down.
-fn amount(held: u32) -> i32 {
+pub(super) fn amount(held: u32) -> i32 {
     [10, 100, 1000, 10000, 100000]
         .into_iter()
         .take(1 + held as usize / 60)
@@ -262,6 +266,21 @@ mod tests {
 }
 
 impl Battle {
+    pub(super) fn seated(
+        mut setup: Setup,
+        seats: crate::game::versus::Seats,
+        guest: Option<Box<story::Session>>,
+    ) -> Self {
+        setup.selected[0] = seats.forces[seats.player];
+        Self {
+            setup,
+            seats: Some(seats),
+            guest,
+            row: 0,
+            members: [0; 2],
+        }
+    }
+
     pub(super) fn refresh(
         &mut self,
         game: &Game,

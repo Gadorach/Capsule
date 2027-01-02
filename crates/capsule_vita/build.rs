@@ -1,3 +1,56 @@
+// Optional local GFFONT 1 bitmap from gotcha-force-native. Only copy the
+// ASCII cells used for the Vita's additional TV settings into the build.
+fn tv_font(output: &std::path::Path) {
+    println!("cargo:rerun-if-env-changed=CAPSULE_UI_FONT");
+    let mut cells = [0u8; 128 * 8 * 8];
+    if let Some(dir) = std::env::var_os("CAPSULE_UI_FONT") {
+        let dir = std::path::PathBuf::from(dir);
+        for file in ["font.manifest", "ui.a8"] {
+            println!("cargo:rerun-if-changed={}", dir.join(file).display());
+        }
+        let manifest = std::fs::read_to_string(dir.join("font.manifest")).unwrap();
+        assert_eq!(manifest.lines().next(), Some("GFFONT 1"));
+        assert!(manifest.lines().any(|l| l == "atlas=ui.a8"));
+        let (w, h) = manifest
+            .lines()
+            .find_map(|l| l.strip_prefix("size="))
+            .unwrap()
+            .split_once('|')
+            .unwrap();
+        let (w, h) = (w.parse::<usize>().unwrap(), h.parse::<usize>().unwrap());
+        let atlas = std::fs::read(dir.join("ui.a8")).unwrap();
+        assert!(w <= 4096 && h <= 4096 && atlas.len() == w * h);
+        for glyph in manifest.lines().filter_map(|l| l.strip_prefix("glyph=U+")) {
+            let (code, metrics) = glyph.split_once('|').unwrap();
+            let code = usize::from_str_radix(code, 16).unwrap();
+            if !(33..127).contains(&code) {
+                continue;
+            }
+            let v: Vec<usize> = metrics.split('|').take(4).map(|n| n.parse().unwrap()).collect();
+            let [x, y, width, height] = v[..] else {
+                panic!("Missing glyph bounds")
+            };
+            assert!(width <= 8 && height <= 8 && x <= w - width && y <= h - height);
+            for row in 0..height {
+                let offset = (code * 8 + row) * 8;
+                let src = (y + row) * w + x;
+                cells[offset..offset + width].copy_from_slice(&atlas[src..src + width]);
+            }
+        }
+        for c in b"ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789%" {
+            assert!(
+                cells
+                    .chunks_exact(64)
+                    .nth(*c as usize)
+                    .unwrap()
+                    .iter()
+                    .any(|v| *v != 0)
+            );
+        }
+    }
+    std::fs::write(output.join("tv.a8"), cells).unwrap();
+}
+
 fn main() {
     // The executable-only update can use older v3 caches. Embed just the
     // campaign reader's schema, never the game-specific data it decodes.
@@ -28,6 +81,7 @@ fn main() {
     if !vita && !cfg!(feature = "preview") {
         return;
     }
+    tv_font(&output);
     println!("cargo:rerun-if-changed=platform.c");
     let mut build = cc::Build::new();
     build.file("platform.c");

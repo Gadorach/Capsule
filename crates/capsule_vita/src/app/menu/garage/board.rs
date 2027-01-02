@@ -233,46 +233,6 @@ fn shifted(camera: Mat4, by: f32) -> Mat4 {
     Mat4::from_translation(Vec3::X * by) * camera
 }
 
-impl Ui {
-    pub(in crate::app::menu) fn pad_symbol(&mut self, x: f32, y: f32, key: u32, ink: [u8; 4]) {
-        let centre = Vec2::new(x, y);
-        let mut stroke = |a: Vec2, b: Vec2| self.line(centre + a, centre + b, 2.5, ink);
-        match key {
-            CROSS => {
-                stroke(Vec2::splat(-6.), Vec2::splat(6.));
-                stroke(Vec2::new(-6., 6.), Vec2::new(6., -6.));
-            }
-            TRIANGLE => {
-                let [a, b, c] = [Vec2::new(0., -8.), Vec2::new(-8., 6.), Vec2::new(8., 6.)];
-                stroke(a, b);
-                stroke(b, c);
-                stroke(c, a);
-            }
-            SQUARE => {
-                let [a, b, c, d] = [
-                    Vec2::splat(-7.),
-                    Vec2::new(7., -7.),
-                    Vec2::splat(7.),
-                    Vec2::new(-7., 7.),
-                ];
-                stroke(a, b);
-                stroke(b, c);
-                stroke(c, d);
-                stroke(d, a);
-            }
-            CIRCLE => {
-                let mut previous = Vec2::X * 8.;
-                for step in 1..=16 {
-                    let next = Vec2::from_angle(std::f32::consts::TAU * step as f32 / 16.) * 8.;
-                    stroke(previous, next);
-                    previous = next;
-                }
-            }
-            _ => (),
-        }
-    }
-}
-
 impl Desk {
     pub(super) fn tag(&self, number: usize, p: Vec3, camera: Mat4, ring: bool) {
         let (plate, digit, base, start, step) = if ring {
@@ -625,18 +585,33 @@ impl Desk {
                 );
             }
         }
+        self.hints(ui, 3, pose.tick, held.is_some());
+        ui.prompt(38., 517., SELECT, "Storage");
+        if held.is_none() {
+            ui.prompt(810., 517., SQUARE, if h.over_ring() { "Remove" } else { "Store" });
+        }
+    }
+
+    pub(super) fn hints(&self, ui: &mut Ui, page: i32, tick: usize, held: bool) {
+        let front = opengl::perspective(30f32.to_radians(), ASPECT, 1., 1200.);
         let wide = Affine3A::from_scale(Vec3::new(ASPECT * 0.75, 1., 1.));
         self.deck
             .draw(3, 0, wide * place(Vec3::new(-18., -67.5, -272.)), front, false);
         // Retain the disc's labels and button backs but replace the
         // GameCube keycaps with the local bindings.
-        for (index, hint) in self.board.hints.iter().filter(|v| v.page == 3).enumerate() {
+        for (index, hint) in self
+            .board
+            .hints
+            .iter()
+            .enumerate()
+            .filter(|(_, v)| v.page == page)
+        {
             for part in [3, 2] {
                 let mut id = hint.pieces[part];
                 if id < 0 {
                     continue;
                 }
-                if index == 4 && part == 2 && held.is_some() {
+                if index == 4 && part == 2 && held {
                     id += 1;
                 }
                 let offset = [
@@ -654,13 +629,23 @@ impl Desk {
                 );
             }
             let at = project(front, Vec3::from(hint.place));
-            let ink = if pose.tick & 16 != 0 { GOLD } else { WHITE };
-            match index {
-                0 => ui.centred(at.x, at.y - 10., 17., "L/R", ink),
-                1 | 2 | 4 => ui.pad_symbol(at.x, at.y, [0, CIRCLE, TRIANGLE, 0, CROSS][index], ink),
-                3 | 5 => {
+            let down = tick & 16 != 0;
+            let ink = if down { GOLD } else { WHITE };
+            let cap = if down { 25. } else { 27. };
+            match hint.pieces[0] {
+                100 => {
+                    ui.rect([at.x - 10., at.y - 3., 20., 6.], ink);
+                    ui.rect([at.x - 3., at.y - 10., 6., 20.], ink);
+                }
+                102 => ui.centred(at.x, at.y - 10., 17., "L/R", ink),
+                104 => ui.pad_symbol(at.x, at.y, CROSS, cap),
+                108 => ui.pad_symbol(at.x, at.y, TRIANGLE, cap),
+                114 => ui.pad_symbol(at.x, at.y, CIRCLE, cap),
+                110 if page != 3 => ui.pad_symbol(at.x, at.y, TRIANGLE, cap),
+                112 if page == 0 || page == 2 => ui.pad_symbol(at.x, at.y, SQUARE, cap),
+                110 | 112 => {
                     ui.centred(at.x - 3., at.y - 10., 18., "R", ink);
-                    let dir = if index == 3 { 1. } else { -1. };
+                    let dir = if hint.pieces[0] == 112 { 1. } else { -1. };
                     for n in 0..5 {
                         ui.rect(
                             [
@@ -675,17 +660,6 @@ impl Desk {
                 }
                 _ => (),
             }
-        }
-        ui.centred(72., 505., 21., "Select  Storage", DARK);
-        if held.is_none() {
-            ui.pad_symbol(810., 517., SQUARE, DARK);
-            ui.centred(
-                873.,
-                505.,
-                21.,
-                if h.over_ring() { "Remove" } else { "Store" },
-                DARK,
-            );
         }
     }
 }
@@ -758,12 +732,19 @@ mod tests {
         let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
         let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
         let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
-        let file = screen::menu_scene(&game.library, Destination::Editor.name(), 173, Desk::frames)?;
+        let file = screen::menu_scene(&game.library, Destination::Editor.name(), 174, Desk::frames)?;
         let (deck, shine) = Desk::prepare_deck(file);
         assert_eq!(deck.distinct_looks(1), 100);
         assert_eq!(deck.distinct_looks(124), 100);
         assert_eq!(deck.distinct_looks(125), 80);
         assert_eq!(deck.distinct_looks(6), 1);
+        for header in [153, 154] {
+            assert_eq!(
+                deck.distinct_looks(header),
+                3,
+                "Search, Warehouse and Item header {header}"
+            );
+        }
         assert_eq!(deck.distinct_looks(shine.context("Wheel shine")?), 100);
         for glove in [4, 5] {
             assert_eq!(deck.distinct_looks(glove), PULSE_LOOKS, "glove {glove}");

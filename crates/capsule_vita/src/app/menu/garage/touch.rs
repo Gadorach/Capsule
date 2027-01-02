@@ -230,6 +230,7 @@ impl Hand {
                     // A drop on an occupied position exchanges the two
                     // copies. The displaced copy remains in the box.
                     s.forces[s.active].slots[n] = id;
+                    s.inspected(crate::campaign::Pick::Borg(id));
                 } else if !s.insert(id, n) {
                     return false;
                 }

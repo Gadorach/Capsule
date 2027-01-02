@@ -428,7 +428,10 @@ impl Desk {
     }
 
     pub fn options_camera(&self) -> Result<Mat4> {
-        let mut moment = self.title.view(589.)?;
+        self.camera_at(589.)
+    }
+    pub fn camera_at(&self, frame: f32) -> Result<Mat4> {
+        let mut moment = self.title.view(frame)?;
         moment.field_of_view = self.layout.field_of_view;
         Ok(screen::camera(moment))
     }

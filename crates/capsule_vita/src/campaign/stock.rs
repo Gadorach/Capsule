@@ -7,6 +7,9 @@ const CAPACITY: usize = BOX + 2000;
 const CRYSTALS: usize = 1000;
 const FORCES: usize = 20;
 const SLOTS: usize = 30;
+// stock.toml: both kinds share the last fifty acquisitions. Keep a hole
+// when a copy has been inspected or removed so older items still age out.
+const NEWS: usize = 50;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct PendingReward {
@@ -344,6 +347,8 @@ pub struct Stock {
     pub forces: Vec<Force>,
     pub active: usize,
     pub crystals: Vec<(Id, String, u32)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    recent: Vec<Option<Pick>>,
     points: Vec<(Id, String, u32)>,
 }
 #[cfg(any(test, vita_debugger, feature = "preview"))]
@@ -386,6 +391,39 @@ impl Campaign {
 }
 
 impl Stock {
+    fn received(&mut self, item: Pick) {
+        if self.recent.len() == NEWS {
+            self.recent.remove(0);
+        }
+        self.recent.push(Some(item));
+    }
+    pub fn is_new(&self, item: Pick) -> bool {
+        self.recent.contains(&Some(item))
+    }
+    pub fn inspected(&mut self, item: Pick) {
+        for n in &mut self.recent {
+            if *n == Some(item) {
+                *n = None;
+            }
+        }
+    }
+    fn compact_news(&mut self, item: Pick) {
+        self.inspected(item);
+        for n in self.recent.iter_mut().flatten() {
+            match (n, item) {
+                (Pick::Borg(i), Pick::Borg(j)) | (Pick::Crystal(i), Pick::Crystal(j)) if *i > j => *i -= 1,
+                _ => (),
+            }
+        }
+    }
+    pub fn remove_crystal(&mut self, i: usize) {
+        self.crystals.remove(i);
+        self.compact_news(Pick::Crystal(i));
+    }
+    pub(crate) fn push_crystal(&mut self, item: (Id, String, u32)) {
+        self.received(Pick::Crystal(self.crystals.len()));
+        self.crystals.push(item);
+    }
     pub(super) fn new(game: &Game) -> Result<Self> {
         let mut stock = Self {
             seen: Default::default(),
@@ -396,6 +434,7 @@ impl Stock {
             forces: vec![Force::default(); FORCES],
             active: 0,
             crystals: vec![],
+            recent: vec![],
             points: vec![],
         };
         for id in ["pl0615", "pl0000", "pl0100"] {
@@ -408,12 +447,19 @@ impl Stock {
             .unwrap_or("G RED FORCE")
             .into();
         stock.forces[0].slots.push(0);
+        // In a fresh box G RED is already in the first force.
+        stock.inspected(Pick::Borg(0));
         Ok(stock)
     }
     pub(super) fn valid(&self, game: &Game) -> bool {
         let n = self.units.len();
         let all = self.box_ids.iter().chain(&self.stored);
         n > 0
+            && self.recent.len() <= NEWS
+            && self.recent.iter().flatten().all(|p| match *p {
+                Pick::Borg(i) => i < n,
+                Pick::Crystal(i) => i < self.crystals.len(),
+            })
             && n <= CAPACITY
             && self.box_ids.len() <= BOX
             && self.stored.len() <= 2000
@@ -479,6 +525,7 @@ impl Stock {
         }
         let slots = &mut self.forces[self.active].slots;
         slots.insert(at.min(slots.len()), id);
+        self.inspected(Pick::Borg(id));
         true
     }
     pub fn remove(&mut self, pos: usize) -> bool {
@@ -568,6 +615,7 @@ impl Stock {
         self.box_ids.retain(|&i| i != id);
         self.stored.retain(|&i| i != id);
         let unit = self.units.remove(id);
+        self.compact_news(Pick::Borg(id));
         // Older saves recover this from inventory; keep the discovery after
         // the last physical copy leaves the box.
         self.owned.insert((unit.borg, unit.colour));
@@ -600,6 +648,7 @@ impl Stock {
             &mut self.stored
         };
         dest.push(self.units.len());
+        self.received(Pick::Borg(self.units.len()));
         self.units.push(unit);
         Ok(())
     }
@@ -631,7 +680,7 @@ impl Stock {
             return Ok(gains);
         }
         if self.crystals.len() < CRYSTALS {
-            self.crystals.push((id.clone(), colour.into(), part));
+            self.push_crystal((id.clone(), colour.into(), part));
             gains.push(reward(RewardKind::Part(part)));
         }
         self.combine(game, &id, colour, parts, &mut gains)?;
@@ -665,7 +714,7 @@ impl Stock {
             });
             positions.sort_unstable();
             for i in positions.into_iter().rev() {
-                self.crystals.remove(i);
+                self.remove_crystal(i);
             }
         }
         Ok(())

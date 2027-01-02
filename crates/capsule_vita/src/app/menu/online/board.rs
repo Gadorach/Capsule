@@ -30,7 +30,7 @@ impl Board {
             shapes: Pieces::new(shapes, |i| usize::from(i >= 4)),
             tick: 0,
             #[cfg(all(vita_debugger, feature = "server-test"))]
-            server_test: Path::new(TEST_ADDRESS).is_file(),
+            server_test: crate::remote::test_server_available() || Path::new(TEST_ADDRESS).is_file(),
         })
     }
 
@@ -112,22 +112,15 @@ impl Board {
         ui.rounded([270., 462., 420., 30.], 15., [240, 236, 207, 255]);
         ui.centred(480., 466., 22., hint, INK);
         ui.rect([0., 504., 960., 40.], RULE);
-        for (x, key, word) in [(20., "CROSS", "Choose"), (156., "CIRCLE", "Back")] {
-            ui.rounded([x, 513., 60., 22.], 5., STEEL);
-            ui.centred(x + 30., 514., 18., key, INK);
-            ui.text(x + 67., 512., 22., word, WHITE);
-        }
+        ui.prompt(37., 524., CROSS, "Choose");
+        ui.prompt(176., 524., CIRCLE, "Back");
         #[cfg(any(vita_debugger, feature = "preview"))]
         if row < 2 {
-            ui.rounded([277., 513., 68., 22.], 5., STEEL);
-            ui.centred(311., 514., 18., "SQUARE", INK);
-            ui.text(352., 512., 22., "Play against a simulated controller", WHITE);
+            ui.prompt(304., 524., SQUARE, "Play against a simulated controller");
         }
         #[cfg(all(vita_debugger, feature = "server-test"))]
         if self.server_test {
-            ui.rounded([724., 513., 88., 22.], 5., STEEL);
-            ui.centred(768., 514., 18., "TRIANGLE", INK);
-            ui.text(819., 512., 22., "Server test", WHITE);
+            ui.prompt(761., 524., TRIANGLE, "Server test");
         }
     }
 }

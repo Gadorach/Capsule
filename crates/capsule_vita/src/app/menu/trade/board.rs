@@ -33,6 +33,8 @@ pub(super) struct Board<'a> {
     font: &'a TextFile,
     side: Vec<Part>,
     row: Vec<Part>,
+    middle: Vec<Part>,
+    review_age: usize,
     names: BTreeMap<(usize, Pick, usize, bool), Label>,
     owners: [Option<Letters>; 2],
 }
@@ -41,6 +43,7 @@ impl<'a> Board<'a> {
     pub(super) fn new(game: &Game, font: &'a TextFile) -> Result<Self> {
         let side = parts(game, "trade_side")?;
         let row = parts(game, "trade_row")?;
+        let middle = parts(game, "trade_middle")?;
         ensure!(
             row.iter().all(|p| p.kind != 13 || p.number < 4),
             "Invalid trade number layout"
@@ -52,8 +55,9 @@ impl<'a> Board<'a> {
             2 | 3 => 6,
             4 => 10,
             5 => 44,
-            20 => 2,
-            11 | 13..=19 | 22 | 26..=39 | 63..=65 => 1,
+            20 | 67..=69 => 2,
+            24 | 25 => 36,
+            11 | 13..=19 | 22 | 23 | 26..=39 | 58..=66 | 71 | 75 | 77 => 1,
             _ => 0,
         });
         Ok(Self {
@@ -61,9 +65,128 @@ impl<'a> Board<'a> {
             font,
             side,
             row,
+            middle,
+            review_age: 0,
             names: Default::default(),
             owners: [None, None],
         })
+    }
+
+    fn bar(&self, ui: &mut Ui) {
+        let camera = opengl::perspective(30f32.to_radians(), ASPECT, 1., 2000.);
+        for part in self.middle.iter().filter(|p| p.piece == 23) {
+            let stretch = Affine3A::from_scale(Vec3::new(ASPECT * 0.75, 1., 1.));
+            self.art.draw(
+                23,
+                0,
+                stretch * Affine3A::from_translation(part.place.into()),
+                camera,
+                false,
+            );
+        }
+        // The original mesh joins the divider and the strip. Terminate
+        // the divider at the upper seam so the controls share a clear row.
+        ui.rect([0., 486., 960., 3.], [243, 243, 243, 255]);
+        ui.rect([0., 489., 960., 55.], [179, 179, 179, 255]);
+    }
+
+    pub(super) fn files(&self, ui: &mut Ui, first: Option<usize>, cursor: usize) {
+        let camera = opengl::perspective(30f32.to_radians(), 2. / 3., 1., 2000.);
+        for i in 0..2 {
+            unsafe { trade_view(i as i32) }
+            let active = i == usize::from(first.is_some());
+            let file = if i == 0 { first.unwrap_or(cursor) } else { cursor };
+            for p in &self.side {
+                let look = match p.piece {
+                    0 | 12 => {
+                        if active {
+                            0
+                        } else {
+                            3
+                        }
+                    }
+                    19 => 0,
+                    22 if active || i == 0 => 0,
+                    20 => i,
+                    21 if active || i == 0 => file,
+                    _ => continue,
+                };
+                self.art.draw(
+                    p.piece,
+                    look,
+                    Affine3A::from_translation(p.place.into()),
+                    camera,
+                    false,
+                );
+            }
+            for row in 0..4 {
+                let y = 31. - row as f32 * 21.;
+                let at = |z| {
+                    Affine3A::from_translation(Vec3::new(0., y, z))
+                        * Affine3A::from_scale(Vec3::new(1., 1.65, 1.))
+                };
+                self.art
+                    .draw(1, if active { 0 } else { 3 }, at(-365.), camera, false);
+                if row == file && (active || i == 0) {
+                    // Piece 27 has its own local offset relative to a
+                    // stock row; centre it on this taller file row.
+                    let highlight = Affine3A::from_translation(Vec3::new(0., y + 6.9, -364.8))
+                        * Affine3A::from_scale(Vec3::new(1., 1.44, 1.));
+                    self.art.draw(27, 0, highlight, camera, false);
+                }
+            }
+            unsafe { trade_view(-1) }
+        }
+        self.bar(ui);
+        ui.prompt(314., 516., CIRCLE, "Back");
+        ui.prompt(530., 516., CROSS, "Choose player");
+    }
+
+    fn answers(&mut self, ui: &mut Ui, controls: &Controls) {
+        let Phase::Review { yes } = controls.phase else {
+            self.review_age = 0;
+            return;
+        };
+        self.review_age = (self.review_age + 1).min(35);
+        // Fit both boxes, their contents and the spinning answer gears
+        // between the seventh offer row (411) and the legend (486).
+        let camera = Mat4::from_translation(Vec3::new(0., -38. / 272., 0.))
+            * Mat4::from_scale(Vec3::new(1., 0.74, 1.))
+            * opengl::perspective(30f32.to_radians(), ASPECT, 1., 2000.);
+        for p in &self.middle {
+            if !(27..=30).contains(&p.kind) {
+                continue;
+            }
+            let side = if p.kind == 28 { p.number / 2 } else { p.number };
+            let selected = side < controls.active || side == controls.active && yes;
+            let mut pos = Vec3::from(p.place);
+            pos.x += if side == 0 { -20. } else { 20. };
+            let mut turn = 0.;
+            let look = match p.kind {
+                27 => self.review_age,
+                _ if self.review_age < 10 => continue,
+                28 => usize::from(side < controls.active && p.number % 2 == 0 && ui.frames & 4 != 0),
+                _ if side > controls.active => continue,
+                _ => {
+                    if !selected {
+                        pos.x += 40.;
+                    }
+                    if p.kind == 29 {
+                        turn = -2.8125 * (ui.frames % 128) as f32;
+                        side
+                    } else {
+                        0
+                    }
+                }
+            };
+            let mut pose = Affine3A::from_translation(pos);
+            if p.kind == 29 {
+                // Keep the spinning gear circular after fitting the panel.
+                pose *= Affine3A::from_scale(Vec3::new(0.74, 1., 1.));
+            }
+            pose *= Affine3A::from_rotation_z(turn.to_radians());
+            self.art.draw(p.piece, look, pose, camera, false);
+        }
     }
 
     pub(super) fn draw(
@@ -156,7 +279,7 @@ impl<'a> Board<'a> {
                 }
                 draw(piece, look, pos, angle);
             }
-            for row in 0..ROWS {
+            for row in 0..count {
                 let shift = Vec3::Y * (-12.3 * row as f32);
                 let index = first + row;
                 let chosen = selected && index == list.current;
@@ -295,7 +418,8 @@ impl<'a> Board<'a> {
             ui.rect([x + 203., 13., 115., 31.], DARK);
             ui.centred(x + 260., 17., 22., text, if active { GOLD } else { WHITE });
         }
-        ui.rect([0., 478., 960., 66.], [6, 17, 35, 255]);
+        self.answers(ui, controls);
+        self.bar(ui);
         match controls.phase {
             Phase::Choose => {
                 let side = &sides[controls.active];
@@ -304,55 +428,38 @@ impl<'a> Board<'a> {
                     .rows
                     .get(list.current)
                     .is_some_and(|p| !p.available(game, &side.player.stock));
-                let status = if locked {
-                    "Leader or assigned to a force"
+                if locked {
+                    ui.menu_word(21., 514., "Assigned to a force");
                 } else if side.tab == 2 {
-                    "Select   Crystal codes"
+                    ui.prompt(43., 514., SELECT, "Crystal codes");
                 } else {
-                    "Triangle   Level / rarity"
-                };
-                ui.centred(
-                    480.,
-                    481.,
-                    22.,
-                    &format!(
-                        "P{}     {status}          L / R   List          Square   Switch player",
-                        side.file + 1
-                    ),
-                    GOLD,
-                );
-                ui.centred(
-                    480.,
-                    509.,
-                    22.,
-                    "Cross   Add / remove       Arrows   Browse       Start   Review       Circle   Back",
-                    WHITE,
-                );
+                    ui.prompt(39., 514., TRIANGLE, "Level / rarity");
+                }
+                ui.prompt(234., 514., SQUARE, "Switch player");
+                ui.prompt(430., 514., CROSS, "Add / remove");
+                ui.prompt(662., 514., START, "Review");
+                ui.prompt(823., 514., CIRCLE, "Back");
             }
-            Phase::Review { yes } => {
-                ui.centred(
-                    480.,
-                    481.,
-                    24.,
-                    &format!(
-                        "P{}   Approve this trade?     {}     {}",
-                        sides[controls.active].file + 1,
-                        if yes { "[ Yes ]" } else { "Yes" },
-                        if yes { "No" } else { "[ No ]" }
-                    ),
-                    GOLD,
-                );
-                ui.centred(
-                    480.,
-                    509.,
-                    21.,
-                    "Left / Right   Choose       Cross   Confirm       Circle   Edit offers",
-                    WHITE,
-                );
+            Phase::Review { .. } => {
+                if self.review_age >= 10 {
+                    for i in 0..2 {
+                        let label = if controls.active == i {
+                            "Approve this trade?"
+                        } else if i == 0 {
+                            "Agreed"
+                        } else {
+                            "Waiting"
+                        };
+                        ui.centred(240. + 480. * i as f32, 420., 22., label, WHITE);
+                    }
+                }
+                ui.menu_word(136., 516., "Left / Right   Choose");
+                ui.prompt(382., 516., CROSS, "Confirm");
+                ui.prompt(626., 516., CIRCLE, "Edit offers");
             }
             Phase::Done => {
-                ui.centred(480., 478., 25., "Trade complete. Both player files saved.", GOLD);
-                ui.centred(480., 509., 21., "Cross   Return to the desk", WHITE);
+                ui.menu_word(175., 514., "Trade complete. Both player files saved.");
+                ui.prompt(627., 514., CROSS, "Return to the desk");
             }
         }
         Ok(())

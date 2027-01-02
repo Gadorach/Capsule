@@ -156,6 +156,21 @@ uint64_t capsule_challenge_seed(uint64_t automatic) {
 
 // Opt-in display test, consumed only at the end of the opening.
 static volatile uint32_t editor_sample_once;
+// Optional single-use LAN test address and public key. Set the length
+// last while stopped in VitaDebugger. Never stored in a player file.
+static volatile unsigned char test_server_once[96];
+static volatile uint32_t test_server_length;
+int capsule_test_server(unsigned char *out) {
+    uint32_t n = test_server_length;
+    if (!out) return n > 0 && n <= sizeof(test_server_once);
+    test_server_length = 0;
+    if (n > sizeof(test_server_once)) return -1;
+    for (uint32_t i = 0; i < n; ++i) {
+        out[i] = test_server_once[i];
+        test_server_once[i] = 0;
+    }
+    return (int)n;
+}
 int capsule_editor_sample(void) {
     uint32_t requested = editor_sample_once;
     editor_sample_once = 0;

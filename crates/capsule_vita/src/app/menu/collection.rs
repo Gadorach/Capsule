@@ -324,8 +324,11 @@ impl Board {
         }
         self.orders[0].draw(usize::MAX, [669., 56.], 0.95, 19.);
         self.orders[list.order + 1].draw(usize::MAX, [765., 56.], 0.95, 19.);
-        ui.rect([0., 497., 960., 47.], DARK);
-        ui.centred(480.,504.,24.,"D-pad   Browse     Square   Sort     Cross   Details     Select   Use as leader     Circle   Back",WHITE);
+        ui.menu_word(58., 519., "D-pad   Browse");
+        ui.prompt(240., 519., SQUARE, "Sort");
+        ui.prompt(378., 519., CROSS, "Details");
+        ui.prompt(566., 519., SELECT, "Use as leader");
+        ui.prompt(810., 519., CIRCLE, "Back");
         self.tick = self.tick.wrapping_add(1);
         self.pulse = self.pulse.wrapping_add(1);
     }

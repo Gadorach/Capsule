@@ -76,12 +76,12 @@ enum Key {
 }
 
 const ACTIONS: [(u32, &str); 6] = [
-    (L, "L  Left"),
-    (R, "R  Right"),
+    (L, "Left"),
+    (R, "Right"),
     (SQUARE, "Erase"),
     (TRIANGLE, "Page"),
     (CIRCLE, "Cancel"),
-    (START, "Start  OK"),
+    (START, "OK"),
 ];
 
 fn camera() -> Mat4 {
@@ -151,8 +151,8 @@ impl Keys {
         480. - self.spacing() * self.name.len() as f32 / 2.
     }
     fn hit(&self, p: Vec2) -> Option<Key> {
-        if (425. ..=478.).contains(&p.y) && (150. ..810.).contains(&p.x) {
-            return Some(Key::Button(self.action(((p.x - 150.) / 110.) as usize).0));
+        if (416. ..=460.).contains(&p.y) && (174. ..786.).contains(&p.x) {
+            return Some(Key::Button(self.action(((p.x - 174.) / 102.) as usize).0));
         }
         if (104. ..=150.).contains(&p.y) && (260. ..=700.).contains(&p.x) {
             return Some(Key::Caret(
@@ -206,6 +206,7 @@ impl Keys {
 
 pub(super) struct Art {
     pieces: Pieces,
+    triggers: Pieces,
     font: capsule_model::text::TextFile,
     written: Option<(String, Letters)>,
     highlight: Option<(char, Letters)>,
@@ -220,8 +221,17 @@ impl Art {
     }
     fn load(game: &Game, ui: &mut Ui) -> Result<Self> {
         let pieces = Pieces::new(Destination::Keyboard.load(game, ui)?, Self::frames);
+        let mut archive = crate::render::screen::selected_scene(
+            &game.library,
+            Destination::Editor.name(),
+            &[158, 159].into_iter().collect(),
+        )?;
+        // The trigger shell is behind its letter.
+        archive.model.meshes.sort_by_key(|m| std::cmp::Reverse(m.joint));
+        let triggers = Pieces::new(archive, |id| usize::from(matches!(id, 158 | 159)));
         Ok(Self {
             pieces,
+            triggers,
             font: collection::text_file(game, "msg00.mdt")?,
             written: None,
             highlight: None,
@@ -239,7 +249,20 @@ impl Art {
         };
         ui.overlay([12, 27, 51, 255]);
         for part in &layout.parts {
-            if part.piece != 8 {
+            if part.piece == 7 {
+                // The original plate spanned four controls. Keep the
+                // rounded ends and extend the middle across all six.
+                let p = Vec3::from(part.place) + shift + Vec3::Y * 18.;
+                for offset in [-228., 228.] {
+                    self.pieces.draw(
+                        7,
+                        0,
+                        Affine3A::from_translation(p + Vec3::X * offset),
+                        camera(),
+                        false,
+                    );
+                }
+            } else if part.piece != 8 {
                 put(part.piece, part.place, 0.);
             }
         }
@@ -303,12 +326,26 @@ impl Art {
         }
         for i in 0..ACTIONS.len() {
             let (button, text) = k.action(i);
-            let x = 205. + 110. * i as f32;
-            if matches!(button, SQUARE | TRIANGLE | CIRCLE | CROSS) {
-                ui.pad_symbol(x - 35., 446., button, GOLD);
-                ui.centred(x + 9., 434., 23., text, WHITE);
-            } else {
-                ui.centred(x, 434., 23., text, WHITE);
+            let x = 225. + 102. * i as f32;
+            match button {
+                L | R => {
+                    let rect = opengl::orthographic(0., 960., 544., 0., -10., 10.);
+                    let pose = Affine3A::from_translation(Vec3::new(x - 21., 440., 0.))
+                        * Affine3A::from_scale(Vec3::new(2.45, -2.45, 1.));
+                    self.triggers
+                        .draw(if button == L { 158 } else { 159 }, 0, pose, rect, false);
+                    ui.centred(x + 17., 426., 23., text, WHITE);
+                }
+                START => {
+                    ui.rounded([x - 47., 425., 54., 26.], 13., [18, 15, 28, 255]);
+                    ui.rounded([x - 45., 427., 50., 22.], 11., [243, 243, 246, 255]);
+                    ui.centred(x - 20., 428., 18., "START", [18, 15, 28, 255]);
+                    ui.centred(x + 24., 426., 23., text, WHITE);
+                }
+                _ => {
+                    ui.pad_symbol(x - 31., 438., button, 27.);
+                    ui.centred(x + 10., 426., 23., text, WHITE);
+                }
             }
         }
     }

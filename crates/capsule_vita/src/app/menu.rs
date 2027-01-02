@@ -8,6 +8,7 @@ use glam::{
     camera::rh::{proj::opengl, view},
 };
 use std::sync::mpsc;
+mod challenge;
 mod collection;
 mod credits;
 mod force_battle;
@@ -17,6 +18,7 @@ mod online;
 mod options;
 mod story;
 mod trade;
+mod versus_room;
 use story::choice::{Alternative, Next};
 mod fade;
 use fade::{Destination, Fade};
@@ -24,6 +26,46 @@ use fade::{Destination, Fade};
 // The 3D menu's colour 30 matches colour 2 in the imported message
 // palette. Message colour 30 is a different green/red pair.
 const FORCE_NAME_INK: usize = 2;
+
+impl Ui {
+    fn pad_symbol(&mut self, x: f32, y: f32, key: u32, size: f32) {
+        let ink = match key {
+            CROSS => 2,
+            CIRCLE => 3,
+            TRIANGLE => 4,
+            SQUARE => 5,
+            _ => return,
+        };
+        self.button_cap(x, y, ink, size);
+    }
+
+    // Use the disc's backing plate where one exists. Extra Vita shortcuts
+    // share its round shape, with room for longer Start/Select labels.
+    fn prompt(&mut self, x: f32, y: f32, key: u32, word: &str) {
+        let label = match key {
+            START => "START",
+            SELECT => "SELECT",
+            L => "L",
+            R => "R",
+            _ => "",
+        };
+        let half = if label.len() > 1 { 28. } else { 17. };
+        self.rounded([x - half, y - 17., half * 2., 34.], 17., [84, 66, 146, 255]);
+        if label.is_empty() {
+            self.pad_symbol(x, y, key, 26.);
+        } else {
+            self.centred(x, y - 10., 18., label, WHITE);
+        }
+        self.menu_word(x + half + 3., y, word);
+    }
+
+    fn menu_word(&mut self, x: f32, y: f32, word: &str) {
+        for (dx, dy) in [(-1.5, 0.), (1.5, 0.), (0., -1.5), (0., 1.5)] {
+            self.text(x + dx, y - 13. + dy, 23., word, [8, 48, 117, 255]);
+        }
+        self.text(x, y - 13., 23., word, WHITE);
+    }
+}
 
 fn preview_capture() -> bool {
     #[cfg(target_os = "vita")]
@@ -49,6 +91,8 @@ impl Page {
     fn destination(self) -> Option<Destination> {
         match self {
             Self::Story => Some(Destination::Story),
+            Self::Challenge => Some(Destination::Challenge),
+            Self::Versus => Some(Destination::Versus),
             Self::Force => Some(Destination::Editor),
             Self::Collection => Some(Destination::Collection),
             _ => None,
@@ -83,6 +127,7 @@ pub(super) struct Menu {
     row: usize,
     mission: usize,
     course: usize,
+    pub(super) course_force: Option<(String, Vec<capsule_content::definition::battle::SquadMember>)>,
     #[cfg(vita_debugger)]
     pub(super) remote: crate::remote::Remote,
 }
@@ -98,7 +143,8 @@ pub(super) fn prepare(lib: &capsule_content::library::ContentLibrary) -> Result<
 fn with_miniatures<T>(
     game: &Game,
     board: &str,
-    needed: &std::collections::BTreeSet<usize>,
+    mut needed: std::collections::BTreeSet<usize>,
+    previous: Option<crate::render::screen::Pieces>,
     load_board: impl FnOnce() -> Result<T>,
 ) -> Result<(T, crate::render::screen::Pieces)> {
     use crate::render::screen::Pieces;
@@ -112,12 +158,24 @@ fn with_miniatures<T>(
     #[cfg(not(target_os = "vita"))]
     let room = true;
     let overlap = room && stock(board)? && stock("unitall_mdl.arc")?;
+    let previous = previous.filter(|_| overlap);
+    if let Some(icons) = &previous {
+        let all = needed.len();
+        needed.retain(|&id| !icons.has_miniature(id));
+        checkpoint!(
+            "Menu miniatures: reused {} of {all} for {board}",
+            all - needed.len()
+        );
+        if needed.is_empty() {
+            return Ok((load_board()?, previous.unwrap()));
+        }
+    }
     std::thread::scope(|scope| {
         let worker = overlap
             .then(|| {
                 std::thread::Builder::new()
                     .stack_size(2 << 20)
-                    .spawn_scoped(scope, || Pieces::prepare_miniatures(lib, needed))
+                    .spawn_scoped(scope, || Pieces::prepare_miniatures(lib, &needed))
             })
             .and_then(Result::ok);
         let board = load_board();
@@ -125,9 +183,13 @@ fn with_miniatures<T>(
         let board = board?;
         let mut icons = match pictures {
             Some(result) => result.map_err(|_| anyhow::anyhow!("Miniature loader failed"))??,
-            None => Pieces::prepare_miniatures(lib, needed)?,
+            None => Pieces::prepare_miniatures(lib, &needed)?,
         };
         icons.upload();
+        if let Some(mut previous) = previous {
+            previous.add_miniatures(icons);
+            return Ok((board, previous));
+        }
         Ok((board, icons))
     })
 }
@@ -151,6 +213,7 @@ impl Menu {
             row: 0,
             mission: 0,
             course: 0,
+            course_force: None,
             #[cfg(vita_debugger)]
             remote: Default::default(),
         }
@@ -195,6 +258,7 @@ impl Menu {
                 cache: Vec::new(),
                 upload: None,
                 stage_panel: None,
+                tv: None,
                 failed: false,
             };
             let (desk, prepared) = prepared;
@@ -272,6 +336,8 @@ impl Menu {
         let mut repeat = Repeat::default();
         let mut age = 0u32;
         let mut idle = 0u32;
+        let mut quick =
+            self.page == Some(Page::Versus) && self.force_battle.as_ref().is_none_or(|b| b.seats.is_none());
         #[cfg(vita_debugger)]
         if opening && crate::remote::editor_sample() {
             garage::sample_full_box(game, pad, ui)?;
@@ -331,6 +397,7 @@ impl Menu {
         let force_test = std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("force_battle");
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if force_test {
+            quick = true;
             camera = 449.;
             self.selected = GEARS.iter().position(|&p| p == Page::Versus).unwrap();
             self.page = Some(Page::Versus);
@@ -444,8 +511,8 @@ impl Menu {
                 self.row = row;
                 self.change(game, Page::Options, b, &mut audio);
                 ui.begin();
-                desk.show(589., None)?;
-                self.draw(game, Page::Options, &mut preview, ui)?;
+                self.page = Some(Page::Options);
+                self.desk_frame(game, &mut desk, 589., &mut preview, ui)?;
                 screenshot(ui, &format!("options-{row}.ppm"))?;
                 ui.finish();
             }
@@ -734,6 +801,15 @@ impl Menu {
                     trade::capture_page(game, ui)?;
                     continue;
                 }
+                if page == Page::Options {
+                    self.page = Some(page);
+                    ui.begin();
+                    self.desk_frame(game, &mut desk, 589., &mut preview, ui)?;
+                    screenshot(ui, &format!("page-{i}.ppm"))?;
+                    ui.finish();
+                    self.page = None;
+                    continue;
+                }
                 let page = if page == Page::Story { Page::Replay } else { page };
                 for tick in 0..600 {
                     ui.begin();
@@ -756,7 +832,69 @@ impl Menu {
             game.missions.len()
         );
         let mut arrival = (!opening && self.page != Some(Page::Online)).then_some(Fade::Black(32));
+        self.course_force = None;
         loop {
+            if self.page == Some(Page::Versus) && !quick && camera == 449. {
+                preview.release();
+                let shade = arrival.take().unwrap_or(Fade::Black(30));
+                match versus_room::run(self, game, pad, ui, &mut audio, shade) {
+                    Ok(versus_room::Exit::Quit) => return Ok(false),
+                    Ok(versus_room::Exit::Quick) => {
+                        quick = true;
+                        arrival = Some(Fade::Black(30));
+                        repeat = Repeat::default();
+                        continue;
+                    }
+                    Ok(versus_room::Exit::Play(battle)) => {
+                        self.force_battle = Some(*battle);
+                        self.choice.mission = None;
+                        self.choice.challenge = None;
+                        self.cleared = false;
+                        checkpoint!("Battle setup accepted: Versus, selector=true");
+                        audio.fade();
+                        audio.sound(124);
+                        return Ok(true);
+                    }
+                    Ok(versus_room::Exit::Back) => (),
+                    Err(e) if preview_capture() => return Err(e),
+                    Err(e) => report(&e, pad, ui),
+                }
+                self.page = None;
+                self.force_battle = None;
+                arrival = Some(Fade::Black(32));
+                audio.music(&game.library, 29, 1.);
+                idle = 0;
+                repeat = Repeat::default();
+                continue;
+            }
+            if self.page == Some(Page::Challenge) && camera == 449. {
+                preview.release();
+                let shade = arrival.take().unwrap_or(Fade::Black(30));
+                match challenge::run(self, game, pad, ui, &mut audio, shade) {
+                    Ok(Next::Quit) => return Ok(false),
+                    Ok(Next::Fight(_)) => {
+                        self.choice.mission = None;
+                        self.choice.challenge = Some((self.course, 0));
+                        self.cleared = false;
+                        checkpoint!(
+                            "Battle setup accepted: Challenge, selector={}",
+                            self.course_force.is_some()
+                        );
+                        audio.fade();
+                        audio.sound(124);
+                        return Ok(true);
+                    }
+                    Ok(Next::Back) => (),
+                    Err(e) if preview_capture() => return Err(e),
+                    Err(e) => report(&e, pad, ui),
+                }
+                self.page = None;
+                arrival = Some(Fade::Black(32));
+                audio.music(&game.library, 29, 1.);
+                idle = 0;
+                repeat = Repeat::default();
+                continue;
+            }
             if let Some(fade) = arrival.take() {
                 let zoom_in = self.page == Some(Page::Options) && camera == 449.;
                 let zoom_out = self.page.is_none() && camera == 589.;
@@ -938,7 +1076,10 @@ impl Menu {
                 }
                 buttons = if self.page.is_none() {
                     if self.selected == 0 && story.is_none() {
-                        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("challenge") {
+                        if matches!(
+                            std::env::var("CAPSULE_CAPTURE").as_deref(),
+                            Ok("challenge" | "challenge_menu")
+                        ) {
                             UP
                         } else {
                             LEFT
@@ -1224,6 +1365,9 @@ impl Menu {
                                 })?;
                                 return Ok(false);
                             }
+                            Page::Options if self.row == 7 => {
+                                self.change(game, page, SELECT, &mut audio);
+                            }
                             Page::Options if self.row == 6 => {
                                 audio.sound(122);
                                 Fade::Black(32).leave(ui, |ui, _| {
@@ -1309,7 +1453,15 @@ impl Menu {
                         Page::Quit | Page::Online => Fade::Black(32),
                         _ => Fade::Light(32),
                     };
-                    let next = page.destination().filter(|_| self.story.is_some());
+                    // Start on the gear retains direct access to Quick Versus.
+                    quick = page == Page::Versus && buttons & START != 0;
+                    #[cfg(all(feature = "preview", not(target_os = "vita")))]
+                    if page == Page::Versus && preview_capture() {
+                        quick = std::env::var("CAPSULE_CAPTURE").as_deref() != Ok("versus_menu");
+                    }
+                    let next = page.destination().filter(|_| {
+                        !quick && (self.story.is_some() || matches!(page, Page::Challenge | Page::Versus))
+                    });
                     shade.towards(ui, game, next, |ui, _| {
                         self.desk_frame(game, &mut desk, camera, &mut preview, ui)
                     })?;
@@ -1317,7 +1469,11 @@ impl Menu {
                     #[cfg(vita_debugger)]
                     checkpoint!("Desk selected: {page:?}");
                     self.quick_force = None;
-                    self.row = 0;
+                    self.row = if page == Page::Options {
+                        options::ORDER[0]
+                    } else {
+                        0
+                    };
                     age = 0;
                     arrival = match page {
                         Page::Versus | Page::Challenge | Page::Replay => Some(Fade::Light(30)),
@@ -1366,12 +1522,18 @@ impl Menu {
     ) -> Result<()> {
         let active = self.page.is_none() && camera == 449.;
         desk.show(camera, active.then_some(self.selected))?;
-        if let Some(battle) = &self.force_battle {
+        if self.page == Some(Page::Options) {
+            if preview.tv.is_none() {
+                preview.tv = Some(options::Television::load(game)?);
+            }
+            preview
+                .tv
+                .as_ref()
+                .unwrap()
+                .draw(self, desk.camera_at(camera)?, ui);
+        } else if let Some(battle) = &self.force_battle {
             battle.draw(game, preview, ui)?;
-        } else if let Some(
-            page @ (Page::Versus | Page::Challenge | Page::Replay | Page::Options | Page::Quit),
-        ) = self.page
-        {
+        } else if let Some(page @ (Page::Versus | Page::Challenge | Page::Replay | Page::Quit)) = self.page {
             self.draw(game, page, preview, ui)?;
         } else if active && !preview_capture() {
             let text = self.story.as_ref().map_or_else(
@@ -1394,11 +1556,16 @@ impl Menu {
         let rows = match page {
             Page::Replay | Page::Challenge => 2,
             Page::Versus => 4,
-            Page::Options => 7,
+            Page::Options => options::ORDER.len(),
             _ => 1,
         };
         let vertical = i32::from(b & DOWN != 0) - i32::from(b & UP != 0);
-        self.row = wrap(self.row, vertical, rows);
+        self.row = if page == Page::Options {
+            let i = options::ORDER.iter().position(|&i| i == self.row).unwrap_or(0);
+            options::ORDER[wrap(i, vertical, rows)]
+        } else {
+            wrap(self.row, vertical, rows)
+        };
         let step = i32::from(b & RIGHT != 0) - i32::from(b & LEFT != 0)
             + 10 * (i32::from(b & R != 0) - i32::from(b & L != 0));
         if vertical != 0 || step != 0 {
@@ -1452,7 +1619,7 @@ impl Menu {
             Page::Story | Page::Force | Page::Collection | Page::Trade | Page::Online => unreachable!(),
             Page::Challenge => "CHALLENGE",
             Page::Versus => "VERSUS",
-            Page::Options => "OPTION",
+            Page::Options => unreachable!(),
             Page::Quit => "QUIT GAME?",
         };
         ui.overlay([5, 12, 30, 170]);
@@ -1464,7 +1631,6 @@ impl Menu {
         }
         let mut rows = Vec::new();
         let mut extra = String::new();
-        let mut action = "Choose force";
         let mut model = Some(c.player);
         let stage_name = |id: &capsule_content::definition::common::DefinitionId| {
             let stage = &game.library.stages[id];
@@ -1509,19 +1675,6 @@ impl Menu {
                     model = Some(c.enemy);
                 }
             }
-            Page::Options => {
-                model = None;
-                rows.extend([
-                    ("Music", format!("{}%", self.options.music)),
-                    ("Effects", format!("{}%", self.options.effects)),
-                    ("Voices", format!("{}%", self.options.voices)),
-                    ("Output", if self.options.mono { "Mono" } else { "Stereo" }.into()),
-                    ("Workers", self.options.workers.to_string()),
-                    ("Opening", "Replay".into()),
-                    ("Credits", "Staff roll".into()),
-                ]);
-                action = if self.row >= 5 { "Open" } else { "Save" };
-            }
             _ => unreachable!(),
         }
         let mut member = None;
@@ -1561,17 +1714,13 @@ impl Menu {
                 GOLD,
             );
         }
-        let x = if page == Page::Options { 196. } else { 386. };
+        let x = 386.;
         ui.rect([x, 53., 568., 404.], DARK);
         ui.centred(x + 284., 65., 46., title, GOLD);
         for (i, (label, value)) in rows.iter().enumerate() {
-            let y = if page == Page::Options {
-                114. + 38. * i as f32
-            } else {
-                135. + 60. * i as f32
-            };
+            let y = 135. + 60. * i as f32;
             let selected = i == self.row;
-            let height = if page == Page::Options { 38. } else { 52. };
+            let height = 52.;
             let top = y + (height - 30.) / 2.;
             ui.rect(
                 [x + 16., y, 536., height],
@@ -1583,87 +1732,35 @@ impl Menu {
             );
             ui.text(x + 31., top, 28., label, if selected { WHITE } else { BLUE });
             let size = (570. / value.len().max(1) as f32).clamp(18., 30.);
-            if page == Page::Options && i < 3 {
-                let level = [self.options.music, self.options.effects, self.options.voices][i];
-                ui.rect([x + 205., y + 15., 206., 9.], [5, 15, 32, 255]);
-                if level != 0 {
-                    ui.rect(
-                        [x + 205., y + 15., 2.06 * level as f32, 9.],
-                        if selected { GOLD } else { BLUE },
-                    );
-                }
-                ui.centred(x + 466., top, 27., value, WHITE);
-            } else {
-                ui.centred(x + 349., top, size, value, WHITE);
-            }
-            if selected && (page != Page::Options || i < 5) {
+            ui.centred(x + 349., top, size, value, WHITE);
+            if selected {
                 ui.text(x + 167., top, 29., "<", GOLD);
                 ui.text(x + 521., top, 29., ">", GOLD);
             }
         }
-        if page == Page::Options {
-            ui.text(x + 220., 384., 21., "Volume: D-pad  5%     L / R  1%", BLUE);
-            #[cfg(target_os = "vita")]
-            ui.text(
-                x + 25.,
-                381.,
-                24.,
-                &format!("CPU {} MHz", crate::diagnostics::clock_mhz()),
-                BLUE,
-            );
-            #[cfg(vita_debugger)]
-            ui.text(
-                x + 25.,
-                412.,
-                23.,
-                self.remote.status.as_deref().unwrap_or("Square   VitaDebugger"),
-                GOLD,
-            );
-        } else {
-            ui.centred(x + 284., 355., 26., &extra, WHITE);
-            ui.centred(
-                x + 284.,
-                408.,
-                22.,
-                &if matches!(page, Page::Challenge | Page::Versus | Page::Replay) {
-                    format!(
-                        "Select   {}     Triangle   Workers: {}",
-                        if self.quick_force.is_some() {
-                            "Single borg"
-                        } else {
-                            "Saved force (2000 GF)"
-                        },
-                        self.options.workers
-                    )
-                } else {
-                    format!(
-                        "L / R   Skip ten      Triangle   Workers: {}",
-                        self.options.workers
-                    )
-                },
-                BLUE,
-            );
-        }
-        ui.rect([0., 480., 960., 64.], DARK);
-        if page == Page::Options {
-            let hint = format!(
-                "D-pad   Adjust      Select   Defaults      Cross   {action}      Circle   Save and return"
-            );
-            ui.centred(480., 496., 26., &hint, WHITE);
-            return Ok(());
-        }
-        let shortcut = if self.quick_force.is_none() {
-            "       Start   Quick battle"
-        } else {
-            ""
-        };
-        ui.centred(
-            480.,
-            493.,
-            26.,
-            &format!("D-pad   Choose       Cross   {action}{shortcut}       Circle   Back"),
-            WHITE,
+        ui.centred(x + 284., 355., 26., &extra, WHITE);
+        ui.prompt(
+            x + 81.,
+            415.,
+            SELECT,
+            if self.quick_force.is_some() {
+                "Single borg"
+            } else {
+                "Saved force (2000 GF)"
+            },
         );
+        ui.prompt(
+            x + 366.,
+            415.,
+            TRIANGLE,
+            &format!("Workers: {}", self.options.workers),
+        );
+        ui.menu_word(58., 510., "D-pad   Choose");
+        ui.prompt(286., 510., CROSS, "Choose force");
+        if self.quick_force.is_none() {
+            ui.prompt(543., 510., START, "Quick battle");
+        }
+        ui.prompt(806., 510., CIRCLE, "Back");
         Ok(())
     }
 }
@@ -1773,6 +1870,7 @@ struct Preview {
     cache: Vec<(PreviewKey, Figure)>,
     upload: Option<FigureUpload>,
     stage_panel: Option<force_battle::StagePanel>,
+    tv: Option<options::Television>,
     age: u32,
     failed: bool,
 }

@@ -32,8 +32,7 @@ fn flat_text_keeps_the_authored_line_centres_and_side_anchors() {
     }
 }
 
-// Match the desktop text reader when a script refers to an ink past the
-// end of the disc palette (notably the garage list colours 37 through 42).
+// Unrecognised message colours fall back to plain outlined text.
 const PLAIN: LetterColour = LetterColour {
     inside: [1.; 3],
     outline: [0.; 3],
@@ -61,6 +60,27 @@ pub struct Letters {
 }
 
 impl Letters {
+    /// The 3D menu's material table is distinct from the message palette.
+    /// These are the inside/outline pairs at +32 of each 40-byte entry.
+    pub fn garage(file: &TextFile, words: &[TextToken], spacing: f32, material: usize) -> Self {
+        let (inside, outline) = match material {
+            37 => (0xdfdfdf, 0x5b0600),
+            38 => (0xdfdfdf, 0x003c2f),
+            39 => (0xdfdfdf, 0x00053c),
+            40 => (0xdfdfdf, 0x693802),
+            41 => (0x808080, 0x141414),
+            42 => (0x964123, 0xeec69f),
+            _ => unreachable!("garage list material"),
+        };
+        let rgb = |n: u32| [16, 8, 0].map(|shift| ((n >> shift) & 255u32) as f32 / 255.);
+        let palette = PaletteDefinition {
+            colours: vec![LetterColour {
+                inside: rgb(inside),
+                outline: rgb(outline),
+            }],
+        };
+        Self::new(file, &palette, words, spacing, 0)
+    }
     pub fn new(
         file: &TextFile,
         palette: &PaletteDefinition,

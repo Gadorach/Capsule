@@ -101,6 +101,7 @@ fn select(
     mut initial: Option<usize>,
     alternative: Option<Alternative>,
 ) -> Result<Next> {
+    let mut pictures = None;
     loop {
         let mut selection = Selection::new(&s.stock);
         selection.alternative = alternative.is_some();
@@ -109,7 +110,7 @@ fn select(
                 .and_then(|i| selection.forces.iter().position(|&n| n == i))
                 .unwrap_or(selection.forces.len());
         }
-        let panel = Panel::load(game, &s.stock, alternative, ui)?;
+        let panel = Panel::load(game, &s.stock, alternative, ui, pictures)?;
         audio.music(&game.library, 24, 1.);
         let mut repeat = Repeat::default();
         // Finish the authored entrance even if the button that opened
@@ -200,16 +201,16 @@ fn select(
             }
             ui.finish();
         }
-        // The garage has its own copy of the miniature scene.
-        drop(panel);
+        let icons = panel.into_icons();
         let active = s.stock.active;
         s.stock.active = selection.current().unwrap_or(active);
-        let edited = garage::from_selector(game, pad, ui, audio, s, limit);
+        let edited = garage::from_selector(game, pad, ui, audio, s, limit, icons);
         initial = Some(s.stock.active);
         if alternative.is_some() {
             s.stock.active = active;
         }
-        if !edited? {
+        pictures = edited?;
+        if pictures.is_none() {
             return Ok(Next::Quit);
         }
         store.write(game, s)?;
@@ -379,6 +380,32 @@ fn size(x: f32, y: f32) -> Affine3A {
     Affine3A::from_scale(Vec3::new(x, y, 1.))
 }
 impl Panel {
+    pub(in crate::app::menu) fn computers(game: &Game, stock: &Stock, ui: &mut Ui) -> Result<Self> {
+        Self::load(game, stock, Some(Alternative::Random), ui, None)
+    }
+    pub(in crate::app::menu) fn computer(
+        &self,
+        game: &Game,
+        setup: &crate::game::versus::Setup,
+        force: Option<usize>,
+        paid: usize,
+    ) {
+        if let Some(f) = force.map(|i| &setup.forces[i]) {
+            self.disk(
+                f.units
+                    .iter()
+                    .map(|&i| game.index.icons.get(&setup.owned[i].borg).copied()),
+                paid,
+            );
+            self.signs(f.number, f.units.iter().map(|&i| setup.owned[i].price(1)).sum());
+        } else {
+            self.disk(std::iter::empty(), 0);
+            self.signs(0, 0);
+        }
+    }
+    fn into_icons(self) -> Pieces {
+        self.icons
+    }
     pub(in crate::app::menu) const LAST: usize = 145;
     const BACK: usize = 98;
     const PERIOD: usize = 120;
@@ -443,7 +470,13 @@ impl Panel {
         }
         None
     }
-    fn load(game: &Game, stock: &Stock, alternative: Option<Alternative>, ui: &mut Ui) -> Result<Self> {
+    fn load(
+        game: &Game,
+        stock: &Stock,
+        alternative: Option<Alternative>,
+        ui: &mut Ui,
+        previous: Option<Pieces>,
+    ) -> Result<Self> {
         let mut needed: std::collections::BTreeSet<_> = stock
             .forces
             .iter()
@@ -462,7 +495,7 @@ impl Panel {
             None => None,
         };
         let ((art, back, names), icons) =
-            with_miniatures(game, Destination::Selector.name(), &needed, || {
+            with_miniatures(game, Destination::Selector.name(), needed, previous, || {
                 let file = Destination::Selector.load(game, ui)?;
                 let back = screen::Backdrop::prepare(&file, Self::BACK, Self::PERIOD);
                 let frames = |i| {
@@ -704,15 +737,15 @@ pub(in crate::app::menu) fn sample_full_box(
     stock: &Stock,
     pad: &mut Pad,
     ui: &mut Ui,
-) -> Result<bool> {
+) -> Result<Option<Pieces>> {
     let start = micros();
-    let panel = Panel::load(game, stock, Some(Alternative::Single(0)), ui)?;
+    let panel = Panel::load(game, stock, Some(Alternative::Single(0)), ui, None)?;
     let mut selection = Selection::new(stock);
     let loaded = micros();
     for frame in 1..=120 {
         pad.read();
         if pad.pressed & (START | QUIT) != 0 {
-            return Ok(false);
+            return Ok(None);
         }
         if frame > 64 && frame % 10 == 0 {
             selection.move_by(RIGHT);
@@ -731,7 +764,7 @@ pub(in crate::app::menu) fn sample_full_box(
         micros() - loaded
     );
     panel.leave(game, ui, stock, &selection, 2000, 120, Some(Destination::Editor))?;
-    Ok(true)
+    Ok(Some(panel.icons))
 }
 
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
@@ -743,7 +776,7 @@ pub(super) fn capture(game: &Game, ui: &mut Ui) -> Result<()> {
     }
     stock.forces[0].slots = (0..30).collect();
     stock.forces[19].slots = vec![1];
-    let panel = Panel::load(game, &stock, None, ui)?;
+    let panel = Panel::load(game, &stock, None, ui, None)?;
     ui.begin();
     panel.draw(ui, &stock, &Selection::new(&stock), 7000, 90, None);
     screenshot(ui, "force-choice-full.ppm")?;
@@ -765,7 +798,7 @@ pub(super) fn capture(game: &Game, ui: &mut Ui) -> Result<()> {
 pub(in crate::app::menu) fn capture_motion(game: &Game, ui: &mut Ui) -> Result<()> {
     let mut stock = Campaign::new(game, 4)?.stock;
     stock.forces[0].slots = vec![1, 2, 0];
-    let panel = Panel::load(game, &stock, None, ui)?;
+    let panel = Panel::load(game, &stock, None, ui, None)?;
     let selection = Selection::new(&stock);
     for tick in 0..=Panel::PERIOD {
         ui.begin();

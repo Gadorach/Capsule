@@ -345,7 +345,10 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
         let story = &menu.story.as_ref().unwrap().campaign;
         story.plan(game, &game.missions[index])?
     } else if let Some(battle) = &menu.force_battle {
-        let plan = battle.setup.plan(game, seed)?;
+        let plan = match battle.seats {
+            Some(seats) => battle.setup.seated_plan(game, seed, seats)?,
+            None => battle.setup.plan(game, seed)?,
+        };
         checkpoint!(
             "Force Battle: {} vs {} borgs, stage {}, timer {:?}",
             plan.teams[0].commanders[0].squad.len(),
@@ -353,6 +356,10 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             plan.stage,
             plan.ending.time
         );
+        plan
+    } else if let Some((_, squad)) = &menu.course_force {
+        let mut plan = game.setup(choice, seed)?;
+        plan.teams[0].commanders[0].squad.clone_from(squad);
         plan
     } else if let Some((stock, selected)) = menu.force() {
         let mut plan = game.setup(choice, seed)?;
@@ -388,6 +395,8 @@ fn play(game: &Game, menu: &mut Menu, pad: &mut Pad, ui: &mut Ui) -> Result<bool
             .and_then(|s| s.campaign.builds_force.then_some(s.campaign.name.as_str()))
     } else if let Some(battle) = &menu.force_battle {
         Some(battle.name())
+    } else if let Some((name, _)) = &menu.course_force {
+        Some(name.as_str())
     } else {
         menu.force().map(|(s, selected)| s.forces[selected].name.as_str())
     };

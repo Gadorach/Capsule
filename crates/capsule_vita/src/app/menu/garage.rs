@@ -245,7 +245,7 @@ impl Desk {
     pub(super) fn frames(i: usize) -> usize {
         match i {
             0 | 2 | 3 | 8 | 33 | 128 | 129 | 132 | 149 | 162 => 1,
-            1 | 124 => BOX_TICKS,
+            1 | 123 | 124 => BOX_TICKS,
             6 => 1,
             125 => SLOT_TICKS,
             4 | 5 => PULSE_LOOKS,
@@ -254,18 +254,35 @@ impl Desk {
             11..=17 | 172 => 26,
             18..=31 | 36..=56 | 77..=84 | 106 | 107 | 153..=157 | 161 | 165 | 166 | 169 | 170 => 3,
             57..=76 | 87 => 5,
-            85 | 133 | 134 | 137..=147 | 151 | 158..=160 | 163 => 1,
+            85 | 86 | 133 | 134 | 137..=147 | 151 | 158..=160 | 163 | 167 | 168 | 174 => 1,
             89 | 164 => 30,
             148 => 2,
             7 => 11,
             9 | 10 | 34 | 126 | 150 => 10,
-            90..=105 | 108..=122 => 1,
+            90..=99 => 1,
             _ => 0,
         }
     }
 
     fn prepare_deck(mut scene: capsule_model::scene::SceneFile) -> (Pieces, Option<usize>) {
         let ring_light = split_ring_light(&mut scene);
+        // On the crystal panel the long orange divider is a separate
+        // joint behind the rounded plate. Both are alpha surfaces.
+        // The search gears' white circles also sit behind their hubs.
+        // Leave the rest of the archive in its original order.
+        for id in [133, 163] {
+            let meshes = &mut scene.model.meshes;
+            if let Some(first) = meshes.iter().position(|m| m.part == id) {
+                let count = meshes[first..].iter().take_while(|m| m.part == id).count();
+                meshes[first..first + count].sort_by_key(|m| {
+                    if id == 163 {
+                        usize::MAX - m.joint
+                    } else {
+                        usize::from(scene.model.materials[m.material].layers.is_empty())
+                    }
+                });
+            }
+        }
         let deck = Pieces::sampled_lit(
             scene,
             |i| {
@@ -283,21 +300,25 @@ impl Desk {
                 125 => [0., n as f32 * 1.25, 0.],
                 _ => [0., n as f32, 0.],
             },
-            &[4, 5],
+            // Sample the title's diffuse and ambient tracks per page.
+            // Baking only its first light leaves the orange and green
+            // headers with Search's blue highlight.
+            &[4, 5, 78, 153, 154],
         );
         (deck, ring_light)
     }
 
-    fn load(game: &Game, stock: &Stock, limit: u32, ui: &mut Ui) -> Result<Self> {
+    fn load(game: &Game, stock: &Stock, limit: u32, ui: &mut Ui, previous: Option<Pieces>) -> Result<Self> {
         let board = board::Board::load(game)?;
         // Include stored copies too: they can be retrieved without leaving
         // the editor. No other roster icons are needed by the box or wheel.
         let needed = stock.units.iter().filter_map(|u| u.icon).collect();
-        let ((deck, ring_light), icons) = with_miniatures(game, Destination::Editor.name(), &needed, || {
-            let (mut deck, ring_light) = Self::prepare_deck(Destination::Editor.load(game, ui)?);
-            deck.upload();
-            Ok((deck, ring_light))
-        })?;
+        let ((deck, ring_light), icons) =
+            with_miniatures(game, Destination::Editor.name(), needed, previous, || {
+                let (mut deck, ring_light) = Self::prepare_deck(Destination::Editor.load(game, ui)?);
+                deck.upload();
+                Ok((deck, ring_light))
+            })?;
         ensure!(!game.library.palettes.is_empty(), "Missing garage palette");
         Ok(Self {
             targets: Default::default(),
@@ -374,6 +395,10 @@ impl Desk {
             if let Some(n) = slots.iter().position(|&i| i == id) {
                 self.tag(n + 1, p - Vec3::Z * 5., camera, false);
             } else if carried != Some(id) {
+                if s.is_new(crate::campaign::Pick::Borg(id)) {
+                    self.deck
+                        .draw(123, pose.light(), place(p - Vec3::Z * 15.), camera, false);
+                }
                 icon(id, p, 0.4);
             }
         }
@@ -424,7 +449,7 @@ pub(super) fn edit_with_limit(
     c: &mut Campaign,
     limit: u32,
 ) -> Result<bool> {
-    open(game, pad, ui, audio, c, limit, false, None)
+    Ok(open(game, pad, ui, audio, c, limit, false, None)?.is_some())
 }
 
 pub(super) fn from_selector(
@@ -434,8 +459,9 @@ pub(super) fn from_selector(
     audio: &mut Audio<'_>,
     c: &mut Campaign,
     limit: u32,
-) -> Result<bool> {
-    open(game, pad, ui, audio, c, limit, false, Some(Destination::Selector))
+    icons: Pieces,
+) -> Result<Option<Pieces>> {
+    open(game, pad, ui, audio, c, limit, false, Some(icons))
 }
 
 pub(super) fn make_room(
@@ -446,7 +472,7 @@ pub(super) fn make_room(
     c: &mut Campaign,
     parts: bool,
 ) -> Result<bool> {
-    open(game, pad, ui, audio, c, c.energy, parts, None)
+    Ok(open(game, pad, ui, audio, c, c.energy, parts, None)?.is_some())
 }
 
 fn open(
@@ -457,13 +483,14 @@ fn open(
     c: &mut Campaign,
     limit: u32,
     crystals: bool,
-    return_to: Option<Destination>,
-) -> Result<bool> {
+    previous: Option<Pieces>,
+) -> Result<Option<Pieces>> {
     blackout(ui);
     audio.music(&game.library, 6, 1.);
     #[cfg(vita_debugger)]
     let load = micros();
-    let desk = Desk::load(game, &c.stock, limit, ui)?;
+    let return_to = previous.is_some().then_some(Destination::Selector);
+    let desk = Desk::load(game, &c.stock, limit, ui, previous)?;
     #[cfg(vita_debugger)]
     checkpoint!(
         "Force Edit: loaded {} copies in {} us",
@@ -472,7 +499,7 @@ fn open(
     );
     let mut hand = Hand::default();
     if crystals && !desk.browse(game, c, &mut hand, lists::Page::Crystals, pad, ui, audio)? {
-        return Ok(false);
+        return Ok(None);
     }
     desk.fade(game, c, &hand, ui, false, 30)?;
     if c.begun && c.builds_force && !c.learned_force && c.level == 0 {
@@ -480,7 +507,7 @@ fn open(
         for _ in 0..40 {
             pad.read();
             if pad.pressed & QUIT != 0 {
-                return Ok(false);
+                return Ok(None);
             }
             if pad.pressed & START != 0 {
                 break;
@@ -495,7 +522,7 @@ fn open(
             |ui| desk.draw(game, c, &hand, ui),
             |clip| audio.send(clip),
         )? {
-            return Ok(false);
+            return Ok(None);
         }
         c.learned_force = true;
     }
@@ -520,7 +547,7 @@ fn open(
             hand.finger = None;
         }
         if b & QUIT != 0 {
-            return Ok(false);
+            return Ok(None);
         }
         if let Some(accepted) = hand.cursor_input(&mut c.stock, b) {
             audio.sound(if !accepted {
@@ -536,7 +563,7 @@ fn open(
             if c.stock.forces.iter().all(|f| f.slots.is_empty()) {
                 audio.sound(125);
                 if !desk.warn_empty(game, c, &hand, pad, ui)? {
-                    return Ok(false);
+                    return Ok(None);
                 }
                 repeat = Repeat::default();
                 continue;
@@ -547,7 +574,7 @@ fn open(
                 desk.draw(game, c, &hand, ui);
                 Ok(())
             })?;
-            return Ok(true);
+            return Ok(Some(desk.icons));
         }
         if (95..=161).contains(&pad.look[1]) {
             stick_ready = true;
@@ -560,13 +587,13 @@ fn open(
                 hand.cursor = None;
                 audio.sound(122);
                 if !desk.manage(game, c, &mut hand, pad, ui, audio)? {
-                    return Ok(false);
+                    return Ok(None);
                 }
             } else if let Some(index) = hand.item(&c.stock) {
                 audio.sound(122);
                 desk.fade(game, c, &hand, ui, true, 30)?;
                 if !collection::sheet::inspect(game, &c.stock, index, pad, ui, audio, &desk.font)? {
-                    return Ok(false);
+                    return Ok(None);
                 }
                 desk.fade(game, c, &hand, ui, false, 30)?;
             } else {
@@ -580,7 +607,7 @@ fn open(
             audio.sound(119);
             desk.fade(game, c, &hand, ui, true, 30)?;
             if !desk.browse(game, c, &mut hand, lists::Page::Warehouse, pad, ui, audio)? {
-                return Ok(false);
+                return Ok(None);
             }
             desk.fade(game, c, &hand, ui, false, 30)?;
             repeat = Repeat::default();
@@ -589,7 +616,7 @@ fn open(
             if let Some(id) = hand.item(&c.stock) {
                 hand.cursor = None;
                 if !desk.store(game, c, &mut hand, id, pad, ui, audio) {
-                    return Ok(false);
+                    return Ok(None);
                 }
             } else {
                 audio.sound(125);
@@ -609,7 +636,7 @@ fn open(
             )?
             .is_none()
             {
-                return Ok(false);
+                return Ok(None);
             }
             desk.fade(game, c, &hand, ui, false, 30)?;
         } else if b != 0 {
@@ -634,12 +661,12 @@ fn open(
 pub(super) fn sample_full_box(game: &Game, pad: &mut Pad, ui: &mut Ui) -> Result<()> {
     let mut c = Campaign::editor_sample(game)?;
     blackout(ui);
-    if !story::choice::sample_full_box(game, &c.stock, pad, ui)? {
+    let Some(icons) = story::choice::sample_full_box(game, &c.stock, pad, ui)? else {
         return Ok(());
-    }
+    };
     blackout(ui);
     let start = micros();
-    let desk = Desk::load(game, &c.stock, 2000, ui)?;
+    let desk = Desk::load(game, &c.stock, 2000, ui, Some(icons))?;
     let mut hand = Hand::default();
     let loaded = micros();
     let mut last = loaded;
@@ -708,7 +735,7 @@ pub(super) fn capture_motion(game: &Game, ui: &mut Ui) -> Result<()> {
     // Hold the camera and cursor still so image differences come from
     // the light, glove and slot materials rather than controller motion.
     let c = Campaign::new(game, 4)?;
-    let desk = Desk::load(game, &c.stock, 2000, ui)?;
+    let desk = Desk::load(game, &c.stock, 2000, ui, None)?;
     let mut hand = Hand {
         cell: 1,
         ..Hand::default()
@@ -730,7 +757,7 @@ pub(super) fn capture_motion(game: &Game, ui: &mut Ui) -> Result<()> {
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
 pub(super) fn capture(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result<()> {
     let mut c = Campaign::new(game, 4)?;
-    let desk = Desk::load(game, &c.stock, c.energy, ui)?;
+    let desk = Desk::load(game, &c.stock, c.energy, ui, None)?;
     let mut hand = Hand::default();
     c.stock.units[1].level = 2;
     c.stock.units[1].experience = 37;
@@ -815,10 +842,7 @@ pub(super) fn capture(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result
     }
     for (name, popup) in [
         ("force", manage::Popup::force(game, &c.stock, Some(0))),
-        (
-            "confirm",
-            manage::Popup::confirm("Discard this copy permanently?".into()),
-        ),
+        ("confirm", manage::Popup::discard(false, 0)),
         ("tribes", manage::Popup::tribes(Some(12))),
     ] {
         for frame in [5, 25] {
@@ -1009,7 +1033,7 @@ pub(super) fn capture(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
 pub(super) fn capture_page(game: &Game, ui: &mut Ui, name: &str) -> Result<()> {
     let mut c = Campaign::new(game, 1)?;
-    let desk = Desk::load(game, &c.stock, c.energy, ui)?;
+    let desk = Desk::load(game, &c.stock, c.energy, ui, None)?;
     let mut h = Hand::default();
     for b in [
         RIGHT, CROSS, CROSS, TRIANGLE, RIGHT, CROSS, CROSS, DOWN, DOWN, CROSS, UP, CROSS,

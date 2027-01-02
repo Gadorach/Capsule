@@ -169,8 +169,8 @@ pub(super) fn run(
     let mut source = match mode {
         #[cfg(all(vita_debugger, feature = "server-test"))]
         Mode::Server { guest, .. } => {
-            use crate::server_test::{Server, TEST_ADDRESS, duel::Client};
-            let server = Server::read(Path::new(TEST_ADDRESS))?;
+            use crate::server_test::{Server, duel::Client};
+            let server = Server::requested()?;
             let mut client = Box::new(Client::new(game, server, guest)?);
             let mut last = "";
             loop {

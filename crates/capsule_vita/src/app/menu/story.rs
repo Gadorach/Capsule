@@ -35,6 +35,15 @@ pub(crate) struct Session {
     after: Option<(usize, bool, Awards)>,
 }
 impl Session {
+    pub(super) fn guest(game: &Game) -> Result<Self> {
+        Ok(Self {
+            store: Store::temporary(),
+            campaign: Campaign::new(game, micros() as u32)?,
+            battle: None,
+            resume: false,
+            after: None,
+        })
+    }
     pub(super) fn saved(game: &Game, player: usize) -> Result<Self> {
         let (store, saved) = Store::player(game, player)?;
         Ok(Self {

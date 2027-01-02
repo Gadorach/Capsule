@@ -1,11 +1,105 @@
 //! Options belong to the console, independent of the current Story or disc.
 use super::*;
+use crate::render::screen::{self, Pieces};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::File,
     io::{Read, Write},
     path::Path,
 };
+
+// optn00's console widgets use the same world camera as the title room.
+// Keep their original row heights and move the cursor along the TV plane.
+pub(super) struct Television(Pieces);
+pub(super) const ORDER: [usize; 8] = [3, 0, 1, 2, 4, 5, 6, 7];
+
+impl Television {
+    pub fn load(game: &Game) -> Result<Self> {
+        let scene = screen::scene(&game.library, "optn00_mdl.arc")?;
+        ensure!(scene.pieces.len() >= 23, "Incomplete option screen");
+        let pieces = Pieces::new(scene, |id| match id {
+            8 | 9 => 2,
+            18 => 6,
+            0..=7 | 10..=13 | 22 => 1,
+            _ => 0,
+        });
+        Ok(Self(pieces))
+    }
+
+    pub fn draw(&self, menu: &Menu, view: Mat4, ui: &mut Ui) {
+        let a = &self.0;
+        let opts = &menu.options;
+        let selected = menu.row;
+        let row = [585., 545., 505., 635., 455., 405., 285., 235.][selected];
+        // The source bar's local x-axis follows the glass, including
+        // the rotation of the TV. Positive local y points upwards.
+        let plane = a.place(0);
+        let mut cursor = plane;
+        cursor.translation.y = row;
+        let turn = Affine3A::from_rotation_z((-2.8125 * (ui.frames % 128) as f32).to_radians());
+        a.draw(22, 0, a.place(22), view, true);
+        a.draw(0, 0, cursor, view, true);
+        a.draw(if selected >= 6 { 2 } else { 1 }, 0, cursor * turn, view, true);
+        for (id, lit) in [
+            (3, selected == 3),
+            (4, selected < 3),
+            (6, selected == 6),
+            (7, selected == 7),
+            (11, selected == 0),
+            (12, selected == 1),
+            (13, selected == 2),
+        ] {
+            let colour = if lit {
+                [1., 0.85, 0.15, 1.]
+            } else {
+                [0.2, 0.8, 0.2, 1.]
+            };
+            a.paint(id, 0, a.place(id), view, true, colour);
+        }
+        for (id, look) in [(8, usize::from(!opts.mono)), (9, usize::from(opts.mono)), (10, 0)] {
+            a.draw(id, look, a.place(id), view, true);
+        }
+        let matrix = view * Mat4::from(plane) * Mat4::from_scale(Vec3::new(1., -1., 1.));
+        let colour = |row| if selected == row { GOLD } else { [80, 216, 94, 255] };
+        for (i, level) in [opts.music, opts.effects, opts.voices].into_iter().enumerate() {
+            let mut bars = a.place(18);
+            bars.translation.y -= 40. * i as f32;
+            a.draw(18, level.div_ceil(20), bars, view, true);
+            ui.tv_word(
+                matrix,
+                188.,
+                50. + 40. * i as f32,
+                18.,
+                &format!("{level:3}%"),
+                colour(i),
+            );
+        }
+        ui.tv_word(matrix, 27., 180., 21., "WORKERS", colour(4));
+        ui.tv_word(matrix, 298., 180., 21., &opts.workers.to_string(), colour(4));
+        ui.tv_word(matrix, 27., 230., 21., "REPLAY OPENING", colour(5));
+        #[cfg(target_os = "vita")]
+        ui.tv_word(
+            matrix,
+            27.,
+            273.,
+            16.,
+            &format!("CPU {} MHZ", crate::diagnostics::clock_mhz()),
+            WHITE,
+        );
+        #[cfg(vita_debugger)]
+        ui.tv_word(
+            matrix,
+            27.,
+            309.,
+            15.,
+            menu.remote.status.as_deref().unwrap_or("SQUARE  VITADEBUGGER"),
+            WHITE,
+        );
+        if selected < 3 {
+            ui.tv_word(matrix, 27., 439., 14., "D-PAD 5%    L / R 1%", WHITE);
+        }
+    }
+}
 
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq)]
 #[serde(deny_unknown_fields)]

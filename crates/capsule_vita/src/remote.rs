@@ -10,6 +10,8 @@ unsafe extern "C" {
     fn capsule_demo_seed(automatic: u64) -> u64;
     fn capsule_challenge_seed(automatic: u64) -> u64;
     fn capsule_editor_sample() -> i32;
+    #[cfg(feature = "server-test")]
+    fn capsule_test_server(out: *mut u8) -> i32;
     fn capsule_trace_start(source: i32, seed: u64) -> i32;
     fn capsule_trace_step(section: i32, units: i32);
     fn capsule_trace_graphics(values: *const u32);
@@ -42,6 +44,21 @@ pub fn challenge_seed(automatic: u64) -> u64 {
 
 pub fn editor_sample() -> bool {
     unsafe { capsule_editor_sample() != 0 }
+}
+
+#[cfg(feature = "server-test")]
+pub fn test_server_available() -> bool {
+    unsafe { capsule_test_server(std::ptr::null_mut()) == 1 }
+}
+#[cfg(feature = "server-test")]
+pub fn take_test_server() -> Result<Option<String>> {
+    let mut bytes = [0; 96];
+    let n = usize::try_from(unsafe { capsule_test_server(bytes.as_mut_ptr()) })?;
+    Ok(if n == 0 {
+        None
+    } else {
+        Some(std::str::from_utf8(&bytes[..n])?.to_owned())
+    })
 }
 
 pub fn contact(sample: &crate::diagnostics::volley::Contact) {

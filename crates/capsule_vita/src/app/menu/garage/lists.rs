@@ -2,7 +2,7 @@
 //! cell order and the order in which the force deploys are independent.
 use super::manage::{Choice, Popup};
 use super::*;
-use crate::campaign::COLOURS;
+use crate::campaign::{COLOURS, Pick};
 use crate::render::letters::Letters;
 use capsule_model::text::TextFile;
 use std::collections::BTreeMap;
@@ -60,6 +60,9 @@ struct Row {
     part: usize,
 }
 impl Row {
+    fn pick(&self) -> Pick {
+        self.unit.map_or(Pick::Crystal(self.position), Pick::Borg)
+    }
     fn compare(&self, b: &Self, field: Field) -> std::cmp::Ordering {
         match field {
             Field::Level => (self.level, self.exp).cmp(&(b.level, b.exp)),
@@ -330,9 +333,7 @@ pub(super) fn capture(game: &Game, desk: &Desk, c: &Campaign, ui: &mut Ui) -> Re
         target.push(stock.units.len());
         stock.units.push(unit);
         let id = ["pl0006", "pl0007", "pl000a", "pl0504"][i % 4].parse()?;
-        stock
-            .crystals
-            .push((id, COLOURS[i % 6].into(), (i % 2 + 1) as u32));
+        stock.push_crystal((id, COLOURS[i % 6].into(), (i % 2 + 1) as u32));
     }
     for page in [Page::Roster, Page::Warehouse, Page::Crystals] {
         let mut list = List::new(page);
@@ -344,7 +345,7 @@ pub(super) fn capture(game: &Game, desk: &Desk, c: &Campaign, ui: &mut Ui) -> Re
                 list.navigate(RIGHT);
             }
             ui.begin();
-            view.draw(game, &desk.deck, &stock, &list, ui);
+            view.draw(game, desk, &stock, &list, ui);
             if step == 2 {
                 Popup::sort(page == Page::Crystals).draw(&desk.deck, ui, 60, 25);
             } else if step == 3 {
@@ -367,7 +368,7 @@ pub(super) fn capture(game: &Game, desk: &Desk, c: &Campaign, ui: &mut Ui) -> Re
 struct View<'a> {
     font: &'a TextFile,
     names: BTreeMap<(usize, usize), Letters>,
-    panel: Option<(usize, [Letters; 2])>,
+    panel: Option<(usize, [(Letters, f32); 2])>,
     age: u32,
 }
 impl<'a> View<'a> {
@@ -379,7 +380,8 @@ impl<'a> View<'a> {
             age: 0,
         }
     }
-    fn draw(&mut self, game: &Game, deck: &Pieces, stock: &Stock, list: &List, ui: &mut Ui) {
+    fn draw(&mut self, game: &Game, desk: &Desk, stock: &Stock, list: &List, ui: &mut Ui) {
+        let deck = &desk.deck;
         let page = list.page as usize;
         let crystal = list.page == Page::Crystals;
         let aspect = ASPECT * 0.75;
@@ -389,10 +391,10 @@ impl<'a> View<'a> {
         let part = |id, look, x, y, z| deck.draw(id, look, at(x, y, z), camera, false);
         ui.overlay([0, 45, 87, 255]);
         deck.draw(77, page, at(0., 0., -433.) * wide, camera, false);
+        screen::clear_depth();
         if list.page == Page::Roster {
             deck.draw(78, 0, at(-33., 74.8, -335.) * wide, camera, false);
             part(79, 0, -45., 71., -334.6);
-            part(134, 0, 97., 74.5, -334.2);
             for x in [-97.5, 96.] {
                 deck.draw(
                     133,
@@ -403,13 +405,16 @@ impl<'a> View<'a> {
                     false,
                 );
             }
+            part(134, 0, 97., 74.5, -334.2);
         } else {
-            deck.draw(153, page, at(-37.3, 91.5, -348.3) * wide, camera, false);
-            part(154, page, -49.6, 74.2, -336.);
+            // The backing and the title share the left anchor. Stretching
+            // only the backing exposes its end caps behind the title.
+            deck.draw(153, page, at(-37.3, 91.5, -348.3) * wide, camera, true);
+            deck.draw(154, page, at(-49.6, 74.2, -336.) * wide, camera, false);
             part(155 + page, page, -42.5, 74.2, -334.6);
             part(158, 0, -85.25, 73.5, -332.4);
             part(159, 0, -14.5, 73.5, -332.4);
-            if self.age % 71 < 50 {
+            if self.age % 72 < 49 {
                 part(160, 0, -93.75, 74.2, -334.6);
                 deck.draw(
                     160,
@@ -437,11 +442,12 @@ impl<'a> View<'a> {
         );
         part(list.tribe.map_or(166, |n| 57 + n), page, 26., 68.5, -334.6);
         part(165, page, 78.4, 68.76, -334.6);
-        for (i, d) in list.rows.len().to_string().bytes().rev().enumerate() {
+        let count = list.rows.len().to_string();
+        for (i, d) in count.bytes().rev().enumerate() {
             part(
                 164,
                 page * 10 + (d - b'0') as usize,
-                70.5 - i as f32 * 5.5,
+                70.5 - i as f32 * 4.15,
                 69.3,
                 -334.6,
             );
@@ -461,6 +467,9 @@ impl<'a> View<'a> {
             let scale = Affine3A::from_scale(Vec3::splat(if chosen { 1.1 } else { 1. }));
             let mark = |id, n, x| deck.draw(id, n, at(x, y, -364.8) * scale, camera, false);
             mark(87, look, -104.);
+            if stock.is_new(e.pick()) {
+                mark(86, 0, -83.98);
+            }
             if e.colour != 0 {
                 mark(136 + e.colour, 0, if crystal { 33.5 } else { 12. });
             }
@@ -481,13 +490,9 @@ impl<'a> View<'a> {
                     digits(if e.level < 10 { 67.91 } else { 65.66 }, e.level.to_string());
                 }
             }
-            let slot = e.unit.and_then(|n| stock.slots().iter().position(|&i| i == n));
-            let in_force = slot.is_some();
-            if let Some(slot) = slot {
-                let top = 128. + i as f32 * 27.82;
-                ui.rect([151., top, 42., 22.], DARK);
-                ui.centred(172., top + 1., 19., &format!("#{}", slot + 1), GOLD);
-            }
+            // The space after the row number is reserved for NEW. A copy
+            // already on the wheel is indicated only by its name colour.
+            let in_force = e.unit.is_some_and(|n| stock.slots().contains(&n));
             let ink = if in_force {
                 41
             } else if chosen {
@@ -495,20 +500,24 @@ impl<'a> View<'a> {
             } else {
                 39 - page
             };
-            let name = self
-                .names
-                .entry((e.position, ink))
-                .or_insert_with(|| collection::letters(game, self.font, &e.name, ink));
+            let name = self.names.entry((e.position, ink)).or_insert_with(|| {
+                Letters::garage(
+                    self.font,
+                    &self.font.write(&e.name),
+                    game.library.letter_width,
+                    ink,
+                )
+            });
             let px = if chosen { 21. } else { 19. };
             name.draw(
                 usize::MAX,
-                [220., 129. + i as f32 * 27.82 - px * 0.06],
+                [210., 129. + i as f32 * 27.82 - px * 0.06],
                 px / 20.,
                 px,
             );
         }
-        if list.rows.is_empty() {
-            ui.centred(480., 235., 32., "No matching items", WHITE);
+        if crystal {
+            deck.draw(163, 0, at(0., -54.5, -315.2) * wide, camera, false);
         }
         if crystal && let Some(row) = list.current() {
             if self.panel.as_ref().is_none_or(|(pos, _)| *pos != row.position) {
@@ -524,7 +533,13 @@ impl<'a> View<'a> {
                     let line = collection::translation(game, "crystal_panel", n)
                         .unwrap_or_default()
                         .replacen("%s", arg, 1);
-                    collection::letters(game, self.font, &line, 42)
+                    let tokens = self.font.write(&line);
+                    let columns = crate::render::letters::width(&tokens, game.library.letter_width);
+                    let advance = 24.15f32.min(465. / columns.max(1.));
+                    (
+                        Letters::garage(self.font, &tokens, game.library.letter_width, 42),
+                        advance,
+                    )
                 };
                 self.panel = Some((
                     row.position,
@@ -534,14 +549,15 @@ impl<'a> View<'a> {
                     ],
                 ));
             }
-            deck.draw(163, 0, at(0., -52., -315.2) * wide, camera, false);
             if let Some((_, lines)) = &self.panel {
-                for (i, line) in lines.iter().enumerate() {
-                    line.draw(usize::MAX, [244., 425. + 26. * i as f32], 1., 21.);
+                // Piece 163 spans y=407..489. The two authored baselines
+                // are nine units apart at z=-315.1, or 29 screen pixels.
+                for (i, (line, advance)) in lines.iter().enumerate() {
+                    line.draw(usize::MAX, [233., 420. + 29. * i as f32], 1.07, *advance);
                 }
             }
         }
-        if self.age % 72 < 49 {
+        if list.rows.len() >= 14 && self.age % 72 < 49 {
             if list.first > 0 {
                 part(147, 0, 0., 42., -267.);
             }
@@ -549,26 +565,20 @@ impl<'a> View<'a> {
                 deck.draw(
                     147,
                     0,
-                    at(0., if crystal { -38. } else { -60. }, -267.)
+                    at(0., if crystal { -34. } else { -54. }, -267.)
                         * Affine3A::from_rotation_z(std::f32::consts::PI),
                     camera,
                     false,
                 );
             }
         }
-        ui.rect([0., 497., 960., 47.], DARK);
-        let hint = match list.page {
-            Page::Roster => {
-                "Cross   Pick up    Square   Sort    Triangle   Details    Start   Columns    Circle   Back"
-            }
-            Page::Warehouse => {
-                "Cross   Menu   Square   Retrieve   Stick down   Sort   Triangle   Details   Select   Crystals"
-            }
-            Page::Crystals => {
-                "Cross   Menu    Square   Sort    Triangle   Details    Start   Columns    Select   Box"
-            }
-        };
-        ui.centred(480., 506., 24., hint, WHITE);
+        desk.hints(ui, page as i32, self.age as usize, false);
+        ui.prompt(36., 517., START, "Columns");
+        match list.page {
+            Page::Roster => ui.prompt(746., 517., CIRCLE, "Back"),
+            Page::Warehouse => ui.prompt(781., 517., SQUARE, "Retrieve"),
+            Page::Crystals => ui.prompt(781., 517., SELECT, "Box"),
+        }
         self.age = self.age.wrapping_add(1);
     }
 }
@@ -598,7 +608,7 @@ impl Desk {
             let mut repeat = Repeat::default();
             let fade = |view: &mut View, list: &List, s: &Stock, ui: &mut Ui, leaving| {
                 Fade::Black(30).play(ui, leaving, |ui, _| {
-                    view.draw(game, &self.deck, s, list, ui);
+                    view.draw(game, self, s, list, ui);
                     Ok(())
                 })
             };
@@ -642,13 +652,13 @@ impl Desk {
                     audio.sound(122);
                     let crystal = page == Page::Crystals;
                     match Popup::sort(crystal).pick(&self.deck, pad, ui, audio, |ui| {
-                        view.draw(game, &self.deck, s, &list, ui)
+                        view.draw(game, self, s, &list, ui)
                     }) {
                         Choice::Back => (),
                         Choice::Quit => return Ok(false),
                         Choice::Pick(n) if n == if crystal { 3 } else { 6 } => {
                             match Popup::tribes(list.tribe).pick(&self.deck, pad, ui, audio, |ui| {
-                                view.draw(game, &self.deck, s, &list, ui)
+                                view.draw(game, self, s, &list, ui)
                             }) {
                                 Choice::Pick(n) => {
                                     list.tribe = n.checked_sub(1);
@@ -671,6 +681,13 @@ impl Desk {
                         continue;
                     };
                     let (position, unit) = (row.position, row.unit);
+                    if up
+                        || b & TRIANGLE != 0
+                        || page != Page::Roster
+                        || unit.is_some_and(|i| !s.slots().contains(&i))
+                    {
+                        s.inspected(row.pick());
+                    }
                     if up || b & TRIANGLE != 0 {
                         audio.sound(122);
                         fade(&mut view, &list, s, ui, true)?;
@@ -701,7 +718,7 @@ impl Desk {
                             };
                             audio.sound(122);
                             menu.pick(&self.deck, pad, ui, audio, |ui| {
-                                view.draw(game, &self.deck, s, &list, ui)
+                                view.draw(game, self, s, &list, ui)
                             })
                         };
                         match choice {
@@ -715,20 +732,19 @@ impl Desk {
                                 audio.sound(122);
                             }
                             _ => {
-                                let what = if unit.is_some() { "borg" } else { "Data Crystal" };
-                                match Popup::confirm(format!("Discard this {what} permanently?")).pick(
+                                match Popup::discard(unit.is_none(), 0).pick(
                                     &self.deck,
                                     pad,
                                     ui,
                                     audio,
-                                    |ui| view.draw(game, &self.deck, s, &list, ui),
+                                    |ui| view.draw(game, self, s, &list, ui),
                                 ) {
                                     Choice::Quit => return Ok(false),
                                     Choice::Pick(0) => {
                                         if let Some(id) = unit {
                                             s.discard(game, id);
                                         } else {
-                                            s.crystals.remove(position);
+                                            s.remove_crystal(position);
                                         }
                                     }
                                     _ => continue,
@@ -742,7 +758,7 @@ impl Desk {
                     }
                 }
                 ui.begin();
-                view.draw(game, &self.deck, s, &list, ui);
+                view.draw(game, self, s, &list, ui);
                 ui.finish();
             }
         }

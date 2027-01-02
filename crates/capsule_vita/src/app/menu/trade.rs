@@ -200,6 +200,7 @@ impl Controls {
 fn choose_files(
     game: &Game,
     font: &TextFile,
+    board: &Board<'_>,
     initial: usize,
     pad: &mut Pad,
     ui: &mut Ui,
@@ -224,68 +225,76 @@ fn choose_files(
         };
         names.push(file);
     }
+    pick_files(board, &names, unreadable, initial, pad, ui, audio)
+}
+
+type FileRow = Result<(Letters, usize, usize), &'static str>;
+
+fn pick_files(
+    board: &Board<'_>,
+    names: &[FileRow],
+    unreadable: bool,
+    initial: usize,
+    pad: &mut Pad,
+    ui: &mut Ui,
+    audio: &mut Audio<'_>,
+) -> Result<Option<[usize; 2]>> {
     let mut cursor = initial;
     let mut first = None;
     let mut repeat = Repeat::default();
     let mut arriving = true;
     loop {
         let draw = |ui: &mut Ui, _: u32| -> Result<()> {
-            ui.overlay([10, 26, 52, 255]);
-            ui.centred(480., 25., 44., "TRADE", GOLD);
-            ui.centred(
-                480.,
-                78.,
-                27.,
-                if first.is_none() {
-                    "Choose the first player"
-                } else {
-                    "Choose the second player"
-                },
-                WHITE,
-            );
-            for (i, file) in names.iter().enumerate() {
-                let y = 132. + i as f32 * 77.;
-                ui.rect(
-                    [121., y, 718., 67.],
-                    if cursor == i {
-                        [185, 76, 13, 255]
-                    } else if first == Some(i) {
-                        [13, 107, 130, 255]
+            board.files(ui, first, cursor);
+            for side in 0..2 {
+                let x = side as f32 * 480.;
+                let active = side == usize::from(first.is_some());
+                ui.centred(
+                    x + 240.,
+                    98.,
+                    27.,
+                    if active {
+                        "Choose player"
+                    } else if side == 0 {
+                        "Ready"
                     } else {
-                        [23, 58, 94, 255]
+                        "Waiting"
                     },
+                    WHITE,
                 );
-                ui.text(143., y + 15., 30., &format!("P{}", i + 1), GOLD);
-                match file {
-                    Ok((_, units, parts)) => ui.text(
-                        488.,
-                        y + 20.,
-                        23.,
-                        &format!("{units} borgs     {parts} crystals"),
-                        WHITE,
-                    ),
-                    Err(message) => ui.text(216., y + 16., 27., message, WHITE),
+                for (i, file) in names.iter().enumerate() {
+                    let y = 174. + i as f32 * 58.4;
+                    let colour = if (active && i == cursor) || (side == 0 && first == Some(i)) {
+                        [50, 28, 7, 255]
+                    } else if !active || first == Some(i) {
+                        [199, 203, 226, 255]
+                    } else {
+                        WHITE
+                    };
+                    ui.text(x + 25., y, 23., &format!("P{}", i + 1), colour);
+                    match file {
+                        Ok((name, units, parts)) => {
+                            name.draw(usize::MAX, [x + 76., y - 2.], 1., 17.);
+                            ui.text(
+                                x + 260.,
+                                y,
+                                20.,
+                                &format!("{units} borgs   {parts} crystals"),
+                                colour,
+                            );
+                        }
+                        Err(message) => ui.text(x + 76., y, 22., message, colour),
+                    }
                 }
             }
-            ui.centred(
-                480.,
-                466.,
-                24.,
-                if unreadable {
-                    "A file could not be read. Check Player Files before trading."
-                } else if names.iter().filter(|n| n.is_ok()).count() < 2 {
-                    "Use Select at the desk to create another player."
-                } else {
-                    "Cross   Choose player          Circle   Back"
-                },
-                BLUE,
-            );
-            ui.overlay([0; 4]);
-            for (i, file) in names.iter().enumerate() {
-                if let Ok((name, _, _)) = file {
-                    name.draw(usize::MAX, [215., 151. + i as f32 * 77.], 1.15, 23.);
-                }
-            }
+            let hint = if unreadable {
+                "Check unreadable files at the desk."
+            } else if names.iter().filter(|n| n.is_ok()).count() < 2 {
+                "Use Select at the desk to add a player."
+            } else {
+                ""
+            };
+            ui.centred(if first.is_none() { 240. } else { 720. }, 431., 23., hint, WHITE);
             Ok(())
         };
         if std::mem::take(&mut arriving) {
@@ -293,6 +302,10 @@ fn choose_files(
         }
         ui.begin();
         draw(ui, 0)?;
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if preview_capture() && first.is_some() && cursor == 3 {
+            screenshot(ui, "trade-files.ppm")?;
+        }
         ui.finish();
         pad.read();
         let b = pad.pressed | repeat.read(pad);
@@ -337,7 +350,9 @@ pub(super) fn run(
     audio: &mut Audio<'_>,
 ) -> Result<bool> {
     let font = collection::text_file(game, "msg00.mdt")?;
-    let Some(slots) = choose_files(game, &font, menu.player, pad, ui, audio)? else {
+    let mut board = Board::new(game, &font)?;
+    audio.music(&game.library, 4, 1.);
+    let Some(slots) = choose_files(game, &font, &board, menu.player, pad, ui, audio)? else {
         return Ok(pad.pressed & QUIT == 0);
     };
     blackout(ui);
@@ -347,8 +362,6 @@ pub(super) fn run(
         Side::new(game, slots[0], &players[0])?,
         Side::new(game, slots[1], &players[1])?,
     ];
-    let mut board = Board::new(game, &font)?;
-    audio.music(&game.library, 4, 1.);
     let mut controls = Controls::default();
     let mut repeat = Repeat::default();
     Fade::Black(32).enter(ui, |ui, _| board.draw(game, ui, &sides, &controls))?;
@@ -360,13 +373,23 @@ pub(super) fn run(
         if pad.pressed & QUIT != 0 {
             return Ok(false);
         }
+        let previous = controls.phase;
         match controls.input(game, &mut sides, pad.pressed | repeat.read(pad)) {
             Event::Exit => {
                 audio.sound(123);
                 Fade::Black(32).leave(ui, |ui, _| board.draw(game, ui, &sides, &controls))?;
                 return Ok(true);
             }
-            Event::Sound(sound) => audio.sound(sound),
+            Event::Sound(sound) => {
+                audio.sound(sound);
+                if previous == Phase::Choose && matches!(controls.phase, Phase::Review { .. }) {
+                    for _ in 0..10 {
+                        ui.begin();
+                        board.draw(game, ui, &sides, &controls)?;
+                        ui.finish();
+                    }
+                }
+            }
             Event::Wait => (),
             Event::Save => {
                 let before = players.each_ref();
@@ -452,6 +475,21 @@ pub(super) fn exercise(game: &Game, pad: &mut Pad, ui: &mut Ui, audio: &mut Audi
     let font = collection::text_file(game, "msg00.mdt")?;
     let mut board = Board::new(game, &font)?;
     let mut controls = Controls::default();
+    let mut names = vec![Err("Empty"), Err("Empty")];
+    for player in &players {
+        names.push(Ok((
+            collection::letters(game, &font, &player.name, 0),
+            player.stock.units.len(),
+            player.stock.crystals.len(),
+        )));
+    }
+    // Choosing the first file already advances to the next readable one.
+    pad.script = Some([0, CROSS, 0, CROSS].into());
+    ensure!(
+        pick_files(&board, &names, false, 2, pad, ui, audio)? == Some([2, 3]),
+        "Trade player selection"
+    );
+    pad.script = None;
     let mut committed = false;
     for (buttons, page) in [
         (0, "stock"),
@@ -493,6 +531,13 @@ pub(super) fn exercise(game: &Game, pad: &mut Pad, ui: &mut Ui, audio: &mut Audi
                 controls.phase = Phase::Done;
             }
             _ => (),
+        }
+        if buttons == START {
+            for _ in 0..35 {
+                ui.begin();
+                board.draw(game, ui, &sides, &controls)?;
+                ui.finish();
+            }
         }
         ui.begin();
         board.draw(game, ui, &sides, &controls)?;

@@ -15,6 +15,7 @@ pub(super) struct Popup {
     chosen: usize,
     first: usize,
     warning: Option<String>,
+    title: Option<usize>,
 }
 
 impl Popup {
@@ -27,6 +28,7 @@ impl Popup {
             chosen: 0,
             first: 0,
             warning: None,
+            title: None,
         }
     }
     fn disable(&mut self, line: usize, disabled: bool) {
@@ -79,6 +81,13 @@ impl Popup {
         menu.warning = Some(warning);
         menu
     }
+    pub(super) fn discard(crystal: bool, memberships: usize) -> Self {
+        let mut menu = Self::new(14, &[169, 170], 0.);
+        menu.chosen = 1;
+        menu.title = Some(if crystal { 167 } else { 168 });
+        menu.warning = (memberships > 0).then(|| format!("Affected forces: {memberships}"));
+        menu
+    }
     fn keep_inside(&mut self) {
         self.first = self.first.clamp(self.chosen.saturating_sub(7), self.chosen);
     }
@@ -124,18 +133,14 @@ impl Popup {
                 );
             }
         }
-        if let Some(message) = &self.warning {
-            ui.rect([70., 124., 820., 58.], DARK);
-            ui.centred(480., 138., 29., message, GOLD);
+        if let Some(id) = self.title {
+            art.draw(id, 0, at(7.5, 12., 0.2), camera, false);
         }
-        ui.rect([0., 497., 960., 47.], [8, 18, 40, 255]);
-        ui.centred(
-            480.,
-            505.,
-            25.,
-            "Up / Down   Choose       Cross   Accept       Circle   Cancel",
-            WHITE,
-        );
+        if let Some(message) = &self.warning {
+            ui.rounded([234., 146., 492., 44.], 15., [41, 39, 97, 250]);
+            ui.centred(480., 153., 25., message, WHITE);
+        }
+        popup_hints(art, ui, true);
     }
     pub(super) fn pick(
         mut self,
@@ -230,8 +235,7 @@ impl Desk {
                     line.draw(usize::MAX, [340., 244. + 32. * i as f32], 1., 22.);
                 }
             }
-            ui.rect([0., 497., 960., 47.], [8, 18, 40, 255]);
-            ui.centred(480., 505., 25., "Cross   Return to Force Edit", WHITE);
+            popup_hints(&self.deck, ui, false);
             #[cfg(all(feature = "preview", not(target_os = "vita")))]
             if tick == 24 && std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("garage") {
                 screenshot(ui, "garage-empty.ppm")?;
@@ -331,11 +335,7 @@ impl Desk {
             }
             Choice::Pick(5) => {
                 if let Some(id) = item {
-                    let message = format!(
-                        "Discard this copy permanently? Affected forces: {}",
-                        c.stock.memberships(id)
-                    );
-                    match choose(Popup::confirm(message), pad, ui, audio) {
+                    match choose(Popup::discard(false, c.stock.memberships(id)), pad, ui, audio) {
                         Choice::Quit => return Ok(false),
                         Choice::Pick(0) => {
                             c.stock.discard(game, id);
@@ -348,5 +348,17 @@ impl Desk {
         }
         h.clamp(&c.stock);
         Ok(true)
+    }
+}
+
+fn popup_hints(deck: &Pieces, ui: &mut Ui, cancel: bool) {
+    let camera = opengl::perspective(30f32.to_radians(), ASPECT, 1., 1200.);
+    let wide = Affine3A::from_scale(Vec3::new(ASPECT * 0.75, 1., 1.));
+    deck.draw(3, 0, wide * place(Vec3::new(-18., -67.5, -272.)), camera, false);
+    if cancel {
+        ui.prompt(364., 517., CIRCLE, "Cancel");
+        ui.prompt(536., 517., CROSS, "Confirm");
+    } else {
+        ui.prompt(398., 517., CROSS, "Return to Force Edit");
     }
 }

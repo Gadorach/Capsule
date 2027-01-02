@@ -4,6 +4,8 @@ use capsule_model::scene::SceneFile;
 #[derive(Clone, Copy)]
 pub(super) enum Destination {
     Editor,
+    Challenge,
+    Versus,
     Selector,
     Collection,
     Story,
@@ -14,6 +16,8 @@ impl Destination {
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::Editor => "deck00_mdl.arc",
+            Self::Challenge => "vsel01_mdl.arc",
+            Self::Versus => "vsel00_mdl.arc",
             Self::Selector => "vsel01_mdl.arc",
             Self::Collection => "d002_mdl.arc",
             Self::Story => "story01_mdl.arc",
@@ -24,7 +28,9 @@ impl Destination {
         use crate::render::screen::menu_scene;
         let lib = &game.library;
         match self {
-            Self::Editor => menu_scene(lib, self.name(), 173, garage::Desk::frames),
+            Self::Editor => menu_scene(lib, self.name(), 174, garage::Desk::frames),
+            Self::Challenge => menu_scene(lib, self.name(), 159, challenge::frames),
+            Self::Versus => menu_scene(lib, self.name(), 153, versus_room::frames),
             Self::Selector => menu_scene(
                 lib,
                 self.name(),
@@ -38,11 +44,19 @@ impl Destination {
     }
     pub(super) fn load(self, game: &Game, ui: &mut Ui) -> Result<SceneFile> {
         if let Some((name, file)) = ui.next_menu.take()
-            && name == self.name()
+            && name == self.key()
         {
             return Ok(file);
         }
         self.read(game)
+    }
+    fn key(self) -> &'static str {
+        // Challenge and the selector use different subsets of vsel01.
+        if matches!(self, Self::Challenge) {
+            "challenge"
+        } else {
+            self.name()
+        }
     }
 }
 
@@ -86,7 +100,7 @@ impl Fade {
             if let Ok(worker) = worker {
                 let result = worker.join().map_err(|_| anyhow::anyhow!("Menu loader failed"))?;
                 if let Ok(file) = result {
-                    ui.next_menu = Some((next.name(), file));
+                    ui.next_menu = Some((next.key(), file));
                     checkpoint!(
                         "Menu fade: {} fade_us={} wait_us={}",
                         next.name(),

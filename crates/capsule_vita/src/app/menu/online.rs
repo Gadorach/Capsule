@@ -84,6 +84,8 @@ pub(super) fn run(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>, row: &mut u
     let mut repeat = Repeat::default();
     let mut touch = Touch::default();
     let mut board = Board::new()?;
+    #[cfg(all(vita_debugger, feature = "server-test"))]
+    checkpoint!("Online: opening, server test={}", board.server_test);
     Fade::Black(32).enter(ui, |ui, _| {
         board.draw(ui, *row);
         Ok(())
@@ -137,6 +139,7 @@ pub(super) fn run(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>, row: &mut u
         if keys & CIRCLE != 0 || *row == BACK && keys & (CROSS | START) != 0 {
             audio.sound(123);
             leave(ui, *row)?;
+            checkpoint!("Online: returning to desk");
             return Ok(Action::Back);
         }
         #[cfg(any(vita_debugger, feature = "preview"))]
@@ -209,7 +212,7 @@ fn check_server(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>) -> Result<Opt
                     480.,
                     285.,
                     25.,
-                    "L   Host battle test      R   Join battle test",
+                    "L / Left   Host battle test      R / Right   Join battle test",
                     GOLD,
                 );
                 ui.centred(
@@ -248,17 +251,17 @@ fn check_server(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>) -> Result<Opt
                 audio.sound(119);
                 continue;
             }
-            if pad.pressed & (L | R) != 0 {
+            if pad.pressed & (L | R | LEFT | RIGHT) != 0 {
                 audio.sound(122);
                 Fade::Black(32).leave(ui, draw)?;
                 return Ok(Some(Action::Check(room_check::Mode::Server {
-                    guest: pad.pressed & R != 0,
+                    guest: pad.pressed & (R | RIGHT) != 0,
                     controller,
                 })));
             }
         }
         if check.is_none() && pad.pressed & CROSS != 0 {
-            match Server::read(Path::new(TEST_ADDRESS)).and_then(Check::start) {
+            match Server::requested().and_then(Check::start) {
                 Ok(c) => check = Some(c),
                 Err(e) => {
                     checkpoint!("Server test: {e:#}");

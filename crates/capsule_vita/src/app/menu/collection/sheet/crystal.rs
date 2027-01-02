@@ -133,18 +133,12 @@ impl Crystal {
             &format!("{} / {} parts", self.count, self.needed),
             [30, 57, 68, 255],
         );
-        ui.rect([0., 497., 960., 47.], DARK);
-        ui.centred(
-            480.,
-            505.,
-            25.,
-            &format!(
-                "Part {}     In storage: {}          Circle   Back",
-                self.part + 1,
-                self.duplicates
-            ),
-            WHITE,
+        ui.menu_word(
+            287.,
+            519.,
+            &format!("Part {}     In storage: {}", self.part + 1, self.duplicates),
         );
+        ui.prompt(605., 519., CIRCLE, "Back");
     }
 }
 

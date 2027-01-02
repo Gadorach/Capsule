@@ -4,7 +4,7 @@ use super::*;
 
 pub(crate) const MAX_OFFER: usize = 7;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub(crate) enum Pick {
     Borg(usize),
     Crystal(usize),
@@ -56,7 +56,7 @@ pub(crate) fn exchange(
             match pick {
                 Pick::Borg(i) => ensure!(stock.discard(game, i), "Cannot give the last fighter"),
                 Pick::Crystal(i) => {
-                    stock.crystals.remove(i);
+                    stock.remove_crystal(i);
                 }
             }
         }
@@ -81,7 +81,7 @@ pub(crate) fn exchange(
                         "{} has no crystal space",
                         players[side].name
                     );
-                    stock.crystals.push(other.crystals[i].clone());
+                    stock.push_crystal(other.crystals[i].clone());
                 }
             }
         }

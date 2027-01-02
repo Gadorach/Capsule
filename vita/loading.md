@@ -187,6 +187,52 @@ low-memory paths load on demand. Capsule Debug reports `fade_us` and
 the additional `wait_us` to join the worker. `CAPSULE_CAPTURE=select_force`
 records the start, midpoint and end of the editor transitions.
 
+Force Edit and the selector pass ownership of the uploaded `unitall`
+pieces between them on the display thread. Only missing pieces need a
+new decode. The set belongs to that trip through the selector, so it
+cannot leak into another file or battle. The same stock and heap checks
+as the worker path apply.
+
+## Menu references
+
+For each layout change, capture desktop Capsule at its default window
+size (960×720) and again at 960×544 with the same disc and input sequence.
+Use an isolated `--user` directory. Compare both with the Vita preview
+at native resolution, including the first and last rows and both button
+poses. For example, run `capsule capture --screen garage --width 960
+--height 720 --hold 90 1:other 36 1:confirm 78 --output search.png`
+with `CAPSULE_DISC`, `CAPSULE_CONTENT` and `CAPSULE_USER` set. For the
+warehouse use `90 1:next 72`, and for crystals `90 1:next 72 1:next 72`.
+
+The editor uses all 20 rows of `garage_hints` (USA `80384F28`).
+`deck00` parts 153 and 154 need the material lighting for each page.
+In part 163 the divider belongs behind the text plate. The six list
+inks are materials 37–42 of the menu table (`802D25A8` in the USA
+executable), not indices into the dialogue palette. The first 50
+recent acquisitions across the box, warehouse and crystals can carry
+the `NEW` mark. Old saves without acquisition history leave marks off.
+
+`CAPSULE_CAPTURE=challenge_menu` follows `challenge_choices.rhai`
+through course selection, player count, a temporary file and confirmation.
+`versus_menu` exercises the room camera, team slots, rules, player force,
+three CPUs and stage selection. Both use the same in-memory path and
+inputs as the live menus. `trade` exercises the split file picker and
+both approvals without touching player files.
+
+The TV widgets use `optn00_mdl.arc` and the title camera, following
+`gotcha-force-native`'s `OptionScene`. To include that project's 5×7
+bitmap for extra settings, run `python3 -m tools.extract.portable_ui_font_example
+OUTPUT` in its source tree and set `CAPSULE_UI_FONT` to the absolute
+output directory when building. The executable embeds the ASCII cells.
+Without the optional font, the existing UI typeface fills those slots.
+
+For a one-use physical server test, Capsule Debug also accepts the same
+ASCII `IPv4:port public-key` string in VitaDebugger's `test_server_once`
+buffer (96 bytes). While stopped, set `test_server_length` last. The
+endpoint must match the PC in `debug-pc.txt`. The next server action
+consumes the buffer; the file configuration remains unchanged. Use a
+temporary server and only the trusted LAN.
+
 ## Vita implementation
 
 The display thread uploads terrain once and uses it for VS and gameplay.

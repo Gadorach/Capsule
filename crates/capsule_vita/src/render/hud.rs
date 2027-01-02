@@ -98,13 +98,16 @@ pub(super) fn button_strip(selector: bool) -> Vec<u8> {
             let radius = (dx * dx + dy * dy).sqrt();
             let edge = dx.abs().max(dy.abs());
             let offset = (y * 256 + x) * 4;
-            let rim = cover(radius - 27.);
-            let grey = (26. + rim * (218. - dy * 0.35)) as u8;
+            // Even the pressed menu cap is only 22 pixels across. Leave
+            // more than a screen pixel of black between the two AA edges
+            // so a subpixel shift can't erase the top of the outline.
+            let rim = cover(radius - 25.5);
+            let grey = (12. + rim * (232. - dy * 0.35)) as u8;
             pixels[offset..offset + 4].copy_from_slice(&[
                 grey,
                 grey,
                 grey.saturating_add(3),
-                (cover(radius - 29.) * 255.) as u8,
+                (cover(radius - 30.) * 255.) as u8,
             ]);
             let west = if selector {
                 ((dx.abs() - dy.abs()).abs() * std::f32::consts::FRAC_1_SQRT_2 - 3.2).max(edge - 14.)
@@ -427,6 +430,15 @@ mod tests {
     #[test]
     fn button_rim_has_no_radial_cut() {
         let pixels = buttons();
+        for y in 0..64 {
+            for x in 0..64 {
+                let radius = (x as f32 - 31.5).hypot(y as f32 - 31.5);
+                if (26.0..=29.5).contains(&radius) {
+                    let offset = 4 * (y * 256 + x);
+                    assert_eq!(&pixels[offset..offset + 4], &[12, 12, 15, 255]);
+                }
+            }
+        }
         for row in pixels.chunks_exact(256 * 4) {
             // Moving inward from either edge may brighten the cap, but
             // must never punch a dark line through its top centre.

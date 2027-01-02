@@ -69,7 +69,16 @@ impl Sheet {
         let mut labels = Vec::new();
         let mut add = |page, words: &[TextToken], x: f32, y: f32, px: f32, room: f32, centre: bool| {
             let columns = width(words, spacing);
-            let px = px.min(room / columns.max(1.));
+            let mut px = px.min(room / columns.max(1.));
+            let mut y = y;
+            if page == Page::Story {
+                // The four rotating fasteners sweep y=134..162 and
+                // 455..483. Fit whole 24-unit line boxes between them.
+                let lines = 1 + words.iter().filter(|&&w| w == TextToken::Line).count();
+                let height = lines as f32 * capsule_model::text::LETTER_SIZE / 20.;
+                px = px.min(282. / height);
+                y -= height * px * 0.5;
+            }
             let left = if centre { x - (columns * px) * 0.5 } else { x };
             labels.push((
                 page,
@@ -106,16 +115,7 @@ impl Sheet {
         }
         let group = e.number - 1;
         if let Some(words) = messages.groups.first().and_then(|g| g.get(group)) {
-            let lines = 1 + words.iter().filter(|&&w| w == TextToken::Line).count();
-            add(
-                Page::Story,
-                words,
-                606.,
-                153.,
-                23f32.min(320. / (lines as f32 * 1.2)),
-                260.,
-                false,
-            );
+            add(Page::Story, words, 606., 308.5, 23., 255., false);
         }
         let mut pages = vec![Page::Strengths];
         let mut attacks = Vec::new();
@@ -252,8 +252,11 @@ impl Sheet {
                 label.draw();
             }
         }
-        ui.rect([0., 497., 960., 47.], DARK);
-        ui.centred(480.,505.,24.,"Left/Right   Page     Right stick   Rotate     Cross   Pose     Square   Reset     Circle   Back",WHITE);
+        ui.menu_word(64., 519., "Left/Right   Page");
+        ui.menu_word(244., 519., "Right stick   Rotate");
+        ui.prompt(480., 519., CROSS, "Pose");
+        ui.prompt(630., 519., SQUARE, "Reset");
+        ui.prompt(784., 519., CIRCLE, "Back");
         Ok(())
     }
     fn board(&self, camera: Mat4) {

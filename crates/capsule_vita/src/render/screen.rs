@@ -262,8 +262,12 @@ impl Backdrop {
     }
 
     pub fn draw(&self, art: &Pieces, tick: u32, camera: Mat4) {
+        self.draw_look(art, tick, camera, 0);
+    }
+
+    pub fn draw_look(&self, art: &Pieces, tick: u32, camera: Mat4, look: usize) {
         let joints = self.joints(tick);
-        let Some(layers) = art.parts.get(self.piece).and_then(|p| p.looks.first()) else {
+        let Some(layers) = art.parts.get(self.piece).and_then(|p| p.looks.get(look)) else {
             return;
         };
         // The opaque drum and back plate occur halfway through the file.
@@ -374,6 +378,25 @@ impl Pieces {
             file.model.byte_count()
         );
         Ok(Self::prepare(file, |i| usize::from(selected.contains(&i))))
+    }
+
+    pub fn has_miniature(&self, id: usize) -> bool {
+        self.parts.get(id).is_some_and(|p| !p.looks.is_empty())
+    }
+
+    // Both sets come from the same unitall archive. The display thread has
+    // already resolved their texture indices to GL names. Move the matching
+    // geometry and its owning textures together, without rebinding either.
+    pub fn add_miniatures(&mut self, mut extra: Self) {
+        debug_assert!(self.pending.is_empty() && extra.pending.is_empty());
+        debug_assert_eq!(self.parts.len(), extra.parts.len());
+        for (part, new) in self.parts.iter_mut().zip(extra.parts) {
+            if !new.looks.is_empty() {
+                debug_assert!(part.looks.is_empty());
+                *part = new;
+            }
+        }
+        self._textures.append(&mut extra._textures);
     }
 
     /// After VS, release opposing squads without dropping textures shared

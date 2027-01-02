@@ -80,11 +80,14 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Player and force keyboard | D-pad and Cross or tap a letter. L / R move the caret, Square erases, Triangle changes pages where available, Start accepts and Circle cancels. Tap the name to position the caret. |
 | Save forces and leave | Circle with an empty hand |
 | Select row / change value | D-pad or left stick Up, Down / Left, Right |
-| Toggle single borg / saved forces in Versus, Challenge and Mission Test | Tap Select, then Left / Right on the first row (2000 GF limit) |
-| Force Battle | Open Versus and press Square. Choose a saved force or Random for each side. L / R previews individual members. |
+| Challenge | Choose the course, Fight Alone, then Cross to load a player or Start for a temporary box. Left / Right selects a force, Triangle edits, Cross confirms. Start at difficulty selection starts a quick battle. |
+| Versus | Cross on the gear opens the room. Cross loads one player file; Start uses a temporary box. Join, choose teams, set the GF limits and timer, confirm your force, set the CPU forces and choose a stage. |
+| Versus teams | D-pad moves the controller, Cross swaps seats, Triangle opens or closes a CPU seat, Start advances. Each side needs a fighter. L / R adjusts skill on the CPU force pages. |
+| Quick Versus | Start on the gear or Square at Load Box Data. Select toggles single borg / saved forces here and in Mission Test (2000 GF limit). |
+| Force Battle | Press Square in Quick Versus. Choose a saved force or Random for each side. L / R previews individual members. |
 | Force Battle rules | Up / Down selects a row. Left / Right changes the value. Hold to change GF faster. Cross or Start opens the force selector. Circle returns to quick Versus. |
 | Move ten entries | L / R |
-| Versus, Challenge and Mission Test | Cross opens player files if necessary, then the force selector. Start while set to a single borg keeps the quick-start shortcut. |
+| Quick Versus and Mission Test | Cross opens player files if necessary, then the force selector. Start while set to a single borg keeps the quick-start shortcut. |
 | Skip the VS introduction | Start or a face button |
 | Advance a reward reveal | Start to jump to the reveal, Start again to reach the final pose, Cross to continue |
 | Skip the last-blow camera / clear the win or loss banner / leave statistics | Cross or Start |
@@ -98,7 +101,7 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Online | From Story, press Left twice or tap the globe. Cross or Start opens it. Circle returns to the globe. |
 | Offline room check (Capsule Debug) | In Online, choose Host view, Guest view or Join in progress. Circle exits a scripted check. |
 | Multiplayer controller test (Capsule Debug) | On Host view or Guest view, press Square to play that seat. Start pauses and tapping Select exits. |
-| Local server test (Capsule Debug) | With `test-server.txt` configured, open Online and press Triangle. Cross checks connectivity. L hosts a test battle and R joins one. |
+| Local server test (Capsule Debug) | With a test address and public key configured, open Online and press Triangle. Cross checks connectivity. L or Left hosts a test battle; R or Right joins one. |
 | Cycle one, two or three simulation threads | Triangle at selection |
 | Option | D-pad to change rows and values, L / R for 1% volume steps, tap Select for defaults, Circle to save and return |
 | Staff roll | Choose Credits in Option; Circle or Start to return early |
@@ -250,7 +253,7 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   In Story each computer-controlled seat shows only its opening borg.
   Reinforcements that arrive later have no slot on the VS screen.
 - Quick Versus lets you choose a fighter, opponent, stage and CPU level.
-  Square inside Versus opens Force Battle. It uses the nonempty lineups
+  Square inside Quick Versus opens Force Battle. It uses the nonempty lineups
   from Force Edit for both sides. You can also draw either side at random
   from the box, without repeating the same copy. The first member has to
   fit the limit. The rest deploy in order up to the first unaffordable
@@ -276,7 +279,9 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   If interrupted, reopening Player Files finishes any missing write.
   Keep the pending file together with both players' saves. An unreadable
   record or a conflict with a changed save stops recovery.
-- Challenge draws squads for the three single-player courses.
+- Challenge draws squads for the three single-player courses. The paid
+  lineup is fixed for the whole course using its own 1500, 2000 or
+  2500 GF budget. Team Up requires a second controller and is unavailable.
   Option changes audio levels, stereo/mono output and simulation workers,
   and can replay the opening. Leaving Option saves these settings separately
   from Story in alternating `options-0.toml` and `options-1.toml` files

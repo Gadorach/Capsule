@@ -111,6 +111,34 @@ pub(crate) struct Stage {
 
 pub(crate) const TIMES: [u32; 4] = [0, 300, 600, 900];
 
+/// Places 0 and 2 are green; 1 and 3 are red. Force indices refer to
+/// the current file's compacted list. None draws a squad from the box.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Seats {
+    pub player: usize,
+    pub closed: [bool; 4],
+    pub forces: [Option<usize>; 4],
+}
+
+impl Seats {
+    pub fn move_to(&mut self, to: usize) -> bool {
+        if self.closed[to] && self.closed[self.player ^ 2] && to != self.player ^ 2 {
+            return false;
+        }
+        self.closed.swap(to, self.player);
+        self.forces.swap(to, self.player);
+        self.player = to;
+        true
+    }
+    pub fn toggle(&mut self, seat: usize) -> bool {
+        if seat == self.player || self.closed[seat ^ 2] {
+            return false;
+        }
+        self.closed[seat] = !self.closed[seat];
+        true
+    }
+}
+
 pub(crate) struct Setup {
     pub owned: Vec<Member>,
     pub forces: Vec<Lineup>,
@@ -203,8 +231,13 @@ impl Setup {
     }
 
     pub fn paid(&self, side: usize) -> &[usize] {
-        let Some(force) = self.force(side) else { return &[] };
-        let mut left = self.energy[side];
+        self.funded(self.selected[side], self.energy[side], side)
+    }
+
+    pub fn funded(&self, selected: Option<usize>, mut left: u32, side: usize) -> &[usize] {
+        let Some(force) = selected.and_then(|i| self.forces.get(i)) else {
+            return &[];
+        };
         let count = force
             .units
             .iter()
@@ -229,10 +262,14 @@ impl Setup {
         }
     }
 
-    fn squad(&self, side: usize, rng: &mut Rng) -> Vec<SquadMember> {
-        if self.force(side).is_some() {
+    pub(crate) fn squad(&self, side: usize, rng: &mut Rng) -> Vec<SquadMember> {
+        self.draw(self.selected[side], self.energy[side], side, rng)
+    }
+
+    fn draw(&self, selected: Option<usize>, energy: u32, side: usize, rng: &mut Rng) -> Vec<SquadMember> {
+        if selected.is_some() {
             return self
-                .paid(side)
+                .funded(selected, energy, side)
                 .iter()
                 .map(|&id| self.owned[id].deploy())
                 .collect();
@@ -240,7 +277,7 @@ impl Setup {
         // drawn_squad chooses a file on each draw (even with only one
         // file), then an affordable copy. Removal preserves the box order.
         let mut pool: Vec<_> = self.owned.iter().collect();
-        let mut left = self.energy[side];
+        let mut left = energy;
         let mut squad = Vec::new();
         while squad.len() < 30 {
             let _file = rng.i64(0..1);
@@ -257,6 +294,22 @@ impl Setup {
 
     pub fn plan(&self, game: &Game, seed: u64) -> Result<BattlePlan> {
         ensure!(self.ready(0) && self.ready(1), "First borg exceeds the GF limit");
+        self.seated_plan(
+            game,
+            seed,
+            Seats {
+                player: 0,
+                closed: [false, false, true, true],
+                forces: [self.selected[0], self.selected[1], None, None],
+            },
+        )
+    }
+
+    pub fn seated_plan(&self, game: &Game, seed: u64, seats: Seats) -> Result<BattlePlan> {
+        ensure!(
+            seats.player < 4 && !seats.closed[seats.player],
+            "Missing local player"
+        );
         let mut rng = Rng::with_seed(seed);
         // The sole player's stage vote wins. Random is a second draw.
         let _vote = rng.i64(0..1);
@@ -269,26 +322,47 @@ impl Setup {
         let seconds = TIMES[self.time];
         plan.ending.time = (seconds != 0).then_some(seconds * 60);
         plan.ending.time_out = Some(TimeOut::Draw);
-        let starts = [rng.i64(0..4), rng.i64(0..4)];
+        let mut starts = [rng.i64(0..4), rng.i64(0..4)];
+        let human = plan.teams[0].commanders[0].clone();
+        let computer = plan.teams[1].commanders[0].clone();
         for (side, team) in plan.teams.iter_mut().enumerate() {
-            let human = side == 0;
-            team.only_players_cost = human;
-            team.outlives_squads = human;
-            let row = (stage.number * 2 + side) * 4 + starts[side] as usize;
+            team.only_players_cost = side == 0;
+            team.outlives_squads = side == 0;
+            team.commanders.clear();
+        }
+        // The local camera and results identify the player's team as zero.
+        // Keep the chosen side's starting points and GF when normalising it.
+        let places = std::iter::once(seats.player).chain((0..4).filter(|&i| i != seats.player));
+        for (port, seat) in places.enumerate() {
+            if seats.closed[seat] {
+                continue;
+            }
+            let side = seat % 2;
+            let row = (stage.number * 2 + side) * 4 + starts[side] as usize % 4;
+            starts[side] += 1;
             let [x, z]: [f32; 2] = game.field("versus_starts", row, "place")?.clone().try_into()?;
-            let commander = &mut team.commanders[0];
+            let player = port == 0;
+            let mut commander = if player { human.clone() } else { computer.clone() };
             commander.start.place = Place::At([x, 0., z]);
             commander.start.keeps_to_stage = true;
-            commander.squad = self.squad(side, &mut rng);
-            if human {
+            commander.squad = self.draw(
+                seats.forces[seat],
+                self.energy[side],
+                usize::from(!player),
+                &mut rng,
+            );
+            ensure!(!commander.squad.is_empty(), "First borg exceeds the GF limit");
+            if player {
                 commander.port = Some(0);
                 commander.view = Some(0);
                 commander.skill = 0;
             } else {
-                commander.commander = Some("commander_01".parse()?);
+                commander.commander = Some(format!("commander_{port:02}").parse()?);
                 commander.skill = self.skill;
             }
+            plan.teams[side ^ (seats.player % 2)].commanders.push(commander);
         }
+        ensure!(!plan.teams[1].commanders.is_empty(), "No opponent");
         let rows = &game.table("battle_musics")?.rows;
         ensure!(!rows.is_empty(), "Missing battle music");
         plan.music = Some(game.music_at("battle_musics", rng.i64(0..rows.len() as i64) as usize)?);
@@ -300,6 +374,19 @@ impl Setup {
 mod tests {
     use super::*;
     use capsule_simulation::battle::BattleOutcome;
+
+    #[test]
+    fn seats_keep_a_player_on_each_team() {
+        let mut s = Seats::default();
+        assert!(!s.toggle(0));
+        assert!(s.toggle(2));
+        assert!(s.toggle(1));
+        assert!(!s.toggle(3));
+        assert!(!s.move_to(1));
+        assert!(s.move_to(2));
+        assert!(s.move_to(3));
+        assert_eq!(s.closed, [true, true, false, false]);
+    }
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]

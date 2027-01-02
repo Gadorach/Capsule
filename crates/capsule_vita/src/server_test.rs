@@ -49,6 +49,18 @@ pub struct Server {
     key: PublicKey,
 }
 impl Server {
+    #[cfg(vita_debugger)]
+    pub fn requested() -> Result<Self> {
+        if let Some(text) = crate::remote::take_test_server()? {
+            let server = Self::parse(&text)?;
+            ensure!(
+                *server.addr.ip() == crate::remote::Remote::peer()?,
+                "Test endpoint must be on the configured PC"
+            );
+            return Ok(server);
+        }
+        Self::read(Path::new(TEST_ADDRESS))
+    }
     fn parse(text: &str) -> Result<Self> {
         let mut fields = text.split_whitespace();
         let addr: SocketAddrV4 = fields.next().context("Missing test address")?.parse()?;

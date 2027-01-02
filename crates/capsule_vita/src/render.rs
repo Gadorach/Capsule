@@ -1049,6 +1049,7 @@ pub struct Ui {
     pub(crate) next_menu: Option<(&'static str, capsule_model::scene::SceneFile)>,
     atlas: Texture,
     advances: [f32; 128],
+    tv_font: bool,
     batch: Batch,
 }
 
@@ -1075,11 +1076,29 @@ impl Ui {
         }
         // The first cell is a solid white texel for untextured UI rectangles.
         pixels[3] = 255;
+        // The font starts at ASCII 32. Keep the HUD's cap, Cross, Circle,
+        // Triangle and Square in unused cells 1..=5 of the same atlas.
+        let menu = hud::button_strip(true);
+        let battle = hud::buttons();
+        for y in 0..64 {
+            let src = y * 256 * 4;
+            let dst = (y * 1024 + 64) * 4;
+            pixels[dst..dst + 1024].copy_from_slice(&menu[src..src + 1024]);
+            pixels[dst + 1024..dst + 1280].copy_from_slice(&battle[src + 256..src + 512]);
+        }
+        let tv = include_bytes!(concat!(env!("OUT_DIR"), "/tv.a8"));
+        for (code, cell) in tv.chunks_exact(64).enumerate() {
+            for (i, &alpha) in cell.iter().enumerate() {
+                let at = (64 + i / 8) * 1024 + code * 8 + i % 8;
+                pixels[at * 4 + 3] = alpha;
+            }
+        }
         Self {
             frames: 0,
             next_menu: None,
             atlas: Texture::new(1024, 512, &pixels),
             advances,
+            tv_font: tv.iter().any(|&v| v != 0),
             batch: Batch::default(),
         }
     }
@@ -1094,8 +1113,38 @@ impl Ui {
     pub fn warm_up_effects(&self) {
         effects::warm_up(self.atlas.0);
     }
+    // TV labels share the original widgets' tilted plane, including while
+    // the camera is moving. Submit the local coordinates before other UI.
+    pub fn tv_word(&mut self, matrix: Mat4, x: f32, y: f32, height: f32, word: &str, colour: Colour) {
+        debug_assert!(self.batch.vertices.is_empty());
+        if self.tv_font {
+            let step = height / 7.;
+            for (i, ch) in word.bytes().enumerate() {
+                self.batch.quad(
+                    [x + i as f32 * step * 6., y - height * 0.5, step * 5., height],
+                    [ch as f32 * 8. / 1024., 64. / 512., 5. / 1024., 7. / 512.],
+                    colour,
+                );
+            }
+        } else {
+            self.text(x, y - height * 0.84, height * 1.5, word, colour);
+        }
+        unsafe { transform(matrix.to_cols_array().as_ptr(), 0) }
+        self.batch.draw();
+        self.batch.vertices.clear();
+        self.batch.indices.clear();
+    }
     pub fn rect(&mut self, rect: [f32; 4], colour: Colour) {
         self.batch.quad(rect, [0.5 / 1024., 0.5 / 512., 0., 0.], colour);
+    }
+    pub fn button_cap(&mut self, x: f32, y: f32, ink: usize, size: f32) {
+        for tile in [1, ink] {
+            self.batch.quad(
+                [x - size * 0.5, y - size * 0.5, size, size],
+                [tile as f32 / 16., 0., 1. / 16., 1. / 8.],
+                [255; 4],
+            );
+        }
     }
     pub fn gradient(&mut self, top: Colour, bottom: Colour) {
         self.rect([0., 0., 960., 544.], top);
