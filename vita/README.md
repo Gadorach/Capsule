@@ -1072,6 +1072,15 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   the round, for example `set variable challenge_seed_once = 65339132`.
   Use the same course, round, disc and force. This separate one-use value
   never applies to Story, Versus, demos or rooms.
+  To profile menus, use `set language c` and `set variable editor_sample_once = 1`
+  during the opening, then detach. Capsule Debug consumes the flag once at
+  the end of the opening. It shows a 200-copy box and 20 full forces, scrolls
+  the selector and editor, then draws the Story map and Mission 5 partner
+  panel. It uses temporary campaigns without opening a player file. Start
+  cuts the sample short. Look for `Full selector`, `Full editor`, `Force Edit:`
+  and `Story sample` in `debug.log`. The map timing includes all preparation;
+  normal play can overlap it with another screen. The host preview uses
+  `CAPSULE_CAPTURE=full_editor` and includes screenshot time in its samples.
   For live inspection pause first. `profiler.enqueue_pos` is the next
   position while recording; `trace_events` retains the final count after
   closing. For each of the last 32,768 positions `p`, read `slots[p % 32768]`.

@@ -9,6 +9,7 @@ unsafe extern "C" {
     fn capsule_remote_stop();
     fn capsule_demo_seed(automatic: u64) -> u64;
     fn capsule_challenge_seed(automatic: u64) -> u64;
+    fn capsule_editor_sample() -> i32;
     fn capsule_trace_start(source: i32, seed: u64) -> i32;
     fn capsule_trace_step(section: i32, units: i32);
     fn capsule_trace_graphics(values: *const u32);
@@ -37,6 +38,10 @@ pub fn demo_seed(automatic: u64) -> u64 {
 
 pub fn challenge_seed(automatic: u64) -> u64 {
     unsafe { capsule_challenge_seed(automatic) }
+}
+
+pub fn editor_sample() -> bool {
+    unsafe { capsule_editor_sample() != 0 }
 }
 
 pub fn contact(sample: &crate::diagnostics::volley::Contact) {

@@ -46,6 +46,35 @@ mod tests {
     use super::*;
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn editor_sample_covers_the_box_with_legal_forces() -> Result<()> {
+        let game = super::super::tests::game()?;
+        let stock = Campaign::editor_sample(&game)?.stock;
+        assert!(stock.valid(&game));
+        assert_eq!(stock.box_ids.len(), BOX);
+        assert_eq!(
+            stock
+                .units
+                .iter()
+                .filter_map(|u| u.icon)
+                .collect::<BTreeSet<_>>()
+                .len(),
+            BOX
+        );
+        assert!(stock.forces.iter().all(|f| f.slots.len() == SLOTS));
+        assert_eq!(
+            stock
+                .forces
+                .iter()
+                .flat_map(|f| &f.slots)
+                .collect::<BTreeSet<_>>()
+                .len(),
+            BOX
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn actual_replay_drop_survives_restoring_story_without_changing_records() -> Result<()> {
         let game = super::super::tests::game()?;
         let mut s = Campaign::new(&game, 43)?;
@@ -317,6 +346,45 @@ pub struct Stock {
     pub crystals: Vec<(Id, String, u32)>,
     points: Vec<(Id, String, u32)>,
 }
+#[cfg(any(test, vita_debugger, feature = "preview"))]
+impl Campaign {
+    pub(crate) fn editor_sample(game: &Game) -> Result<Self> {
+        let mut c = Self::new(game, 4)?;
+        let s = &mut c.stock;
+        let mut pictures: BTreeSet<_> = s.units.iter().filter_map(|u| u.icon).collect();
+        for id in &game.roster {
+            let Some(&icon) = game.index.icons.get(id) else {
+                continue;
+            };
+            if !pictures.insert(icon) {
+                continue;
+            }
+            s.box_ids.push(s.units.len());
+            s.units.push(Owned {
+                borg: id.clone(),
+                colour: "normal".into(),
+                level: 0,
+                experience: 0,
+                cost: game.index.normal_cost(id)?,
+                icon: Some(icon),
+            });
+            if s.units.len() == BOX {
+                break;
+            }
+        }
+        ensure!(
+            s.units.len() == BOX,
+            "Incomplete test inventory: {} copies",
+            s.units.len()
+        );
+        for (i, force) in s.forces.iter_mut().enumerate() {
+            force.name = format!("Force {}", i + 1);
+            force.slots = (0..SLOTS).map(|j| (i * BOX / FORCES + j) % BOX).collect();
+        }
+        Ok(c)
+    }
+}
+
 impl Stock {
     pub(super) fn new(game: &Game) -> Result<Self> {
         let mut stock = Self {

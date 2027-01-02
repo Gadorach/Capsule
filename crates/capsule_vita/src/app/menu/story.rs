@@ -605,7 +605,7 @@ impl Map {
             let place = number(&game.library.missions[id].values, "place") as usize;
             by_place.get_mut(place).context("Mission outside map")?.push(i);
         }
-        let scene = screen::scene(&game.library, "story00_mdl.arc")?;
+        let scene = screen::menu_scene(&game.library, "story00_mdl.arc", 165, Self::samples_for_piece)?;
         // Baking local vertices removes the root. The panel and the map
         // signs explicitly keep its animated rotation and scale.
         let motion = |id: usize, frames: usize| -> Vec<Affine3A> {
@@ -626,56 +626,15 @@ impl Map {
         let mark_motion = motion(46, 61);
         let board_motion = motion(58, 21);
         let pause_motion = motion(101, 21);
-        let art = Pieces::sampled(
-            scene,
-            |i| match i {
-                2..=7 | 9..=13 | 15 => 12,
-                31..=45 => 7,
-                16..=30 => 15,
-                107 => 16,
-                0
-                | 1
-                | 8
-                | 14
-                | 48
-                | 49
-                | 54
-                | 58..=60
-                | 64
-                | 65
-                | 67..=69
-                | 71
-                | 72
-                | 74..=83
-                | 86..=88
-                | 101..=103
-                | 108
-                | 110..=140
-                | 157..=160
-                | 162
-                | 163
-                | 165 => 1,
-                70 => 14,
-                73 | 84 | 85 | 104..=106 => 3,
-                95 | 96 => WIDTHS * 2,
-                97 => 2,
-                46 => 16,
-                47 | 55 => 2,
-                50 => 17,
-                109 => 9,
-                161 => 10,
-                _ => 0,
-            },
-            |i, n| match i {
-                // The board is folded to zero at frame zero. Bake its
-                // open surface and apply the animated root when drawing.
-                58 | 101 => [20., 0., 0.],
-                16..=30 => [0., (n * 4) as f32, 0.],
-                107 => [0., n as f32 / 16., 0.],
-                95 | 96 => [0., (n / WIDTHS) as f32, (n % WIDTHS) as f32 * 0.5],
-                _ => [n as f32; 3],
-            },
-        );
+        let art = Pieces::sampled(scene, Self::samples_for_piece, |i, n| match i {
+            // The board is folded to zero at frame zero. Bake its
+            // open surface and apply the animated root when drawing.
+            58 | 101 => [20., 0., 0.],
+            16..=30 => [0., (n * 4) as f32, 0.],
+            107 => [0., n as f32 / 16., 0.],
+            95 | 96 => [0., (n / WIDTHS) as f32, (n % WIDTHS) as f32 * 0.5],
+            _ => [n as f32; 3],
+        });
         let messages: TextFile = game
             .library
             .assets
@@ -706,6 +665,46 @@ impl Map {
             messages,
             palette,
         })
+    }
+    fn samples_for_piece(i: usize) -> usize {
+        match i {
+            2..=7 | 9..=13 | 15 => 12,
+            31..=45 => 7,
+            16..=30 => 15,
+            107 => 16,
+            0
+            | 1
+            | 8
+            | 14
+            | 48
+            | 49
+            | 54
+            | 58..=60
+            | 64
+            | 65
+            | 67..=69
+            | 71
+            | 72
+            | 74..=83
+            | 86..=88
+            | 101..=103
+            | 108
+            | 110..=140
+            | 157..=160
+            | 162
+            | 163
+            | 165 => 1,
+            70 => 14,
+            73 | 84 | 85 | 104..=106 => 3,
+            95 | 96 => WIDTHS * 2,
+            97 => 2,
+            46 => 16,
+            47 | 55 => 2,
+            50 => 17,
+            109 => 9,
+            161 => 10,
+            _ => 0,
+        }
     }
     fn missions(&self, game: &Game, s: &Campaign, place: usize) -> Vec<usize> {
         self.by_place[place]
@@ -1297,6 +1296,62 @@ impl Map {
         audio.end_voices(6);
         Ok(true)
     }
+}
+
+// Time a cold map load and a free-partner briefing without opening a save.
+#[cfg(any(vita_debugger, feature = "preview"))]
+pub(super) fn sample_map(game: &Game, pad: &mut Pad, ui: &mut Ui) -> Result<()> {
+    let mut s = Campaign::new(game, 5)?;
+    let mission = &game.library.missions[&game.missions[4]];
+    let partners = s.partners(mission);
+    s.place = number(&mission.values, "place") as usize;
+    s.ally = partners[0];
+    let start = micros();
+    let mut map = Map::prepare(game)?;
+    let decoded = micros();
+    map.art.upload();
+    map.start(game, &s, Some(4));
+    let ready = micros();
+    for tick in 1..=60 {
+        pad.read();
+        if pad.pressed & (START | QUIT) != 0 {
+            return Ok(());
+        }
+        ui.begin();
+        map.draw(game, &s, tick, ui);
+        if tick < 32 {
+            ui.overlay([0, 0, 0, ((32 - tick) * 255 / 32) as u8]);
+        }
+        ui.finish();
+    }
+    let shown = micros();
+    let mut board = Briefing::load(game, &s, 4, &partners)?;
+    let loaded = micros();
+    for tick in 1..=60 {
+        pad.read();
+        if pad.pressed & (START | QUIT) != 0 {
+            return Ok(());
+        }
+        if tick == 31 {
+            board.open();
+        }
+        ui.begin();
+        board.draw(&map, game, &s, ui)?;
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if tick == 60 {
+            screenshot(ui, "full-partner.ppm")?;
+        }
+        ui.finish();
+    }
+    checkpoint!(
+        "Story sample: decode_us={} upload_us={} map_60_us={} briefing_load_us={} briefing_60_us={}",
+        decoded - start,
+        ready - decoded,
+        shown - ready,
+        loaded - shown,
+        micros() - loaded
+    );
+    Ok(())
 }
 
 #[cfg(all(feature = "preview", not(target_os = "vita")))]

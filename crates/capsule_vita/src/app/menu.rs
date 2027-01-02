@@ -216,6 +216,16 @@ impl Menu {
         let mut repeat = Repeat::default();
         let mut age = 0u32;
         let mut idle = 0u32;
+        #[cfg(vita_debugger)]
+        if opening && crate::remote::editor_sample() {
+            garage::sample_full_box(game, pad, ui)?;
+            pad.consume_held();
+        }
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("full_editor") {
+            garage::sample_full_box(game, pad, ui)?;
+            return Ok(false);
+        }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("roster") {
             super::versus::roster_preview(game, ui)?;

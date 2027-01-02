@@ -48,6 +48,36 @@ pub fn scene(lib: &ContentLibrary, name: &str) -> Result<SceneFile> {
         .with_context(|| format!("Loading {name}"))
 }
 
+/// Stock menus use the original piece numbers. Decode only pieces with
+/// samples, leaving the others empty. Edits can refer to any mesh index.
+pub fn menu_scene(
+    lib: &ContentLibrary,
+    name: &str,
+    last: usize,
+    frames: impl Fn(usize) -> usize,
+) -> Result<SceneFile> {
+    let ids = (0..=last).filter(|&id| frames(id) != 0).collect();
+    let file = selected_scene(lib, name, &ids)?;
+    checkpoint!(
+        "Menu {name}: {} pieces, {} bytes",
+        ids.len(),
+        file.model.byte_count()
+    );
+    Ok(file)
+}
+
+fn selected_scene(
+    lib: &ContentLibrary,
+    name: &str,
+    ids: &std::collections::BTreeSet<usize>,
+) -> Result<SceneFile> {
+    let key = AssetReference::whole(name.to_owned().try_into()?);
+    if !crate::game::stock_model(lib, &key)? {
+        return scene(lib, name);
+    }
+    SceneFile::archive_pieces(&lib.assets.read(&key)?, ids).with_context(|| format!("Loading {name}"))
+}
+
 // The first five room pieces are untextured effects with moving joints
 // and opacity keys. Keep one set of vertices per surface for all frames.
 struct Glow {
@@ -251,8 +281,7 @@ impl Pieces {
         selected: &std::collections::BTreeSet<usize>,
     ) -> Result<Self> {
         crate::game::check_memory()?;
-        let asset = AssetReference::whole("unitall_mdl.arc".to_owned().try_into()?);
-        let file = SceneFile::archive_pieces(&lib.assets.read(&asset)?, selected)?;
+        let file = selected_scene(lib, "unitall_mdl.arc", selected)?;
         checkpoint!(
             "Squad miniatures: {} pictures, {} bytes",
             selected.len(),

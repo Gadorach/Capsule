@@ -361,6 +361,17 @@ fn size(x: f32, y: f32) -> Affine3A {
     Affine3A::from_scale(Vec3::new(x, y, 1.))
 }
 impl Panel {
+    const LAST: usize = 145;
+
+    fn frames(i: usize) -> usize {
+        match i {
+            6 | 7 | 9 | 24 | 38 | 107..=110 | 145 => 1,
+            8 | 39 => 10,
+            98 => 30,
+            _ => 0,
+        }
+    }
+
     fn confirm(
         &self,
         pad: &mut Pad,
@@ -409,13 +420,8 @@ impl Panel {
     }
     fn load(game: &Game, stock: &Stock, alternative: Option<Alternative>) -> Result<Self> {
         let mut art = Pieces::sampled(
-            screen::scene(&game.library, "vsel01_mdl.arc")?,
-            |i| match i {
-                6 | 7 | 9 | 24 | 38 | 107..=110 | 145 => 1,
-                8 | 39 => 10,
-                98 => 30,
-                _ => 0,
-            },
+            screen::menu_scene(&game.library, "vsel01_mdl.arc", Self::LAST, Self::frames)?,
+            Self::frames,
             |id, n| {
                 if id == 98 {
                     [(n * 4) as f32, 3., (n * 4) as f32]
@@ -434,8 +440,7 @@ impl Panel {
         let alternative = match alternative {
             Some(Alternative::Single(i)) => {
                 let id = &game.roster[i];
-                let data = game.index.borg(id)?;
-                let icon = data.icon.map(|v| v.piece);
+                let icon = game.index.icons.get(id).copied();
                 needed.extend(icon);
                 let name = &game.index.entries[id].name;
                 Some((
@@ -445,7 +450,7 @@ impl Panel {
                         format!("Borg {:03}", i + 1)
                     },
                     icon,
-                    data.energy_cost.get("normal").copied().unwrap_or_default(),
+                    game.index.normal_cost(id)?,
                 ))
             }
             Some(Alternative::Random) => Some(("Random force".to_owned(), None, 0)),
@@ -637,6 +642,41 @@ impl Panel {
     }
 }
 
+#[cfg(any(vita_debugger, feature = "preview"))]
+pub(in crate::app::menu) fn sample_full_box(
+    game: &Game,
+    stock: &Stock,
+    pad: &mut Pad,
+    ui: &mut Ui,
+) -> Result<bool> {
+    let start = micros();
+    let panel = Panel::load(game, stock, Some(Alternative::Single(0)))?;
+    let mut selection = Selection::new(stock);
+    let loaded = micros();
+    for frame in 1..=120 {
+        pad.read();
+        if pad.pressed & (START | QUIT) != 0 {
+            return Ok(false);
+        }
+        if frame > 64 && frame % 10 == 0 {
+            selection.move_by(RIGHT);
+        }
+        ui.begin();
+        panel.draw(ui, stock, &selection, 2000, frame, None);
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if matches!(frame, 66 | 96 | 120) {
+            screenshot(ui, &format!("full-selector-{frame}.ppm"))?;
+        }
+        ui.finish();
+    }
+    checkpoint!(
+        "Full selector: load_us={} frames=120 elapsed_us={}",
+        loaded - start,
+        micros() - loaded
+    );
+    Ok(true)
+}
+
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
 pub(super) fn capture(game: &Game, ui: &mut Ui) -> Result<()> {
     let mut stock = Campaign::new(game, 5)?.stock;
@@ -746,6 +786,38 @@ pub(super) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn force_selector_keeps_the_disc_stands_and_motion() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let (lib, _) = crate::cache::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let full = screen::scene(&lib, "vsel01_mdl.arc")?;
+        let selected = screen::menu_scene(&lib, "vsel01_mdl.arc", Panel::LAST, Panel::frames)?;
+        assert_eq!(full.pieces.len(), selected.pieces.len());
+        assert!(selected.model.byte_count() < full.model.byte_count() / 2);
+        for id in 0..full.pieces.len() {
+            let meshes = |scene: &capsule_model::scene::SceneFile| {
+                scene.model.meshes.iter().filter(|m| m.part == id).count()
+            };
+            if Panel::frames(id) == 0 {
+                assert_eq!(meshes(&selected), 0);
+            } else {
+                assert_eq!(meshes(&selected), meshes(&full), "piece {id}");
+                let (a, b) = (&selected.pieces[id], &full.pieces[id]);
+                assert_eq!(a.first_joint, b.first_joint);
+                assert_eq!(a.skeleton, b.skeleton);
+                assert_eq!(a.animations.len(), b.animations.len());
+                for (a, b) in a.animations.iter().zip(&b.animations) {
+                    assert_eq!(a.joints, b.joints);
+                    assert_eq!(a.length, b.length);
+                }
+            }
+        }
+        Ok(())
+    }
+
     #[test]
     fn stands_change_rows_without_reusing_positions() -> Result<()> {
         let layout = Layout::load()?;

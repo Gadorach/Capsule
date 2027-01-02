@@ -108,10 +108,8 @@ impl Briefing {
                     .collect();
                 squads.insert(partner, ids);
             }
-            let source = screen::scene(&game.library, "unitall_mdl.arc")?;
-            Some(Pieces::new(source, |id| {
-                usize::from(squads.values().any(|list| list.contains(&id)))
-            }))
+            let needed = squads.values().flatten().copied().collect();
+            Some(Pieces::miniatures(&game.library, &needed)?)
         } else {
             None
         };

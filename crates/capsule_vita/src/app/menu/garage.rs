@@ -168,25 +168,26 @@ fn place(p: Vec3) -> Affine3A {
 impl Desk {
     fn load(game: &Game, stock: &Stock, limit: u32) -> Result<Self> {
         let board = board::Board::load(game)?;
+        let frames = |i| match i {
+            0 | 2 | 3 | 8 | 33 | 128 | 129 | 132 | 149 | 162 => 1,
+            1 | 6 | 124 | 125 => 10,
+            4 | 5 => 5,
+            130 | 131 | 173 => 2,
+            171 => 21 * 5,
+            11..=17 | 172 => 26,
+            18..=31 | 36..=56 | 77..=84 | 106 | 107 | 153..=157 | 161 | 165 | 166 | 169 | 170 => 3,
+            57..=76 | 87 => 5,
+            85 | 133 | 134 | 137..=147 | 151 | 158..=160 | 163 => 1,
+            89 | 164 => 30,
+            148 => 2,
+            7 => 11,
+            9 | 10 | 34 | 126 | 150 => 10,
+            90..=105 | 108..=122 => 1,
+            _ => 0,
+        };
         let mut deck = Pieces::sampled(
-            screen::scene(&game.library, "deck00_mdl.arc")?,
-            |i| match i {
-                0 | 2 | 3 | 8 | 33 | 128 | 129 | 132 | 149 | 162 => 1,
-                1 | 6 | 124 | 125 => 10,
-                4 | 5 => 5,
-                130 | 131 | 173 => 2,
-                171 => 21 * 5,
-                11..=17 | 172 => 26,
-                18..=31 | 36..=56 | 77..=84 | 106 | 107 | 153..=157 | 161 | 165 | 166 | 169 | 170 => 3,
-                57..=76 | 87 => 5,
-                85 | 133 | 134 | 137..=147 | 151 | 158..=160 | 163 => 1,
-                89 | 164 => 30,
-                148 => 2,
-                7 => 11,
-                9 | 10 | 34 | 126 | 150 => 10,
-                90..=105 | 108..=122 => 1,
-                _ => 0,
-            },
+            screen::menu_scene(&game.library, "deck00_mdl.arc", 173, frames)?,
+            frames,
             |i, n| match i {
                 11..=17 | 172 => [0., 0., n as f32],
                 171 => [0., (n % 5) as f32 / 4., (n / 5) as f32],
@@ -505,6 +506,76 @@ fn open(
         desk.draw(game, c, &hand, ui);
         ui.finish();
     }
+}
+
+// No Store or player selection: exercise the actual full board without
+// touching a player's collection, even if the test is interrupted.
+#[cfg(any(vita_debugger, feature = "preview"))]
+pub(super) fn sample_full_box(game: &Game, pad: &mut Pad, ui: &mut Ui) -> Result<()> {
+    let mut c = Campaign::editor_sample(game)?;
+    blackout(ui);
+    if !story::choice::sample_full_box(game, &c.stock, pad, ui)? {
+        return Ok(());
+    }
+    blackout(ui);
+    let start = micros();
+    let desk = Desk::load(game, &c.stock, 2000)?;
+    let mut hand = Hand::default();
+    let loaded = micros();
+    let mut last = loaded;
+    let mut worst = 0;
+    let mut frames = 0;
+    let mut slowest = 0;
+    let mut late = 0;
+    for tick in 0..360 {
+        pad.read();
+        if pad.pressed & (START | QUIT) != 0 {
+            break;
+        }
+        match tick {
+            0..=99 => hand.cell = tick * 2,
+            100..=219 => {
+                hand.focus = Focus::Ring;
+                hand.slot = (tick - 100) / 4;
+            }
+            220..=279 => {
+                if tick % 20 == 0 {
+                    hand.input(&mut c.stock, R);
+                }
+            }
+            _ => {
+                let motion = if tick < 320 { -glam::Vec2::X } else { glam::Vec2::X };
+                desk.move_cursor(&mut hand, &c.stock, motion, 255, ui.frames);
+            }
+        }
+        ui.begin();
+        desk.draw(game, &c, &hand, ui);
+        #[cfg(all(feature = "preview", not(target_os = "vita")))]
+        if matches!(tick, 0 | 50 | 99 | 160 | 219 | 247 | 315 | 359) {
+            screenshot(ui, &format!("full-editor-{tick}.ppm"))?;
+        }
+        ui.finish();
+        let now = micros();
+        if now - last > worst {
+            worst = now - last;
+            slowest = tick;
+        }
+        late += usize::from(now - last > 25_000);
+        last = now;
+        frames += 1;
+    }
+    checkpoint!(
+        "Full editor: 200 pictures, 20 forces, load_us={} frames={frames} elapsed_us={} worst_us={worst} at={slowest} over_25ms={late}",
+        loaded - start,
+        last - loaded
+    );
+    drop(desk);
+    blackout(ui);
+    if frames == 360 {
+        story::sample_map(game, pad, ui)?;
+        blackout(ui);
+    }
+    Ok(())
 }
 
 #[cfg(all(feature = "preview", not(target_os = "vita")))]

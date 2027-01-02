@@ -154,6 +154,14 @@ uint64_t capsule_challenge_seed(uint64_t automatic) {
     return requested ? requested : automatic;
 }
 
+// Opt-in display test, consumed only at the end of the opening.
+static volatile uint32_t editor_sample_once;
+int capsule_editor_sample(void) {
+    uint32_t requested = editor_sample_once;
+    editor_sample_once = 0;
+    return requested == 1;
+}
+
 // VitaProfiler's ring is the queue between the producers and the card
 // writer. Its capacity limits the backlog, not the length of the match.
 enum { FRAME, WAIT, ASSETS, DRAW, PRESENT, UNITS, PREP, THINK, MOVE, RESOLVE,
