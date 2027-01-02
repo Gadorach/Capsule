@@ -50,6 +50,58 @@ fn compare(
 }
 
 #[test]
+fn fixed_saucer_angles_keep_the_live_pose_and_turning_joints_use_the_script() {
+    for moving in [false, true] {
+        let (engine, routine, borg, mut s) = setup(
+            "turning_joints",
+            include_str!("../../../../../content/definitions/routines/turning_joints.toml"),
+            if moving {
+                "[extra.turning_joints]\n8 = { by = [0.0, 11.25, 0.0] }"
+            } else {
+                "[extra.turning_joints]\n8 = { at = [-56.25, 135.0, 0.0] }"
+            },
+        );
+        routine.start.apply(&engine, &mut s).unwrap();
+        s.unit_mut().joint_angles.get_mut(&8).unwrap().y = 45.;
+        assert_eq!(compare(&engine, &routine, &borg, &mut s), !moving);
+        assert_eq!(s.unit().joint_angles[&8].y, if moving { 56.25 } else { 45. });
+    }
+}
+
+#[test]
+fn sabres_extend_independently_and_keep_their_aim_through_weapon_changes() {
+    let (engine, routine, borg, mut s) = setup(
+        "springing_sabres",
+        include_str!("../../../../../content/definitions/routines/springing_sabres.toml"),
+        r#"
+        [parts.first]
+        part = 1
+        joint = 7
+        extra = { sabre = { weapon = 1, hand = 1, long = 4, length = 2.0, unchanged_by = [255], aim = 1.5, large = 1.4, share = 0.3 } }
+        [parts.second]
+        part = 2
+        joint = 8
+        extra = { sabre = { weapon = 1, hand = 2, unchanged_by = [255], aim = 1.5, large = 1.4, share = 0.3 } }
+        "#,
+    );
+    routine.start.apply(&engine, &mut s).unwrap();
+    for (weapon, equipment, ticks) in [
+        (0, 0, 2),
+        (1, 5, 4),
+        (255, 0, 2),
+        (1, 3, 18),
+        (1, 2, 5),
+        (0, 0, 12),
+    ] {
+        s.unit_mut().body.sequence.weapon = weapon;
+        s.unit_mut().body.sequence.equipment = equipment;
+        for _ in 0..ticks {
+            assert!(compare(&engine, &routine, &borg, &mut s));
+        }
+    }
+}
+
+#[test]
 fn shield_returns_to_its_joint_after_the_throw_without_resetting_other_parts() {
     let (engine, routine, borg, mut s) = setup(
         "swung_shield",

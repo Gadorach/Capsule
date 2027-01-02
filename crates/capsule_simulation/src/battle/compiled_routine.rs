@@ -103,6 +103,14 @@ impl CompiledRoutine {
                 include_str!("../../../../content/definitions/routines/springing_parts.toml"),
                 parts::spring,
             )),
+            "springing_sabres" => Some((
+                include_str!("../../../../content/definitions/routines/springing_sabres.toml"),
+                parts::sabres,
+            )),
+            "turning_joints" => Some((
+                include_str!("../../../../content/definitions/routines/turning_joints.toml"),
+                parts::fixed_joints,
+            )),
             "turning_parts" => Some((
                 include_str!("../../../../content/definitions/routines/turning_parts.toml"),
                 parts::turn,

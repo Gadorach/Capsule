@@ -281,7 +281,10 @@ mod tests {
                     assert_eq!(unit.profile().id.as_str(), "pl0901");
                     assert_eq!(appearance(unit), Some(&scene.reserve_models[6].key));
                 }
-                if tick % 120 == 0 || tick == last || frame.arrivals != 0 {
+                // Cyber Girl Hyper hands an airborne shot from the upper
+                // body to the whole body and back, then uses drones and melee.
+                let hyper = seed == 67643390 && matches!(tick, 820..=865 | 1159..=1178 | 1383..=1435);
+                if hyper || tick % 120 == 0 || tick == last || frame.arrivals != 0 {
                     assert_eq!(
                         reference.battle.digest(),
                         scene.battle.digest(),

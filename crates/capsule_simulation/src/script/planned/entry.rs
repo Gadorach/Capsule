@@ -59,8 +59,16 @@ fn first_stage(s: &UnitScope) -> Option<Dynamic> {
     if let Some(over) = m.get("over")
         && over.as_immutable_string_ref().ok()?.as_str() == s.unit().layer().role.as_str()
     {
-        return None;
+        let exit = m.get("way_out")?.as_map_ref().ok()?;
+        let to = exit.get("to")?.as_array_ref().ok()?;
+        if let Some(destination) = to.first() {
+            return stage_named(m, destination);
+        }
     }
+    stage_named(m, first)
+}
+
+fn stage_named(m: &Map, first: &Dynamic) -> Option<Dynamic> {
     let stages = m.get("stages")?.as_array_ref().ok()?;
     if !first.is_unit() {
         let first = first.as_immutable_string_ref().ok()?;
@@ -93,10 +101,20 @@ fn gun(s: &UnitScope) -> Option<Dynamic> {
     if !gun.is_unit() && !gun.as_immutable_string_ref().ok()?.is_empty() {
         return Some(gun.clone());
     }
-    let guns = plan.get("guns")?.as_array_ref().ok()?;
-    if guns.is_empty() && present(&plan, "like")? {
-        return None;
+    if plan.get("guns")?.as_array_ref().ok()?.is_empty() && present(&plan, "like")? {
+        // The stock script binds the entire inherited plan just to iterate
+        // its gun names. Borrow that list without copying the attack stages.
+        let like = plan.get("like")?.as_immutable_string_ref().ok()?;
+        let borg = s.borg_value()?.read_lock::<Map>()?;
+        let plans = borg.get("plans")?.as_map_ref().ok()?;
+        let parent = plans.get(like.as_str())?.as_map_ref().ok()?;
+        return covering_gun(s, &parent);
     }
+    covering_gun(s, &plan)
+}
+
+fn covering_gun(s: &UnitScope, plan: &Map) -> Option<Dynamic> {
+    let guns = plan.get("guns")?.as_array_ref().ok()?;
     for name in guns.iter() {
         let name = name.as_immutable_string_ref().ok()?;
         if !name.is_empty() && s.unit().covering_guns.iter().any(|g| g.as_str() == name.as_str()) {
@@ -210,10 +228,15 @@ mod tests {
         assert_eq!(torso_share(&s).unwrap().as_float(), Ok(0.5));
         s.remember("over", s.unit().body.role.clone().into());
         assert!(first_stage(&s).is_none());
+        for (names, expected) in [(vec![], 2), (vec!["repeat", "first"], 3), (vec!["absent"], 0)] {
+            let to = Dynamic::from_array(names.into_iter().map(Dynamic::from).collect());
+            s.remember("way_out", Map::from([("to".into(), to)]).into());
+            assert_eq!(first_stage(&s).unwrap().as_int(), Ok(expected));
+        }
     }
 
     #[test]
-    fn gun_selection_uses_plan_order_then_falls_back_for_inheritance() {
+    fn gun_selection_uses_local_order_then_the_named_parent() {
         let engine = ScriptEngine::new();
         let mut s = UnitScope::new(&engine, UnitState::default(), Dynamic::UNIT, Dynamic::UNIT);
         s.unit_mut().covering_guns = vec!["right".into(), "left".into()];
@@ -233,5 +256,15 @@ mod tests {
         assert_eq!(gun(&s).unwrap().into_string().unwrap(), "other");
         s.remember("plan", plan(Dynamic::UNIT, vec![]));
         assert!(gun(&s).is_none());
+        let parent = plan(Dynamic::UNIT, vec!["other".into(), "right".into(), "left".into()]);
+        let plans = Map::from([("shot".into(), parent)]);
+        s.set_borg(
+            Dynamic::from_map(Map::from([("plans".into(), plans.into())]))
+                .into_read_only()
+                .into_shared(),
+        );
+        assert_eq!(gun(&s).unwrap().into_string().unwrap(), "right");
+        s.remember("plan", plan(Dynamic::UNIT, vec!["other".into()]));
+        assert_eq!(gun(&s).unwrap().into_string().unwrap(), "");
     }
 }

@@ -139,6 +139,85 @@ pub(super) fn loaded(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
     Some(())
 }
 
+// The start script sets the angles. Only joints with an increment need
+// the tick script; leave the current pose alone for fixed-angle saucers.
+pub(super) fn fixed_joints(_: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    for rule in borg.extra.get("turning_joints")?.as_table()?.values() {
+        if rule.as_table()?.contains_key("by") {
+            return None;
+        }
+    }
+    Some(())
+}
+
+pub(super) fn sabres(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
+    let mut sabres = s.memory().get("sabres")?.as_map_ref().ok()?.clone();
+    let sequence = &s.unit().layer().sequence;
+    let equipment = INT::from(sequence.equipment);
+    let weapon = INT::from(sequence.weapon);
+    let mut changes = SmallVec::<[(&String, PartChange); 2]>::new();
+    for (name, part) in &borg.parts {
+        let Some(rule) = part.extra.get("sabre") else {
+            continue;
+        };
+        let rule = rule.as_table()?;
+        let mut unchanged = false;
+        for value in rule.get("unchanged_by")?.as_array()? {
+            unchanged |= value.as_integer()? == weapon;
+        }
+        let held = rule.get("weapon")?.as_integer()? == weapon;
+        let sabre = sabres.entry(name.as_str().into()).or_insert_with(|| {
+            Map::from([
+                ("size".into(), 0_f32.into()),
+                ("aim".into(), 0_f32.into()),
+                ("length".into(), 1_f32.into()),
+            ])
+            .into()
+        });
+        let mut sabre = sabre.as_map_mut().ok()?;
+        let mut size = sabre.get("size")?.as_float().ok()?;
+        let mut aim = sabre.get("aim")?.as_float().ok()?;
+        if !unchanged {
+            if !held || equipment & rule.get("hand")?.as_integer()? == 0 {
+                aim = 0.;
+            } else if difference(size, 1.) < -f32::EPSILON {
+                aim = scalar(rule.get("aim")?)?;
+            }
+        }
+        let length = if held
+            && let Some(mask) = rule.get("long")
+            && equipment & mask.as_integer()? != 0
+        {
+            scalar(rule.get("length")?)?
+        } else {
+            1.
+        };
+        size += (aim - size) * scalar(rule.get("share")?)?;
+        if difference(size, scalar(rule.get("large")?)?) > -f32::EPSILON && difference(aim, 1.) > f32::EPSILON
+        {
+            aim = 1.;
+        }
+        *sabre.get_mut("size")? = size.into();
+        *sabre.get_mut("aim")? = aim.into();
+        *sabre.get_mut("length")? = length.into();
+        changes.push((
+            name,
+            PartChange {
+                size: Some(Vec3::new(size, size, size * length)),
+                ..Default::default()
+            },
+        ));
+    }
+    // The second assignment draws every entry in memory, including any
+    // custom entries not described by the current form.
+    if changes.len() != sabres.len() {
+        return None;
+    }
+    commit(s, changes);
+    s.remember("sabres", sabres.into());
+    Some(())
+}
+
 pub(super) fn spring(s: &mut UnitScope, borg: &BorgDefinition) -> Option<()> {
     apply(
         s,
