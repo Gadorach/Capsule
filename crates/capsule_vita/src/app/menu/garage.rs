@@ -199,6 +199,8 @@ fn split_ring_light(scene: &mut capsule_model::scene::SceneFile) -> Option<usize
 }
 
 impl Desk {
+    const SCENE: &str = "deck00_mdl.arc";
+
     fn prepare_deck(game: &Game) -> Result<(Pieces, Option<usize>)> {
         let frames = |i| match i {
             0 | 2 | 3 | 8 | 33 | 128 | 129 | 132 | 149 | 162 => 1,
@@ -219,7 +221,7 @@ impl Desk {
             90..=105 | 108..=122 => 1,
             _ => 0,
         };
-        let mut scene = screen::menu_scene(&game.library, "deck00_mdl.arc", 173, frames)?;
+        let mut scene = screen::menu_scene(&game.library, Self::SCENE, 173, frames)?;
         let ring_light = split_ring_light(&mut scene);
         let deck = Pieces::sampled_lit(
             scene,
@@ -245,12 +247,14 @@ impl Desk {
 
     fn load(game: &Game, stock: &Stock, limit: u32) -> Result<Self> {
         let board = board::Board::load(game)?;
-        let (mut deck, ring_light) = Self::prepare_deck(game)?;
-        deck.upload();
         // Include stored copies too: they can be retrieved without leaving
         // the editor. No other roster icons are needed by the box or wheel.
         let needed = stock.units.iter().filter_map(|u| u.icon).collect();
-        let icons = Pieces::miniatures(&game.library, &needed)?;
+        let ((deck, ring_light), icons) = with_miniatures(game, Self::SCENE, &needed, || {
+            let (mut deck, ring_light) = Self::prepare_deck(game)?;
+            deck.upload();
+            Ok((deck, ring_light))
+        })?;
         ensure!(!game.library.palettes.is_empty(), "Missing garage palette");
         Ok(Self {
             targets: Default::default(),

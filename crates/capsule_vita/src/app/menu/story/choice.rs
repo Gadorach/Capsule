@@ -417,18 +417,6 @@ impl Panel {
         None
     }
     fn load(game: &Game, stock: &Stock, alternative: Option<Alternative>) -> Result<Self> {
-        let mut art = Pieces::sampled(
-            screen::menu_scene(&game.library, "vsel01_mdl.arc", Self::LAST, Self::frames)?,
-            Self::frames,
-            |id, n| {
-                if id == 98 {
-                    [(n * 4) as f32, 3., (n * 4) as f32]
-                } else {
-                    [n as f32; 3]
-                }
-            },
-        );
-        art.upload();
         let mut needed: std::collections::BTreeSet<_> = stock
             .forces
             .iter()
@@ -454,19 +442,35 @@ impl Panel {
             Some(Alternative::Random) => Some(("Random force".to_owned(), None, 0)),
             None => None,
         };
-        let icons = Pieces::miniatures(&game.library, &needed)?;
-        let mut names = std::collections::BTreeMap::new();
-        if stock.forces.iter().any(|f| !f.name.is_ascii()) {
-            let font = collection::text_file(game, "msg00.mdt")?;
-            for (i, force) in stock
+        const SCENE: &str = "vsel01_mdl.arc";
+        let ((art, names), icons) = with_miniatures(game, SCENE, &needed, || {
+            let file = screen::menu_scene(&game.library, SCENE, Self::LAST, Self::frames)?;
+            let mut art = Pieces::sampled(file, Self::frames, |id, n| {
+                if id == 98 {
+                    [(n * 4) as f32, 3., (n * 4) as f32]
+                } else {
+                    [n as f32; 3]
+                }
+            });
+            art.upload();
+            let mut names = std::collections::BTreeMap::new();
+            let mut forces = stock
                 .forces
                 .iter()
                 .enumerate()
-                .filter(|(_, f)| !f.name.is_ascii())
-            {
-                names.insert(i + 1, collection::letters(game, &font, &force.name, 5));
+                .filter(|(_, f)| !f.slots.is_empty() && !f.name.is_empty())
+                .peekable();
+            if forces.peek().is_some() {
+                let font = collection::text_file(game, "msg00.mdt")?;
+                for (i, force) in forces {
+                    names.insert(
+                        i + 1,
+                        collection::letters(game, &font, &force.name, FORCE_NAME_INK),
+                    );
+                }
             }
-        }
+            Ok((art, names))
+        })?;
         Ok(Self {
             art,
             icons,

@@ -19,6 +19,10 @@ mod story;
 mod trade;
 use story::choice::{Alternative, Next};
 
+// The 3D menu's colour 30 matches colour 2 in the imported message
+// palette. Message colour 30 is a different green/red pair.
+const FORCE_NAME_INK: usize = 2;
+
 fn preview_capture() -> bool {
     #[cfg(target_os = "vita")]
     return false;
@@ -74,6 +78,46 @@ pub(super) struct Menu {
 pub(super) type PreparedMenu = (desk::Desk, Prepared);
 pub(super) fn prepare(lib: &capsule_content::library::ContentLibrary) -> Result<PreparedMenu> {
     Ok((desk::Desk::prepare(lib)?, Prepared::menu(lib)))
+}
+
+// Force selection and editing use separate scenes for the board and the
+// borg pictures. Decode the pictures while the display builds the board.
+// Edited archives can expand well beyond the stock scenes' memory use.
+fn with_miniatures<T>(
+    game: &Game,
+    board: &str,
+    needed: &std::collections::BTreeSet<usize>,
+    load_board: impl FnOnce() -> Result<T>,
+) -> Result<(T, crate::render::screen::Pieces)> {
+    use crate::render::screen::Pieces;
+    use capsule_content::asset::AssetReference;
+
+    let lib = &game.library;
+    let stock =
+        |name: &str| crate::game::stock_model(lib, &AssetReference::whole(name.to_owned().try_into()?));
+    #[cfg(target_os = "vita")]
+    let room = crate::diagnostics::heap_mb() >= 96;
+    #[cfg(not(target_os = "vita"))]
+    let room = true;
+    let overlap = room && stock(board)? && stock("unitall_mdl.arc")?;
+    std::thread::scope(|scope| {
+        let worker = overlap
+            .then(|| {
+                std::thread::Builder::new()
+                    .stack_size(2 << 20)
+                    .spawn_scoped(scope, || Pieces::prepare_miniatures(lib, needed))
+            })
+            .and_then(Result::ok);
+        let board = load_board();
+        let pictures = worker.map(|job| job.join());
+        let board = board?;
+        let mut icons = match pictures {
+            Some(result) => result.map_err(|_| anyhow::anyhow!("Miniature loader failed"))??,
+            None => Pieces::prepare_miniatures(lib, needed)?,
+        };
+        icons.upload();
+        Ok((board, icons))
+    })
 }
 
 impl Menu {

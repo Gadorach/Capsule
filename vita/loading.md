@@ -123,6 +123,20 @@ Vita samples each tick of the texture tracks and lights both gloves with
 the sampled diffuse and ambient colours. The return half of the sine
 cycle reuses the same 17 samples in reverse. Only the wheel's moving
 light needs 100 frames of geometry; the stationary wheel is stored once.
+The held miniature draws before the glove so that the fingers stay
+visible during a pickup, drag or reorder.
+
+The USA name call at `801C213C` passes 30 to `801C5600`. `80052344`
+indexes a table of 40-byte menu materials at `802D25A8`, distinct from
+the eight-byte message colours at `802DC6C8`. Menu material 30 has a
+white centre (`#E0E0E0`) and blue outline (`#0050E0`), matching message
+colour 2 in all three editions. The selector and editor use that pair.
+Message colour 30 remains available for green text with a red outline.
+
+With at least 96 MiB free, the editor and selector decode the stock
+miniatures on a worker while the display thread prepares the board.
+Both uploads stay on the display thread. Edited archives, low memory
+and thread creation failures use sequential loading.
 
 ## Vita implementation
 

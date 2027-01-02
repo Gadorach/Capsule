@@ -346,7 +346,10 @@ impl Desk {
         if !name.is_empty() && angle.abs() < 0.01 {
             let mut label = board.force_name.borrow_mut();
             if label.as_ref().is_none_or(|(old, _)| old != name) {
-                *label = Some((name.clone(), collection::letters(game, &self.font, name, 30)));
+                *label = Some((
+                    name.clone(),
+                    collection::letters(game, &self.font, name, FORCE_NAME_INK),
+                ));
             }
             let top = project(camera, HUB + Vec3::new(-481.54, 3.01, -181.6)) - Vec2::Y * 15.;
             let fit = (10. / name.chars().count().max(1) as f32).min(1.);
@@ -460,13 +463,8 @@ impl Desk {
         };
         let height = if held.is_some() { 80. } else { 50. };
         let hand = Vec3::new(p.x * (1. - height / 475.), height, p.z);
-        self.deck.draw(
-            if held.is_some() { 5 } else { 4 },
-            pose.pulse(),
-            place(hand),
-            camera,
-            true,
-        );
+        // The miniature is a depth-free sprite. Draw it first so it
+        // cannot cover the fingers, even while dragging between panels.
         if let Some(id) = held {
             let lean = (height - 475.).atan2(32. - p.z);
             let low = height - 37.5 * lean.cos();
@@ -476,6 +474,13 @@ impl Desk {
                 0.75,
             );
         }
+        self.deck.draw(
+            if held.is_some() { 5 } else { 4 },
+            pose.pulse(),
+            place(hand),
+            camera,
+            true,
+        );
     }
 
     fn digits(&self, piece: usize, mut value: u32, first: Vec3, scale: f32, camera: Mat4) {
@@ -701,6 +706,20 @@ mod tests {
                 light_tick as f32 * 1.25 % 100.
             );
         }
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn force_names_use_the_disc_white_and_blue_pair() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let (lib, _) = crate::cache::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let palette = lib.palettes.values().next().context("Message colours")?;
+        let ink = palette.colours[FORCE_NAME_INK];
+        let byte = |c: f32| (c * 255.).round() as u8;
+        assert_eq!(ink.inside.map(byte), [224; 3]);
+        assert_eq!(ink.outline.map(byte), [0, 80, 224]);
+        Ok(())
     }
 
     #[test]
