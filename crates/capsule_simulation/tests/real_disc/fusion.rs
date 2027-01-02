@@ -269,6 +269,12 @@ fn every_pair_becomes_its_borg_and_comes_apart() {
             let own = [one, other].map(ToString::to_string);
             let mut pair = Pair::new(&library, own.each_ref().map(String::as_str), |_| ());
             let (first, second) = (pair.first, pair.second);
+            for id in [first, second] {
+                let member = pair.battle.unit(id).unwrap();
+                for form in [&member.profile().id, &into.into, &into.rider] {
+                    assert!(member.prepared_forms().any(|p| &p.id == form), "{own:?}: {form}");
+                }
+            }
             let striker = pair.join(&library, NINJA);
             pair.fill_gauge(striker);
             pair.run(1, |unit, _| asking(unit == first || unit == second));

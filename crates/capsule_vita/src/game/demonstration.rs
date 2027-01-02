@@ -251,7 +251,7 @@ mod tests {
         let mut repeated = false;
         for seed in [
             476594483, 660985806, 828088058, 999239165, 1169261812, 1335461214, 880452113, 1015821365,
-            43018655, 434257001, 696739180, 966685827, 1100738883,
+            43018655, 434257001, 696739180, 966685827, 1100738883, 67643390,
         ] {
             let plan = game.demonstration(seed)?;
             let mut reference = game.deploy_while(plan.clone(), seed, false, Some(&progress), || true)?;

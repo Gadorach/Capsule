@@ -33,6 +33,58 @@ fn special(tick: u32) -> UnitCommand {
 }
 
 #[test]
+fn prepared_forms_keep_both_fighters_independent_across_repeated_changes() {
+    for library in libraries() {
+        let robot = "pl0604".parse().unwrap();
+        let [mut reference, mut prepared] = Duel::scripted_and_native(library, &robot, FAR);
+        for (_, unit) in prepared.battle.units() {
+            assert_eq!(unit.prepared_forms().count(), 2);
+        }
+        assert_eq!(reference.battle.digest(), prepared.battle.digest());
+        prepared
+            .battle
+            .set_threads(capsule_simulation::battle::UnitThreads::Several);
+        for tick in 0..4 * TURN_TICKS {
+            let command = |_: UnitId| special(tick % TURN_TICKS);
+            reference.battle.advance(command).unwrap();
+            prepared.battle.advance(command).unwrap();
+            assert_eq!(reference.battle.digest(), prepared.battle.digest(), "tick {tick}");
+            for id in [prepared.fighter, prepared.victim] {
+                assert_eq!(reference.state(id), prepared.state(id), "tick {tick}");
+                if (tick + 1) % TURN_TICKS == 0 {
+                    let expected = if tick / TURN_TICKS % 2 == 0 {
+                        "pl0604_as_pl0605"
+                    } else {
+                        "pl0604"
+                    };
+                    assert_eq!(borg(&prepared, id), expected);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn victory_king_prepares_all_modes_from_every_starting_mode() {
+    let names = ["pl0610", "pl0610_as_pl0611", "pl0610_as_pl0612"];
+    for library in libraries() {
+        for name in names {
+            let mut battle = battle(library);
+            let member = spawn(library, &mut battle, &name.parse().unwrap());
+            let id = battle.spawn(member).unwrap();
+            let mut forms: Vec<_> = battle
+                .unit(id)
+                .unwrap()
+                .prepared_forms()
+                .map(|p| p.id.as_str())
+                .collect();
+            forms.sort_unstable();
+            assert_eq!(forms, names);
+        }
+    }
+}
+
+#[test]
 fn a_borg_turns_into_its_other_form_and_back() {
     for library in libraries() {
         for (robot, tank) in [

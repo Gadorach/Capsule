@@ -95,7 +95,16 @@ impl Battle {
             team.next_rank += 1;
         }
         let prepared = self.profiles.take_values(&spawn.profile, self.units.get(index));
-        let unit = BattleUnit::new(&self.rules, spawn, self.chance.u64(..), prepared)?;
+        let mut unit = BattleUnit::new(&self.rules, spawn, self.chance.u64(..), prepared)?;
+        // Build each slot's immutable tables before combat, including
+        // reserves. No attack, partner choice or random draw is advanced.
+        let forms = self.fighter_forms(unit.profile());
+        unit.prepare_forms(&forms);
+        if let Some(squad) = slot.squad_of() {
+            for member in squad.waiting() {
+                unit.prepare_forms(&self.fighter_forms(&member.profile));
+            }
+        }
         if index < self.units.len() {
             self.units[index] = unit;
             self.slots[index] = slot;

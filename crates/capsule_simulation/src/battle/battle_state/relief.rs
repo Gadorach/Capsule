@@ -138,7 +138,9 @@ impl Battle {
                 };
                 // A replacement takes over its slot's immutable rules, never
                 // the previous member's memory, AI state or random stream.
-                let prepared = if let Some(maps) = self.profiles.reserves.get(&UnitId(index)) {
+                let prepared = if let Some(borg) = self.units[index].prepared_form(&spawn.profile) {
+                    Some((borg, self.units[index].scope_rules()))
+                } else if let Some(maps) = self.profiles.reserves.get(&UnitId(index)) {
                     let borg = maps
                         .iter()
                         .find(|(p, _)| std::sync::Arc::ptr_eq(p, &spawn.profile))
@@ -149,6 +151,10 @@ impl Battle {
                         .take_values(&spawn.profile, Some(&self.units[index]))
                 };
                 let mut unit = BattleUnit::new(&self.rules, spawn, self.chance.u64(..), prepared)?;
+                unit.inherit_forms(&mut self.units[index]);
+                // Last resorts and newly registered profiles need not
+                // have been in the original bench.
+                unit.prepare_forms(&self.fighter_forms(unit.profile()));
                 if let Some(health) = health {
                     unit.start_with(health);
                 }

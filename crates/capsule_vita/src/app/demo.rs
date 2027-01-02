@@ -56,6 +56,8 @@ pub(super) fn run(game: &Game, menu: &Menu, pad: &mut Pad, ui: &mut Ui) -> Resul
     let layout: Layout = data["values"].clone().try_into()?;
     let lib = &game.library;
     let seed = micros();
+    #[cfg(vita_debugger)]
+    let seed = crate::remote::demo_seed(seed);
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     let seed = if capturing() {
         std::env::var("CAPSULE_SEED")

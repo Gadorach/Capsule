@@ -10,6 +10,25 @@ use crate::battle::{BattleError, BattleRules};
 use crate::unit::{AnimationState, ArrivalState, LayerState, UnitPose, UnitProfile};
 
 impl BattleUnit {
+    /// Forms ready for this slot, including its bench and both seats of a fusion.
+    pub fn prepared_forms(&self) -> impl Iterator<Item = &Arc<UnitProfile>> {
+        self.scope.prepared_forms()
+    }
+
+    pub(in crate::battle) fn prepare_forms(&mut self, forms: &[Arc<UnitProfile>]) {
+        for form in forms {
+            self.scope.prepare_form(form, &self.spawn.profile);
+        }
+    }
+
+    pub(in crate::battle) fn prepared_form(&self, profile: &Arc<UnitProfile>) -> Option<rhai::Dynamic> {
+        self.scope.prepared_form(profile)
+    }
+
+    pub(in crate::battle) fn inherit_forms(&mut self, previous: &mut Self) {
+        self.scope.inherit_forms(&mut previous.scope);
+    }
+
     /// The action a role is for the borg of that name, if that borg has one.
     pub(super) fn action_of_form(
         &self,
@@ -75,7 +94,11 @@ impl BattleUnit {
         self.following.reset();
         self.dangling.reset();
         self.streaming.reset();
-        self.scope.set_borg(profile.own_script_value());
+        let value = self
+            .scope
+            .prepared_form(profile)
+            .unwrap_or_else(|| profile.own_script_value());
+        self.scope.set_borg(value);
         self.take_routines(rules)
     }
 

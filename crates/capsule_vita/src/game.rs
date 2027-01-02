@@ -511,23 +511,39 @@ impl Game {
             camera: Default::default(),
         };
         game.load_fighters(lib)?;
-        if squads {
-            for spawn in game
-                .battle
-                .reserves_in_order()
-                .take(if demo { 16 } else { usize::MAX })
+        // Modes often use the same archive as the base fighter. Queue only
+        // distinct appearances, with the opening fighters' forms first.
+        // Keep the handheld's existing upload and texture limits.
+        let mut schedule = |asset: &AssetReference| {
+            if game.reserve_models.len() < 16
+                && !game.models.contains_key(asset)
+                && !game.reserve_models.iter().any(|model| &model.key == asset)
             {
-                if let Some(asset) = spawn_appearance(spawn)
-                    && !game.models.contains_key(asset)
-                    && !game.reserve_models.iter().any(|model| &model.key == asset)
+                game.reserve_models.push(ReserveModel {
+                    key: asset.clone(),
+                    archive: archives.remove(asset),
+                });
+            }
+        };
+        let starters = game.battle.units().map(|(_, unit)| (unit.spawn(), false));
+        let reserves = game
+            .battle
+            .reserves_in_order()
+            .take(if demo { 16 } else { usize::MAX })
+            .map(|spawn| (spawn, true));
+        for (spawn, reserve) in starters.chain(reserves) {
+            let forms = game.battle.fighter_forms(&spawn.profile);
+            if reserve
+                && (squads || !forms.is_empty())
+                && let Some(asset) = spawn_appearance(spawn)
+            {
+                schedule(asset);
+            }
+            for profile in forms {
+                if !Arc::ptr_eq(&profile, &spawn.profile)
+                    && let Some(asset) = profile_appearance(&profile, &spawn.colour)
                 {
-                    game.reserve_models.push(ReserveModel {
-                        key: asset.clone(),
-                        archive: archives.remove(asset),
-                    });
-                    if game.reserve_models.len() == 16 {
-                        break;
-                    }
+                    schedule(asset);
                 }
             }
         }
@@ -658,9 +674,13 @@ pub fn appearance(unit: &capsule_simulation::battle::BattleUnit) -> Option<&Asse
 }
 
 fn spawn_appearance(spawn: &capsule_simulation::battle::UnitSpawn) -> Option<&AssetReference> {
-    let borg = &spawn.profile.borg;
+    profile_appearance(&spawn.profile, &spawn.colour)
+}
+
+fn profile_appearance<'a>(profile: &'a UnitProfile, colour: &str) -> Option<&'a AssetReference> {
+    let borg = &profile.borg;
     borg.appearances
-        .get(&spawn.colour)
+        .get(colour)
         .or_else(|| borg.appearances.get(&borg.default_colour))
 }
 
@@ -847,6 +867,47 @@ pub fn stick(x: u8, y: u8) -> Vec2 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn victory_king_and_fusion_models_are_ready_before_a_reserve_enters() -> Result<()> {
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let mut plan = game.plan(game.defaults());
+        let team = &mut plan.teams[0];
+        let mut second = team.commanders[0].clone();
+        second.is_player = false;
+        second.squad[0].borg = "pl0601".parse()?;
+        team.commanders.push(second);
+        let squad = &mut team.commanders[0].squad;
+        squad[0].borg = "pl0600".parse()?;
+        let mut reserve = squad[0].clone();
+        reserve.borg = "pl0610".parse()?;
+        squad.push(reserve);
+        let scene = game.deploy(plan, 42, true)?;
+        let unit = scene.battle.unit(UnitId::new(0)).context("No leader")?;
+        let fusion = unit.profile().borg.fusion.as_ref().context("Missing fusion")?;
+        let result = &fusion.with[&"pl0601".parse::<Id>()?];
+        for id in [
+            "pl0610",
+            "pl0610_as_pl0611",
+            "pl0610_as_pl0612",
+            result.into.as_str(),
+            result.rider.as_str(),
+        ] {
+            let profile = unit
+                .prepared_forms()
+                .find(|p| p.id.as_str() == id)
+                .context("Unprepared form")?;
+            let asset = profile_appearance(profile, &unit.spawn().colour).context("No appearance")?;
+            assert!(
+                scene.models.contains_key(asset) || scene.reserve_models.iter().any(|m| &m.key == asset),
+                "{id}"
+            );
+        }
+        Ok(())
+    }
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]

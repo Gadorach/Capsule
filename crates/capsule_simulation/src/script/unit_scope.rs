@@ -1,4 +1,5 @@
 use std::fmt::{self, Formatter};
+use std::sync::Arc;
 
 use capsule_script::run::{RepeatedScript, RunState};
 use rhai::{Dynamic, EvalAltResult, Map, Scope};
@@ -8,7 +9,7 @@ use super::state_value::write_map;
 use super::{ScriptEngine, Stage};
 use crate::battle::Projectile;
 use crate::input::{UnitCommand, UnitInput};
-use crate::unit::UnitState;
+use crate::unit::{UnitProfile, UnitState};
 
 /// The values the expressions of a unit can read.
 ///
@@ -18,6 +19,9 @@ pub(crate) struct UnitScope {
     scope: Scope<'static>,
     state: RunState,
     pub(super) stages: super::planned::Copies,
+    // Private to this squad slot. These read-only constants have no
+    // gameplay state and must not share Rhai locks with another fighter.
+    forms: Vec<(Arc<UnitProfile>, Dynamic)>,
 }
 
 impl fmt::Debug for UnitScope {
@@ -41,12 +45,13 @@ impl UnitScope {
             .push_constant(INPUT, UnitInput::default())
             .push_constant(COMMAND, UnitCommand::default())
             .push_constant(MEMORY, Map::new())
-            .push_constant_dynamic(BORG, borg)
-            .push_constant_dynamic(RULES, rules);
+            .push_constant_dynamic(RULES, rules)
+            .push_constant_dynamic(BORG, borg);
         Self {
             scope,
             state: RunState::new(&engine.engine),
             stages: Default::default(),
+            forms: Vec::new(),
         }
     }
 
@@ -172,11 +177,48 @@ impl UnitScope {
         self.scope.get_value_mut(OWN).expect("something has been lent")
     }
 
+    pub(crate) fn prepared_forms(&self) -> impl Iterator<Item = &Arc<UnitProfile>> {
+        self.forms.iter().map(|(profile, _)| profile)
+    }
+
+    pub(crate) fn prepared_form(&self, profile: &Arc<UnitProfile>) -> Option<Dynamic> {
+        self.forms
+            .iter()
+            .find(|(p, _)| Arc::ptr_eq(p, profile))
+            .map(|(_, value)| value.clone())
+    }
+
+    pub(crate) fn prepare_form(&mut self, profile: &Arc<UnitProfile>, current: &Arc<UnitProfile>) {
+        if !self.prepared_forms().any(|p| Arc::ptr_eq(profile, p)) {
+            let value = if Arc::ptr_eq(profile, current) {
+                self.borg()
+            } else {
+                profile.own_script_value()
+            };
+            self.forms.push((profile.clone(), value));
+        }
+    }
+
+    pub(crate) fn inherit_forms(&mut self, previous: &mut Self) {
+        self.forms = std::mem::take(&mut previous.forms);
+    }
+
     /// Replaces the borg of the unit.
     pub(crate) fn set_borg(&mut self, borg: Dynamic) {
         self.stages = Default::default();
-        // A constant cannot be replaced where it is.
-        let _ = self.scope.remove::<Dynamic>(BORG);
+        // remove::<Dynamic> flattens the shared value, copying the entire
+        // outgoing profile just to discard it. Keep BORG on top between
+        // expressions so pop can release the reference directly.
+        if self
+            .scope
+            .iter_raw()
+            .next()
+            .is_some_and(|(name, _, _)| name == BORG)
+        {
+            self.scope.pop();
+        } else {
+            let _ = self.scope.remove::<Dynamic>(BORG);
+        }
         self.scope.push_constant_dynamic(BORG, borg);
     }
 

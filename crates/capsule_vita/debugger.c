@@ -137,6 +137,15 @@ void capsule_remote_stop(void) {
     if (module_up) { sceSysmoduleUnloadModule(SCE_SYSMODULE_NET); module_up = 0; }
 }
 
+// A developer can set this from GDB at the title to repeat a measured
+// attract battle once. No file on the card or change to battle RNG.
+static volatile uint64_t demo_seed_once;
+uint64_t capsule_demo_seed(uint64_t automatic) {
+    uint64_t requested = demo_seed_once;
+    demo_seed_once = 0;
+    return requested ? requested : automatic;
+}
+
 // VitaProfiler's ring is the queue between the producers and the card
 // writer. Its capacity limits the backlog, not the length of the match.
 enum { FRAME, WAIT, ASSETS, DRAW, PRESENT, UNITS, PREP, THINK, MOVE, RESOLVE,

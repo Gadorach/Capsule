@@ -322,8 +322,13 @@ Use Circle to leave a menu. Select shortcuts fire on release.
   still loads on arrival. Reserve uploads require 64 MiB free. The first
   eight in attract mode can start with 62 MiB because there is no battle HUD.
   With at least 80 MiB of heap available, Challenge prepares up to 16
-  distinct reserve script maps and demos prepare four. A squad reuses
-  its own read-only rules and fighter maps across replacements, including
+  distinct reserve script maps and demos prepare four. Independently, the
+  battle engine prepares the read-only definitions for each squad's linked
+  modes and both roles of its fusions, including Victory King's ground and
+  air modes. Switching forms still runs entry actions and computes live
+  state on the normal tick. The Vita queues distinct alternate appearances
+  within the same graphics budget, starting with the opening fighters.
+  A squad reuses its own read-only rules and fighter maps across replacements, including
   repeated fighters. Each arrival still starts with fresh AI and memory.
   A demo with 64–79 MiB free can still prepare its opening AI while
   leaving reserve maps for later. The 32 MiB low-memory guard still applies.
@@ -1043,7 +1048,10 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   capture start in process microseconds, source (0 battle, 1 room, 2 demo)
   and deployment seed. Read it before and after a transfer. Discard frame
   data if the start is zero or changes. The demo seed reproduces the squads,
-  stage and camera on the same edition in the preview.
+  stage and camera on the same edition in the preview. In Capsule Debug,
+  `set language c` then `set variable demo_seed_once = 67643390` in GDB
+  at the title requests that seed for the next demonstration only. Zero
+  cancels the request. It has no effect on player battles or saves.
   For live inspection pause first. `profiler.enqueue_pos` is the next
   position while recording; `trace_events` retains the final count after
   closing. For each of the last 32,768 positions `p`, read `slots[p % 32768]`.

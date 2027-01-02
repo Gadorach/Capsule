@@ -224,6 +224,36 @@ impl Battle {
             .extend(profiles.map(|profile| (profile.id.clone(), profile)));
     }
 
+    /// All loaded modes and fusion roles reachable from this profile.
+    /// Include the original for the return trip. Most borgs have no forms.
+    #[must_use]
+    pub fn fighter_forms(&self, profile: &Arc<UnitProfile>) -> Vec<Arc<UnitProfile>> {
+        if profile.borg.forms.is_empty() && profile.borg.fusion.is_none() {
+            return Vec::new();
+        }
+        let mut forms = vec![profile.clone()];
+        let mut index = 0;
+        while index < forms.len() {
+            let current = forms[index].clone();
+            index += 1;
+            // Either partner may be the driver, depending on player control.
+            let fusions = current
+                .borg
+                .fusion
+                .iter()
+                .flat_map(|f| f.with.values())
+                .flat_map(|pair| [&pair.into, &pair.rider]);
+            for id in current.borg.forms.values().chain(fusions) {
+                if let Some(next) = self.profiles.get(id)
+                    && !forms.iter().any(|p| Arc::ptr_eq(p, next))
+                {
+                    forms.push(next.clone());
+                }
+            }
+        }
+        forms
+    }
+
     /// Prepares private script constants for up to `limit` upcoming wave
     /// arrivals during loading. No unit is created or random number drawn.
     pub fn prepare_wave_units(&mut self, limit: usize) -> usize {
@@ -279,7 +309,9 @@ impl Battle {
                 vec![(unit.profile().clone(), unit.borg_value())]
             });
             let profile = &spawn.profile;
-            if !maps.iter().any(|(p, _)| Arc::ptr_eq(p, profile)) {
+            if !maps.iter().any(|(p, _)| Arc::ptr_eq(p, profile))
+                && !self.units[id.0].prepared_forms().any(|p| Arc::ptr_eq(p, profile))
+            {
                 if added == limit {
                     continue;
                 }
