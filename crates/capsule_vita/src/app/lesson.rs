@@ -15,7 +15,6 @@ use glam::{Affine3A, Vec3, camera::rh::proj::opengl};
 use serde::Deserialize;
 use std::time::Duration;
 
-const UNIT: f32 = 544. / 480.;
 #[derive(Deserialize)]
 struct Settings {
     opening: u32,
@@ -173,15 +172,9 @@ impl Lesson {
                 projection,
                 false,
             );
-            let x = 480. + (s.middle - 320. - page.width * s.advance / 2.) * UNIT;
-            // The Vita projection centres the panel lower than the flat
-            // text layer. Keep the first line clear of the top border.
-            page.words.draw(
-                shown as usize,
-                [x, (panel.top + 26.) * UNIT],
-                UNIT,
-                s.advance * UNIT,
-            );
+            let x = s.middle - page.width * s.advance / 2.;
+            page.words
+                .draw_flat(shown as usize, [x, panel.top], 1., s.advance, 0.);
         }
         if self.force {
             ui.rect([0., 447., 960., 97.], [8, 18, 40, 255]);

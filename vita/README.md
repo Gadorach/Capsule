@@ -55,7 +55,8 @@ diagnostic build. Multi-fighter performance needs further testing.
 | Story movie and prologue | Press Start separately to skip each part |
 | Story map | D-pad or left stick to travel, Cross to enter, Circle to save and leave |
 | Map menu | Start, then choose to resume, save, or save and exit |
-| Inside a location | Right stick to turn the camera, Up / Down to select, Left / Right to page |
+| Inside a Story location | Right stick to turn the camera, Cross for the active mission, Circle to return. If several missions are open, Cross shows the choices. |
+| Replay location | Cleared missions appear on entry. Up / Down selects a mission, Left / Right changes pages. |
 | Story dialogue | Cross to reveal / advance, Start to skip to the next decision |
 | G RED lessons | Cross to reveal / advance, Start to skip the lesson |
 | Briefing | L / R to change force, Cross to accept, Circle to go back |

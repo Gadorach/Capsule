@@ -16,7 +16,7 @@ pub(super) mod records;
 pub(super) mod start;
 use briefing::Briefing;
 pub(super) use map::eased;
-use map::{Flight, Layout};
+use map::{Flight, Layout, Visit};
 pub(super) mod rewards;
 use conversation::{Line, Settings, WIDTHS};
 
@@ -243,7 +243,7 @@ impl Session {
             store.write(game, s)
         };
         let mut input = Repeat::default();
-        let mut selected = first.then_some(map::List::default());
+        let mut selected = first.then_some(Visit::Active);
         if let Some((index, won, awards)) = self.after.take() {
             let mission = &game.library.missions[&game.missions[index]];
             if !s.replaying()
@@ -337,15 +337,30 @@ impl Session {
                 }
                 save(&mut self.store, s, ui)?;
                 heard = None;
-            } else if let Some(mut list) = selected {
-                if b & (UP | DOWN | LEFT | RIGHT) != 0 && !missions.is_empty() {
+            } else if let Some(visit) = selected {
+                if let Visit::Choose(mut list) = visit
+                    && b & (UP | DOWN | LEFT | RIGHT) != 0
+                    && !missions.is_empty()
+                {
                     if list.change(b, missions.len()) {
-                        selected = Some(list);
+                        selected = Some(Visit::Choose(list));
                         map.flight.arena = Some(arena(game, missions[list.row]));
                         audio.sound(119);
                     }
                 } else if first || b & (CROSS | START) != 0 {
-                    let Some(&index) = missions.get(list.row) else {
+                    if !first && visit.needs_choice(missions.len()) {
+                        audio.sound(122);
+                        selected = Some(Visit::Choose(map::List::default()));
+                        if !map.slide_list(game, s, &missions, pad, ui)? {
+                            return Ok(Action::Quit);
+                        }
+                        continue;
+                    }
+                    let row = match visit {
+                        Visit::Active => 0,
+                        Visit::Choose(list) => list.row,
+                    };
+                    let Some(&index) = missions.get(row) else {
                         selected = None;
                         continue;
                     };
@@ -356,7 +371,9 @@ impl Session {
                         || {
                             if !first {
                                 audio.sound(122);
-                                if !map.raise(game, s, &missions, list, true, pad, ui)? {
+                                if let Visit::Choose(list) = visit
+                                    && !map.raise(game, s, &missions, list, true, pad, ui)?
+                                {
                                     return Ok(false);
                                 }
                             }
@@ -386,7 +403,9 @@ impl Session {
                             if panel.cancel() {
                                 continue;
                             }
-                            if !map.raise(game, s, &missions, list, false, pad, ui)? {
+                            if let Visit::Choose(list) = visit
+                                && !map.raise(game, s, &missions, list, false, pad, ui)?
+                            {
                                 return Ok(Action::Quit);
                             }
                             heard = None;
@@ -519,14 +538,16 @@ impl Session {
                     audio.sound(125)
                 } else {
                     s.home = s.place;
-                    selected = Some(map::List::default());
+                    selected = Some(Visit::enter(s.replaying()));
                     audio.sound(122);
-                    if !map.enter_list(game, missions[0], |map| {
-                        Ok(map.travel(game, s, true, missions.first().copied(), pad, ui))
-                    })? {
-                        return Ok(Action::Quit);
-                    }
-                    if !map.slide_list(game, s, &missions, pad, ui)? {
+                    let mut travel =
+                        |map: &mut Map| Ok(map.travel(game, s, true, missions.first().copied(), pad, ui));
+                    let entered = if s.replaying() || missions.len() > 1 {
+                        map.enter_list(game, missions[0], travel)?
+                    } else {
+                        travel(&mut map)?
+                    };
+                    if !entered || (s.replaying() && !map.slide_list(game, s, &missions, pad, ui)?) {
                         return Ok(Action::Quit);
                     }
                 }
@@ -537,10 +558,7 @@ impl Session {
             }
             ui.begin();
             map.step(s, pad);
-            map.draw(game, s, map.flight.count, ui);
-            if let Some(list) = selected {
-                map.list_at(game, &missions, list, ui, 1., 0.)?;
-            }
+            map.draw_visit(game, s, &missions, selected, ui)?;
             ui.finish();
         }
     }
@@ -856,6 +874,20 @@ impl Map {
     fn draw(&self, game: &Game, s: &Campaign, tick: u32, ui: &mut Ui) {
         self.land(game, s, tick, ui, false);
     }
+    fn draw_visit(
+        &self,
+        game: &Game,
+        s: &Campaign,
+        missions: &[usize],
+        visit: Option<Visit>,
+        ui: &mut Ui,
+    ) -> Result<()> {
+        self.draw(game, s, self.flight.count, ui);
+        if let Some(Visit::Choose(list)) = visit {
+            self.list_at(game, missions, list, ui, 1., 0.)?;
+        }
+        Ok(())
+    }
     fn land(&self, game: &Game, s: &Campaign, tick: u32, ui: &mut Ui, talking: bool) {
         let sky = opengl::perspective(30f32.to_radians(), 4. / 3., 1., 15000.);
         self.art.draw(0, 0, at(0., 0., -10000.), sky, false);
@@ -1058,7 +1090,9 @@ impl Map {
             );
         }
         ui.rect([0., 497., 960., 47.], DARK);
-        let hint = if s.builds_force {
+        let hint = if self.flight.inside {
+            "Right stick   View       Cross   Briefing       Circle   Back"
+        } else if s.builds_force {
             "D-pad   Move    Cross   Enter    Triangle   Force Edit    Start   Menu    Circle   Save and exit"
         } else {
             "D-pad   Move       Cross   Enter       Start   Menu       Circle   Save and exit"
@@ -1170,7 +1204,7 @@ impl Map {
                 };
             self.title(game, i, y)?;
             let top = 272. - y * 0.58;
-            if active && rise == 0. {
+            if active && rise == 0. && missions.len() > 1 {
                 ui.text(128., top - 25., 44., ">", GOLD);
                 ui.text(802., top - 25., 44., "<", GOLD);
             } else if !active {
@@ -1200,7 +1234,11 @@ impl Map {
             480.,
             505.,
             25.,
-            "Up/Down   Choose   Left/Right   Page   Right stick   View   Cross   Briefing   Circle   Back",
+            if missions.len() > 1 {
+                "Up/Down   Choose   Left/Right   Page   Right stick   View   Cross   Briefing   Circle   Back"
+            } else {
+                "Right stick   View       Cross   Briefing       Circle   Back"
+            },
             WHITE,
         );
         Ok(())
@@ -1446,7 +1484,7 @@ pub(super) fn sample_map(game: &Game, pad: &mut Pad, ui: &mut Ui) -> Result<()> 
         }
         Ok(true)
     };
-    if !map.enter_list(game, 4, |map| draw(map, 1..=44))? {
+    if !draw(&map, 1..=44)? {
         return Ok(());
     }
     let Some(art) = prepare_during(|| briefing::Artwork::prepare(game, 4), || draw(&map, 45..=60))? else {
@@ -1525,16 +1563,39 @@ pub(super) fn capture_pages(game: &Game, ui: &mut Ui) -> Result<()> {
             }
             map.samples(game, &s, ui)?;
             ui.begin();
-            map.draw(game, &s, 46, ui);
-            map.list_at(
+            let active = map.missions(game, &s, s.place);
+            map.draw_visit(game, &s, &active, Some(Visit::enter(s.replaying())), ui)?;
+            screenshot(ui, "story-active.ppm")?;
+            ui.finish();
+
+            let mut replay = s.clone();
+            replay.level = 2;
+            replay.cleared.insert(
+                0,
+                map.by_place[s.place]
+                    .iter()
+                    .map(|&i| game.missions[i].clone())
+                    .collect(),
+            );
+            replay.start_replay(game, 0)?;
+            let cleared = map.missions(game, &replay, replay.place);
+            ensure!(cleared.len() > 1 && cleared.contains(&i), "Replay choices");
+            ui.begin();
+            map.draw_visit(
                 game,
-                &map.missions(game, &s, s.place),
-                map::List::default(),
+                &replay,
+                &cleared,
+                Some(Visit::enter(replay.replaying())),
                 ui,
-                1.,
-                0.,
             )?;
             screenshot(ui, "story-list.ppm")?;
+            ui.finish();
+            let m = &game.library.missions[id];
+            let mut board = Briefing::load(game, &replay, i, &replay.partners(m))?;
+            board.open();
+            ui.begin();
+            board.draw(&map, game, &replay, ui)?;
+            screenshot(ui, "story-replay-brief.ppm")?;
             ui.finish();
             briefing::capture(&mut map, game, &s, ui)?;
             map.start(game, &s, None);
@@ -1732,7 +1793,7 @@ pub(super) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Resul
         session.campaign.stock.slots()
     );
     if won {
-        // Continue at Little Hill, travel to Kakeru, cancel the list once,
+        // Continue at Little Hill, travel to Kakeru, leave the location once,
         // then enter again, skip the scene and accept the next mission.
         let buttons = [0; 20]
             .into_iter()

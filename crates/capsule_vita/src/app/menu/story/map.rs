@@ -103,6 +103,28 @@ impl Map {
     }
 }
 
+// A normal visit starts with the active location. Replay always opens
+// the cleared-mission list. The live campaign can also have a choice
+// between unfinished missions, but only after asking for the briefing.
+#[derive(Clone, Copy)]
+pub(super) enum Visit {
+    Active,
+    Choose(List),
+}
+impl Visit {
+    pub fn enter(replay: bool) -> Self {
+        if replay {
+            Self::Choose(List::default())
+        } else {
+            Self::Active
+        }
+    }
+
+    pub fn needs_choice(self, count: usize) -> bool {
+        matches!(self, Self::Active) && count > 1
+    }
+}
+
 #[derive(Default, Clone, Copy)]
 pub(super) struct List {
     pub first: usize,
@@ -375,6 +397,16 @@ impl Flight {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_replay_starts_with_a_selector() {
+        let active = Visit::enter(false);
+        assert!(matches!(active, Visit::Active));
+        assert!(!active.needs_choice(1));
+        assert!(active.needs_choice(2));
+        let replay = Visit::enter(true);
+        assert!(matches!(replay, Visit::Choose(_)));
+        assert!(!replay.needs_choice(2));
+    }
     #[test]
     fn partial_pages_clamp_before_wrapping() {
         let mut list = List::default();

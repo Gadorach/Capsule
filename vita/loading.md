@@ -82,6 +82,21 @@ indices from one capture, not fixed offsets from boot.
 `8017BEF4` checks for pending work; `8017C124` starts a 32-tick fade in.
 `8017FBDC` handles the handoff to the battle coordinator `80028264`.
 
+`8017C4C0` opens the location list. `801A9F18` builds up to five rows,
+and `8017D234` handles selection. Desktop `campaign_board` fills the list
+from open, unfinished missions in Story and from cleared missions in
+Replay. On Vita a normal visit starts on the active map with no selector
+or raised title. Cross opens the briefing, or offers the unfinished
+missions when more than one is open there. Replay shows its list on
+entry and retains the selected title on the briefing.
+
+`story_scene.rhai` and `lesson.rhai` use the number of lines including
+the disc's final line break to choose the first line's height. Flat text
+uses `capsule_screen::board::FLAT_SIZE` (640×448), with 24 units per line
+at full size. Its vertical scale is 544/448 on Vita. The horizontal scale
+is the width of a 4:3 picture at 544 pixels high divided by 640. Speaker
+names, notices and lessons use the same projection.
+
 The mission board has its own VS graphic. `801AA900` builds the panels.
 The question mark (piece 157 at `8037B6C4`) shares the second ally's
 position with the partner portrait at `8037B688`. `801AB31C` updates

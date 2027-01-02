@@ -249,7 +249,9 @@ impl Briefing {
         if self.slide < 16 {
             map.portrait(0, 0, None, share);
         }
-        map.title(game, self.mission, 380.)?;
+        if s.replaying() {
+            map.title(game, self.mission, 380.)?;
+        }
         let board = &settings.board;
         let pose = map.board_motion[self.age.min(settings.opening) as usize];
         map.art

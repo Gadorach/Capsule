@@ -4,8 +4,6 @@ use super::*;
 use crate::render::letters::{Letters, width};
 
 pub(super) const WIDTHS: usize = 41;
-const UNIT: f32 = 544. / 480.;
-const EXTRA: f32 = 960. - 640. * UNIT;
 const EDGE: f32 = (ASPECT - 4. / 3.) * 0.2679492;
 
 #[derive(Deserialize)]
@@ -120,12 +118,8 @@ impl Line {
                 );
             }
             if side == 0. {
-                self.words.draw(
-                    usize::MAX,
-                    [480. - 11. * UNIT * self.width, 140. * UNIT],
-                    1.1 * UNIT,
-                    22. * UNIT,
-                );
+                self.words
+                    .draw_flat(usize::MAX, [320. - 11. * self.width, 140.], 1.1, 22., 0.);
             }
             return;
         };
@@ -159,7 +153,6 @@ impl Line {
         if extension < bubble.opening || close.is_some() {
             return;
         }
-        let inset = (1. + side) * EXTRA * 0.5;
         let [mut x, y] = kind.texts[seat];
         let missing = (bubble.fewest_columns - self.width).max(0.);
         x += missing * bubble.advance * 0.5;
@@ -171,8 +164,7 @@ impl Line {
             };
         }
         let shown = (elapsed - bubble.opening).div_ceil(bubble.letter) as usize;
-        self.words
-            .draw(shown, [x * UNIT + inset, y * UNIT], UNIT, bubble.advance * UNIT);
+        self.words.draw_flat(shown, [x, y], 1., bubble.advance, side);
         if let Some((name, columns)) = &self.label {
             let [x, y] = kind.labels[seat];
             map.art
@@ -180,12 +172,8 @@ impl Line {
             let [x, y] = kind.names[seat];
             let size = (6. / columns.max(6.)).min(1.);
             let left = x + 8. * (6. - columns * size);
-            name.draw(
-                usize::MAX,
-                [left * UNIT + inset, y * UNIT + 5.],
-                0.8 * UNIT * size,
-                16. * UNIT * size,
-            );
+            let top = y + 0.4 * capsule_model::text::LETTER_SIZE * (1. - size);
+            name.draw_flat(usize::MAX, [left, top], 0.8 * size, 16. * size, side);
         }
     }
 }

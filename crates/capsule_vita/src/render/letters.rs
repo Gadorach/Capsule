@@ -10,6 +10,28 @@ const SIDE: usize = LETTER_SIZE as usize;
 const TILE: usize = 32;
 const COLUMNS: usize = 8;
 const WIDTH: usize = TILE * COLUMNS;
+const FLAT_WIDTH: f32 = 544. * capsule_model::scene::Framing::ORIGINAL_ASPECT_RATIO;
+const FLAT_X: f32 = FLAT_WIDTH / capsule_screen::board::FLAT_SIZE.x;
+const FLAT_Y: f32 = 544. / capsule_screen::board::FLAT_SIZE.y;
+
+fn flat_origin([x, y]: [f32; 2], anchor: f32) -> [f32; 2] {
+    let inset = (960. - FLAT_WIDTH) * (1. + anchor) * 0.5;
+    [x * FLAT_X + inset, y * FLAT_Y]
+}
+
+#[cfg(test)]
+#[test]
+fn flat_text_keeps_the_authored_line_centres_and_side_anchors() {
+    assert_eq!(flat_origin([320., 224.], 0.), [480., 272.]);
+    assert_eq!(flat_origin([0., 0.], -1.), [0., 0.]);
+    assert_eq!(flat_origin([640., 448.], 1.), [960., 544.]);
+    // lesson.toml centres all three text blocks 332 units from the top.
+    for (top, lines) in [(320., 1.), (308., 2.), (296., 3.)] {
+        let centre = flat_origin([352., top], 0.)[1] + lines * LETTER_SIZE * FLAT_Y / 2.;
+        assert!((centre - 403.143).abs() < 0.01);
+    }
+}
+
 // Match the desktop text reader when a script refers to an ink past the
 // end of the disc palette (notably the garage list colours 37 through 42).
 const PLAIN: LetterColour = LetterColour {
@@ -112,15 +134,32 @@ impl Letters {
         }
     }
     pub fn draw(&self, shown: usize, [left, top]: [f32; 2], size: f32, advance: f32) {
+        self.draw_scaled(shown, [left, top], [size, size], advance);
+    }
+
+    /// Story text and lesson panels use Capsule's 640×448 flat layer
+    /// inside a 4:3 picture. Its horizontal and vertical units differ.
+    /// The anchor is -1 for the left edge, 0 for centre and 1 for right.
+    pub fn draw_flat(&self, shown: usize, origin: [f32; 2], size: f32, advance: f32, anchor: f32) {
+        self.draw_scaled(
+            shown,
+            flat_origin(origin, anchor),
+            [size * FLAT_X, size * FLAT_Y],
+            advance * FLAT_X,
+        );
+    }
+
+    fn draw_scaled(&self, shown: usize, [left, top]: [f32; 2], [sx, sy]: [f32; 2], advance: f32) {
         let mut batch = self.batch.borrow_mut();
         batch.vertices.clear();
         batch.indices.clear();
         batch.texture = self.texture.0;
         let h = self.height as f32;
-        let side = LETTER_SIZE * size;
+        let width = LETTER_SIZE * sx;
+        let height = LETTER_SIZE * sy;
         for &(x, y, u, v) in self.glyphs.iter().take(shown.min(16383)) {
             batch.quad(
-                [left + x * advance, top + y * side, side, side],
+                [left + x * advance, top + y * height, width, height],
                 [
                     u / WIDTH as f32,
                     v / h,
