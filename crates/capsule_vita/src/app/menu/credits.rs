@@ -217,6 +217,7 @@ pub(super) fn show(
     let art = roll.art(game)?;
     audio.fade();
     let mut tick = 0;
+    Fade::Black(32).enter(ui, |_, _| roll.draw(&art, desk))?;
     while roll.step() {
         pad.read();
         if pad.pressed & QUIT != 0 {
@@ -233,6 +234,7 @@ pub(super) fn show(
         roll.draw(&art, desk)?;
         ui.finish();
     }
+    Fade::Black(32).leave(ui, |_, _| roll.draw(&art, desk))?;
     audio.fade();
     audio.music(&game.library, 29, 1.);
     Ok(true)

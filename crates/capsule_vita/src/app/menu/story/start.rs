@@ -139,13 +139,13 @@ impl Cursor {
     }
 }
 impl Board {
-    fn load(game: &Game) -> Result<Self> {
+    fn load(game: &Game, ui: &mut Ui) -> Result<Self> {
         let data: toml::Table = toml::from_str(include_str!(
             "../../../../../../content/definitions/screens/story.toml"
         ))?;
         let layout: Layout = data["values"].clone().try_into()?;
         let settings: Settings = toml::Value::Table(game.table("choice_menu")?.values.clone()).try_into()?;
-        let scene = screen::menu_scene(&game.library, "story01_mdl.arc", 10, |_| 1)?;
+        let scene = Destination::Story.load(game, ui)?;
         ensure!(scene.pieces.len() > 10, "Story menu art");
         let motion = [&settings.panel, &layout.levels.panel].map(|panel| panel.motion(&scene));
         let art = Pieces::new(scene, |piece| match piece {
@@ -279,7 +279,7 @@ pub(super) fn choose(
     ui: &mut Ui,
     audio: &mut Audio<'_>,
 ) -> Result<Start> {
-    let board = Board::load(game)?;
+    let board = Board::load(game, ui)?;
     let mut c = Cursor::new(s);
     let mut repeat = Repeat::default();
     let mut leaving = None;
@@ -328,10 +328,18 @@ pub(super) fn choose(
                 if c.confirm {
                     c.confirm = false
                 } else if c.level.take().is_none() {
+                    Fade::Black(fade).leave(ui, |ui, _| {
+                        board.draw(s, &c, ui);
+                        Ok(())
+                    })?;
                     return Ok(Start::Back);
                 }
             } else if b & SELECT != 0 && !c.confirm && c.level.is_none() {
                 audio.sound(122);
+                Fade::Black(fade).leave(ui, |ui, _| {
+                    board.draw(s, &c, ui);
+                    Ok(())
+                })?;
                 return Ok(Start::MissionTest);
             } else if b & (CROSS | START) != 0 {
                 if c.confirm && b & CROSS == 0 {
@@ -369,7 +377,9 @@ pub(super) fn choose(
         ui.begin();
         board.draw(s, &c, ui);
         if let Some((_, tick)) = leaving {
-            ui.overlay([0, 0, 0, ((c.age - tick + 1) * 255 / fade) as u8]);
+            ui.veil([0, 0, 0, ((c.age - tick + 1) * 255 / fade) as u8]);
+        } else if c.age < fade {
+            ui.veil(Fade::Light(fade).colour(c.age, false));
         }
         ui.finish();
     }
@@ -379,7 +389,7 @@ pub(super) fn choose(
 pub(in crate::app::menu) fn exercise(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result<()> {
     let mut session = Session::open(game)?;
     let s = &mut session.campaign;
-    let board = Board::load(game)?;
+    let board = Board::load(game, ui)?;
     let mut cursor = Cursor::new(s);
     for (name, age, row, level) in [
         ("arriving", 9, 1, None),

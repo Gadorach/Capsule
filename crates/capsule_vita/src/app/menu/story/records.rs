@@ -524,7 +524,7 @@ impl Screen {
             } else {
                 state.tick
             };
-            ui.overlay([0, 0, 0, (t * 255 / l.fade) as u8]);
+            ui.veil([0, 0, 0, (t * 255 / l.fade) as u8]);
         }
     }
     fn digits(&self, number: &Number, value: u64, base: Affine3A, gap: f32, size: f32) {

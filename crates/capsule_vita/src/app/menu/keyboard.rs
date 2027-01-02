@@ -1,10 +1,7 @@
 //! Player and force names share the disc's 15 by 7 keyboard. Keep the
 //! draft separate until Start, including when reopening an older save.
 use super::*;
-use crate::render::{
-    letters::Letters,
-    screen::{self, Pieces},
-};
+use crate::render::{letters::Letters, screen::Pieces};
 use glam::Vec2;
 use serde::Deserialize;
 
@@ -207,19 +204,22 @@ impl Keys {
     }
 }
 
-struct Art {
+pub(super) struct Art {
     pieces: Pieces,
     font: capsule_model::text::TextFile,
     written: Option<(String, Letters)>,
     highlight: Option<(char, Letters)>,
 }
 impl Art {
-    fn load(game: &Game) -> Result<Self> {
-        let pieces = Pieces::new(screen::scene(&game.library, "entry00_mdl.arc")?, |id| match id {
+    pub(super) fn frames(id: usize) -> usize {
+        match id {
             4 | 28 => 10,
             0..=7 | 24..=27 => 1,
             _ => 0,
-        });
+        }
+    }
+    fn load(game: &Game, ui: &mut Ui) -> Result<Self> {
+        let pieces = Pieces::new(Destination::Keyboard.load(game, ui)?, Self::frames);
         Ok(Self {
             pieces,
             font: collection::text_file(game, "msg00.mdt")?,
@@ -322,8 +322,20 @@ pub(super) fn edit(
     ui: &mut Ui,
     audio: &mut Audio<'_>,
 ) -> Result<Option<bool>> {
+    edit_to(game, name, kind, pad, ui, audio, Fade::Black(32))
+}
+
+pub(super) fn edit_to(
+    game: &Game,
+    name: &mut String,
+    kind: Kind,
+    pad: &mut Pad,
+    ui: &mut Ui,
+    audio: &mut Audio<'_>,
+    next: Fade,
+) -> Result<Option<bool>> {
     let mut keys = Keys::load(game, kind, name)?;
-    let mut art = Art::load(game)?;
+    let mut art = Art::load(game, ui)?;
     #[cfg(all(feature = "preview", not(target_os = "vita")))]
     if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("players") {
         for page in 0..keys.pages.len() {
@@ -339,7 +351,7 @@ pub(super) fn edit(
     let mut touch = None;
     let mut age = 0;
     let ticks = keys.layout.ticks;
-    let mut show = |keys: &Keys, offset: f32, accepted: Option<u32>| -> Result<()> {
+    let mut show = |keys: &Keys, offset: f32, accepted: Option<u32>, shade: Option<[u8; 4]>| -> Result<()> {
         ui.begin();
         art.draw(game, keys, ui, age, offset, accepted);
         capture(
@@ -354,15 +366,23 @@ pub(super) fn edit(
         if accepted == Some(0) && std::env::var_os("CAPSULE_CAPTURE").is_some() {
             screenshot(ui, &format!("keyboard-accepted-{}.ppm", keys.page))?;
         }
+        if let Some(shade) = shade {
+            ui.veil(shade);
+        }
         ui.finish();
         age += 1;
         Ok(())
     };
     for tick in 0..ticks {
-        show(&keys, 1. - story::eased(tick, ticks), None)?;
+        show(
+            &keys,
+            1. - story::eased(tick, ticks),
+            None,
+            Some(Fade::Black(ticks).colour(tick, false)),
+        )?;
     }
     let accepted = loop {
-        show(&keys, 0., None)?;
+        show(&keys, 0., None, None)?;
         keys.beat = (keys.beat + 1) % 31;
         pad.read();
         let mut b = pad.pressed | repeat.read(pad);
@@ -402,12 +422,22 @@ pub(super) fn edit(
     };
     if accepted {
         for elapsed in 0..46 {
-            show(&keys, 0., Some(elapsed))?;
+            show(&keys, 0., Some(elapsed), None)?;
         }
         *name = keys.name.iter().collect();
     }
     for tick in 1..=ticks {
-        show(&keys, story::eased(tick, ticks), None)?;
+        let shade = if accepted && matches!(next, Fade::Light(_)) {
+            Fade::Light(ticks)
+        } else {
+            Fade::Black(ticks)
+        };
+        show(
+            &keys,
+            story::eased(tick, ticks),
+            None,
+            Some(shade.colour(tick, true)),
+        )?;
     }
     Ok(Some(accepted))
 }

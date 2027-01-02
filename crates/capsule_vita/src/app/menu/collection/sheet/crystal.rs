@@ -157,7 +157,11 @@ pub(in crate::app::menu) fn inspect_crystal(
     audio: &mut Audio<'_>,
 ) -> Result<bool> {
     let crystal = Crystal::load(game, stock, index)?;
-    let mut tick = 0u32;
+    Fade::Black(16).enter(ui, |ui, step| {
+        crystal.draw(ui, step);
+        Ok(())
+    })?;
+    let mut tick = 17u32;
     loop {
         pad.read();
         if pad.pressed & QUIT != 0 {
@@ -165,6 +169,10 @@ pub(in crate::app::menu) fn inspect_crystal(
         }
         if pad.pressed & CIRCLE != 0 {
             audio.sound(123);
+            Fade::Black(16).leave(ui, |ui, step| {
+                crystal.draw(ui, tick + step);
+                Ok(())
+            })?;
             return Ok(true);
         }
         ui.begin();

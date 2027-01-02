@@ -1045,6 +1045,8 @@ impl World {
 
 pub struct Ui {
     pub frames: u64,
+    // One transition's decoded CPU data, consumed before the GL upload.
+    pub(crate) next_menu: Option<(&'static str, capsule_model::scene::SceneFile)>,
     atlas: Texture,
     advances: [f32; 128],
     batch: Batch,
@@ -1075,6 +1077,7 @@ impl Ui {
         pixels[3] = 255;
         Self {
             frames: 0,
+            next_menu: None,
             atlas: Texture::new(1024, 512, &pixels),
             advances,
             batch: Batch::default(),
@@ -1183,6 +1186,16 @@ impl Ui {
         self.flush();
         self.batch.vertices.clear();
         self.batch.indices.clear();
+    }
+    // A fade covers the text as well as the 3D layers. Flush any queued
+    // labels first, then allow the low-alpha tail through the mask test.
+    pub fn veil(&mut self, colour: Colour) {
+        self.flush();
+        self.batch.vertices.clear();
+        self.batch.indices.clear();
+        unsafe { effects::effect_pass(1) }
+        self.overlay(colour);
+        unsafe { effects::effect_pass(-1) }
     }
     pub fn finish(&self) {
         self.flush();

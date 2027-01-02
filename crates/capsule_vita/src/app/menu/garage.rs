@@ -174,7 +174,7 @@ impl Hand {
         true
     }
 }
-struct Desk {
+pub(super) struct Desk {
     targets: std::cell::RefCell<Vec<(glam::Vec2, touch::Hit)>>,
     deck: Pieces,
     ring_light: Option<usize>,
@@ -227,10 +227,23 @@ fn desk_camera() -> Mat4 {
 }
 
 impl Desk {
-    const SCENE: &str = "deck00_mdl.arc";
+    fn fade(
+        &self,
+        game: &Game,
+        c: &Campaign,
+        hand: &Hand,
+        ui: &mut Ui,
+        leaving: bool,
+        ticks: u32,
+    ) -> Result<()> {
+        Fade::Black(ticks).play(ui, leaving, |ui, _| {
+            self.draw(game, c, hand, ui);
+            Ok(())
+        })
+    }
 
-    fn prepare_deck(game: &Game) -> Result<(Pieces, Option<usize>)> {
-        let frames = |i| match i {
+    pub(super) fn frames(i: usize) -> usize {
+        match i {
             0 | 2 | 3 | 8 | 33 | 128 | 129 | 132 | 149 | 162 => 1,
             1 | 124 => BOX_TICKS,
             6 => 1,
@@ -248,8 +261,10 @@ impl Desk {
             9 | 10 | 34 | 126 | 150 => 10,
             90..=105 | 108..=122 => 1,
             _ => 0,
-        };
-        let mut scene = screen::menu_scene(&game.library, Self::SCENE, 173, frames)?;
+        }
+    }
+
+    fn prepare_deck(mut scene: capsule_model::scene::SceneFile) -> (Pieces, Option<usize>) {
         let ring_light = split_ring_light(&mut scene);
         let deck = Pieces::sampled_lit(
             scene,
@@ -257,7 +272,7 @@ impl Desk {
                 if Some(i) == ring_light {
                     BOX_TICKS
                 } else {
-                    frames(i)
+                    Self::frames(i)
                 }
             },
             |i, n| match i {
@@ -270,16 +285,16 @@ impl Desk {
             },
             &[4, 5],
         );
-        Ok((deck, ring_light))
+        (deck, ring_light)
     }
 
-    fn load(game: &Game, stock: &Stock, limit: u32) -> Result<Self> {
+    fn load(game: &Game, stock: &Stock, limit: u32, ui: &mut Ui) -> Result<Self> {
         let board = board::Board::load(game)?;
         // Include stored copies too: they can be retrieved without leaving
         // the editor. No other roster icons are needed by the box or wheel.
         let needed = stock.units.iter().filter_map(|u| u.icon).collect();
-        let ((deck, ring_light), icons) = with_miniatures(game, Self::SCENE, &needed, || {
-            let (mut deck, ring_light) = Self::prepare_deck(game)?;
+        let ((deck, ring_light), icons) = with_miniatures(game, Destination::Editor.name(), &needed, || {
+            let (mut deck, ring_light) = Self::prepare_deck(Destination::Editor.load(game, ui)?);
             deck.upload();
             Ok((deck, ring_light))
         })?;
@@ -409,7 +424,18 @@ pub(super) fn edit_with_limit(
     c: &mut Campaign,
     limit: u32,
 ) -> Result<bool> {
-    open(game, pad, ui, audio, c, limit, false)
+    open(game, pad, ui, audio, c, limit, false, None)
+}
+
+pub(super) fn from_selector(
+    game: &Game,
+    pad: &mut Pad,
+    ui: &mut Ui,
+    audio: &mut Audio<'_>,
+    c: &mut Campaign,
+    limit: u32,
+) -> Result<bool> {
+    open(game, pad, ui, audio, c, limit, false, Some(Destination::Selector))
 }
 
 pub(super) fn make_room(
@@ -420,7 +446,7 @@ pub(super) fn make_room(
     c: &mut Campaign,
     parts: bool,
 ) -> Result<bool> {
-    open(game, pad, ui, audio, c, c.energy, parts)
+    open(game, pad, ui, audio, c, c.energy, parts, None)
 }
 
 fn open(
@@ -431,12 +457,13 @@ fn open(
     c: &mut Campaign,
     limit: u32,
     crystals: bool,
+    return_to: Option<Destination>,
 ) -> Result<bool> {
     blackout(ui);
     audio.music(&game.library, 6, 1.);
     #[cfg(vita_debugger)]
     let load = micros();
-    let desk = Desk::load(game, &c.stock, limit)?;
+    let desk = Desk::load(game, &c.stock, limit, ui)?;
     #[cfg(vita_debugger)]
     checkpoint!(
         "Force Edit: loaded {} copies in {} us",
@@ -447,6 +474,7 @@ fn open(
     if crystals && !desk.browse(game, c, &mut hand, lists::Page::Crystals, pad, ui, audio)? {
         return Ok(false);
     }
+    desk.fade(game, c, &hand, ui, false, 30)?;
     if c.begun && c.builds_force && !c.learned_force && c.level == 0 {
         let mut lesson = lesson::Lesson::force(game)?;
         for _ in 0..40 {
@@ -514,6 +542,11 @@ fn open(
                 continue;
             }
             audio.sound(123);
+            audio.fade_ticks(60);
+            Fade::Black(60).towards(ui, game, return_to, |ui, _| {
+                desk.draw(game, c, &hand, ui);
+                Ok(())
+            })?;
             return Ok(true);
         }
         if (95..=161).contains(&pad.look[1]) {
@@ -531,9 +564,11 @@ fn open(
                 }
             } else if let Some(index) = hand.item(&c.stock) {
                 audio.sound(122);
+                desk.fade(game, c, &hand, ui, true, 30)?;
                 if !collection::sheet::inspect(game, &c.stock, index, pad, ui, audio, &desk.font)? {
                     return Ok(false);
                 }
+                desk.fade(game, c, &hand, ui, false, 30)?;
             } else {
                 audio.sound(125);
             }
@@ -543,9 +578,11 @@ fn open(
         if hand.free() && b & SELECT != 0 {
             hand.cursor = None;
             audio.sound(119);
+            desk.fade(game, c, &hand, ui, true, 30)?;
             if !desk.browse(game, c, &mut hand, lists::Page::Warehouse, pad, ui, audio)? {
                 return Ok(false);
             }
+            desk.fade(game, c, &hand, ui, false, 30)?;
             repeat = Repeat::default();
             stick_ready = false;
         } else if hand.free() && hand.focus == Focus::Box && b & SQUARE != 0 {
@@ -558,6 +595,10 @@ fn open(
                 audio.sound(125);
             }
         } else if hand.free() && b & START != 0 {
+            Fade::Black(30).towards(ui, game, Some(Destination::Keyboard), |ui, _| {
+                desk.draw(game, c, &hand, ui);
+                Ok(())
+            })?;
             if keyboard::edit(
                 game,
                 &mut c.stock.forces[c.stock.active].name,
@@ -570,6 +611,7 @@ fn open(
             {
                 return Ok(false);
             }
+            desk.fade(game, c, &hand, ui, false, 30)?;
         } else if b != 0 {
             let accepted = hand.input(&mut c.stock, b);
             audio.sound(if !accepted {
@@ -597,7 +639,7 @@ pub(super) fn sample_full_box(game: &Game, pad: &mut Pad, ui: &mut Ui) -> Result
     }
     blackout(ui);
     let start = micros();
-    let desk = Desk::load(game, &c.stock, 2000)?;
+    let desk = Desk::load(game, &c.stock, 2000, ui)?;
     let mut hand = Hand::default();
     let loaded = micros();
     let mut last = loaded;
@@ -628,8 +670,13 @@ pub(super) fn sample_full_box(game: &Game, pad: &mut Pad, ui: &mut Ui) -> Result
         }
         ui.begin();
         desk.draw(game, &c, &hand, ui);
+        if tick < 30 {
+            ui.veil(Fade::Black(30).colour(tick as u32 + 1, false));
+        } else if tick >= 330 {
+            ui.veil(Fade::Black(30).colour(tick as u32 - 329, true));
+        }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
-        if matches!(tick, 0 | 50 | 99 | 160 | 219 | 247 | 315 | 359) {
+        if matches!(tick, 0 | 14 | 29 | 50 | 99 | 160 | 219 | 247 | 315 | 344 | 359) {
             screenshot(ui, &format!("full-editor-{tick}.ppm"))?;
         }
         ui.finish();
@@ -661,7 +708,7 @@ pub(super) fn capture_motion(game: &Game, ui: &mut Ui) -> Result<()> {
     // Hold the camera and cursor still so image differences come from
     // the light, glove and slot materials rather than controller motion.
     let c = Campaign::new(game, 4)?;
-    let desk = Desk::load(game, &c.stock, 2000)?;
+    let desk = Desk::load(game, &c.stock, 2000, ui)?;
     let mut hand = Hand {
         cell: 1,
         ..Hand::default()
@@ -683,7 +730,7 @@ pub(super) fn capture_motion(game: &Game, ui: &mut Ui) -> Result<()> {
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
 pub(super) fn capture(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result<()> {
     let mut c = Campaign::new(game, 4)?;
-    let desk = Desk::load(game, &c.stock, c.energy)?;
+    let desk = Desk::load(game, &c.stock, c.energy, ui)?;
     let mut hand = Hand::default();
     c.stock.units[1].level = 2;
     c.stock.units[1].experience = 37;
@@ -962,7 +1009,7 @@ pub(super) fn capture(game: &Game, ui: &mut Ui, audio: &mut Audio<'_>) -> Result
 #[cfg(all(feature = "preview", not(target_os = "vita")))]
 pub(super) fn capture_page(game: &Game, ui: &mut Ui, name: &str) -> Result<()> {
     let mut c = Campaign::new(game, 1)?;
-    let desk = Desk::load(game, &c.stock, c.energy)?;
+    let desk = Desk::load(game, &c.stock, c.energy, ui)?;
     let mut h = Hand::default();
     for b in [
         RIGHT, CROSS, CROSS, TRIANGLE, RIGHT, CROSS, CROSS, DOWN, DOWN, CROSS, UP, CROSS,

@@ -84,7 +84,12 @@ pub(super) fn run(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>, row: &mut u
     let mut repeat = Repeat::default();
     let mut touch = Touch::default();
     let mut board = Board::new()?;
+    Fade::Black(32).enter(ui, |ui, _| {
+        board.draw(ui, *row);
+        Ok(())
+    })?;
     loop {
+        ui.begin();
         board.draw(ui, *row);
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("online") {
@@ -100,11 +105,24 @@ pub(super) fn run(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>, row: &mut u
             return Ok(Action::Quit);
         }
         #[cfg(all(vita_debugger, feature = "server-test"))]
-        if keys & TRIANGLE != 0 && board.server_test {
+        let server = board.server_test;
+        let mut leave = |ui: &mut Ui, row| {
+            Fade::Black(32).leave(ui, |ui, _| {
+                board.draw(ui, row);
+                Ok(())
+            })
+        };
+        #[cfg(all(vita_debugger, feature = "server-test"))]
+        if keys & TRIANGLE != 0 && server {
             audio.sound(122);
-            if let Some(action) = check_server(pad, ui, audio) {
+            leave(ui, *row)?;
+            if let Some(action) = check_server(pad, ui, audio)? {
                 return Ok(action);
             }
+            Fade::Black(32).enter(ui, |ui, _| {
+                board.draw(ui, *row);
+                Ok(())
+            })?;
             repeat = Repeat::default();
             continue;
         }
@@ -118,11 +136,13 @@ pub(super) fn run(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>, row: &mut u
         }
         if keys & CIRCLE != 0 || *row == BACK && keys & (CROSS | START) != 0 {
             audio.sound(123);
+            leave(ui, *row)?;
             return Ok(Action::Back);
         }
         #[cfg(any(vita_debugger, feature = "preview"))]
         if keys & SQUARE != 0 && *row < 2 {
             audio.sound(122);
+            leave(ui, *row)?;
             return Ok(Action::Check(if *row == 0 {
                 room_check::Mode::PlayFirst
             } else {
@@ -132,6 +152,7 @@ pub(super) fn run(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>, row: &mut u
         #[cfg(any(vita_debugger, feature = "preview"))]
         if keys & (CROSS | START) != 0 {
             audio.sound(122);
+            leave(ui, *row)?;
             return Ok(Action::Check(CHECKS[*row].2));
         }
     }
@@ -141,12 +162,13 @@ pub(super) fn run(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>, row: &mut u
 use crate::server_test::TEST_ADDRESS;
 
 #[cfg(all(vita_debugger, feature = "server-test"))]
-fn check_server(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>) -> Option<Action> {
+fn check_server(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>) -> Result<Option<Action>> {
     use crate::server_test::{Check, Server};
     let mut check: Option<Check> = None;
     let mut result = None;
     let mut last = "";
     let mut controller = true;
+    let mut arriving = true;
     loop {
         let status = if let Some(status) = result {
             status
@@ -174,55 +196,65 @@ fn check_server(pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>) -> Option<Act
             checkpoint!("Server test: {status}");
             last = status;
         }
-        ui.begin();
-        ui.overlay([5, 23, 46, 255]);
-        ui.centred(480., 135., 42., "CAPSULE SERVER TEST", GOLD);
-        ui.centred(480., 231., 30., status, WHITE);
-        let hint = if check.is_some() {
-            "Circle   Cancel"
-        } else if result.is_some() {
-            "Cross or Circle   Back"
-        } else {
-            ui.centred(
-                480.,
-                285.,
-                25.,
-                "L   Host battle test      R   Join battle test",
-                GOLD,
-            );
-            ui.centred(
-                480.,
-                395.,
-                23.,
-                if controller {
-                    "Square   Controller: Vita"
-                } else {
-                    "Square   Controller: simulated"
-                },
-                WHITE,
-            );
-            "Cross   Test connection only     Circle   Back"
+        let draw = |ui: &mut Ui, _: u32| -> Result<()> {
+            ui.overlay([5, 23, 46, 255]);
+            ui.centred(480., 135., 42., "CAPSULE SERVER TEST", GOLD);
+            ui.centred(480., 231., 30., status, WHITE);
+            let hint = if check.is_some() {
+                "Circle   Cancel"
+            } else if result.is_some() {
+                "Cross or Circle   Back"
+            } else {
+                ui.centred(
+                    480.,
+                    285.,
+                    25.,
+                    "L   Host battle test      R   Join battle test",
+                    GOLD,
+                );
+                ui.centred(
+                    480.,
+                    395.,
+                    23.,
+                    if controller {
+                        "Square   Controller: Vita"
+                    } else {
+                        "Square   Controller: simulated"
+                    },
+                    WHITE,
+                );
+                "Cross   Test connection only     Circle   Back"
+            };
+            ui.centred(480., 341., 25., hint, BLUE);
+            Ok(())
         };
-        ui.centred(480., 341., 25., hint, BLUE);
+        if std::mem::take(&mut arriving) {
+            Fade::Black(32).enter(ui, draw)?;
+        }
+        ui.begin();
+        draw(ui, 0)?;
         ui.finish();
         pad.read();
         if pad.pressed & QUIT != 0 {
-            return Some(Action::Quit);
+            return Ok(Some(Action::Quit));
         }
         if pad.pressed & CIRCLE != 0 || result.is_some() && pad.pressed & CROSS != 0 {
-            return None;
+            Fade::Black(32).leave(ui, draw)?;
+            return Ok(None);
         }
         if check.is_none() && result.is_none() {
             if pad.pressed & SQUARE != 0 {
                 controller = !controller;
                 audio.sound(119);
+                continue;
             }
             if pad.pressed & (L | R) != 0 {
                 audio.sound(122);
-                return Some(Action::Check(room_check::Mode::Server {
+                Fade::Black(32).leave(ui, draw)?;
+                return Ok(Some(Action::Check(room_check::Mode::Server {
                     guest: pad.pressed & R != 0,
                     controller,
-                }));
+                })));
             }
         }
         if check.is_none() && pad.pressed & CROSS != 0 {

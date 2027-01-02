@@ -63,7 +63,7 @@ impl Map {
         accepted: Option<u32>,
     ) {
         self.draw(game, s, self.flight.count, ui);
-        ui.overlay([0, 8, 20, 78]);
+        ui.veil([0, 8, 20, (78 * tick.min(16) / 16) as u8]);
         let camera = opengl::perspective(30f32.to_radians(), ASPECT, 1., 3000.);
         self.art.draw(
             101,

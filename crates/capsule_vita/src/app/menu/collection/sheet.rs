@@ -464,6 +464,7 @@ pub(in super::super) fn inspect(
             .upload()
             .finish();
         let mut sheet = for_unit(game, stock, index, &figure, font)?;
+        Fade::Black(16).enter(ui, |ui, _| sheet.draw(&mut figure, ui))?;
         let mut released = false;
         loop {
             pad.read();
@@ -472,6 +473,7 @@ pub(in super::super) fn inspect(
             }
             if pad.pressed & CIRCLE != 0 {
                 audio.sound(123);
+                Fade::Black(16).leave(ui, |ui, _| sheet.draw(&mut figure, ui))?;
                 return Ok(true);
             }
             released |= stick(pad.look[0], pad.look[1]).length_squared() == 0.;
@@ -495,7 +497,7 @@ pub(super) fn show(
     preview: &mut Preview,
     font: &TextFile,
 ) -> Result<bool> {
-    let mut sheet = None;
+    let mut sheet: Option<Sheet> = None;
     loop {
         pad.read();
         if pad.pressed & QUIT != 0 {
@@ -504,6 +506,9 @@ pub(super) fn show(
         if pad.pressed & CIRCLE != 0 {
             audio.sound(123);
             if let Some(figure) = preview.poll(e.roster) {
+                if let Some(sheet) = &mut sheet {
+                    Fade::Black(16).leave(ui, |ui, _| sheet.draw(figure, ui))?;
+                }
                 figure.borg.play("idle")?;
             }
             return Ok(true);
@@ -511,7 +516,9 @@ pub(super) fn show(
         if let Some(figure) = preview.poll(e.roster) {
             if sheet.is_none() {
                 figure.borg.play("idle")?;
-                sheet = Some(Sheet::new(game, e, &figure.borg.unit().profile().borg, font)?);
+                let mut data = Sheet::new(game, e, &figure.borg.unit().profile().borg, font)?;
+                Fade::Black(16).enter(ui, |ui, _| data.draw(figure, ui))?;
+                sheet = Some(data);
             }
             let sheet = sheet.as_mut().unwrap();
             sheet.input(pad, figure, audio)?;
@@ -520,8 +527,7 @@ pub(super) fn show(
             ui.finish();
         } else {
             ensure!(!preview.failed, "Could not load {}", e.name);
-            // Keep the collection board on screen while the worker reads
-            // the model. Circle can still cancel before the first pose.
+            // Circle can still cancel before the first pose.
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     }

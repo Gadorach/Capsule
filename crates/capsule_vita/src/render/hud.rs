@@ -83,10 +83,12 @@ fn digit(value: u32, index: usize) -> f32 {
     (value / 10u32.pow(index as u32) % 10) as f32
 }
 
-// Capsule's PlayStation controls name West and East with Unicode square
-// and circle. The disc chambers contain baked-in letters, so make a small
-// RGBA strip: a spinning rim, then the two upright Vita symbols.
+// Battle and the selector share the same rim and circle. Keep the battle
+// strip small: the selector uses Cross and Triangle instead of Square.
 pub(super) fn buttons() -> Vec<u8> {
+    button_strip(false)
+}
+pub(super) fn button_strip(selector: bool) -> Vec<u8> {
     let mut pixels = vec![0; 256 * 64 * 4];
     let cover = |distance: f32| (0.5 - distance).clamp(0., 1.);
     for y in 0..64 {
@@ -105,9 +107,24 @@ pub(super) fn buttons() -> Vec<u8> {
                 grey.saturating_add(3),
                 (cover(radius - 29.) * 255.) as u8,
             ]);
-            for (tile, distance) in [(1, (edge - 13.).abs() - 3.3), (2, (radius - 15.).abs() - 3.5)] {
+            let west = if selector {
+                ((dx.abs() - dy.abs()).abs() * std::f32::consts::FRAC_1_SQRT_2 - 3.2).max(edge - 14.)
+            } else {
+                (edge - 13.).abs() - 3.3
+            };
+            for (tile, distance) in [(1, west), (2, (radius - 15.).abs() - 3.5)] {
                 let start = offset + tile * 64 * 4;
                 pixels[start..start + 4].copy_from_slice(&[15, 12, 20, (cover(distance) * 255.) as u8]);
+            }
+            if selector {
+                let distance = (dx.abs() * 0.8660254 - (dy + 17.) * 0.5).max(dy - 11.);
+                let start = offset + 3 * 64 * 4;
+                pixels[start..start + 4].copy_from_slice(&[
+                    15,
+                    12,
+                    20,
+                    (cover(distance.abs() - 2.8) * 255.) as u8,
+                ]);
             }
         }
     }
@@ -420,6 +437,19 @@ mod tests {
         }
         assert_eq!(alpha(1, 46, 46), 255);
         assert_eq!(alpha(2, 46, 46), 0);
+        let menu = button_strip(true);
+        for y in 0..64 {
+            let start = y * 256 * 4;
+            for tile in [0, 2] {
+                let at = start + tile * 64 * 4;
+                assert_eq!(&menu[at..at + 256], &pixels[at..at + 256]);
+            }
+        }
+        let ink = |tile: usize, x: usize, y: usize| menu[4 * (y * 256 + tile * 64 + x) + 3];
+        assert_eq!(ink(1, 32, 32), 255); // Cross
+        assert_eq!(ink(1, 45, 32), 0);
+        assert_eq!(ink(3, 32, 32), 0); // Triangle
+        assert_eq!(ink(3, 32, 43), 255);
     }
 }
 

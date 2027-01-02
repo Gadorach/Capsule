@@ -109,10 +109,17 @@ fn select(
                 .and_then(|i| selection.forces.iter().position(|&n| n == i))
                 .unwrap_or(selection.forces.len());
         }
-        let panel = Panel::load(game, &s.stock, alternative)?;
+        let panel = Panel::load(game, &s.stock, alternative, ui)?;
         audio.music(&game.library, 24, 1.);
         let mut repeat = Repeat::default();
-        let mut frame = 0u32;
+        // Finish the authored entrance even if the button that opened
+        // the selector is still down. The four ready ticks follow it.
+        let mut frame = 60u32;
+        for tick in 1..=frame {
+            ui.begin();
+            panel.draw(ui, &s.stock, &selection, limit, tick, None);
+            ui.finish();
+        }
         let mut chosen = None;
         let mut question_age = 0;
         loop {
@@ -127,6 +134,7 @@ fn select(
                     audio.fade();
                 }
                 if frame - start >= 92 {
+                    blackout(ui);
                     return Ok(Next::Fight(selection.current()));
                 }
             } else if frame > 64 {
@@ -135,10 +143,20 @@ fn select(
                 }
                 if b & CIRCLE != 0 {
                     audio.sound(123);
+                    panel.leave(game, ui, &s.stock, &selection, limit, frame, None)?;
                     return Ok(Next::Back);
                 }
                 if b & TRIANGLE != 0 {
                     audio.sound(122);
+                    panel.leave(
+                        game,
+                        ui,
+                        &s.stock,
+                        &selection,
+                        limit,
+                        frame,
+                        Some(Destination::Editor),
+                    )?;
                     break;
                 }
                 if b & (CROSS | START) != 0 {
@@ -186,7 +204,7 @@ fn select(
         drop(panel);
         let active = s.stock.active;
         s.stock.active = selection.current().unwrap_or(active);
-        let edited = garage::edit_with_limit(game, pad, ui, audio, s, limit);
+        let edited = garage::from_selector(game, pad, ui, audio, s, limit);
         initial = Some(s.stock.active);
         if alternative.is_some() {
             s.stock.active = active;
@@ -257,11 +275,12 @@ impl Layout {
     }
 }
 
-struct Panel {
+pub(in crate::app::menu) struct Panel {
     art: Pieces,
+    buttons: screen::SelectorButtons,
     back: Option<screen::Backdrop>,
     icons: Pieces,
-    names: std::collections::BTreeMap<usize, crate::render::letters::Letters>,
+    names: std::collections::BTreeMap<usize, (crate::render::letters::Letters, f32)>,
     layout: Layout,
     alternative: Option<(String, Option<usize>, u32)>,
     question: Question,
@@ -318,7 +337,7 @@ impl Question {
         Ok(Self { parts, art })
     }
     fn draw(&self, ui: &mut Ui, age: u32, yes: bool, lit: bool) {
-        ui.overlay([0, 0, 0, 110]);
+        ui.veil([0, 0, 0, (110 * age.min(12) / 12) as u8]);
         let scale = (age.saturating_sub(7) as f32 * 0.15).min(1.);
         for i in [0, 2, 1, 4, 5] {
             let p = &self.parts[i];
@@ -360,13 +379,13 @@ fn size(x: f32, y: f32) -> Affine3A {
     Affine3A::from_scale(Vec3::new(x, y, 1.))
 }
 impl Panel {
-    const LAST: usize = 145;
+    pub(in crate::app::menu) const LAST: usize = 145;
     const BACK: usize = 98;
     const PERIOD: usize = 120;
 
-    fn frames(i: usize) -> usize {
+    pub(in crate::app::menu) fn frames(i: usize) -> usize {
         match i {
-            6 | 7 | 9 | 24 | 38 | 107..=110 | 145 => 1,
+            6 | 7 | 9 | 24 | 38 | 54 | 82 | 83 | 87 | 107..=110 | 145 => 1,
             8 | 39 => 10,
             Self::BACK => 1,
             _ => 0,
@@ -400,26 +419,31 @@ impl Panel {
             if pad.pressed & QUIT != 0 {
                 return None;
             }
-            if pad.pressed & CIRCLE != 0 {
-                audio.sound(123);
-                return Some(false);
-            }
             let neutral = (60..=196).contains(&pad.axes[0]);
             if pad.pressed & (LEFT | RIGHT | UP | DOWN) != 0 || stick_ready && !neutral {
                 yes = !yes;
                 audio.sound(119);
             }
             stick_ready = neutral;
-            if age >= 10 && pad.pressed & (CROSS | START) != 0 {
-                if !yes {
-                    audio.sound(123);
+            let cancel = pad.pressed & CIRCLE != 0;
+            if cancel || age >= 10 && pad.pressed & (CROSS | START) != 0 {
+                if yes && !cancel {
+                    return Some(true);
                 }
-                return Some(yes);
+                audio.sound(123);
+                for closing in (0..age.min(14)).rev() {
+                    *frame = frame.saturating_add(1);
+                    ui.begin();
+                    self.draw(ui, stock, selection, limit, *frame, None);
+                    self.question.draw(ui, closing, yes, false);
+                    ui.finish();
+                }
+                return Some(false);
             }
         }
         None
     }
-    fn load(game: &Game, stock: &Stock, alternative: Option<Alternative>) -> Result<Self> {
+    fn load(game: &Game, stock: &Stock, alternative: Option<Alternative>, ui: &mut Ui) -> Result<Self> {
         let mut needed: std::collections::BTreeSet<_> = stock
             .forces
             .iter()
@@ -432,58 +456,59 @@ impl Panel {
                 let icon = game.index.icons.get(id).copied();
                 needed.extend(icon);
                 let name = &game.index.entries[id].name;
-                Some((
-                    if name.is_ascii() {
-                        name.clone()
-                    } else {
-                        format!("Borg {:03}", i + 1)
-                    },
-                    icon,
-                    game.index.normal_cost(id)?,
-                ))
+                Some((name.clone(), icon, game.index.normal_cost(id)?))
             }
             Some(Alternative::Random) => Some(("Random force".to_owned(), None, 0)),
             None => None,
         };
-        const SCENE: &str = "vsel01_mdl.arc";
-        let ((art, back, names), icons) = with_miniatures(game, SCENE, &needed, || {
-            let file = screen::menu_scene(&game.library, SCENE, Self::LAST, Self::frames)?;
-            let back = screen::Backdrop::prepare(&file, Self::BACK, Self::PERIOD);
-            let frames = |i| {
-                if i == Self::BACK && back.is_none() {
-                    Self::PERIOD
-                } else {
-                    Self::frames(i)
+        let ((art, back, names), icons) =
+            with_miniatures(game, Destination::Selector.name(), &needed, || {
+                let file = Destination::Selector.load(game, ui)?;
+                let back = screen::Backdrop::prepare(&file, Self::BACK, Self::PERIOD);
+                let frames = |i| {
+                    if i == Self::BACK && back.is_none() {
+                        Self::PERIOD
+                    } else {
+                        Self::frames(i)
+                    }
+                };
+                let mut art = Pieces::sampled(file, frames, |id, n| {
+                    if id == Self::BACK {
+                        [n as f32, 3., n as f32]
+                    } else {
+                        [n as f32; 3]
+                    }
+                });
+                art.upload();
+                let mut names = std::collections::BTreeMap::new();
+                let mut forces = stock
+                    .forces
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, f)| !f.slots.is_empty() && !f.name.is_empty())
+                    .peekable();
+                if forces.peek().is_some() || alternative.is_some() {
+                    let font = collection::text_file(game, "msg00.mdt")?;
+                    let label = |name: &str| {
+                        let width =
+                            crate::render::letters::width(&font.write(name), game.library.letter_width);
+                        (
+                            collection::letters(game, &font, name, FORCE_NAME_INK),
+                            (10. / width.max(10.)),
+                        )
+                    };
+                    for (i, force) in forces {
+                        names.insert(i + 1, label(&force.name));
+                    }
+                    if let Some((name, _, _)) = &alternative {
+                        names.insert(0, label(name));
+                    }
                 }
-            };
-            let mut art = Pieces::sampled(file, frames, |id, n| {
-                if id == Self::BACK {
-                    [n as f32, 3., n as f32]
-                } else {
-                    [n as f32; 3]
-                }
-            });
-            art.upload();
-            let mut names = std::collections::BTreeMap::new();
-            let mut forces = stock
-                .forces
-                .iter()
-                .enumerate()
-                .filter(|(_, f)| !f.slots.is_empty() && !f.name.is_empty())
-                .peekable();
-            if forces.peek().is_some() {
-                let font = collection::text_file(game, "msg00.mdt")?;
-                for (i, force) in forces {
-                    names.insert(
-                        i + 1,
-                        collection::letters(game, &font, &force.name, FORCE_NAME_INK),
-                    );
-                }
-            }
-            Ok((art, back, names))
-        })?;
+                Ok((art, back, names))
+            })?;
         Ok(Self {
             art,
+            buttons: screen::SelectorButtons::new(),
             back,
             icons,
             names,
@@ -515,7 +540,7 @@ impl Panel {
             };
             let stand = base * at(x, 0.5, z) * size(k, k);
             if i < paid {
-                self.art.draw(110, 0, stand, camera(), false);
+                self.art.shade(110, stand, camera());
             } else {
                 self.art.paint(110, 0, stand, camera(), false, colour);
             }
@@ -531,8 +556,8 @@ impl Panel {
             }
         }
     }
-    fn signs(&self, ui: &mut Ui, number: usize, name: &str, cost: u32) {
-        let label = at(-71.0409, -126., -480.);
+    fn signs(&self, number: usize, cost: u32) {
+        let label = at(-71.0409, -114.557, -480.);
         self.art.draw(9, 0, label, camera(), false);
         if number != 0 {
             self.art
@@ -547,13 +572,22 @@ impl Panel {
                 );
             }
         }
-        if let Some(label) = self.names.get(&number) {
-            let fit = (10. / name.chars().count().max(1) as f32).min(1.);
-            label.draw(usize::MAX, [388., 436.], 1.1 * fit, 22. * fit);
-        } else {
-            ui.text(388., 436., 29., name, WHITE);
+        if let Some((text, fit)) = self.names.get(&number) {
+            // Upright text is positioned by the centre of its first glyph.
+            let start = label.transform_point3(Vec3::new(10.2041, 8.0145, 0.5));
+            let p = camera().project_point3(start);
+            let unit = 272. / (-start.z * 20.5f32.to_radians().tan()) * fit;
+            let half = 12. * 1.4 * unit;
+            text.draw(
+                usize::MAX,
+                [480. * (1. + p.x) - half, 272. * (1. - p.y) - half],
+                1.4 * unit,
+                25.5 * unit,
+            );
         }
-        let price = at(-188., -108.633, -479.) * Affine3A::from_rotation_z(13.99658f32.to_radians());
+        let left = (ASPECT - 4. / 3.) * 479. * 20.5f32.to_radians().tan();
+        let price =
+            at(-136.994 - left, -108.633, -479.) * Affine3A::from_rotation_z(13.99658f32.to_radians());
         self.art.draw(7, 0, price, camera(), false);
         let digits = cost.to_string();
         for (i, n) in digits.bytes().enumerate() {
@@ -567,6 +601,45 @@ impl Panel {
             );
         }
     }
+    fn hints(&self, frame: u32) {
+        // The disc supplies the purple discs and regional words. Use
+        // the battle HUD's Vita caps for Back, Confirm and Force Edit.
+        let press = if frame / 16 % 2 == 0 { 1. } else { 0.91 };
+        for (index, (x, word)) in [(-74.7878, 83), (-8.171, 82), (58.4458, 87)]
+            .into_iter()
+            .enumerate()
+        {
+            let x = x * (ASPECT / (4. / 3.));
+            let base = at(x, -96.8047, -297.);
+            let button_at = base * size(0.4, 0.4);
+            self.art.draw(54, 0, button_at, camera(), false);
+            self.buttons.draw(index, base * size(press, press), camera());
+            self.art.draw(
+                word,
+                0,
+                base * at(7.4215, 0., 0.) * size(0.5, 0.5),
+                camera(),
+                false,
+            );
+        }
+    }
+
+    fn leave(
+        &self,
+        game: &Game,
+        ui: &mut Ui,
+        stock: &Stock,
+        selection: &Selection,
+        limit: u32,
+        frame: u32,
+        next: Option<Destination>,
+    ) -> Result<()> {
+        Fade::Black(30).towards(ui, game, next, |ui, step| {
+            self.draw(ui, stock, selection, limit, frame + step, None);
+            Ok(())
+        })
+    }
+
     fn draw(
         &self,
         ui: &mut Ui,
@@ -598,19 +671,16 @@ impl Panel {
             false,
         );
         let active = selection.current();
-        let (number, name, slots) = active.map_or((0, "", &[][..]), |i| {
-            let f = &stock.forces[i];
-            (i + 1, f.name.as_str(), &f.slots[..])
-        });
+        let slots = active.map_or(&[][..], |i| stock.forces[i].slots.as_slice());
         let paid = active.map_or(0, |i| stock.paid_at(i, limit).len());
         let cost = slots.iter().map(|&i| stock.units[i].cost).sum();
         let extra = self.alternative.as_ref().filter(|_| active.is_none());
-        if let Some((name, icon, price)) = extra {
+        if let Some((_, icon, price)) = extra {
             self.disk(icon.iter().copied().map(Some), 1);
-            self.signs(ui, 0, name, *price);
+            self.signs(0, *price);
         } else {
             self.disk(slots.iter().map(|&i| stock.units[i].icon), paid);
-            self.signs(ui, number, name, cost);
+            self.signs(active.map_or(0, |i| i + 1), cost);
         }
         if selection.count() > 1
             && frame >= 65
@@ -618,45 +688,12 @@ impl Panel {
         {
             self.art.draw(6, 0, at(0., -13.5934, -330.), camera(), false);
         }
-        let status = if let Some((_, icon, _)) = extra {
-            if icon.is_some() {
-                "Single borg".into()
-            } else {
-                "Random".into()
-            }
-        } else if active.is_none() {
-            "Create a force".into()
-        } else if paid == 0 {
-            "Over budget".into()
-        } else {
-            format!("{paid} / {} ready", slots.len())
-        };
-        ui.rect([715., 397., 210., 82.], DARK);
-        ui.centred(820., 404., 28., &format!("Limit   {limit} GF"), WHITE);
-        ui.centred(
-            820.,
-            440.,
-            26.,
-            &status,
-            if paid == 0 && extra.is_none() {
-                [255, 120, 64, 255]
-            } else {
-                GOLD
-            },
-        );
-        ui.rect([0., 497., 960., 47.], DARK);
-        ui.centred(
-            480.,
-            505.,
-            25.,
-            "Left / Right   Force      Triangle   Force Edit      Cross   Confirm      Circle   Back",
-            WHITE,
-        );
+        self.hints(frame);
         let dark = chosen.map_or(60u32.saturating_sub(frame), |at| {
             (frame - at).saturating_sub(32).min(60)
         });
         if dark != 0 {
-            ui.overlay([0, 0, 0, (dark * 255 / 60) as u8]);
+            ui.veil([0, 0, 0, (dark * 255 / 60) as u8]);
         }
     }
 }
@@ -669,7 +706,7 @@ pub(in crate::app::menu) fn sample_full_box(
     ui: &mut Ui,
 ) -> Result<bool> {
     let start = micros();
-    let panel = Panel::load(game, stock, Some(Alternative::Single(0)))?;
+    let panel = Panel::load(game, stock, Some(Alternative::Single(0)), ui)?;
     let mut selection = Selection::new(stock);
     let loaded = micros();
     for frame in 1..=120 {
@@ -683,7 +720,7 @@ pub(in crate::app::menu) fn sample_full_box(
         ui.begin();
         panel.draw(ui, stock, &selection, 2000, frame, None);
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
-        if matches!(frame, 66 | 96 | 120) {
+        if matches!(frame, 1 | 30 | 60 | 66 | 96 | 120) {
             screenshot(ui, &format!("full-selector-{frame}.ppm"))?;
         }
         ui.finish();
@@ -693,6 +730,7 @@ pub(in crate::app::menu) fn sample_full_box(
         loaded - start,
         micros() - loaded
     );
+    panel.leave(game, ui, stock, &selection, 2000, 120, Some(Destination::Editor))?;
     Ok(true)
 }
 
@@ -705,7 +743,7 @@ pub(super) fn capture(game: &Game, ui: &mut Ui) -> Result<()> {
     }
     stock.forces[0].slots = (0..30).collect();
     stock.forces[19].slots = vec![1];
-    let panel = Panel::load(game, &stock, None)?;
+    let panel = Panel::load(game, &stock, None, ui)?;
     ui.begin();
     panel.draw(ui, &stock, &Selection::new(&stock), 7000, 90, None);
     screenshot(ui, "force-choice-full.ppm")?;
@@ -727,7 +765,7 @@ pub(super) fn capture(game: &Game, ui: &mut Ui) -> Result<()> {
 pub(in crate::app::menu) fn capture_motion(game: &Game, ui: &mut Ui) -> Result<()> {
     let mut stock = Campaign::new(game, 4)?.stock;
     stock.forces[0].slots = vec![1, 2, 0];
-    let panel = Panel::load(game, &stock, None)?;
+    let panel = Panel::load(game, &stock, None, ui)?;
     let selection = Selection::new(&stock);
     for tick in 0..=Panel::PERIOD {
         ui.begin();

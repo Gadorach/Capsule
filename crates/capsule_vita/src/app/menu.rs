@@ -18,6 +18,8 @@ mod options;
 mod story;
 mod trade;
 use story::choice::{Alternative, Next};
+mod fade;
+use fade::{Destination, Fade};
 
 // The 3D menu's colour 30 matches colour 2 in the imported message
 // palette. Message colour 30 is a different green/red pair.
@@ -42,6 +44,16 @@ enum Page {
     Collection,
     Online,
     Quit,
+}
+impl Page {
+    fn destination(self) -> Option<Destination> {
+        match self {
+            Self::Story => Some(Destination::Story),
+            Self::Force => Some(Destination::Editor),
+            Self::Collection => Some(Destination::Collection),
+            _ => None,
+        }
+    }
 }
 const GEARS: [Page; desk::ONLINE + 1] = [
     Page::Story,
@@ -255,7 +267,7 @@ impl Menu {
                 1.,
             );
         }
-        let mut camera = if opening { 400. } else { 449. };
+        let mut camera: f32 = if opening { 400. } else { 449. };
         let mut speed = 0f32;
         let mut repeat = Repeat::default();
         let mut age = 0u32;
@@ -704,6 +716,7 @@ impl Menu {
                 screenshot(ui, &format!("gear-{i}.ppm"))?;
                 ui.finish();
                 if page == Page::Online {
+                    ui.begin();
                     online::Board::new()?.draw(ui, 0);
                     screenshot(ui, "page-7.ppm")?;
                     ui.finish();
@@ -742,7 +755,20 @@ impl Menu {
             game.stages.len(),
             game.missions.len()
         );
+        let mut arrival = (!opening && self.page != Some(Page::Online)).then_some(Fade::Black(32));
         loop {
+            if let Some(fade) = arrival.take() {
+                let zoom_in = self.page == Some(Page::Options) && camera == 449.;
+                let zoom_out = self.page.is_none() && camera == 589.;
+                fade.enter(ui, |ui, _| {
+                    if zoom_in {
+                        camera = (camera.max(549.) + 1.).min(589.);
+                    } else if zoom_out {
+                        camera -= 1.;
+                    }
+                    self.desk_frame(game, &mut desk, camera, &mut preview, ui)
+                })?;
+            }
             if self.page == Some(Page::Online) && camera == 449. {
                 preview.hide();
                 audio.music(&game.library, 21, 1.);
@@ -750,6 +776,7 @@ impl Menu {
                     online::Action::Quit => return Ok(false),
                     online::Action::Back => {
                         self.page = None;
+                        arrival = Some(Fade::Black(32));
                         audio.music(&game.library, 29, 1.);
                         idle = 0;
                         repeat = Repeat::default();
@@ -771,6 +798,7 @@ impl Menu {
                     Ok(true) => (),
                     Err(error) => report(&error, pad, ui),
                 }
+                arrival = Some(Fade::Black(32));
                 audio.music(&game.library, 29, 1.);
                 idle = 0;
                 repeat = Repeat::default();
@@ -786,6 +814,9 @@ impl Menu {
                     Some(false) => None,
                     None => return Ok(false),
                 };
+                if !matches!(self.page, Some(Page::Story | Page::Force | Page::Collection)) {
+                    arrival = Some(Fade::Black(32));
+                }
                 idle = 0;
                 repeat = Repeat::default();
                 continue;
@@ -806,6 +837,7 @@ impl Menu {
                     Ok(collection::Action::Back) => (),
                     Err(e) => report(&e, pad, ui),
                 }
+                arrival = Some(Fade::Black(32));
                 preview.hide();
                 audio.music(&game.library, 29, 1.);
                 idle = 0;
@@ -841,6 +873,7 @@ impl Menu {
                     repeat = Repeat::default();
                     continue;
                 }
+                arrival = Some(Fade::Black(32));
                 audio.music(&game.library, 29, 1.);
                 idle = 0;
                 repeat = Repeat::default();
@@ -938,6 +971,10 @@ impl Menu {
                 }
             } else if let Some(page) = self.page {
                 if page == Page::Versus && buttons & SQUARE != 0 && self.force_battle.is_none() {
+                    Fade::Black(30).leave(ui, |ui, _| {
+                        self.desk_frame(game, &mut desk, camera, &mut preview, ui)
+                    })?;
+                    arrival = Some(Fade::Black(30));
                     if self.story.is_none() && !preview_capture() {
                         match self.select_player(game, pad, ui, &mut audio) {
                             Some(true) => (),
@@ -956,6 +993,11 @@ impl Menu {
                 }
                 if let Some(battle) = &mut self.force_battle {
                     if buttons & CIRCLE != 0 {
+                        Fade::Black(30).leave(ui, |ui, _| {
+                            desk.show(camera, None)?;
+                            battle.draw(game, &mut preview, ui)
+                        })?;
+                        arrival = Some(Fade::Black(30));
                         self.force_battle = None;
                         preview.stage_panel = None;
                         audio.sound(123);
@@ -984,6 +1026,10 @@ impl Menu {
                         }
                         let selected = battle.setup.force(0).map(|force| force.number - 1);
                         let limit = battle.setup.energy[0];
+                        Fade::Black(30).towards(ui, game, Some(Destination::Selector), |ui, _| {
+                            desk.show(camera, None)?;
+                            battle.draw(game, &mut preview, ui)
+                        })?;
                         preview.release();
                         let session = self.story.as_mut().context("Missing Versus player")?;
                         let next = session.choose_for_match(
@@ -1018,10 +1064,12 @@ impl Menu {
                         match next {
                             Next::Quit => return Ok(false),
                             Next::Back => {
+                                arrival = Some(Fade::Black(30));
                                 audio.music(&game.library, 21, 1.);
                                 continue;
                             }
                             Next::Fight(_) if !battle.ready() => {
+                                arrival = Some(Fade::Black(30));
                                 audio.music(&game.library, 21, 1.);
                                 audio.sound(125);
                                 continue;
@@ -1051,14 +1099,23 @@ impl Menu {
                         report(&e, pad, ui);
                     }
                     audio.sound(123);
+                    Fade::Black(30).leave(ui, |ui, _| {
+                        self.desk_frame(game, &mut desk, camera, &mut preview, ui)
+                    })?;
                     self.page = None;
+                    arrival = Some(Fade::Black(32));
                     preview.hide();
                     self.cleared = false;
                     idle = 0;
+                    continue;
                 } else {
                     if buttons & SELECT != 0 && matches!(page, Page::Versus | Page::Challenge | Page::Replay)
                     {
                         if self.story.is_none() && !preview_capture() {
+                            Fade::Black(30).leave(ui, |ui, _| {
+                                self.desk_frame(game, &mut desk, camera, &mut preview, ui)
+                            })?;
+                            arrival = Some(Fade::Black(30));
                             match self.select_player(game, pad, ui, &mut audio) {
                                 Some(true) => (),
                                 Some(false) => continue,
@@ -1080,6 +1137,9 @@ impl Menu {
                             self.story.as_ref().map(|s| s.campaign.stock.active)
                         };
                         audio.sound(119);
+                        if arrival.is_some() {
+                            continue;
+                        }
                     }
                     self.change(game, page, buttons, &mut audio);
                     if buttons & (CROSS | START) != 0 {
@@ -1094,11 +1154,24 @@ impl Menu {
                                 let pick = !preview_capture()
                                     && (buttons & CROSS != 0 || self.quick_force.is_some());
                                 if pick {
+                                    let next = self.story.is_some().then_some(Destination::Selector);
+                                    Fade::Black(30).towards(ui, game, next, |ui, _| {
+                                        self.desk_frame(game, &mut desk, camera, &mut preview, ui)
+                                    })?;
                                     preview.release();
                                     if self.story.is_none() {
-                                        match self.select_player(game, pad, ui, &mut audio) {
+                                        match self.select_for(
+                                            game,
+                                            pad,
+                                            ui,
+                                            &mut audio,
+                                            Some(Destination::Selector),
+                                        ) {
                                             Some(true) => (),
-                                            Some(false) => continue,
+                                            Some(false) => {
+                                                arrival = Some(Fade::Black(30));
+                                                continue;
+                                            }
                                             None => return Ok(false),
                                         }
                                     }
@@ -1120,11 +1193,13 @@ impl Menu {
                                             }
                                             report(&error, pad, ui);
                                             audio.music(&game.library, 29, 1.);
+                                            arrival = Some(Fade::Black(30));
                                             continue;
                                         }
                                         Ok(Next::Quit) => return Ok(false),
                                         Ok(Next::Back) => {
                                             audio.music(&game.library, 29, 1.);
+                                            arrival = Some(Fade::Black(30));
                                             continue;
                                         }
                                         Ok(Next::Fight(index)) => self.quick_force = index,
@@ -1137,21 +1212,36 @@ impl Menu {
                                 audio.fade();
                                 audio.sound(124);
                                 if !pick {
-                                    Self::leave_for_battle(&mut desk, camera, ui)?;
+                                    Fade::Black(32).leave(ui, |ui, _| {
+                                        self.desk_frame(game, &mut desk, camera, &mut preview, ui)
+                                    })?;
                                 }
                                 return Ok(true);
                             }
-                            Page::Quit => return Ok(false),
+                            Page::Quit => {
+                                Fade::Black(32).leave(ui, |ui, _| {
+                                    self.desk_frame(game, &mut desk, camera, &mut preview, ui)
+                                })?;
+                                return Ok(false);
+                            }
                             Page::Options if self.row == 6 => {
                                 audio.sound(122);
+                                Fade::Black(32).leave(ui, |ui, _| {
+                                    self.desk_frame(game, &mut desk, camera, &mut preview, ui)
+                                })?;
                                 match credits::show(game, &mut desk, ui, pad, &mut audio) {
                                     Ok(false) => return Ok(false),
                                     Ok(true) => (),
                                     Err(e) => report(&e, pad, ui),
                                 }
+                                arrival = Some(Fade::Black(32));
                                 repeat = Repeat::default();
+                                continue;
                             }
                             Page::Options if self.row == 5 => {
+                                Fade::Black(32).leave(ui, |ui, _| {
+                                    self.desk_frame(game, &mut desk, camera, &mut preview, ui)
+                                })?;
                                 if let Err(e) = self.options.save() {
                                     report(&e, pad, ui);
                                 }
@@ -1163,6 +1253,9 @@ impl Menu {
                                 speed = 0.;
                             }
                             _ => {
+                                Fade::Black(30).leave(ui, |ui, _| {
+                                    self.desk_frame(game, &mut desk, camera, &mut preview, ui)
+                                })?;
                                 if page == Page::Options
                                     && let Err(e) = self.options.save()
                                 {
@@ -1170,18 +1263,24 @@ impl Menu {
                                 }
                                 audio.sound(122);
                                 self.page = None;
+                                arrival = Some(Fade::Black(32));
+                                preview.hide();
+                                continue;
                             }
                         }
-                        preview.hide();
                     }
                 }
             } else {
                 if buttons & SELECT != 0 {
+                    Fade::Light(32).leave(ui, |ui, _| {
+                        self.desk_frame(game, &mut desk, camera, &mut preview, ui)
+                    })?;
                     if self.select_player(game, pad, ui, &mut audio).is_none() {
                         return Ok(false);
                     }
                     idle = 0;
                     repeat = Repeat::default();
+                    arrival = Some(Fade::Black(32));
                     continue;
                 }
                 let previous = self.selected;
@@ -1205,12 +1304,27 @@ impl Menu {
                         GEARS[self.selected]
                     };
                     audio.sound(122);
+                    let shade = match page {
+                        Page::Force if self.story.is_some() => Fade::Black(32),
+                        Page::Quit | Page::Online => Fade::Black(32),
+                        _ => Fade::Light(32),
+                    };
+                    let next = page.destination().filter(|_| self.story.is_some());
+                    shade.towards(ui, game, next, |ui, _| {
+                        self.desk_frame(game, &mut desk, camera, &mut preview, ui)
+                    })?;
                     self.page = Some(page);
                     #[cfg(vita_debugger)]
                     checkpoint!("Desk selected: {page:?}");
                     self.quick_force = None;
                     self.row = 0;
                     age = 0;
+                    arrival = match page {
+                        Page::Versus | Page::Challenge | Page::Replay => Some(Fade::Light(30)),
+                        Page::Options | Page::Quit => Some(shade),
+                        _ => None,
+                    };
+                    continue;
                 }
                 if idle == desk.patience() {
                     idle = 0;
@@ -1227,26 +1341,10 @@ impl Menu {
             }
             ui.begin();
             let active = self.page.is_none() && camera == 449.;
-            desk.show(camera, active.then_some(self.selected))?;
+            self.desk_frame(game, &mut desk, camera, &mut preview, ui)?;
             if active {
-                if !preview_capture() {
-                    let text = self.story.as_ref().map_or_else(
-                        || "Select   Player files".to_owned(),
-                        |s| format!("Select   P{}   {}", self.player + 1, s.campaign.name),
-                    );
-                    ui.rect([12., 500., 236., 34.], DARK);
-                    ui.text(22., 505., 22., &text, WHITE);
-                }
                 capture(ui, "menu", true)?;
-            }
-            if let Some(page) = self.page
-                && !matches!(
-                    page,
-                    Page::Story | Page::Force | Page::Collection | Page::Trade | Page::Online
-                )
-                && (page != Page::Options || camera == 589.)
-            {
-                self.draw(game, page, &mut preview, ui)?;
+            } else if self.page.is_some() {
                 capture(ui, "setup", age == 16)?;
             }
             ui.finish();
@@ -1258,12 +1356,30 @@ impl Menu {
         Some((&self.story.as_ref()?.campaign.stock, self.quick_force?))
     }
 
-    fn leave_for_battle(desk: &mut desk::Desk, camera: f32, ui: &mut Ui) -> Result<()> {
-        for step in 1..=32 {
-            ui.begin();
-            desk.show(camera, None)?;
-            ui.overlay([0, 0, 0, (step * 255 / 32) as u8]);
-            ui.finish();
+    fn desk_frame(
+        &self,
+        game: &Game,
+        desk: &mut desk::Desk,
+        camera: f32,
+        preview: &mut Preview,
+        ui: &mut Ui,
+    ) -> Result<()> {
+        let active = self.page.is_none() && camera == 449.;
+        desk.show(camera, active.then_some(self.selected))?;
+        if let Some(battle) = &self.force_battle {
+            battle.draw(game, preview, ui)?;
+        } else if let Some(
+            page @ (Page::Versus | Page::Challenge | Page::Replay | Page::Options | Page::Quit),
+        ) = self.page
+        {
+            self.draw(game, page, preview, ui)?;
+        } else if active && !preview_capture() {
+            let text = self.story.as_ref().map_or_else(
+                || "Select   Player files".to_owned(),
+                |s| format!("Select   P{}   {}", self.player + 1, s.campaign.name),
+            );
+            ui.rect([12., 500., 236., 34.], DARK);
+            ui.text(22., 505., 22., &text, WHITE);
         }
         Ok(())
     }

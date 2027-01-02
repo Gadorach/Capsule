@@ -60,7 +60,6 @@ impl Board {
 
     pub(in crate::app::menu) fn draw(&mut self, ui: &mut Ui, row: usize) {
         self.tick = (self.tick + 1) % 9000;
-        ui.begin();
         ui.gradient([13, 87, 115, 255], [5, 23, 46, 255]);
         ui.rect([0., 0., 960., 62.], RULE);
         ui.rect([0., 60., 960., 3.], EDGE);

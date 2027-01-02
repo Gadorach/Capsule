@@ -95,7 +95,9 @@ fn ask(
         }
         if beat > settings.wait {
             let alpha = (beat - settings.wait) * 255 / layout.fade;
-            ui.overlay([0, 0, 0, alpha.min(255) as u8]);
+            ui.veil([0, 0, 0, alpha.min(255) as u8]);
+        } else if age < layout.fade {
+            ui.veil(Fade::Black(layout.fade).colour(age, false));
         }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("full_stock") && age == 25 {

@@ -83,7 +83,7 @@ impl Popup {
         self.first = self.first.clamp(self.chosen.saturating_sub(7), self.chosen);
     }
     pub(super) fn draw(&self, art: &Pieces, ui: &mut Ui, age: u32, frame: usize) {
-        ui.overlay([3, 9, 27, 110]);
+        ui.veil([3, 9, 27, (110 * frame.min(8) / 8) as u8]);
         let camera = opengl::perspective(30f32.to_radians(), ASPECT, 1., 1000.);
         let at = |x, y, d| place(Vec3::new(x, y, -315.2f32 + d));
         art.draw(self.panel, frame.min(25), at(0., 0., 0.), camera, false);
@@ -222,7 +222,7 @@ impl Desk {
             tick = (tick + 1).min(25);
             ui.begin();
             self.draw(game, c, h, ui);
-            ui.overlay([3, 9, 27, 110]);
+            ui.veil([3, 9, 27, (110 * tick.min(8) / 8) as u8]);
             self.deck
                 .draw(12, tick, place(Vec3::new(0., 0., -315.2)), camera, false);
             if tick > 8 {
@@ -283,9 +283,19 @@ impl Desk {
         match choose(Popup::force(game, &c.stock, item), pad, ui, audio) {
             Choice::Back => (),
             Choice::Quit => return Ok(false),
-            Choice::Pick(0) => return self.browse(game, c, h, lists::Page::Roster, pad, ui, audio),
+            Choice::Pick(0) => {
+                self.fade(game, c, h, ui, true, 30)?;
+                if !self.browse(game, c, h, lists::Page::Roster, pad, ui, audio)? {
+                    return Ok(false);
+                }
+                self.fade(game, c, h, ui, false, 30)?;
+            }
             Choice::Pick(1) => {
-                return Ok(keyboard::edit(
+                Fade::Black(30).towards(ui, game, Some(Destination::Keyboard), |ui, _| {
+                    self.draw(game, c, h, ui);
+                    Ok(())
+                })?;
+                if keyboard::edit(
                     game,
                     &mut c.stock.forces[c.stock.active].name,
                     keyboard::Kind::Force,
@@ -293,7 +303,11 @@ impl Desk {
                     ui,
                     audio,
                 )?
-                .is_some());
+                .is_none()
+                {
+                    return Ok(false);
+                }
+                self.fade(game, c, h, ui, false, 30)?;
             }
             Choice::Pick(2) => {
                 c.stock.copy_force();

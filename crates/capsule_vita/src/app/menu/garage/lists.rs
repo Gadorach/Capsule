@@ -596,6 +596,13 @@ impl Desk {
             view.names.clear();
             view.panel = None;
             let mut repeat = Repeat::default();
+            let fade = |view: &mut View, list: &List, s: &Stock, ui: &mut Ui, leaving| {
+                Fade::Black(30).play(ui, leaving, |ui, _| {
+                    view.draw(game, &self.deck, s, list, ui);
+                    Ok(())
+                })
+            };
+            fade(&mut view, &list, s, ui, false)?;
             loop {
                 pad.read();
                 let b = pad.pressed | repeat.read(pad);
@@ -604,10 +611,12 @@ impl Desk {
                 }
                 if b & CIRCLE != 0 {
                     audio.sound(123);
+                    fade(&mut view, &list, s, ui, true)?;
                     return Ok(true);
                 }
                 if b & (L | R | SELECT) != 0 && page != Page::Roster {
                     audio.sound(119);
+                    fade(&mut view, &list, s, ui, true)?;
                     let Some(next) = page.next(b & L != 0) else {
                         return Ok(true);
                     };
@@ -664,6 +673,7 @@ impl Desk {
                     let (position, unit) = (row.position, row.unit);
                     if up || b & TRIANGLE != 0 {
                         audio.sound(122);
+                        fade(&mut view, &list, s, ui, true)?;
                         let stayed = if let Some(id) = unit {
                             collection::sheet::inspect(game, s, id, pad, ui, audio, &self.font)?
                         } else {
@@ -672,9 +682,11 @@ impl Desk {
                         if !stayed {
                             return Ok(false);
                         }
+                        fade(&mut view, &list, s, ui, false)?;
                     } else if page == Page::Roster {
                         if h.take(s, unit.unwrap()) {
                             audio.sound(122);
+                            fade(&mut view, &list, s, ui, true)?;
                             return Ok(true);
                         }
                         audio.sound(125);

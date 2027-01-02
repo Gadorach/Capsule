@@ -130,7 +130,7 @@ fn pictures(game: &Game, pad: &mut Pad, ui: &mut Ui, audio: &mut Audio<'_>) -> R
         ui.begin();
         layout.draw(&art);
         if opacity > 0 {
-            ui.overlay([0, 0, 0, (255 * opacity / layout.fade) as u8]);
+            ui.veil([0, 0, 0, (255 * opacity / layout.fade) as u8]);
         }
         #[cfg(all(feature = "preview", not(target_os = "vita")))]
         if [85, 156, 245, 460, 560, 950, 1400].contains(&tick)

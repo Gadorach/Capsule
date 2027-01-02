@@ -294,6 +294,7 @@ pub(in crate::app::menu) fn show(
             ui.begin();
             if wait > 0 && !skip {
                 wait -= 1;
+                ui.overlay([0, 0, 0, 255]);
                 ui.finish();
                 continue;
             }
@@ -316,7 +317,9 @@ pub(in crate::app::menu) fn show(
             scene.draw(tick)?;
             if let Some(age) = &mut leaving {
                 *age += 1;
-                ui.overlay([0, 0, 0, ((*age).min(32) * 255 / 32) as u8]);
+                ui.veil([0, 0, 0, ((*age).min(32) * 255 / 32) as u8]);
+            } else if tick < 32 {
+                ui.veil(Fade::Black(32).colour(tick, false));
             }
             ui.finish();
             if leaving == Some(36) {

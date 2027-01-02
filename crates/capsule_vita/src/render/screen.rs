@@ -753,6 +753,11 @@ impl Pieces {
     pub fn show(&self, id: usize, camera: Mat4) {
         self.draw(id, 0, self.place(id), camera, true);
     }
+    pub fn shade(&self, id: usize, placement: Affine3A, camera: Mat4) {
+        unsafe { super::terrain_layer(4) }
+        self.draw(id, 0, placement, camera, false);
+        unsafe { super::terrain_layer(0) }
+    }
     pub fn decal(&self, id: usize, camera: Mat4) {
         let Some(layers) = self.parts.get(id).and_then(|p| p.looks.first()) else {
             return;
@@ -849,6 +854,39 @@ pub fn clear_depth() {
 pub struct AttackButtons {
     _texture: Texture,
     icons: [Batch; 2],
+}
+
+pub struct SelectorButtons {
+    _texture: Texture,
+    icons: [Batch; 3],
+}
+impl SelectorButtons {
+    pub fn new() -> Self {
+        let texture = Texture::new(256, 64, &hud::button_strip(true));
+        let icons = [2, 1, 3].map(|symbol| {
+            let mut batch = Batch {
+                texture: texture.0,
+                ..Default::default()
+            };
+            for tile in [0, symbol] {
+                batch.quad(
+                    [-5.7, 5.7, 11.4, -11.4],
+                    [tile as f32 * 0.25, 0., 0.25, 1.],
+                    [255; 4],
+                );
+            }
+            batch
+        });
+        Self {
+            _texture: texture,
+            icons,
+        }
+    }
+    pub fn draw(&self, index: usize, place: Affine3A, camera: Mat4) {
+        let matrix = camera * Mat4::from(place);
+        unsafe { transform(matrix.to_cols_array().as_ptr(), 0) }
+        self.icons[index].draw();
+    }
 }
 impl AttackButtons {
     pub fn new() -> Self {

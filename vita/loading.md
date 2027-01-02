@@ -159,6 +159,34 @@ once and applies the relative joint transforms for each tick. The centre
 bars on joint 7 roll upward at 1.5 degrees per tick. Their pattern
 repeats every 30 ticks. Joint 8 turns the drum at 0.375 degrees per tick.
 
+The name and tilted cost plates use the placements in `force_choice.toml`
+and the number and lettering measurements in `force_look.toml`. Piece 110
+multiplies the platform colour beneath the miniatures. The regional
+button words and purple backing discs are pieces 83, 82, 87 and 54.
+Circle, Cross and Triangle use the same rim and ink as the battle HUD.
+The selection keeps its 60-tick entrance, four ready ticks and 32-tick
+acceptance hold. Battle departure takes 60 ticks; Back and Force Edit
+take 30. Unfunded borgs remain shaded on the platform.
+
+## Menu transitions
+
+The title fades to the disc's pale grey (`#E0E0E0`) over 32 ticks for
+the main modes. Interior transitions and returns use black. Versus,
+Challenge and Force Edit enter over 30 ticks. Force Edit leaves over
+60 ticks; Collection uses eight ticks to switch to a data sheet and
+the sheet uses 16. The display redraws the outgoing scene during the
+fade. Short popups retain their own opening and closing animations.
+
+During an exit, one worker can read the next stock menu scene if the
+destination is known and at least 96 MiB of heap remain. This covers the
+editor, selector, Collection, Story start and name keyboard. The worker
+only handles CPU data. The display thread consumes the matching scene
+once, applies its own animation samples and uploads the textures. A
+different destination discards the pending data. Edited scenes and
+low-memory paths load on demand. Capsule Debug reports `fade_us` and
+the additional `wait_us` to join the worker. `CAPSULE_CAPTURE=select_force`
+records the start, midpoint and end of the editor transitions.
+
 ## Vita implementation
 
 The display thread uploads terrain once and uses it for VS and gameplay.

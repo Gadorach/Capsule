@@ -191,7 +191,7 @@ impl List {
     }
 }
 
-struct Board {
+pub(super) struct Board {
     art: Pieces,
     frame: Vec<Part>,
     line: Vec<Part>,
@@ -202,14 +202,17 @@ struct Board {
     pulse: u32,
 }
 impl Board {
-    fn load(game: &Game) -> Result<Self> {
-        let art = Pieces::new(screen::scene(&game.library, "d002_mdl.arc")?, |i| match i {
+    pub(super) fn frames(i: usize) -> usize {
+        match i {
             0 | 1 | 3..=9 | 48 => 1,
             2 => 2,
             10 => 10,
             11..=31 => 3,
             _ => 0,
-        });
+        }
+    }
+    fn load(game: &Game, ui: &mut Ui) -> Result<Self> {
+        let art = Pieces::new(Destination::Collection.load(game, ui)?, Self::frames);
         let font = text_file(game, "msg00.mdt")?;
         ensure!(!game.library.palettes.is_empty(), "Missing collection palette");
         let orders = (0..5)
@@ -341,11 +344,17 @@ pub(super) fn run(
     preview: &mut Preview,
     stock: Option<&Stock>,
 ) -> Result<Action> {
-    blackout(ui);
     let mut list = List::load(game, stock)?;
-    let mut board = Board::load(game)?;
+    let mut board = Board::load(game, ui)?;
     let mut repeat = Repeat::default();
     audio.music(&game.library, 6, 1.);
+    let fade = |board: &mut Board, list: &List, ui: &mut Ui, shade: Fade, leaving| {
+        shade.play(ui, leaving, |ui, _| {
+            board.draw(game, list, ui);
+            Ok(())
+        })
+    };
+    fade(&mut board, &list, ui, Fade::Light(32), false)?;
     loop {
         pad.read();
         let b = pad.pressed | repeat.read(pad);
@@ -354,6 +363,7 @@ pub(super) fn run(
         }
         if b & CIRCLE != 0 {
             audio.sound(123);
+            fade(&mut board, &list, ui, Fade::Black(32), true)?;
             return Ok(Action::Back);
         }
         if b & SQUARE != 0 {
@@ -365,12 +375,15 @@ pub(super) fn run(
                 audio.sound(125);
             } else if b & SELECT != 0 {
                 audio.sound(122);
+                fade(&mut board, &list, ui, Fade::Black(32), true)?;
                 return Ok(Action::Leader(e.roster));
             } else {
                 audio.sound(122);
+                fade(&mut board, &list, ui, Fade::Black(8), true)?;
                 if !sheet::show(game, e, pad, ui, audio, preview, &board.font)? {
                     return Ok(Action::Quit);
                 }
+                fade(&mut board, &list, ui, Fade::Black(8), false)?;
                 repeat = Repeat::default();
             }
         } else if list.navigate(b) {
@@ -387,7 +400,7 @@ pub(super) fn run(
 pub(super) fn capture_page(game: &Game, ui: &mut Ui) -> Result<()> {
     let stock = crate::campaign::Campaign::new(game, 1)?.stock;
     let list = List::load(game, Some(&stock))?;
-    let mut board = Board::load(game)?;
+    let mut board = Board::load(game, ui)?;
     ui.begin();
     board.draw(game, &list, ui);
     screenshot(ui, "page-6.ppm")?;
@@ -402,7 +415,7 @@ pub(super) fn capture(game: &Game, ui: &mut Ui, preview: &mut Preview, audio: &m
         stock.seen.insert((id, "normal".into()));
     }
     let mut list = List::load(game, Some(&stock))?;
-    let mut board = Board::load(game)?;
+    let mut board = Board::load(game, ui)?;
     for i in 0..4 {
         ui.begin();
         board.draw(game, &list, ui);

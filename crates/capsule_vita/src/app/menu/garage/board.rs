@@ -758,7 +758,8 @@ mod tests {
         let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
         let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
         let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
-        let (deck, shine) = Desk::prepare_deck(&game)?;
+        let file = screen::menu_scene(&game.library, Destination::Editor.name(), 173, Desk::frames)?;
+        let (deck, shine) = Desk::prepare_deck(file);
         assert_eq!(deck.distinct_looks(1), 100);
         assert_eq!(deck.distinct_looks(124), 100);
         assert_eq!(deck.distinct_looks(125), 80);

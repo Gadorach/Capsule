@@ -228,7 +228,7 @@ impl Session {
             }
             ui.begin();
             map.draw(game, s, map.flight.count, ui);
-            ui.overlay([0, 0, 0, ((32 - tick) * 255 / 32) as u8]);
+            ui.veil([0, 0, 0, ((32 - tick) * 255 / 32) as u8]);
             ui.finish();
         }
         pad.consume_held();
@@ -274,7 +274,7 @@ impl Session {
                     }
                     ui.begin();
                     map.land(game, s, map.flight.count, ui, true);
-                    ui.overlay([0, 0, 0, (255 * t / fade) as u8]);
+                    ui.veil([0, 0, 0, (255 * t / fade) as u8]);
                     ui.finish();
                 }
                 drop(map);
@@ -323,6 +323,7 @@ impl Session {
             }
             if b & CIRCLE != 0 {
                 if selected.take().is_none() {
+                    Fade::Black(32).leave(ui, |ui, _| map.draw_visit(game, s, &missions, selected, ui))?;
                     save(&mut self.store, s, ui)?;
                     return Ok(Action::Back);
                 }
@@ -332,10 +333,14 @@ impl Session {
                     return Ok(Action::Quit);
                 }
             } else if b & TRIANGLE != 0 && s.builds_force {
+                Fade::Black(32).towards(ui, game, Some(Destination::Editor), |ui, _| {
+                    map.draw_visit(game, s, &missions, selected, ui)
+                })?;
                 if !garage::edit(game, pad, ui, audio, s)? {
                     return Ok(Action::Quit);
                 }
                 save(&mut self.store, s, ui)?;
+                Fade::Black(32).enter(ui, |ui, _| map.draw_visit(game, s, &missions, selected, ui))?;
                 heard = None;
             } else if let Some(visit) = selected {
                 if let Visit::Choose(mut list) = visit
@@ -420,11 +425,15 @@ impl Session {
                         }
                         if s.builds_force {
                             if b & TRIANGLE != 0 {
+                                Fade::Black(32).towards(ui, game, Some(Destination::Editor), |ui, _| {
+                                    panel.draw(&map, game, s, ui)
+                                })?;
                                 if !garage::edit_with_limit(game, pad, ui, audio, s, s.budget(m))? {
                                     return Ok(Action::Quit);
                                 }
                                 save(&mut self.store, s, ui)?;
                                 audio.music(&game.library, s.music, 1.);
+                                Fade::Black(32).enter(ui, |ui, _| panel.draw(&map, game, s, ui))?;
                             }
                             if b & (L | R) != 0 {
                                 s.stock.active = wrap(
@@ -461,6 +470,12 @@ impl Session {
                                     }
                                 }
                                 if s.builds_force {
+                                    Fade::Black(32).towards(
+                                        ui,
+                                        game,
+                                        Some(Destination::Selector),
+                                        |ui, _| panel.draw(&map, game, s, ui),
+                                    )?;
                                     match choice::choose(
                                         game,
                                         pad,
@@ -473,6 +488,8 @@ impl Session {
                                         choice::Next::Quit => return Ok(Action::Quit),
                                         choice::Next::Back => {
                                             audio.music(&game.library, s.music, 1.);
+                                            Fade::Black(32)
+                                                .enter(ui, |ui, _| panel.draw(&map, game, s, ui))?;
                                             continue;
                                         }
                                         choice::Next::Fight(_) => (),
@@ -486,7 +503,7 @@ impl Session {
                                         }
                                         ui.begin();
                                         panel.draw(&map, game, s, ui)?;
-                                        ui.overlay([0, 0, 0, (tick * 255 / 32) as u8]);
+                                        ui.veil([0, 0, 0, (tick * 255 / 32) as u8]);
                                         ui.finish();
                                     }
                                 }
@@ -510,6 +527,10 @@ impl Session {
                     answer => {
                         save(&mut self.store, s, ui)?;
                         if answer == map::Answer::Leave {
+                            Fade::Black(32).leave(ui, |ui, _| {
+                                map.draw_pause(game, s, ui, 32, 2, None);
+                                Ok(())
+                            })?;
                             return Ok(Action::Back);
                         }
                     }
@@ -1301,7 +1322,7 @@ impl Map {
             }
             ui.begin();
             picture();
-            ui.overlay([0, 0, 0, settings.opacity(frame, leaving)]);
+            ui.veil([0, 0, 0, settings.opacity(frame, leaving)]);
             ui.finish();
             if leaving.is_some_and(|start| frame >= start + settings.leave) {
                 return Ok(0);
@@ -1340,9 +1361,17 @@ impl Map {
             let seat = number(v, "seat") as usize;
             if step.act == "ask_name" {
                 audio.end_voices(4);
+                Fade::Black(32).towards(ui, game, Some(Destination::Keyboard), |ui, _| {
+                    self.land(game, s, self.flight.count, ui, true);
+                    Ok(())
+                })?;
                 if keyboard::edit(game, &mut s.name, keyboard::Kind::Player, pad, ui, audio)?.is_none() {
                     return Ok(false);
                 }
+                Fade::Black(32).enter(ui, |ui, _| {
+                    self.land(game, s, self.flight.count, ui, true);
+                    Ok(())
+                })?;
                 named = true;
                 continue;
             }
@@ -1478,7 +1507,7 @@ pub(super) fn sample_map(game: &Game, pad: &mut Pad, ui: &mut Ui) -> Result<()> 
             ui.begin();
             map.draw(game, &s, tick, ui);
             if tick < 32 {
-                ui.overlay([0, 0, 0, ((32 - tick) * 255 / 32) as u8]);
+                ui.veil([0, 0, 0, ((32 - tick) * 255 / 32) as u8]);
             }
             ui.finish();
         }

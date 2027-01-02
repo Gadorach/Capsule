@@ -227,64 +227,72 @@ fn choose_files(
     let mut cursor = initial;
     let mut first = None;
     let mut repeat = Repeat::default();
+    let mut arriving = true;
     loop {
-        ui.begin();
-        ui.overlay([10, 26, 52, 255]);
-        ui.centred(480., 25., 44., "TRADE", GOLD);
-        ui.centred(
-            480.,
-            78.,
-            27.,
-            if first.is_none() {
-                "Choose the first player"
-            } else {
-                "Choose the second player"
-            },
-            WHITE,
-        );
-        for (i, file) in names.iter().enumerate() {
-            let y = 132. + i as f32 * 77.;
-            ui.rect(
-                [121., y, 718., 67.],
-                if cursor == i {
-                    [185, 76, 13, 255]
-                } else if first == Some(i) {
-                    [13, 107, 130, 255]
+        let draw = |ui: &mut Ui, _: u32| -> Result<()> {
+            ui.overlay([10, 26, 52, 255]);
+            ui.centred(480., 25., 44., "TRADE", GOLD);
+            ui.centred(
+                480.,
+                78.,
+                27.,
+                if first.is_none() {
+                    "Choose the first player"
                 } else {
-                    [23, 58, 94, 255]
+                    "Choose the second player"
                 },
+                WHITE,
             );
-            ui.text(143., y + 15., 30., &format!("P{}", i + 1), GOLD);
-            match file {
-                Ok((_, units, parts)) => ui.text(
-                    488.,
-                    y + 20.,
-                    23.,
-                    &format!("{units} borgs     {parts} crystals"),
-                    WHITE,
-                ),
-                Err(message) => ui.text(216., y + 16., 27., message, WHITE),
+            for (i, file) in names.iter().enumerate() {
+                let y = 132. + i as f32 * 77.;
+                ui.rect(
+                    [121., y, 718., 67.],
+                    if cursor == i {
+                        [185, 76, 13, 255]
+                    } else if first == Some(i) {
+                        [13, 107, 130, 255]
+                    } else {
+                        [23, 58, 94, 255]
+                    },
+                );
+                ui.text(143., y + 15., 30., &format!("P{}", i + 1), GOLD);
+                match file {
+                    Ok((_, units, parts)) => ui.text(
+                        488.,
+                        y + 20.,
+                        23.,
+                        &format!("{units} borgs     {parts} crystals"),
+                        WHITE,
+                    ),
+                    Err(message) => ui.text(216., y + 16., 27., message, WHITE),
+                }
             }
-        }
-        ui.centred(
-            480.,
-            466.,
-            24.,
-            if unreadable {
-                "A file could not be read. Check Player Files before trading."
-            } else if names.iter().filter(|n| n.is_ok()).count() < 2 {
-                "Use Select at the desk to create another player."
-            } else {
-                "Cross   Choose player          Circle   Back"
-            },
-            BLUE,
-        );
-        ui.overlay([0; 4]);
-        for (i, file) in names.iter().enumerate() {
-            if let Ok((name, _, _)) = file {
-                name.draw(usize::MAX, [215., 151. + i as f32 * 77.], 1.15, 23.);
+            ui.centred(
+                480.,
+                466.,
+                24.,
+                if unreadable {
+                    "A file could not be read. Check Player Files before trading."
+                } else if names.iter().filter(|n| n.is_ok()).count() < 2 {
+                    "Use Select at the desk to create another player."
+                } else {
+                    "Cross   Choose player          Circle   Back"
+                },
+                BLUE,
+            );
+            ui.overlay([0; 4]);
+            for (i, file) in names.iter().enumerate() {
+                if let Ok((name, _, _)) = file {
+                    name.draw(usize::MAX, [215., 151. + i as f32 * 77.], 1.15, 23.);
+                }
             }
+            Ok(())
+        };
+        if std::mem::take(&mut arriving) {
+            Fade::Light(32).enter(ui, draw)?;
         }
+        ui.begin();
+        draw(ui, 0)?;
         ui.finish();
         pad.read();
         let b = pad.pressed | repeat.read(pad);
@@ -292,9 +300,11 @@ fn choose_files(
             return Ok(None);
         }
         if b & CIRCLE != 0 {
-            if let Some(i) = first.take() {
+            if let Some(i) = first {
+                first = None;
                 cursor = i;
             } else {
+                Fade::Black(32).leave(ui, draw)?;
                 return Ok(None);
             }
         } else if b & (UP | DOWN) != 0 {
@@ -307,6 +317,7 @@ fn choose_files(
             }
             audio.sound(122);
             if let Some(i) = first {
+                Fade::Black(32).leave(ui, draw)?;
                 return Ok(Some([i, cursor]));
             }
             first = Some(cursor);
@@ -340,6 +351,7 @@ pub(super) fn run(
     audio.music(&game.library, 4, 1.);
     let mut controls = Controls::default();
     let mut repeat = Repeat::default();
+    Fade::Black(32).enter(ui, |ui, _| board.draw(game, ui, &sides, &controls))?;
     loop {
         ui.begin();
         board.draw(game, ui, &sides, &controls)?;
@@ -351,6 +363,7 @@ pub(super) fn run(
         match controls.input(game, &mut sides, pad.pressed | repeat.read(pad)) {
             Event::Exit => {
                 audio.sound(123);
+                Fade::Black(32).leave(ui, |ui, _| board.draw(game, ui, &sides, &controls))?;
                 return Ok(true);
             }
             Event::Sound(sound) => audio.sound(sound),
@@ -366,7 +379,7 @@ pub(super) fn run(
                         continue;
                     }
                 };
-                ui.message("Trade", "Saving both player files...");
+                Fade::Black(32).leave(ui, |ui, _| board.draw(game, ui, &sides, &controls))?;
                 let refresh = slots.contains(&menu.player) && menu.story.is_some();
                 // A disk failure may leave a committed trade awaiting recovery.
                 // Never allow a stale menu session to overwrite either player.
@@ -386,6 +399,7 @@ pub(super) fn run(
                     }
                 }
                 controls.phase = Phase::Done;
+                Fade::Black(32).enter(ui, |ui, _| board.draw(game, ui, &sides, &controls))?;
             }
         }
     }
