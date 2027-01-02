@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use capsule_content::definition::borg::combat::StrikeDefinition;
 use glam::Vec3;
 
-use super::strikable::NEUTRAL_SCALE;
-use super::{FoundHit, Strikable, StrikeSource, Striker, StrikerVolume, StruckPart};
+use super::strikable::{NEUTRAL_SCALE, StrikablePart};
+use super::{FoundHit, Strikable, StrikeSource, Striker, StrikerVolume};
 use crate::angle::Heading;
 use crate::arena::StandingDecor;
 use crate::battle::{BattleRules, BattleUnit, Obstacle, Projectile, TeamState, UnitThreads};
@@ -50,7 +50,7 @@ impl Attempt<'_> {
 struct Touch<'a> {
     strikable: &'a Strikable,
     /// Part of it that is touched.
-    spot: &'a StruckPart,
+    part: &'a StrikablePart,
     contact: Vec3,
     /// Centre of the part that is touched.
     centre: Vec3,
@@ -209,7 +209,8 @@ impl<'a> HitSearch<'a> {
                 found.push(FoundHit {
                     source: attempt.source,
                     struck: strikable.struck,
-                    spot: touch.spot.clone(),
+                    spot: touch.part.spot.clone(),
+                    impact: self.impact(attempt.source, &touch),
                     size: strikable.scale,
                     alters: strikable.alters.clone(),
                     is_unmarked: strikable.is_unmarked,
@@ -221,6 +222,30 @@ impl<'a> HitSearch<'a> {
                     report: self.report(attempt, strike, volume, &touch),
                 });
             }
+        }
+    }
+
+    // A ray through a shield can put the overlap midpoint thousands of
+    // units behind the shield. Place the flash and sound at the entry
+    // surface. Keep the original contact for hit ordering and scripts.
+    fn impact(&self, source: StrikeSource, touch: &Touch) -> Vec3 {
+        let (true, StrikeSource::Projectile(index)) = (touch.strikable.is_shield, source) else {
+            return touch.contact;
+        };
+        let shot = &self.projectiles[index];
+        let Some(tip) = shot.ray_tip() else {
+            return touch.contact;
+        };
+        let shield = &touch.part.volume;
+        if let Some(place) = shield.entry(shot.position, tip) {
+            return place;
+        }
+        // A wide beam can graze the rim without crossing it centrally.
+        let (low, high) = shield.bounds();
+        if touch.contact.cmpge(low).all() && touch.contact.cmple(high).all() {
+            touch.contact
+        } else {
+            touch.centre
         }
     }
 
@@ -322,7 +347,7 @@ impl<'a> HitSearch<'a> {
             let trunk = victim.pose().joint(victim.profile().borg.aim.joint);
             report.across = trunk.inverse().transform_point3(touch.contact).x;
             report.is_low = is_low && !strike.reaction.is_high;
-            report.is_harmless = victim.is_harmless_on(touch.spot.joint());
+            report.is_harmless = victim.is_harmless_on(touch.part.spot.joint());
             report.affinity = self.affinity(striker, victim);
         }
         report
@@ -402,7 +427,7 @@ fn touch<'a>(striker: &Striker, volume: &StrikerVolume, strikable: &'a Strikable
         let contact = volume.volume.contact(&part.volume)?;
         Some(Touch {
             strikable,
-            spot: &part.spot,
+            part,
             contact,
             centre: part.volume.centre(),
             distance: striker.distance(contact),

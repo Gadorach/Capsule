@@ -850,6 +850,78 @@ mod tests {
 
     #[test]
     #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn g_black_guard_flash_stays_at_the_shield_while_the_ray_grows() -> Result<()> {
+        use capsule_content::definition::battle::Facing;
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = Game::load(crate::paths(disc.into(), "../../content"), Path::new(&cache))?;
+        let mut plan = game.setup(game.defaults(), 42)?;
+        // Place G RED behind the knight after the first shot pushes it back.
+        // The disc marks the held special as piercing. Moving the impact
+        // effect to the shield must not change who the shot can strike.
+        let extra = plan.teams[1].commanders[0].clone();
+        plan.teams[1].commanders.push(extra);
+        for (i, c) in plan
+            .teams
+            .iter_mut()
+            .flat_map(|t| t.commanders.iter_mut())
+            .enumerate()
+        {
+            c.squad[0].borg = ["pl062a", "pl020a", "pl0000"][i].parse()?;
+            c.start.place = Place::At([[0., 0., -300.], [0., 0., 300.], [-90., 0., 4400.]][i]);
+            c.start.facing = Facing::Angle(if i == 0 { 0. } else { 180. });
+            c.is_player = true;
+            c.port = Some(i);
+        }
+        let mut scene = game.deploy(plan, 42, true)?;
+        let mut blocked = 0;
+        let mut behind = 0;
+        for tick in 0..545 {
+            let mut shield = None;
+            let mut other = None;
+            scene.battle.advance_with_contacts(
+                |id| UnitCommand {
+                    attack: id.index() == 0 && (120..250).contains(&tick),
+                    special: id.index() == 0 && (320..475).contains(&tick),
+                    ..Default::default()
+                },
+                |_, _| {},
+                |_| {},
+                || (),
+                |_, _, _| {},
+                (
+                    |_, unit| unit.state().health,
+                    |hp, shot, unit, hit| {
+                        if shot.name != "special_charged" {
+                            return;
+                        }
+                        assert!(hit.strike.pierces);
+                        if hit.is_shielded {
+                            shield = Some(shot.number);
+                            assert_eq!(hp, unit.state().health);
+                            assert!(hit.contact.distance(unit.state().position) < 240.);
+                            assert!(
+                                shot.position.distance(hit.contact)
+                                    < shot.position.distance(shot.ray_tip().unwrap())
+                            );
+                        } else if unit.profile().id.as_str() == "pl0000" && hp > unit.state().health {
+                            other = Some(shot.number);
+                        }
+                    },
+                ),
+            )?;
+            blocked += usize::from(shield.is_some());
+            behind += usize::from(shield.is_some() && shield == other);
+        }
+        assert!(
+            blocked > 15 && behind > 0,
+            "{blocked} blocks, {behind} hits behind"
+        );
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
     fn g_black_charges_match_scripts_against_normal_knight() -> Result<()> {
         use capsule_content::definition::battle::Facing;
         let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;

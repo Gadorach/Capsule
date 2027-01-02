@@ -98,6 +98,7 @@ impl Battle {
                     self.hits.push(report);
                 }
             }
+            hit.report.contact = hit.impact;
             if let Some((start, index, victim)) = observed {
                 contact(
                     start,

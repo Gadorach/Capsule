@@ -27,6 +27,8 @@ pub(in crate::battle) struct FoundHit {
     pub(in crate::battle) struck: Struck,
     /// Part of this that is struck.
     pub(in crate::battle) spot: StruckPart,
+    /// Where to show and hear the hit after applying the gameplay response.
+    pub(in crate::battle) impact: Vec3,
     /// What the size of this is multiplied by.
     pub(in crate::battle) size: f32,
     /// What going through this changes in what strikes, which goes on as if it had struck nothing.

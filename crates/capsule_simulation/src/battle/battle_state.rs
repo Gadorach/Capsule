@@ -458,7 +458,7 @@ impl Battle {
     /// do not go into [`Self::hits`]. The mark is taken after hit search,
     /// immediately before applying the hit. The shot and victim are observed
     /// after their response, before any expired projectile can be removed.
-    /// The report describes the contact as found. To measure damage, use
+    /// The report uses the impact point shown on screen. To measure damage, use
     /// the victim's health before and after, including on a multi-hit tick.
     ///
     /// # Errors
