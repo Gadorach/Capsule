@@ -142,19 +142,16 @@ impl Skin {
         Self::compact(batch, mesh)
     }
 
-    pub(super) fn prepare(batch: &mut Batch, mesh: &Mesh, joint_count: usize) -> Self {
-        if let Some(id) = rigid_joint(mesh, joint_count) {
-            // Held copies share one vertex stream. Keep the rarely used
-            // projectile parts in client memory until they actually draw.
-            if batch.part != 0 {
-                return Self::Pending(id);
-            }
+    // Only the body needs buffers immediately. Other rigid pieces stay
+    // pending until they are held. Fall back to the compact client mesh
+    // if the display's static buffer pool was full.
+    pub(super) fn upload_body(&mut self, batch: &mut Batch, mesh: &Mesh) {
+        if matches!(self, Self::Rigid(_)) {
             batch.make_static();
-            if batch.gpu.is_some() {
-                return Self::Rigid(id);
+            if batch.gpu.is_none() {
+                *self = Self::compact(batch, mesh);
             }
         }
-        Self::compact(batch, mesh)
     }
 
     fn compact(batch: &mut Batch, mesh: &Mesh) -> Self {

@@ -25,6 +25,42 @@ const EFFECT_PASSES: std::ops::RangeInclusive<u8> = 0..=5;
 // their wave is over. Shared scenes and trail textures stay loaded.
 const IDLE_FRAMES: u16 = 300;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum ReserveLoad {
+    Demo,
+    Battle,
+    Briefing,
+}
+
+// Wait on a single CPU job while continuing to draw the VS screen. The
+// worker owns no GL resources. Join before releasing its archive, including
+// when the user closes the game. If a stack isn't available, load inline.
+fn during_briefing<T: Send>(
+    load: impl Fn() -> anyhow::Result<T> + Sync,
+    running: &mut impl FnMut() -> bool,
+) -> anyhow::Result<Option<T>> {
+    std::thread::scope(|scope| {
+        let Ok(job) = std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn_scoped(scope, &load)
+        else {
+            return running().then(&load).transpose();
+        };
+        loop {
+            if !running() {
+                let _ = job.join();
+                return Ok(None);
+            }
+            if job.is_finished() {
+                break;
+            }
+        }
+        job.join()
+            .map_err(|_| anyhow::anyhow!("Reserve loader failed"))?
+            .map(Some)
+    })
+}
+
 // A demo has no battle HUD. Allow two extra MiB for its first three rounds
 // of replacements across the four squads, before sound and VS load.
 #[cfg(any(target_os = "vita", test))]
@@ -551,7 +587,7 @@ impl Effects {
         &mut self,
         lib: &ContentLibrary,
         mut reserves: Vec<crate::game::ReserveModel>,
-        demo: bool,
+        mode: ReserveLoad,
         mut running: impl FnMut() -> bool,
         log: impl Fn(std::fmt::Arguments<'_>),
     ) -> anyhow::Result<()> {
@@ -561,38 +597,66 @@ impl Effects {
             let mut reused = 0;
             let scheduled = reserves.len();
             #[cfg(vita_debugger)]
-            let (mut decode_us, mut upload_us) = (0, 0);
+            let (mut decode_us, mut geometry_us, mut upload_us) = (0, 0, 0);
+            #[cfg(vita_debugger)]
+            let mut peak = (0, [0; 3]);
+            #[cfg(vita_debugger)]
+            let mut staged = 0;
             for index in 0..scheduled {
-                if !running() {
+                if mode != ReserveLoad::Briefing && !running() {
                     break;
                 }
                 #[cfg(target_os = "vita")]
                 if !room_for_reserve(
                     &mut reserves[index..],
-                    reserve_heap_mb(demo, index),
+                    reserve_heap_mb(mode == ReserveLoad::Demo, index),
                     crate::diagnostics::heap_mb,
                 ) {
                     break;
                 }
-                #[cfg(not(target_os = "vita"))]
-                let _ = demo;
                 let crate::game::ReserveModel { key, archive } = &mut reserves[index];
-                #[cfg(vita_debugger)]
-                let start = crate::diagnostics::micros();
-                let file = if let Some(data) = archive.take() {
-                    reused += 1;
-                    SceneFile::archive_shared_images(&data)?
-                } else {
-                    crate::game::fighter_scene(lib, key)?
+                let data = archive.take();
+                reused += usize::from(data.is_some());
+                let budget = 40 * 1024 * 1024 - bytes;
+                #[cfg(target_os = "vita")]
+                let budget = budget.min(unsafe { graphics_free() }.saturating_sub(20 * 1024 * 1024));
+                // No lookahead: finish and account for this fighter before
+                // testing the heap for the next one. Keep low-memory, demo
+                // and non-VS uploads on the existing serial path.
+                let threaded = mode == ReserveLoad::Briefing;
+                #[cfg(target_os = "vita")]
+                let threaded = threaded && crate::diagnostics::heap_mb() >= 68;
+                let load = || -> anyhow::Result<_> {
+                    let start = crate::diagnostics::micros();
+                    let file = if let Some(data) = &data {
+                        SceneFile::archive_shared_images(data)?
+                    } else {
+                        crate::game::fighter_scene(lib, key)?
+                    };
+                    let decoded = crate::diagnostics::micros();
+                    let size = file.model.textures.iter().map(|t| t.pixels.len()).sum::<usize>();
+                    let object = (threaded && size <= budget).then(|| Object::prepare_fighter(&file.model));
+                    let prepared = crate::diagnostics::micros();
+                    Ok((file, object, size, decoded - start, prepared - decoded))
                 };
-                #[cfg(vita_debugger)]
-                let decoded = crate::diagnostics::micros();
+                let (file, object, size, _read, _geometry) = if threaded {
+                    let Some(next) = during_briefing(load, &mut running)? else {
+                        break;
+                    };
+                    next
+                } else {
+                    if mode == ReserveLoad::Briefing && !running() {
+                        break;
+                    }
+                    load()?
+                };
+                drop(data);
                 #[cfg(vita_debugger)]
                 {
-                    decode_us += decoded - start;
+                    decode_us += _read;
+                    geometry_us += _geometry;
                 }
-                let size = file.model.textures.iter().map(|t| t.pixels.len()).sum::<usize>();
-                if bytes + size > 40 * 1024 * 1024 {
+                if size > budget {
                     continue;
                 }
                 // Leave space for geometry, the HUD, VS and later effects.
@@ -600,13 +664,28 @@ impl Effects {
                 if unsafe { graphics_free() } < size + 20 * 1024 * 1024 {
                     continue;
                 }
+                #[cfg(vita_debugger)]
+                let start = crate::diagnostics::micros();
                 let mut art = Art::new(file);
                 art.idle = None;
-                art.prepare_fighter();
+                if let Some(mut object) = object {
+                    #[cfg(vita_debugger)]
+                    {
+                        staged += 1;
+                    }
+                    object.upload_fighter(&art.scene.model, &art.textures);
+                    art.fighter = Some(object);
+                } else {
+                    art.prepare_fighter();
+                }
                 self.scenes.insert(key.clone(), art);
                 #[cfg(vita_debugger)]
                 {
-                    upload_us += crate::diagnostics::micros() - decoded;
+                    let upload = crate::diagnostics::micros() - start;
+                    upload_us += upload;
+                    if _read + _geometry + upload > peak.1.iter().sum::<u64>() {
+                        peak = (index, [_read, _geometry, upload]);
+                    }
                 }
                 bytes += size;
                 count += 1;
@@ -617,8 +696,10 @@ impl Effects {
             ));
             #[cfg(vita_debugger)]
             log(format_args!(
-                "Reserve preparation: read_decode_us={decode_us} upload_us={upload_us} free_vram_kib={}",
-                unsafe { graphics_free() } / 1024
+                "Reserve preparation: read_decode_us={decode_us} upload_us={upload_us} free_vram_kib={} geometry_us={geometry_us} staged={staged} slowest={} us={:?}",
+                unsafe { graphics_free() } / 1024,
+                peak.0,
+                peak.1
             ));
         }
         Ok(())
@@ -789,6 +870,55 @@ mod tests {
     use super::*;
     use capsule_model::{scene::PictureAnchor, texture::TextureImage};
     use glam::Affine3A;
+
+    #[test]
+    fn reserve_loader_finishes_before_cancellation_returns() -> anyhow::Result<()> {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let done = AtomicBool::new(false);
+        let result = during_briefing(
+            || {
+                done.store(true, Ordering::Release);
+                Ok(5)
+            },
+            &mut || false,
+        )?;
+        assert_eq!(result, None);
+        assert!(done.load(Ordering::Acquire));
+        assert_eq!(during_briefing(|| Ok(5), &mut || true)?, Some(5));
+        assert!(during_briefing::<()>(|| anyhow::bail!("bad archive"), &mut || true).is_err());
+        Ok(())
+    }
+
+    #[test]
+    #[ignore = "requires CAPSULE_DISC and CAPSULE_CACHE"]
+    fn reserve_geometry_is_ready_before_any_gl_call() -> anyhow::Result<()> {
+        use anyhow::Context;
+        let disc = std::env::var_os("CAPSULE_DISC").context("disc")?;
+        let cache = std::env::var_os("CAPSULE_CACHE").context("cache")?;
+        let game = crate::game::Game::load(
+            crate::paths(disc.into(), "../../content"),
+            std::path::Path::new(&cache),
+        )?;
+        let mut choice = game.defaults();
+        choice.challenge = Some((0, 0));
+        let scene = game.start(choice, 65_339_132)?;
+        assert!(!scene.reserve_models.is_empty());
+        for reserve in scene.reserve_models {
+            let file = crate::game::fighter_scene(&game.library, &reserve.key)?;
+            let object = during_briefing(|| Ok(Object::prepare_fighter(&file.model)), &mut || true)?.unwrap();
+            assert!(!object.batches.is_empty());
+            assert!(object._textures.is_empty());
+            assert_eq!(object.batches.len(), object.skin.len());
+            for (batch, skin) in object.batches.iter().zip(&object.skin) {
+                assert!(batch.gpu.is_none() && batch.texture as usize <= file.model.textures.len());
+                assert!(batch.indices.iter().all(|&i| (i as usize) < batch.vertices.len()));
+                if let Some(id) = skin.joint() {
+                    assert!((id as usize) < file.model.skeleton.joints.len());
+                }
+            }
+        }
+        Ok(())
+    }
 
     #[test]
     fn release_distant_archives_first_and_never_cross_the_heap_limit() {

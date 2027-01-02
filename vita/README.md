@@ -1077,6 +1077,12 @@ already loaded on the console (upstream tests use `v0.3.1_hotfix` on 3.65).
   the round, for example `set variable challenge_seed_once = 65339132`.
   Use the same course, round, disc and force. This separate one-use value
   never applies to Story, Versus, demos or rooms.
+  The host preview accepts `CAPSULE_CAPTURE=challenge CAPSULE_SEED=65339132`
+  to capture the first round of the five-battle course through VS, Ready
+  and Fight. For the hardware timings, `Reserve preparation` includes
+  the total decode time, CPU geometry work staged before upload, and the
+  time spent on display-thread setup. `slowest` gives the zero-based
+  reserve index and those three times in microseconds for that reserve.
   To profile menus, use `set language c` and `set variable editor_sample_once = 1`
   during the opening, then detach. Capsule Debug consumes the flag once at
   the end of the opening. It shows a 200-copy box and 20 full forces, scrolls

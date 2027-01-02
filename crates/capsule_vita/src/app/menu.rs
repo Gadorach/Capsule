@@ -851,7 +851,11 @@ impl Menu {
                 }
                 buttons = if self.page.is_none() {
                     if self.selected == 0 && story.is_none() {
-                        LEFT
+                        if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("challenge") {
+                            UP
+                        } else {
+                            LEFT
+                        }
                     } else {
                         CROSS
                     }

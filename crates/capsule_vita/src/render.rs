@@ -512,14 +512,32 @@ impl Object {
         }
     }
     fn fighter(model: &Model, textures: &[Texture]) -> Self {
-        let mut object = Self::fighter_data(model, |i| textures.get(i).map_or(0, |t| t.0));
+        let mut object = Self::prepare_fighter(model);
+        object.upload_fighter(model, textures);
+        object
+    }
+
+    // Like menu figures, these batches have one-based local texture
+    // numbers until the display thread binds real handles.
+    fn prepare_fighter(model: &Model) -> Self {
+        let mut object =
+            Self::fighter_data(model, |i| if i < model.textures.len() { i as u32 + 1 } else { 0 });
         object.bounds = skin::Bounds::for_fighter(model);
         object.skin = object
             .batches
             .iter_mut()
-            .map(|batch| Skin::prepare(batch, &model.meshes[batch.mesh], model.skeleton.joints.len()))
+            .map(|batch| Skin::for_display(batch, &model.meshes[batch.mesh], model.skeleton.joints.len()))
             .collect();
         object
+    }
+
+    fn upload_fighter(&mut self, model: &Model, textures: &[Texture]) {
+        for (batch, skin) in self.batches.iter_mut().zip(&mut self.skin) {
+            if batch.texture != 0 {
+                batch.texture = textures[batch.texture as usize - 1].0;
+            }
+            skin.upload_body(batch, &model.meshes[batch.mesh]);
+        }
     }
 
     fn piece(&self, part: usize, placement: Affine3A, camera: Mat4) -> bool {
@@ -744,7 +762,11 @@ impl World {
         self.effects.preload(
             lib,
             std::mem::take(&mut scene.reserve_models),
-            demo,
+            if demo {
+                effects::ReserveLoad::Demo
+            } else {
+                effects::ReserveLoad::Battle
+            },
             running,
             crate::diagnostics::log,
         )
@@ -860,8 +882,8 @@ impl World {
         // The music loader can be in a long card read at the last reserve.
         // Timestamp there but drain the diagnostic writes during HUD work.
         let log = (!scene.reserve_models.is_empty()).then(crate::diagnostics::BattleLog::start);
-        // The stock panel expands to about 16 MiB. Start it early only
-        // when its allocations cannot crowd out the 64 MiB reserve gate.
+        // Edited panels can still expand to 16 MiB or more. Start early
+        // only when allocations cannot crowd out the 64 MiB reserve gate.
         #[cfg(target_os = "vita")]
         let overlap = crate::diagnostics::heap_mb() >= 96;
         #[cfg(not(target_os = "vita"))]
@@ -877,7 +899,7 @@ impl World {
             self.effects.preload(
                 lib,
                 std::mem::take(&mut scene.reserve_models),
-                false,
+                effects::ReserveLoad::Briefing,
                 || {
                     result = refresh(&self.terrain, "reserves");
                     result.is_ok()

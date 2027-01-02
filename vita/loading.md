@@ -123,6 +123,11 @@ This stops when free heap drops below 80 MiB. Demos retain serial loading.
 Battle music and Story clips can load once the opening fighter textures
 have been uploaded. Challenge uses normal-colour prices from the disc
 table so drawing a squad does not deserialize a fighter for every pick.
+During VS, with at least 68 MiB free, a scoped worker decodes one reserve
+and prepares its vertex data while the display keeps drawing. The display
+binds the textures and creates the rigid body buffers. Each reserve is
+accounted for before the next heap check. Between 64 and 68 MiB the work
+runs inline. The 16-appearance and 40 MiB texture limits still apply.
 The single-view HUD loader decodes the pieces used by battle and pause
 on a worker. When the available heap is below 96 MiB, it waits until the
 reserves are ready. The display refreshes between uploads. The simulation

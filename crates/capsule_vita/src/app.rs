@@ -702,7 +702,10 @@ fn display(
                 if scene.opening.playing() {
                     frame += 1;
                 }
-                if std::env::var("CAPSULE_CAPTURE").as_deref() == Ok("ready") {
+                if matches!(
+                    std::env::var("CAPSULE_CAPTURE").as_deref(),
+                    Ok("ready" | "challenge")
+                ) {
                     use crate::game::Opening;
                     match scene.opening {
                         Opening::Objective(t @ (15 | 50 | 104)) => screenshot(ui, &format!("goal-{t}.ppm"))?,
