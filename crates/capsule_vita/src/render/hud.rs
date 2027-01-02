@@ -99,8 +99,7 @@ pub(super) fn button_strip(selector: bool) -> Vec<u8> {
             let edge = dx.abs().max(dy.abs());
             let offset = (y * 256 + x) * 4;
             let rim = cover(radius - 27.);
-            let notch = if dy < -23. && dx.abs() < 2.5 { 0.5 } else { 1. };
-            let grey = ((26. + rim * (218. - dy * 0.35)) * notch) as u8;
+            let grey = (26. + rim * (218. - dy * 0.35)) as u8;
             pixels[offset..offset + 4].copy_from_slice(&[
                 grey,
                 grey,
@@ -423,6 +422,19 @@ mod tests {
         assert_eq!(digits(0), 1);
         assert_eq!(digits(1000), 4);
         assert_eq!([0, 1, 2].map(|j| digit(305, j)), [5., 0., 3.]);
+    }
+
+    #[test]
+    fn button_rim_has_no_radial_cut() {
+        let pixels = buttons();
+        for row in pixels.chunks_exact(256 * 4) {
+            // Moving inward from either edge may brighten the cap, but
+            // must never punch a dark line through its top centre.
+            for x in 1..32 {
+                assert!(row[4 * x] >= row[4 * (x - 1)]);
+                assert_eq!(row[4 * x], row[4 * (63 - x)]);
+            }
+        }
     }
 
     #[test]
