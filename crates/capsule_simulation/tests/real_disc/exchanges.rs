@@ -106,6 +106,27 @@ fn units(battle: &Battle) -> impl Iterator<Item = UnitState> {
 }
 
 #[test]
+fn exchanges_with_and_without_reserve_maps_keep_the_same_state() {
+    for library in libraries() {
+        let [mut cold, mut ready] = [false, true].map(|prepare| {
+            let mut battle = mission(library, MISSION, &SQUAD, 1);
+            if prepare {
+                assert!(battle.prepare_reserves(16) >= 2);
+            }
+            let (unit, _) = battle.units().next().unwrap();
+            Player { battle, unit }
+        });
+        for _ in 0..3 {
+            cold.rest();
+            ready.rest();
+            assert_eq!(cold.battle.digest(), ready.battle.digest());
+            assert_eq!(cold.exchange(), ready.exchange());
+            assert_eq!(cold.battle.digest(), ready.battle.digest());
+        }
+    }
+}
+
+#[test]
 fn a_borg_gives_its_place_to_the_one_the_player_has_chosen() {
     for library in libraries() {
         let battle = mission(library, MISSION, &SQUAD, 1);
